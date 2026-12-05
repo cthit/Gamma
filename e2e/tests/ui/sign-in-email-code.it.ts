@@ -172,8 +172,8 @@ async function resetPassword(
     "Don't ask for an email code on this browser for 30 days",
     { exact: true },
   );
-  await expect(checkbox).toBeChecked();
-  if (!remember) await checkbox.uncheck();
+  await expect(checkbox).not.toBeChecked();
+  if (remember) await checkbox.check();
   await page.getByRole("button", { name: "Reset password" }).click();
   await expect(page).toHaveURL(/\/login\?password-reset/);
   await page.getByLabel("Cid or email", { exact: true }).fill(email);
