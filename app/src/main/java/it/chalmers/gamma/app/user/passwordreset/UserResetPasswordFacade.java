@@ -172,6 +172,8 @@ public class UserResetPasswordFacade extends Facade {
     this.passkeyRepository.deleteAll(owner);
     this.userRepository.removePassword(owner);
     this.userRepository.revokeSessions(owner);
+    this.totpCodeLimit.reset(owner);
+    this.emailSignInCodes.reset(owner);
     this.events.publishEvent(
         new SignInChanged(
             owner,

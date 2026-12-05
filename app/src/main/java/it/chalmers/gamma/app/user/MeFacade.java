@@ -276,6 +276,7 @@ public class MeFacade extends Facade {
             me.id(), new UnencryptedPassword(updatePassword.newPassword));
         this.userRepository.revokeSessions(me.id());
         this.totpCodeLimit.reset(me.id());
+        this.emailSignInCodes.reset(me.id());
         this.events.publishEvent(
             new SignInChanged(
                 me.id(), "Your password was changed and your previous sessions were revoked."));
