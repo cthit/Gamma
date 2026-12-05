@@ -59,12 +59,16 @@ jobs:
           compression-level: 0
           overwrite: true
 
-  e2e-tests:
+  e2e-shard:
     needs: build
-    timeout-minutes: 60
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         timeout-minutes: 20
@@ -93,14 +97,17 @@ jobs:
         timeout-minutes: 20
 
       - name: Check code formatting
+        if: matrix.shard == 1
         run: cd e2e && pnpm run format:check
         timeout-minutes: 20
 
       - name: Typecheck E2E
+        if: matrix.shard == 1
         run: cd e2e && pnpm run typecheck
         timeout-minutes: 20
 
       - name: Lint E2E
+        if: matrix.shard == 1
         run: cd e2e && pnpm run lint
         timeout-minutes: 20
 
@@ -122,17 +129,17 @@ jobs:
           docker image tag app:latest gamma-app:test
 
       - name: Run E2E tests
-        run: make test-e2e
-        # Each test boots fresh Postgres, Redis and Gamma containers (~13-20 s per
-        # test depending on the runner), so 60+ tests can exceed 20 minutes.
-        timeout-minutes: 40
+        run: make test-e2e E2E_ARGS="--shard=${{ matrix.shard }}/4"
+        # Keep one worker per runner: Docker interface churn interrupts Chromium on Linux.
+        # Sharding across 4 runners keeps each shard (~45 isolated tests) well under the timeout.
+        timeout-minutes: 35
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v7
         timeout-minutes: 20
         if: ${{ failure() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: e2e/playwright-report/
           retention-days: 30
 
@@ -141,10 +148,21 @@ jobs:
         timeout-minutes: 20
         if: ${{ failure() }}
         with:
-          name: playwright-test-results
+          name: playwright-test-results-${{ matrix.shard }}
           path: e2e/test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  e2e-tests:
+    needs: [build, e2e-shard]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Verify all E2E shards succeeded
+        if: needs.e2e-shard.result != 'success'
+        run: exit 1
 
   # Publishes the image that was built and tested above. It never checks out or
   # runs repository code, and it is skipped for pull requests from forks, where
