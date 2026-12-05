@@ -7,6 +7,11 @@ import {
   waitForSignInCode,
 } from "../../helpers/mail";
 import { csrfTokenOf } from "../../helpers/a11y";
+import {
+  issueAdminRecoveryLink,
+  saveSetupRecoveryKey,
+  startAdminRecovery,
+} from "../../helpers/admin-recovery";
 
 // Accounts without an authenticator app give a code mailed to them after their password, unless
 // the browser entered one for the account in the last 30 days.
@@ -210,5 +215,53 @@ test("resetting the password by email only remembers the browser when it chooses
     await expect(other).toHaveURL(/\/login\/email$/);
   } finally {
     await context.close();
+  }
+});
+
+test("a password set up through admin recovery signs in on that browser without the email", async ({
+  page,
+  browser,
+  gamma,
+}) => {
+  const link = await issueAdminRecoveryLink(page, gamma, "jhalpert");
+
+  const recovering = await browser.newContext({ ignoreHTTPSErrors: true });
+  const elsewhere = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    const user = await recovering.newPage();
+    await startAdminRecovery(user, link);
+    await saveSetupRecoveryKey(user);
+    await user
+      .getByLabel("Password", { exact: true })
+      .fill("Recovered-password-1337");
+    await user
+      .getByLabel("Confirm password", { exact: true })
+      .fill("Recovered-password-1337");
+    await user.getByRole("button", { name: "Use a password" }).click();
+    await user.getByRole("button", { name: "Continue to signing in" }).click();
+    await expect(user).toHaveURL(/\/login\?sign-in-ready/);
+
+    // The stored email may be one the user can't read, so no code is asked for here.
+    const before = await signInCodeCount(gamma.url);
+    await user.getByLabel("Cid or email", { exact: true }).fill("jhalpert");
+    await user
+      .getByLabel("Password", { exact: true })
+      .fill("Recovered-password-1337");
+    await user.getByRole("button", { name: "Login", exact: true }).click();
+    await expect(user.getByText("Hey, Big Tuna!")).toBeVisible();
+    expect(await signInCodeCount(gamma.url)).toBe(before);
+
+    // Another browser still needs the code.
+    const other = await elsewhere.newPage();
+    await other.goto(`${gamma.url}/login`);
+    await other.getByLabel("Cid or email", { exact: true }).fill("jhalpert");
+    await other
+      .getByLabel("Password", { exact: true })
+      .fill("Recovered-password-1337");
+    await other.getByRole("button", { name: "Login", exact: true }).click();
+    await expect(other).toHaveURL(/\/login\/email$/);
+  } finally {
+    await recovering.close();
+    await elsewhere.close();
   }
 });
