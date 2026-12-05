@@ -10,7 +10,10 @@
         <div class="qr-code-container" th:utext="${qrCode}"></div>
         <div class="field">
             <span class="field__label" id="totp-secret-label">Key to enter in the app</span>
-            <code class="totp-secret" aria-labelledby="totp-secret-label" th:text="${secret}"></code>
+            <span class="copyable">
+                <code class="totp-secret" aria-labelledby="totp-secret-label" th:text="${secret}"></code>
+                <button th:replace="~{common/copyable :: copyButton(value=${secret}, label='authenticator app key')}"></button>
+            </span>
         </div>
         <form th:action="@{/me/security/totp}" th:method="post" id="confirm-totp">
             <div class="field">

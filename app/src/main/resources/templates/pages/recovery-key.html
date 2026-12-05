@@ -15,6 +15,7 @@
             Save this recovery key. It is how you get back in if you can't sign in, since email recovery is off.
         </p>
         <p class="recovery-key" aria-label="Your recovery key" th:text="${recoveryKey}"></p>
+        <p><button th:replace="~{common/copyable :: copyButton(value=${recoveryKey}, label='recovery key')}"></button></p>
         <p>
             Write it down or save it in your password manager, somewhere only you can get to.
             It is only shown here, once. On the next page you type it in, to show that you have it.

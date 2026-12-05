@@ -7,7 +7,7 @@
         <dl class="key-value">
             <div class="key-value__row">
                 <dt class="key-value__key">Id</dt>
-                <dd class="key-value__value"><code th:text="${group.id()}"></code></dd>
+                <dd class="key-value__value"><span th:replace="~{common/copyable :: copyable(value=${group.id()}, label='group id')}"></span></dd>
             </div>
             <div class="key-value__row">
                 <dt class="key-value__key">Name</dt>

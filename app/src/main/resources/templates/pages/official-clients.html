@@ -19,7 +19,7 @@
         <tr th:each="client : ${clients}">
             <td th:text="${client.prettyName()}"></td>
             <td>
-                <div th:replace="~{common/client-id :: clientId(clientId=${client.clientId()})}"></div>
+                <span th:replace="~{common/copyable :: copyable(value=${client.clientId()}, label=|client id ${client.clientId()}|)}"></span>
             </td>
             <td>
                 <a th:href="${'/clients/' + client.clientUid()}">Details<span class="visually-hidden" th:text="| ${client.prettyName()}|"></span></a>
