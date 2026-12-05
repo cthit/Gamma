@@ -12,6 +12,13 @@ public interface AdminEntityJpaRepository extends JpaRepository<AdminEntity, UUI
   @Query(value = "SELECT CAST(pg_advisory_xact_lock(7102463) AS VARCHAR)", nativeQuery = true)
   String lockAdminChanges();
 
+  @Query(
+      value =
+          "SELECT COUNT(*) FROM g_admin_user a JOIN g_user u ON u.user_id = a.user_id"
+              + " WHERE u.locked IS NOT TRUE AND a.user_id = :id",
+      nativeQuery = true)
+  long countUnlockedAdmin(@Param("id") UUID id);
+
   String USABLE_ADMINS =
       "SELECT COUNT(*) FROM g_admin_user a JOIN g_user u ON u.user_id = a.user_id"
           + " WHERE u.locked IS NOT TRUE AND EXISTS ("

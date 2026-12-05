@@ -33,7 +33,7 @@ public class AdminFacade extends Facade {
   @Transactional
   public void updateAdmins(List<UUID> newAdmins, List<UUID> adminsToRemove) {
     accessGuard.require(isAdmin());
-    UsableAdminGuard.Check usableAdmin = this.usableAdminGuard.lock();
+    UsableAdminGuard.Check usableAdmin = this.usableAdminGuard.lockAsAdmin();
 
     if (!this.recentSignIn.isRecent()) {
       throw new AccessGuard.AccessDeniedException();

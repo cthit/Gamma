@@ -33,6 +33,11 @@ public class AdminEntityRepositoryAdapter implements AdminRepository {
   }
 
   @Override
+  public boolean isUnlockedAdmin(UserId userId) {
+    return this.repository.countUnlockedAdmin(userId.value()) > 0;
+  }
+
+  @Override
   @Transactional
   public void setAdmin(UserId userId, boolean admin) {
     this.userRepository.lockSignInMethods(userId);

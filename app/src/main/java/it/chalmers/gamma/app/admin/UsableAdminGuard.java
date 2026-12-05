@@ -1,7 +1,10 @@
 package it.chalmers.gamma.app.admin;
 
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
+import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.user.domain.UserId;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
+import it.chalmers.gamma.security.authentication.UserAuthentication;
 import org.springframework.stereotype.Service;
 
 /**
@@ -24,6 +27,19 @@ public class UsableAdminGuard {
   public Check lock() {
     this.adminRepository.lockAdminChanges();
     return new Check(this.adminRepository.countUsableAdmins() > 0);
+  }
+
+  /**
+   * {@link #lock()} for a change that only admins make. The request checked that its user is an
+   * admin before it waited for the lock, so a user who was demoted or locked meanwhile is refused.
+   */
+  public Check lockAsAdmin() {
+    Check check = lock();
+    if (!(AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn)
+        || !this.adminRepository.isUnlockedAdmin(signedIn.gammaUser().id())) {
+      throw new AccessGuard.AccessDeniedException();
+    }
+    return check;
   }
 
   public final class Check {

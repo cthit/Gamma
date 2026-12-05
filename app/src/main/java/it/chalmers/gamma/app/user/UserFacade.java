@@ -106,7 +106,7 @@ public class UserFacade extends Facade {
   @Transactional
   public void deleteUser(UUID id) {
     accessGuard.require(isAdmin());
-    this.usableAdminGuard.lock().assertUsableAdminRemainsWithout(new UserId(id));
+    this.usableAdminGuard.lockAsAdmin().assertUsableAdminRemainsWithout(new UserId(id));
 
     try {
       this.userRepository
@@ -125,7 +125,7 @@ public class UserFacade extends Facade {
   @Transactional
   public void setLocked(UUID id, boolean locked) throws CannotLockYourselfException {
     accessGuard.require(isAdmin());
-    UsableAdminGuard.Check usableAdmin = this.usableAdminGuard.lock();
+    UsableAdminGuard.Check usableAdmin = this.usableAdminGuard.lockAsAdmin();
 
     UserId userId = new UserId(id);
 
