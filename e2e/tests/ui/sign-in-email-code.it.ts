@@ -79,14 +79,14 @@ test("a password alone doesn't sign in an account without an authenticator app",
   expect(reused.headers().location).toContain("/login/email?expired");
 });
 
-test("a browser that entered the code isn't asked again, unless it chose not to be remembered", async ({
+test("a browser that entered the code is only remembered when it chooses to be", async ({
   page,
   browser,
   gamma,
 }) => {
   const before = await signInCodeCount(gamma.url);
   await givePassword(page, gamma.url, "pbeesly");
-  await enterEmailCodeIfAsked(page, gamma.url, before);
+  await enterEmailCodeIfAsked(page, gamma.url, before, true);
   await expect(page.getByText("Hey, Pam-Pam!")).toBeVisible();
   await logout(page);
 
@@ -94,7 +94,7 @@ test("a browser that entered the code isn't asked again, unless it chose not to 
   await expect(page.getByText("Hey, Pam-Pam!")).toBeVisible();
   expect(await signInCodeCount(gamma.url)).toBe(before + 1);
 
-  // Another browser is asked, and can choose not to be remembered.
+  // Another browser is asked, and isn't remembered unless it chooses to be.
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const other = await context.newPage();
@@ -102,11 +102,11 @@ test("a browser that entered the code isn't asked again, unless it chose not to 
     await givePassword(other, gamma.url, "pbeesly");
     await expect(other).toHaveURL(/\/login\/email$/);
     const code = await waitForSignInCode(gamma.url, otherBefore);
-    await other
-      .getByLabel("Don't ask for a code on this browser for 30 days", {
+    await expect(
+      other.getByLabel("Don't ask for a code on this browser for 30 days", {
         exact: true,
-      })
-      .uncheck();
+      }),
+    ).not.toBeChecked();
     await other.getByLabel("Six digit code", { exact: true }).fill(code);
     await other.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(other.getByText("Hey, Pam-Pam!")).toBeVisible();
@@ -125,7 +125,7 @@ test("changing the password stops trusting the browsers that entered a code", as
 }) => {
   const before = await signInCodeCount(gamma.url);
   await givePassword(page, gamma.url, "dschrute");
-  await enterEmailCodeIfAsked(page, gamma.url, before);
+  await enterEmailCodeIfAsked(page, gamma.url, before, true);
   await expect(page.getByText("Hey, Assistant Manager!")).toBeVisible();
 
   await page.getByRole("button", { name: "Change password" }).click();
@@ -186,7 +186,7 @@ async function resetPassword(
   ]);
 }
 
-test("resetting the password by email remembers the browser, unless it chose not to be", async ({
+test("resetting the password by email only remembers the browser when it chooses to be", async ({
   page,
   browser,
   env,

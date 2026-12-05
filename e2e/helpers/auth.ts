@@ -11,10 +11,18 @@ export async function enterEmailCodeIfAsked(
   page: Page,
   baseUrl: string,
   codesBefore: number,
+  remember = false,
 ): Promise<void> {
   if (new URL(page.url()).pathname !== "/login/email") return;
   const code = await waitForSignInCode(baseUrl, codesBefore);
   await page.getByLabel("Six digit code", { exact: true }).fill(code);
+  if (remember) {
+    await page
+      .getByLabel("Don't ask for a code on this browser for 30 days", {
+        exact: true,
+      })
+      .check();
+  }
   await Promise.all([
     page.waitForURL((url) => url.pathname !== "/login/email", {
       timeout: 15000,
