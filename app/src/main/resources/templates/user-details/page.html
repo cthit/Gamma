@@ -76,7 +76,7 @@
         </p>
         <th:block th:if="${adminRecoveryLink != null}">
             <p>Single-use recovery link, valid for 15 minutes. Anyone with this link can recover this account.</p>
-            <p><code th:text="${adminRecoveryLink}"></code></p>
+            <p><span th:replace="~{common/copyable :: copyable(value=${adminRecoveryLink}, label='recovery link')}"></span></p>
         </th:block>
         <dl class="key-value">
             <div class="key-value__row">

@@ -1325,16 +1325,16 @@ article.callout > header {
     }
 }
 
-/* Client id with a copy button. ----------------------------------------- */
+/* Copyable value: a <code> value with a copy button. -------------------- */
 
-.client-id {
+.copyable {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
 }
 
-.client-id__value {
+.copyable__value {
     max-width: 100%;
 }
 

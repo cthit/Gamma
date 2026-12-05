@@ -22,7 +22,7 @@
             </div>
             <div class="key-value__row">
                 <dt class="key-value__key">Client id</dt>
-                <dd class="key-value__value"><code th:text="${client.clientId()}"></code></dd>
+                <dd class="key-value__value"><span th:replace="~{common/copyable :: copyable(value=${client.clientId()}, label='client id')}"></span></dd>
             </div>
             <div class="key-value__row">
                 <dt class="key-value__key">Redirect</dt>
