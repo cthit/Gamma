@@ -1,0 +1,65 @@
+<img class="login-backdrop" th:src="@{/img/bg.webp}" alt="" _="on load add .login-backdrop--loaded to me"/>
+<main id="main" class="app__main login" hx-boost:inherited="false">
+    <article class="login__card">
+        <header class="login__header">
+            <img class="login__logo" src="/img/itlogo.svg" alt="" width="56" height="56"/>
+            <h1 class="login__title">Gamma</h1>
+        </header>
+        <form class="login__form" th:action="@{/login/email}" th:method="post">
+            <h2>Check your email</h2>
+            <p class="callout callout--danger" th:if="${throttle}">
+                Too many sign-in attempts have been made from your network. Try again later.
+            </p>
+            <p class="callout callout--danger" th:if="${tooManyCodes}">
+                Too many wrong codes. Try again tomorrow, or sign in with a passkey or your recovery key. Resetting your password with "Forgot password" also lifts this limit, if email recovery is on.
+            </p>
+            <p class="callout callout--danger" th:if="${!sent and !tooManyCodes}">
+                Too many codes have been sent to your email today. Use the latest code you got, or try again later.
+            </p>
+            <p class="callout callout--warning" role="status" th:if="${expired and sent}">
+                That code had expired, so we sent you a new one.
+            </p>
+            <p class="callout callout--success" role="status" th:if="${resent and sent and !expired}">
+                We sent you a new code.
+            </p>
+            <p class="callout callout--warning" role="status" th:if="${wait}">
+                Wait a little before asking for another code. It can take a minute for the email to arrive.
+            </p>
+            <p th:if="${maskedEmail != null}">
+                Enter the six digit code we sent to <strong th:text="${maskedEmail}"></strong>.
+            </p>
+            <p>Your account has no authenticator app, so signing in with a password also needs a code from your email.</p>
+            <div class="field">
+                <label class="field__label" for="code">Six digit code</label>
+                <input class="input input--code" id="code" type="text" name="code"
+                       inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*"
+                       maxlength="7" required autofocus
+                       th:attr="aria-invalid=${error ? 'true' : null},
+                               aria-describedby=${error ? 'code-error' : null}">
+                <small class="field__error" id="code-error" th:if="${error}">
+                    That code wasn't right. Check that you used the latest email and try again.
+                </small>
+            </div>
+            <label class="choice">
+                <input class="checkbox" type="checkbox" name="remember" checked>
+                <span class="choice__label" th:text="|Don't ask for a code on this browser for ${trustedDays} days|"></span>
+            </label>
+            <button class="button button--block" data-loading-disable>Continue</button>
+        </form>
+        <form th:action="@{/login/email/resend}" th:method="post">
+            <button class="button button--secondary button--small" data-loading-disable>Send a new code</button>
+        </form>
+        <footer class="login__footer">
+            <p>
+                Can't get into your email, or need help getting into your account? Contact
+                <a href="mailto:ita@chalmers.it">ita@chalmers.it</a>.
+            </p>
+            <nav class="login__links" aria-label="Account">
+                <a href="/login/recovery">Use your recovery key</a>
+            </nav>
+            <form th:action="@{/logout}" th:method="post">
+                <button class="button button--secondary button--small">Cancel and sign out</button>
+            </form>
+        </footer>
+    </article>
+</main>

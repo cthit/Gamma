@@ -98,6 +98,7 @@ class TotpAvailabilityTest {
         null,
         null,
         null,
+        null,
         "https://gamma.example.org",
         null);
   }

@@ -22,6 +22,7 @@ import it.chalmers.gamma.app.image.domain.ImageService;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.oauth2.domain.GammaAuthorizationRepository;
 import it.chalmers.gamma.app.post.PostFacade;
+import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.SignInChanged;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
@@ -59,6 +60,7 @@ public class MeFacade extends Facade {
   private final DataDeletionRequestRepository dataDeletionRequestRepository;
   private final UsableAdminGuard usableAdminGuard;
   private final TotpCodeLimit totpCodeLimit;
+  private final EmailSignInCodes emailSignInCodes;
 
   public MeFacade(
       AccessGuard accessGuard,
@@ -72,9 +74,11 @@ public class MeFacade extends Facade {
       DataDeletionRecorder dataDeletionRecorder,
       DataDeletionRequestRepository dataDeletionRequestRepository,
       UsableAdminGuard usableAdminGuard,
-      TotpCodeLimit totpCodeLimit) {
+      TotpCodeLimit totpCodeLimit,
+      EmailSignInCodes emailSignInCodes) {
     super(accessGuard);
     this.totpCodeLimit = totpCodeLimit;
+    this.emailSignInCodes = emailSignInCodes;
     this.recentSignIn = recentSignIn;
     this.events = events;
     this.userRepository = userRepository;

@@ -38,7 +38,7 @@ class LoginControllerConfirmTest {
     SecurityContextHolder.getContext().setAuthentication(token);
 
     ModelAndView mv =
-        new LoginController(passkeyAdminFacade())
+        new LoginController(passkeyAdminFacade(), null, null, null)
             .getConfirm(null, null, null, false, new MockHttpServletResponse());
 
     assertEquals(false, mv.getModel().get("passkeyAdded"));
@@ -58,7 +58,7 @@ class LoginControllerConfirmTest {
     SecurityContextHolder.getContext().setAuthentication(token);
 
     ModelAndView mv =
-        new LoginController(passkeyAdminFacade())
+        new LoginController(passkeyAdminFacade(), null, null, null)
             .getConfirm(null, null, null, false, new MockHttpServletResponse());
 
     assertEquals(true, mv.getModel().get("passkeyAdded"));
@@ -67,7 +67,7 @@ class LoginControllerConfirmTest {
 
   private static SignInMethodsFacade passkeyAdminFacade() {
     return new SignInMethodsFacade(
-        null, null, null, null, null, null, null, null, null, null, null, null, null) {
+        null, null, null, null, null, null, null, null, null, null, null, null, null, null) {
       @Override
       public SignInMethodsDTO getMine() {
         return new SignInMethodsDTO(

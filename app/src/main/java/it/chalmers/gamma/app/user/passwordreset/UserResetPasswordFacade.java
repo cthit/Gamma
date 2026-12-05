@@ -7,6 +7,7 @@ import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.mail.domain.MailService;
+import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.SignInChanged;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
 import it.chalmers.gamma.app.signin.domain.PasskeyRepository;
@@ -43,6 +44,7 @@ public class UserResetPasswordFacade extends Facade {
   private final PasskeyRepository passkeyRepository;
   private final ApplicationEventPublisher events;
   private final TotpCodeLimit totpCodeLimit;
+  private final EmailSignInCodes emailSignInCodes;
   private final String baseUrl;
 
   public UserResetPasswordFacade(
@@ -56,9 +58,11 @@ public class UserResetPasswordFacade extends Facade {
       PasskeyRepository passkeyRepository,
       ApplicationEventPublisher events,
       TotpCodeLimit totpCodeLimit,
+      EmailSignInCodes emailSignInCodes,
       @Value("${application.base-url}") String baseUrl) {
     super(accessGuard);
     this.totpCodeLimit = totpCodeLimit;
+    this.emailSignInCodes = emailSignInCodes;
     this.adminRepository = adminRepository;
     this.totpRepository = totpRepository;
     this.passkeyRepository = passkeyRepository;
@@ -131,6 +135,7 @@ public class UserResetPasswordFacade extends Facade {
     this.passkeyRepository.deleteAll(userId);
     this.userRepository.revokeSessions(userId);
     this.totpCodeLimit.reset(userId);
+    this.emailSignInCodes.reset(userId);
     this.events.publishEvent(
         new SignInChanged(
             userId,

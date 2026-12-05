@@ -14,6 +14,7 @@ import {
   StartedPostgreSqlContainer,
 } from "@testcontainers/postgresql";
 import { RedisContainer, StartedRedisContainer } from "@testcontainers/redis";
+import { registerMailbox } from "./helpers/mail";
 import { waitForLoginReady } from "./helpers/readiness";
 import { getDefaultSigningKey } from "./helpers/signing-keys";
 
@@ -303,6 +304,8 @@ export async function startGammaInstance(
     await gammaContainer.stop();
     throw error;
   }
+
+  registerMailbox(url, env.gotify);
 
   return {
     container: gammaContainer,

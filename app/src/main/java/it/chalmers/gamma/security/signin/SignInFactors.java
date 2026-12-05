@@ -14,6 +14,9 @@ public final class SignInFactors {
 
   public static final String TOTP = "FACTOR_TOTP";
 
+  /** A code mailed to the account's email, asked for after the password when there's no TOTP. */
+  public static final String EMAIL = "FACTOR_EMAIL";
+
   public static final Duration CONFIRMATION_VALIDITY = Duration.ofMinutes(10);
 
   private SignInFactors() {}

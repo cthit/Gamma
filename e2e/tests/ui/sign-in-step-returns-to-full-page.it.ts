@@ -2,7 +2,10 @@
 import type { Browser, Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import type { GammaEnvironment } from "../../gamma-setup";
-import { login } from "../../helpers/auth";
+import {
+  login,
+  signInWithPassword as signInWithPasswordAndCode,
+} from "../../helpers/auth";
 import { finishAdminSignIn } from "../../helpers/passkeys";
 import { saveRecoveryKey } from "../../helpers/recovery-key";
 import { currentTimeStep, totpCode } from "../../helpers/totp";
@@ -12,9 +15,7 @@ import { currentTimeStep, totpCode } from "../../helpers/totp";
 
 async function signInWithPassword(page: Page, baseUrl: string) {
   await page.goto(`${baseUrl}/login`);
-  await page.getByLabel("Cid or email", { exact: true }).fill("jhalpert");
-  await page.getByLabel("Password", { exact: true }).fill("password1337");
-  await page.getByRole("button", { name: "Login", exact: true }).click();
+  await signInWithPasswordAndCode(page, baseUrl, "jhalpert", "password1337");
   await expect(page.getByText("Hey, Big Tuna!")).toBeVisible();
 }
 

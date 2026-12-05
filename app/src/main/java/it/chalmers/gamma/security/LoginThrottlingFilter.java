@@ -1,6 +1,7 @@
 package it.chalmers.gamma.security;
 
 import it.chalmers.gamma.app.throttling.ThrottlingService;
+import it.chalmers.gamma.security.signin.EmailCodeAuthenticationFilter;
 import it.chalmers.gamma.security.signin.RecoveryKeyAuthenticationFilter;
 import it.chalmers.gamma.security.signin.SignInAuthorizationManagers;
 import it.chalmers.gamma.security.signin.TotpAuthenticationFilter;
@@ -25,8 +26,9 @@ public class LoginThrottlingFilter extends OncePerRequestFilter {
   private static final String UNCOUNT = LoginThrottlingFilter.class.getName() + ".UNCOUNT";
 
   // Matched like the sign-in filters match, on the decoded path, so that an encoded path such as
-  // /log%69n is counted too. Steps taken while already signed in (confirmation, TOTP, recovery key)
-  // show throttling on their own page, since /login redirects signed-in sessions to /.
+  // /log%69n is counted too. Steps taken while already signed in (confirmation, TOTP, email code,
+  // recovery key) show throttling on their own page, since /login redirects signed-in sessions to
+  // /.
   private static final List<SignInStep> SIGN_IN_STEPS =
       List.of(
           new SignInStep(
@@ -37,6 +39,8 @@ public class LoginThrottlingFilter extends OncePerRequestFilter {
               "/login/webauthn",
               request -> isSignedInUser() ? "/login/confirm?throttle" : "/login?throttle=true"),
           new SignInStep(TotpAuthenticationFilter.URL, TotpAuthenticationFilter.URL + "?throttle"),
+          new SignInStep(
+              EmailCodeAuthenticationFilter.URL, EmailCodeAuthenticationFilter.URL + "?throttle"),
           new SignInStep(
               RecoveryKeyAuthenticationFilter.URL,
               RecoveryKeyAuthenticationFilter.URL + "?throttle"));

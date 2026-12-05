@@ -102,6 +102,66 @@ function mailRecords(logs: string): MailRecord[] | undefined {
   return records;
 }
 
+const mailboxes = new Map<string, Pick<StartedTestContainer, "getId">>();
+
+/** Remembers which Gotify receives the mail of the Gamma at baseUrl. */
+export function registerMailbox(
+  baseUrl: string,
+  gotify: Pick<StartedTestContainer, "getId">,
+): void {
+  mailboxes.set(new URL(baseUrl).origin, gotify);
+}
+
+function mailboxOf(baseUrl: string): Pick<StartedTestContainer, "getId"> {
+  const gotify = mailboxes.get(new URL(baseUrl).origin);
+  if (!gotify) throw new Error(`No Gotify registered for ${baseUrl}`);
+  return gotify;
+}
+
+const SIGN_IN_CODE_SUBJECT = /sign-in code/i;
+
+function signInCodes(records: MailRecord[], recipient?: string): string[] {
+  return records
+    .filter(
+      (r) =>
+        SIGN_IN_CODE_SUBJECT.test(r.subject ?? "") &&
+        (recipient === undefined || r.to === recipient),
+    )
+    .map((r) => /^\s*(\d{6})\s*$/m.exec(r.body ?? "")?.[1])
+    .filter((code): code is string => code !== undefined);
+}
+
+/** How many sign-in codes the Gamma at baseUrl has mailed so far. */
+export async function signInCodeCount(
+  baseUrl: string,
+  recipient?: string,
+): Promise<number> {
+  const deadline = performance.now() + 15000;
+  while (performance.now() < deadline) {
+    const records = mailRecords(await gotifyLogs(mailboxOf(baseUrl), deadline));
+    if (records) return signInCodes(records, recipient).length;
+    await delay(100);
+  }
+  throw new Error("Could not read the Gotify mail log");
+}
+
+/** Waits for a sign-in code mailed after the first `after` ones, and returns the newest one. */
+export async function waitForSignInCode(
+  baseUrl: string,
+  after: number,
+  recipient?: string,
+  timeoutMs = 15000,
+): Promise<string> {
+  const deadline = performance.now() + timeoutMs;
+  while (performance.now() < deadline) {
+    const records = mailRecords(await gotifyLogs(mailboxOf(baseUrl), deadline));
+    const codes = records ? signInCodes(records, recipient) : [];
+    if (codes.length > after) return codes.at(-1)!;
+    await delay(Math.max(0, Math.min(200, deadline - performance.now())));
+  }
+  throw new Error(`No new sign-in code in Gotify logs within ${timeoutMs}ms`);
+}
+
 export function latestMailLink(
   logs: string,
   baseUrl: string,

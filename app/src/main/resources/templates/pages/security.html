@@ -78,7 +78,7 @@
 
     <article th:if="${methods.hasPassword()}">
         <header><h2>Password</h2></header>
-        <p>You sign in with your password<th:block th:if="${methods.totpEnabled()}"> and a code from your authenticator app</th:block>.</p>
+        <p>You sign in with your password<th:block th:if="${methods.totpEnabled()}"> and a code from your authenticator app</th:block><th:block th:if="${!methods.totpEnabled() and !methods.isAdmin()}"> and a code sent to your email. A browser where you have entered the code isn't asked again for 30 days, unless you chose otherwise</th:block>.</p>
         <p>
             Adding a passkey replaces your password<th:block th:if="${methods.totpEnabled()}"> and authenticator app</th:block>.
             You then sign in with passkeys only.
@@ -97,15 +97,15 @@
             <p>When you sign in with your password, you also enter a code from your authenticator app.</p>
             <footer>
                 <form th:action="@{/me/security/totp/disable}" th:method="post"
-                      data-hx-confirm="Remove your authenticator app? You will sign in with only your password.">
+                      data-hx-confirm="Remove your authenticator app? You will sign in with your password and a code sent to your email.">
                     <button class="button button--danger" data-loading-disable>Remove authenticator app</button>
                 </form>
             </footer>
         </th:block>
         <th:block th:if="${!methods.totpEnabled()}">
             <p>
-                Make signing in with your password safer by also asking for a code from an authenticator app,
-                such as the ones built into iOS and many password managers.
+                Use a code from an authenticator app instead of one sent to your email when you sign in with your
+                password. Apps such as the ones built into iOS and many password managers work without your inbox.
             </p>
             <footer>
                 <form th:action="@{/me/security/totp/start}" th:method="post">

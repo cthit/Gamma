@@ -33,6 +33,19 @@ public final class MasterSecret {
     }
   }
 
+  /**
+   * Derives the HMAC-SHA256 key for {@code purpose}, such as {@code "Gamma trusted browser v1"}.
+   */
+  public SecretKey deriveHmacKey(String purpose) {
+    try {
+      return KDF.getInstance("HKDF-SHA256")
+          .deriveKey(
+              "HmacSHA256", spec(this.value, purpose.getBytes(StandardCharsets.UTF_8), BYTES));
+    } catch (GeneralSecurityException failure) {
+      throw new IllegalStateException("Could not derive the key for " + purpose, failure);
+    }
+  }
+
   static byte[] hkdf(byte[] ikm, byte[] info, int length) throws GeneralSecurityException {
     return KDF.getInstance("HKDF-SHA256").deriveData(spec(ikm, info, length));
   }

@@ -10,6 +10,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class CookieConfig {
 
+  public static final String SESSION_COOKIE = "gamma";
+
   @Value("${application.cookie.validity-time}")
   private int validityTime;
 
@@ -18,7 +20,7 @@ public class CookieConfig {
     DefaultCookieSerializer serializer = new DefaultCookieSerializer();
     serializer.setSameSite("LAX");
     serializer.setUseSecureCookie(true);
-    serializer.setCookieName("gamma");
+    serializer.setCookieName(SESSION_COOKIE);
     serializer.setDomainName("");
     serializer.setUseHttpOnlyCookie(true);
     serializer.setCookiePath("/");

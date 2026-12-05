@@ -1,7 +1,6 @@
 package it.chalmers.gamma.security;
 
 import static org.springframework.security.web.header.writers.ClearSiteDataHeaderWriter.Directive.CACHE;
-import static org.springframework.security.web.header.writers.ClearSiteDataHeaderWriter.Directive.COOKIES;
 
 import it.chalmers.gamma.adapter.secondary.jpa.user.TrustedUserDetailsRepository;
 import it.chalmers.gamma.adapter.secondary.jpa.user.UserJpaRepository;
@@ -10,6 +9,7 @@ import it.chalmers.gamma.app.apikey.domain.ApiKeyRepository;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.oauth2.ClaimsMapper;
 import it.chalmers.gamma.app.oauth2.UserInfoMapper;
+import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.RecoveryKeyUse;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
 import it.chalmers.gamma.app.signin.domain.TotpRepository;
@@ -18,6 +18,8 @@ import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.security.api.ApiAuthenticationFilter;
 import it.chalmers.gamma.security.api.ApiAuthenticationProvider;
+import it.chalmers.gamma.security.signin.EmailCodeAuthenticationFilter;
+import it.chalmers.gamma.security.signin.EmailCodeAuthenticationProvider;
 import it.chalmers.gamma.security.signin.FactorCheckedAtStartProvider;
 import it.chalmers.gamma.security.signin.HtmxAwareRedirects;
 import it.chalmers.gamma.security.signin.PasskeyConfig;
@@ -34,6 +36,7 @@ import it.chalmers.gamma.security.signin.SignInSetupSessions;
 import it.chalmers.gamma.security.signin.SignInStepEntryPoint;
 import it.chalmers.gamma.security.signin.TotpAuthenticationFilter;
 import it.chalmers.gamma.security.signin.TotpAuthenticationProvider;
+import it.chalmers.gamma.security.signin.TrustedBrowsers;
 import it.chalmers.gamma.security.signin.UserBoundCreationOptionsRepository;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
@@ -211,6 +214,8 @@ public class SecurityFiltersConfig {
       RecoveryKeyUse recoveryKeyUse,
       ThrottlingService throttlingService,
       TotpCodeLimit totpCodeLimit,
+      EmailSignInCodes emailSignInCodes,
+      TrustedBrowsers trustedBrowsers,
       SignInRequirements signInRequirements,
       SignInAuthorizationManagers signIn,
       PublicKeyCredentialUserEntityRepository passkeyUsers,
@@ -237,6 +242,13 @@ public class SecurityFiltersConfig {
                 new ProviderManager(new TotpAuthenticationProvider(totpRepository, totpCodeLimit)),
                 requestCache,
                 signInRequirements),
+            UsernamePasswordAuthenticationFilter.class)
+        .addFilterAfter(
+            new EmailCodeAuthenticationFilter(
+                new ProviderManager(new EmailCodeAuthenticationProvider(emailSignInCodes)),
+                requestCache,
+                signInRequirements,
+                trustedBrowsers),
             UsernamePasswordAuthenticationFilter.class)
         .addFilterAfter(
             new RecoveryKeyAuthenticationFilter(
@@ -267,6 +279,10 @@ public class SecurityFiltersConfig {
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, TotpAuthenticationFilter.URL)
                 .access(signIn.signingInWithTotp())
+                .requestMatchers(HttpMethod.GET, EmailCodeAuthenticationFilter.URL)
+                .access(signIn.signingInWithEmail())
+                .requestMatchers(HttpMethod.POST, EmailCodeAuthenticationFilter.RESEND_URL)
+                .access(signIn.signingInWithEmail())
                 .requestMatchers(HttpMethod.GET, "/login/confirm")
                 .access(signIn.signingIn())
                 .requestMatchers(HttpMethod.GET, RecoveryKeyAuthenticationFilter.URL)
@@ -341,9 +357,13 @@ public class SecurityFiltersConfig {
                         return filter;
                       }
                     }))
+        // Clear-Site-Data "cookies" would also forget that the email code was entered in this
+        // browser, so only the session cookie is deleted. Its session is invalidated as well.
         .logout(logout ->
-            logout.addLogoutHandler(
-                new HeaderWriterLogoutHandler(new ClearSiteDataHeaderWriter(CACHE, COOKIES))))
+            logout
+                .deleteCookies(CookieConfig.SESSION_COOKIE)
+                .addLogoutHandler(
+                    new HeaderWriterLogoutHandler(new ClearSiteDataHeaderWriter(CACHE))))
         .authenticationProvider(
             new FactorCheckedAtStartProvider(userAuthenticationProvider, SignInFactors.PASSWORD))
         .sessionManagement(sessionManagement ->
@@ -380,11 +400,16 @@ public class SecurityFiltersConfig {
     AuthenticationEntryPoint totp =
         new SignInStepEntryPoint(TotpAuthenticationFilter.URL, requestCache);
     AuthenticationEntryPoint confirm = new SignInStepEntryPoint("/login/confirm", requestCache);
+    AuthenticationEntryPoint email =
+        new SignInStepEntryPoint(EmailCodeAuthenticationFilter.URL, requestCache);
 
     exceptions
         .defaultDeniedHandlerForMissingAuthority(
             entryPoint -> entryPoint.addEntryPointFor(totp, AnyRequestMatcher.INSTANCE),
             SignInFactors.TOTP)
+        .defaultDeniedHandlerForMissingAuthority(
+            entryPoint -> entryPoint.addEntryPointFor(email, AnyRequestMatcher.INSTANCE),
+            SignInFactors.EMAIL)
         .defaultDeniedHandlerForMissingAuthority(
             entryPoint -> entryPoint.addEntryPointFor(confirm, AnyRequestMatcher.INSTANCE),
             SignInFactors.PASSKEY)
