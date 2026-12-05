@@ -11,7 +11,9 @@ import it.chalmers.gamma.app.validation.SuccessfulValidation;
 import it.chalmers.gamma.app.validation.ValidationResult;
 import it.chalmers.gamma.app.validation.Validator;
 import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
+import it.chalmers.gamma.security.signin.EmailCodeAuthenticationFilter;
 import it.chalmers.gamma.security.signin.SignInSetupSessions;
+import it.chalmers.gamma.security.signin.TrustedBrowsers;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Controller;
@@ -28,11 +30,15 @@ public class ForgotPasswordController {
 
   private final UserResetPasswordFacade userResetPasswordFacade;
   private final SignInSetupSessions signInSetupSessions;
+  private final TrustedBrowsers trustedBrowsers;
 
   public ForgotPasswordController(
-      UserResetPasswordFacade userResetPasswordFacade, SignInSetupSessions signInSetupSessions) {
+      UserResetPasswordFacade userResetPasswordFacade,
+      SignInSetupSessions signInSetupSessions,
+      TrustedBrowsers trustedBrowsers) {
     this.userResetPasswordFacade = userResetPasswordFacade;
     this.signInSetupSessions = signInSetupSessions;
+    this.trustedBrowsers = trustedBrowsers;
   }
 
   public static final class IdentifierValidator implements Validator<String> {
@@ -108,6 +114,7 @@ public class ForgotPasswordController {
     }
 
     mv.addObject("form", form);
+    mv.addObject("trustedDays", TrustedBrowsers.VALIDITY.toDays());
     mv.addObject(
         "canSetUpPasskey",
         this.userResetPasswordFacade
@@ -149,10 +156,20 @@ public class ForgotPasswordController {
   public ModelAndView finalizeForgotPassword(
       @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest,
       FinalizeForgotPassword form,
-      BindingResult bindingResult) {
+      BindingResult bindingResult,
+      @RequestParam(value = EmailCodeAuthenticationFilter.REMEMBER_PARAMETER, required = false)
+          String remember,
+      HttpServletRequest request,
+      HttpServletResponse response) {
     try {
-      this.userResetPasswordFacade.finishResetPasswordProcess(
-          form.token, form.password, form.confirmPassword);
+      UserResetPasswordFacade.PasswordReset reset =
+          this.userResetPasswordFacade.finishResetPasswordProcess(
+              form.token, form.password, form.confirmPassword);
+      // The link was mailed to the account, so this browser has just confirmed the email, like
+      // entering a sign-in code does.
+      if (remember != null) {
+        this.trustedBrowsers.trust(request, response, reset.userId(), reset.emailConfirmedAt());
+      }
     } catch (IllegalArgumentException e) {
       bindingResult.addError(new ObjectError("global", e.getMessage()));
     } catch (PasswordResetRepository.TokenNotFoundRuntimeException e) {

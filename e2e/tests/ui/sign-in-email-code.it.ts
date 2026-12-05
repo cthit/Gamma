@@ -1,7 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { enterEmailCodeIfAsked, logout } from "../../helpers/auth";
-import { signInCodeCount, waitForSignInCode } from "../../helpers/mail";
+import {
+  signInCodeCount,
+  waitForMailLink,
+  waitForSignInCode,
+} from "../../helpers/mail";
 import { csrfTokenOf } from "../../helpers/a11y";
 
 // Accounts without an authenticator app give a code mailed to them after their password, unless
@@ -143,4 +147,68 @@ test("changing the password stops trusting the browsers that entered a code", as
     .fill("Changed-password-1337");
   await page.getByRole("button", { name: "Login", exact: true }).click();
   await expect(page).toHaveURL(/\/login\/email$/);
+});
+
+async function resetPassword(
+  page: Page,
+  gotify: Parameters<typeof waitForMailLink>[0],
+  baseUrl: string,
+  email: string,
+  remember: boolean,
+) {
+  await page.goto(`${baseUrl}/forgot-password`);
+  await page.getByLabel("Cid or Email", { exact: true }).fill(email);
+  await page.getByRole("button", { name: /reset|send/i }).click();
+  await page.goto(
+    await waitForMailLink(gotify, baseUrl, email, "/forgot-password/finalize"),
+  );
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("Reset-password-1337");
+  await page
+    .getByLabel("Confirm password", { exact: true })
+    .fill("Reset-password-1337");
+  const checkbox = page.getByLabel(
+    "Don't ask for an email code on this browser for 30 days",
+    { exact: true },
+  );
+  await expect(checkbox).toBeChecked();
+  if (!remember) await checkbox.uncheck();
+  await page.getByRole("button", { name: "Reset password" }).click();
+  await expect(page).toHaveURL(/\/login\?password-reset/);
+  await page.getByLabel("Cid or email", { exact: true }).fill(email);
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("Reset-password-1337");
+  await Promise.all([
+    page.waitForURL((url) => url.pathname !== "/login", { timeout: 15000 }),
+    page.getByRole("button", { name: "Login", exact: true }).click(),
+  ]);
+}
+
+test("resetting the password by email remembers the browser, unless it chose not to be", async ({
+  page,
+  browser,
+  env,
+  gamma,
+}) => {
+  const before = await signInCodeCount(gamma.url);
+  await resetPassword(page, env.gotify, gamma.url, "amartin@example.org", true);
+  await expect(page.getByText("Hey, Pumpkin!")).toBeVisible();
+  expect(await signInCodeCount(gamma.url)).toBe(before);
+
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    const other = await context.newPage();
+    await resetPassword(
+      other,
+      env.gotify,
+      gamma.url,
+      "pbeesly@example.org",
+      false,
+    );
+    await expect(other).toHaveURL(/\/login\/email$/);
+  } finally {
+    await context.close();
+  }
 });

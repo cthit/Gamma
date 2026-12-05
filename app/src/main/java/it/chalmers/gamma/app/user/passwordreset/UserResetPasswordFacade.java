@@ -116,8 +116,12 @@ public class UserResetPasswordFacade extends Facade {
         });
   }
 
+  /**
+   * Sets the new password. Returns the account and a time after its sessions were revoked, which
+   * counts as the time its email was confirmed, since the link was mailed to it.
+   */
   @Transactional
-  public void finishResetPasswordProcess(
+  public PasswordReset finishResetPasswordProcess(
       String inputToken, String newPassword, String confirmPassword) {
     this.accessGuard.require(isNotSignedIn());
 
@@ -140,6 +144,9 @@ public class UserResetPasswordFacade extends Facade {
         new SignInChanged(
             userId,
             "Your password was reset through email. Old passkeys and sessions were revoked. An existing authenticator app is still required."));
+    Instant emailConfirmedAt =
+        this.userRepository.sessionsRevokedAt(userId).orElseThrow().plusMillis(1);
+    return new PasswordReset(userId, emailConfirmedAt);
   }
 
   public Optional<ResetOptions> getResetOptions(String token) {
@@ -208,6 +215,8 @@ public class UserResetPasswordFacade extends Facade {
   public record ResetOptions(boolean canSetUpPasskey) {}
 
   public record PasskeySetup(UUID userId, Instant startedAt) {}
+
+  public record PasswordReset(UserId userId, Instant emailConfirmedAt) {}
 
   private String generatePasswordResetLink(PasswordResetToken token) {
     return this.baseUrl + "/forgot-password/finalize?token=" + token.value();
