@@ -1,5 +1,5 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
-import { login, logout } from "../../helpers/auth";
+import { login, logout, signInWithPassword } from "../../helpers/auth";
 import { waitForMail, waitForMailLink } from "../../helpers/mail";
 import { articleByHeading } from "../../helpers/a11y";
 
@@ -66,9 +66,7 @@ test("changing email needs the current password and only applies once the link m
   // Opening the link while signed out asks to sign in first and then continues.
   await logout(page);
   await page.goto(link);
-  await page.getByLabel("Cid or email", { exact: true }).fill("dschrute");
-  await page.getByLabel("Password", { exact: true }).fill("password1337");
-  await page.getByRole("button", { name: "Login" }).click();
+  await signInWithPassword(page, gamma.url, "dschrute", "password1337");
 
   await expect(page.getByText("Confirm your new email")).toBeVisible({
     timeout: 10000,
