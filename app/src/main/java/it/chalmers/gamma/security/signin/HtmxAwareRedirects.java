@@ -42,11 +42,6 @@ public final class HtmxAwareRedirects {
    * get that check.
    */
   private static boolean isPageLoad(HttpServletRequest request) {
-    // The page an htmx request was sent from. Its other headers are the XHR's, so the checks
-    // below would reject it.
-    if (request instanceof PageLoad) {
-      return true;
-    }
     if (!"GET".equals(request.getMethod())) {
       return false;
     }
@@ -69,7 +64,8 @@ public final class HtmxAwareRedirects {
           @Override
           public void saveRequest(HttpServletRequest request, HttpServletResponse response) {
             // The saved headers are replayed, so a saved boosted request would get a fragment.
-            if (pageLoads.matches(request)) {
+            // The saved page of an htmx request is a page load, whatever its XHR headers say.
+            if (request instanceof PageLoad || pageLoads.matches(request)) {
               super.saveRequest(new WithoutHtmxHeaders(request), response);
             }
           }
@@ -111,8 +107,13 @@ public final class HtmxAwareRedirects {
       super(request);
     }
 
+    /**
+     * The htmx headers, and the fetch metadata of the XHR htmx sent. Replayed with a saved request,
+     * {@code Sec-Fetch-Dest: empty} would stop it from being saved again at the next sign-in step.
+     */
     private static boolean isHtmxHeader(String name) {
-      return name.regionMatches(true, 0, "HX-", 0, 3);
+      return name.regionMatches(true, 0, "HX-", 0, 3)
+          || name.regionMatches(true, 0, "Sec-Fetch-", 0, 10);
     }
 
     @Override

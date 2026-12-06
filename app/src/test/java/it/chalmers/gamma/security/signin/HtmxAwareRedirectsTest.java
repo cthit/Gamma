@@ -3,6 +3,7 @@ package it.chalmers.gamma.security.signin;
 import static org.junit.jupiter.api.Assertions.*;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -49,6 +50,33 @@ class HtmxAwareRedirectsTest {
     assertNull(replayed.getHeader("HX-Request"));
     assertNull(replayed.getHeader("hx-boosted"));
     assertEquals("sv", replayed.getHeader("Accept-Language"));
+  }
+
+  @Test
+  void aReplayedPageIsSavedAgainWhenTheNextSignInStepIsNeeded() {
+    RequestCache cache = HtmxAwareRedirects.requestCache();
+    MockHttpServletRequest boosted = htmx("GET", "/my-clients");
+    boosted.addHeader("hx-boosted", "true");
+    MockHttpServletRequest fromPage = htmx("POST", "/me/edit-password");
+    fromPage.addHeader("hx-current-url", "https://gamma.test/me/security");
+
+    for (Runnable save :
+        List.<Runnable>of(
+            () -> cache.saveRequest(boosted, this.response),
+            () ->
+                HtmxAwareRedirects.saveCurrentPageOfHtmxRequest(fromPage, this.response, cache))) {
+      save.run();
+      String url = cache.getRequest(boosted, this.response).getRedirectUrl();
+      MockHttpServletRequest redirected = page(URI.create(url).getPath());
+      redirected.addHeader("sec-fetch-dest", "document");
+
+      HttpServletRequest replayed = cache.getMatchingRequest(redirected, this.response);
+      assertNull(replayed.getHeader("Sec-Fetch-Dest"));
+      cache.saveRequest(replayed, this.response);
+
+      assertEquals(url, cache.getRequest(replayed, this.response).getRedirectUrl());
+      cache.removeRequest(replayed, this.response);
+    }
   }
 
   @Test
