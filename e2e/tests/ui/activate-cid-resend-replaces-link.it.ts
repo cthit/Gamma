@@ -75,7 +75,7 @@ test("given a pending activation when requesting activation again then only the 
   });
 
   await page.goto(secondLink, { timeout: 30000 });
-  await expect(page.getByText("Finish setting up your account")).toBeVisible({
-    timeout: 10000,
-  });
+  await expect(
+    page.getByRole("heading", { name: "Create your account" }),
+  ).toBeVisible({ timeout: 10000 });
 });
