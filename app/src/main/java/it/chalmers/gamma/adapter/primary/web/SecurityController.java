@@ -3,15 +3,21 @@ package it.chalmers.gamma.adapter.primary.web;
 import it.chalmers.gamma.adapter.primary.web.PendingRecoveryKey.Purpose;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade.LastSignInMethodException;
+import it.chalmers.gamma.app.signin.SignInMethodsFacade.NotLastPasskeyException;
+import it.chalmers.gamma.app.signin.SignInMethodsFacade.PasswordUnavailableException;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade.RecoveryKeyRequiredException;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade.RecoveryKeyUnavailableException;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade.TotpUnavailableException;
 import it.chalmers.gamma.app.signin.TotpCodes;
+import it.chalmers.gamma.app.signin.domain.Passkey;
 import it.chalmers.gamma.app.signin.domain.TotpSecret;
+import it.chalmers.gamma.app.user.domain.UnencryptedPassword.UnencryptedPasswordValidator;
+import it.chalmers.gamma.app.validation.FailedValidation;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import it.chalmers.gamma.security.signin.CurrentSignIn;
 import it.chalmers.gamma.security.signin.SignInFactors;
+import it.chalmers.gamma.security.signin.TrustedBrowsers;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -33,6 +39,9 @@ public class SecurityController {
 
   private static final String PAGE = "/me/security";
 
+  /** Where a user who isn't an admin replaces their last passkey with a password. */
+  private static final String REPLACE_LAST_PASSKEY = "/passkeys/replace-with-password";
+
   private static final Map<String, String> DONE_MESSAGES =
       Map.ofEntries(
           Map.entry("passkey-added", "The passkey was added. You sign in with passkeys only."),
@@ -48,9 +57,6 @@ public class SecurityController {
 
   private static final Map<String, String> ERROR_MESSAGES =
       Map.ofEntries(
-          Map.entry(
-              "last-passkey",
-              "You can't remove your only passkey, since you would have no way to sign in."),
           Map.entry("no-passkey", "Add a passkey before removing your password."),
           Map.entry(
               "totp-unavailable",
@@ -64,10 +70,15 @@ public class SecurityController {
 
   private final SignInMethodsFacade signInMethodsFacade;
   private final CurrentSignIn currentSignIn;
+  private final TrustedBrowsers trustedBrowsers;
 
-  public SecurityController(SignInMethodsFacade signInMethodsFacade, CurrentSignIn currentSignIn) {
+  public SecurityController(
+      SignInMethodsFacade signInMethodsFacade,
+      CurrentSignIn currentSignIn,
+      TrustedBrowsers trustedBrowsers) {
     this.signInMethodsFacade = signInMethodsFacade;
     this.currentSignIn = currentSignIn;
+    this.trustedBrowsers = trustedBrowsers;
   }
 
   @GetMapping(PAGE)
@@ -78,16 +89,7 @@ public class SecurityController {
     ModelAndView mv = page("pages/security", htmxRequest);
     SignInMethodsFacade.SignInMethodsDTO methods = this.signInMethodsFacade.getMine();
     mv.addObject("methods", methods);
-    mv.addObject(
-        "passkeys",
-        methods.passkeys().stream()
-            .map(passkey ->
-                new PasskeyView(
-                    passkey.credentialId(),
-                    passkey.label(),
-                    format(passkey.created(), DATE),
-                    format(passkey.lastUsed(), DATE_TIME)))
-            .toList());
+    mv.addObject("passkeys", methods.passkeys().stream().map(SecurityController::view).toList());
     mv.addObject("recoveryKeyCreated", format(methods.recoveryKeyCreatedAt(), DATE));
     mv.addObject("doneMessage", done == null ? null : DONE_MESSAGES.get(done));
     mv.addObject("errorMessage", error == null ? null : ERROR_MESSAGES.get(error));
@@ -102,8 +104,59 @@ public class SecurityController {
     try {
       this.signInMethodsFacade.removePasskey(credentialId);
     } catch (LastSignInMethodException e) {
-      return redirect("?error=last-passkey");
+      return redirect(REPLACE_LAST_PASSKEY);
     }
+    return signedOutAfterChange(request, response);
+  }
+
+  @GetMapping(PAGE + REPLACE_LAST_PASSKEY)
+  public ModelAndView getReplaceLastPasskey(
+      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest,
+      @RequestParam(value = "error", required = false) String error) {
+    SignInMethodsFacade.SignInMethodsDTO methods = this.signInMethodsFacade.getMine();
+    if (methods.isAdmin() || methods.passkeys().size() != 1) {
+      return redirect("");
+    }
+
+    ModelAndView mv = page("pages/security-replace-passkey", htmxRequest);
+    mv.addObject("passkey", view(methods.passkeys().getFirst()));
+    mv.addObject("cid", signedInUser().map(user -> user.gammaUser().cid().value()).orElse(""));
+    mv.addObject("passwordInvalid", "password-invalid".equals(error));
+    mv.addObject("passwordsDontMatch", "passwords-dont-match".equals(error));
+    return mv;
+  }
+
+  @PostMapping(PAGE + REPLACE_LAST_PASSKEY)
+  public ModelAndView replaceLastPasskey(
+      @RequestParam("credentialId") String credentialId,
+      @RequestParam("newPassword") String newPassword,
+      @RequestParam("confirmPassword") String confirmPassword,
+      HttpServletRequest request,
+      HttpServletResponse response) {
+    if (new UnencryptedPasswordValidator().validate(newPassword) instanceof FailedValidation) {
+      return redirect(REPLACE_LAST_PASSKEY + "?error=password-invalid");
+    }
+    if (!newPassword.equals(confirmPassword)) {
+      return redirect(REPLACE_LAST_PASSKEY + "?error=passwords-dont-match");
+    }
+    Optional<UserAuthentication> user = signedInUser();
+    if (user.isEmpty()) {
+      return redirect("");
+    }
+
+    Instant changedAt;
+    try {
+      changedAt =
+          this.signInMethodsFacade.replaceLastPasskeyWithPassword(credentialId, newPassword);
+    } catch (NotLastPasskeyException | PasswordUnavailableException e) {
+      return redirect("");
+    }
+
+    // Signing in with the password asks for a code mailed to the stored email, which may be an
+    // address the user can't read anymore. They just signed in with their passkey, which proves
+    // more than such a code does, so this browser isn't asked and they can still change their
+    // email.
+    this.trustedBrowsers.trust(request, response, user.get().gammaUser().id(), changedAt);
     return signedOutAfterChange(request, response);
   }
 
@@ -143,10 +196,7 @@ public class SecurityController {
       return totpUnavailable(session);
     }
 
-    String cid = "";
-    if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication user) {
-      cid = user.gammaUser().cid().value();
-    }
+    String cid = signedInUser().map(user -> user.gammaUser().cid().value()).orElse("");
 
     String otpauthUri = TotpCodes.otpauthUri(pending.get().secret(), cid);
 
@@ -392,6 +442,20 @@ public class SecurityController {
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
   public record PasskeyView(String credentialId, String label, String added, String lastUsed) {}
+
+  private static PasskeyView view(Passkey passkey) {
+    return new PasskeyView(
+        passkey.credentialId(),
+        passkey.label(),
+        format(passkey.created(), DATE),
+        format(passkey.lastUsed(), DATE_TIME));
+  }
+
+  private static Optional<UserAuthentication> signedInUser() {
+    return AuthenticationExtractor.getAuthentication() instanceof UserAuthentication user
+        ? Optional.of(user)
+        : Optional.empty();
+  }
 
   private static String format(Instant instant, DateTimeFormatter formatter) {
     return instant == null ? "" : formatter.format(instant.atZone(ZONE));
