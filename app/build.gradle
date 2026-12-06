@@ -1,8 +1,8 @@
 plugins {
     id "java"
-    id "com.diffplug.spotless" version "8.11.0"
+    id "com.diffplug.spotless" version "8.12.0"
     id "io.spring.dependency-management" version "1.1.7"
-    id 'org.springframework.boot' version '4.1.2'
+    id 'org.springframework.boot' version '4.2.0'
 }
 
 repositories {
@@ -31,7 +31,7 @@ dependencies {
             "io.soabase.record-builder:record-builder-core:53",
 
             // Used to handle SQL specific errors
-            "org.postgresql:postgresql:42.7.14",
+            "org.postgresql:postgresql:42.7.15",
 
             // Spring Boot
             "org.springframework.boot:spring-boot-starter-data-jpa",
@@ -75,11 +75,11 @@ dependencies {
             "org.springframework.boot:spring-boot-starter-thymeleaf",
 
             // Thymeleaf
-            "org.thymeleaf.extras:thymeleaf-extras-springsecurity6:3.1.5.RELEASE",
+            "org.thymeleaf.extras:thymeleaf-extras-springsecurity6:3.1.7.RELEASE",
 
             // web dependencies
-            "org.webjars.npm:htmx.org:4.0.1",
-            "org.webjars.npm:hyperscript.org:0.9.93",
+            "org.webjars.npm:htmx.org:4.0.2",
+            "org.webjars.npm:hyperscript.org:0.9.94",
             "org.webjars.npm:sortablejs:1.15.7"
     )
 }
@@ -89,14 +89,8 @@ tasks.withType(Test).configureEach {
 }
 
 tasks.named("bootBuildImage") {
-    builder = "paketobuildpacks/builder-noble-java-tiny:0.0.211"
-    environment = [
-            "BP_JVM_VERSION": "25.*",
-            // Stopgap for CVE-2026-114938 (Java4Shell): disable the vulnerable HotSpot Base64
-            // intrinsic. Remove once the builder ships Liberica JDK 25.0.5.1 or later.
-            "BPE_DELIM_JAVA_TOOL_OPTIONS": " ",
-            "BPE_APPEND_JAVA_TOOL_OPTIONS": "-XX:-UseBASE64Intrinsics",
-    ]
+    builder = "paketobuildpacks/builder-noble-java-tiny:0.0.228"
+    environment = ["BP_JVM_VERSION": "25.*"]
 }
 
 

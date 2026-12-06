@@ -3,7 +3,7 @@ import {
   randomBytes,
   createPublicKey,
   verify,
-  type JsonWebKey,
+  type webcrypto,
 } from "node:crypto";
 import { expect, type Page, type APIRequestContext } from "@playwright/test";
 import { articleByHeading } from "./a11y";
@@ -219,7 +219,7 @@ export async function verifyTokenSignature(
   const keysResponse = await request.get(discovery.jwks_uri);
   expect(keysResponse.status()).toBe(200);
   const { keys } = (await keysResponse.json()) as {
-    keys: (JsonWebKey & { kid: string })[];
+    keys: (webcrypto.JsonWebKey & { kid: string })[];
   };
   const [headerPart, payloadPart, signature] = token.split(".");
   expect(headerPart && payloadPart && signature).toBeTruthy();

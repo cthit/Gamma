@@ -6,13 +6,12 @@ import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -23,7 +22,7 @@ public class GotifyMailService implements MailService {
   private final String gotifyApiKey;
   private final String gotifyURL;
   private final ThrottlingService throttlingService;
-  private final RestTemplate restTemplate;
+  private final RestClient restClient;
 
   public GotifyMailService(
       @Value("${application.gotify.key}") String gotifyApiKey,
@@ -36,7 +35,7 @@ public class GotifyMailService implements MailService {
     SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
     requestFactory.setConnectTimeout(Duration.ofSeconds(5));
     requestFactory.setReadTimeout(Duration.ofSeconds(15));
-    this.restTemplate = new RestTemplate(requestFactory);
+    this.restClient = RestClient.builder().requestFactory(requestFactory).build();
   }
 
   /** Sends mail using Gotify Rest API, see https://github.com/cthit/gotify */
@@ -73,17 +72,19 @@ public class GotifyMailService implements MailService {
   }
 
   private boolean send(String email, String subject, String body) {
-    HttpHeaders headers = new HttpHeaders();
-    headers.add(HttpHeaders.AUTHORIZATION, "pre-shared: " + this.gotifyApiKey);
-    headers.setContentType(MediaType.APPLICATION_JSON);
-
     record Request(String to, String from, String subject, String body) {}
 
     Request request = new Request(email, "no-reply@chalmers.it", subject, body);
 
-    HttpEntity<Request> entity = new HttpEntity<>(request, headers);
     try {
-      this.restTemplate.postForEntity(this.gotifyURL + "/mail", entity, String.class);
+      this.restClient
+          .post()
+          .uri(this.gotifyURL + "/mail")
+          .header(HttpHeaders.AUTHORIZATION, "pre-shared: " + this.gotifyApiKey)
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(request)
+          .retrieve()
+          .toBodilessEntity();
       return true;
     } catch (RestClientException e) {
       LOGGER.error(e.getMessage());

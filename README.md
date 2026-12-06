@@ -3,8 +3,8 @@
 Gamma is a **membership and identity management system** built for [Chalmers IT student division](https://chalmers.it). It serves as the central directory for members, groups, OAuth2 clients, and API keys.
 
 - **Language:** Java 25
-- **Framework:** Spring Boot 4.0.6
-- **Build:** Gradle 9.5.1 (wrapper)
+- **Framework:** Spring Boot 4.2.0
+- **Build:** Gradle 9.9.3 (wrapper)
 - **Database:** PostgreSQL 16+ with Flyway migrations
 - **Cache/Sessions:** Redis 7+
 - **UI:** Thymeleaf + HTMX, styled by a single hand-written stylesheet (`app/src/main/resources/static/css/main.css`, BEM naming)
