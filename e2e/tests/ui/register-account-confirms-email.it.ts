@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import {
   expect,
   testWithDefaultGamma as test,
@@ -11,11 +12,11 @@ import { login, logout } from "../../helpers/auth";
 import { uniqueCid, uniqueEmail } from "../../helpers/strings";
 import { rowWithText } from "../../helpers/a11y";
 
-test("a mistyped email can be changed before the account is created", async ({
-  page,
-  gamma,
-  env,
-}) => {
+async function openRegistrationLink(
+  page: Page,
+  gamma: { url: string; adminCid?: string; adminPassword?: string },
+  gotify: Parameters<typeof waitForMailLink>[0],
+): Promise<{ cid: string; link: string }> {
   await login(
     page,
     gamma.url,
@@ -38,14 +39,22 @@ test("a mistyped email can be changed before the account is created", async ({
     page.waitForURL("**/email-sent", { timeout: 20000 }),
     page.getByRole("button", { name: "Activate cid" }).click(),
   ]);
-  await page.goto(
-    await waitForMailLink(
-      env.gotify,
-      gamma.url,
-      `${cid}@chalmers.se`,
-      "/register",
-    ),
+  const link = await waitForMailLink(
+    gotify,
+    gamma.url,
+    `${cid}@chalmers.se`,
+    "/register",
   );
+  await page.goto(link);
+  return { cid, link };
+}
+
+test("a mistyped email can be changed before the account is created", async ({
+  page,
+  gamma,
+  env,
+}) => {
+  const { cid } = await openRegistrationLink(page, gamma, env.gotify);
 
   const nick = uniqueCid("nick");
   const password = `${uniqueCid("register")}pw`;
@@ -119,4 +128,39 @@ test("a mistyped email can be changed before the account is created", async ({
   await page.getByRole("button", { name: "Login", exact: true }).click();
   await expect(page.getByText(`Hey, ${nick}!`)).toBeVisible();
   expect(await signInCodeCount(gamma.url, email)).toBe(codesBefore);
+});
+
+test("cancelling a registration deletes what was entered and ends the link", async ({
+  page,
+  gamma,
+  env,
+}) => {
+  const { link } = await openRegistrationLink(page, gamma, env.gotify);
+  const email = uniqueEmail("cancelled");
+  const nick = uniqueCid("nick");
+
+  await page.getByLabel("Non student email", { exact: true }).fill(email);
+  await page.getByLabel("Nick", { exact: true }).fill(nick);
+  await page.getByLabel("First name", { exact: true }).fill("Shared");
+  await page.getByLabel("Last name", { exact: true }).fill("Computer");
+  await page.getByLabel("I accept the user agreement", { exact: true }).check();
+  await Promise.all([
+    page.waitForURL("**/register/confirm-email", { timeout: 15000 }),
+    page.getByRole("button", { name: "Create account" }).click(),
+  ]);
+  await expect(page.getByText(email)).toBeVisible();
+
+  await page.getByRole("button", { name: "Cancel registration" }).click();
+  await expect(page).toHaveURL(/\/activate-cid\?cancelled/);
+  await expect(
+    page.getByText("Your registration was cancelled."),
+  ).toBeVisible();
+
+  // Nothing that was entered can be seen again in this browser, and the link no longer works.
+  await page.goto(`${gamma.url}/register/confirm-email`);
+  await expect(page).toHaveURL(/\/activate-cid$/);
+  await expect(page.getByText(email)).toHaveCount(0);
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: "Bad token" })).toBeVisible();
+  await expect(page.getByText(nick)).toHaveCount(0);
 });

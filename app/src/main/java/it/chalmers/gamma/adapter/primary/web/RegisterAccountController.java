@@ -22,7 +22,6 @@ import jakarta.servlet.http.HttpSession;
 import java.time.Instant;
 import java.time.Year;
 import java.util.Optional;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
@@ -79,8 +78,11 @@ public class RegisterAccountController {
 
   @GetMapping("/activate-cid")
   public ModelAndView getActivateCid(
-      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest) {
-    return createGetActivateCid(htmxRequest, null, null);
+      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest,
+      @RequestParam(value = "cancelled", required = false) String cancelled) {
+    ModelAndView mv = createGetActivateCid(htmxRequest, null, null);
+    mv.addObject("cancelled", cancelled != null);
+    return mv;
   }
 
   @PostMapping("/activate-cid")
@@ -179,7 +181,7 @@ public class RegisterAccountController {
 
     if (!bindingResult.hasErrors()) {
       try {
-        UserCreationFacade.PendingRegistration pending =
+        String id =
             this.userCreationFacade.startRegistration(
                 new UserCreationFacade.NewUserByCode(
                     withPasskey ? null : form.password,
@@ -192,7 +194,10 @@ public class RegisterAccountController {
                 form.code,
                 form.confirmPassword,
                 form.acceptUserAgreement);
-        request.getSession().setAttribute(PENDING_REGISTRATION, pending);
+        // A registration started again replaces the one before it, on the same link.
+        pendingId(request).ifPresent(this.userCreationFacade::discardRegistration);
+        // The session only holds the id. The details are kept apart and expire with the link.
+        request.getSession().setAttribute(PENDING_REGISTRATION, id);
         return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL);
       } catch (UserCreationFacade.SomePropertyNotUniqueRuntimeException e) {
         bindingResult.addError(notUniqueError());
@@ -207,7 +212,7 @@ public class RegisterAccountController {
         bindingResult.addError(
             new ObjectError(
                 "global",
-                "Too many codes have been mailed for this registration today. Try again tomorrow, or contact ita@chalmers.it for help."));
+                "No more codes can be mailed for this registration link. Request a new registration link to try again, or contact ita@chalmers.it for help."));
       }
     }
 
@@ -219,12 +224,11 @@ public class RegisterAccountController {
       @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest,
       @RequestParam(value = "error", required = false) String error,
       @RequestParam(value = "expired", required = false) String expired,
-      @RequestParam(value = "too-many-codes", required = false) String tooManyCodes,
       @RequestParam(value = "too-many-sent", required = false) String tooManySent,
       @RequestParam(value = "resent", required = false) String resent,
       @RequestParam(value = "wait", required = false) String wait,
       HttpServletRequest request) {
-    Optional<UserCreationFacade.PendingRegistration> pending = pending(request);
+    Optional<UserCreationFacade.RegistrationView> pending = pending(request);
     if (pending.isEmpty()) {
       return new ModelAndView("redirect:/activate-cid");
     }
@@ -236,7 +240,6 @@ public class RegisterAccountController {
     mv.addObject("trustedDays", TrustedBrowsers.VALIDITY.toDays());
     mv.addObject("error", error != null);
     mv.addObject("expired", expired != null);
-    mv.addObject("tooManyCodes", tooManyCodes != null);
     mv.addObject("tooManySent", tooManySent != null);
     mv.addObject("resent", resent != null);
     mv.addObject("wait", wait != null);
@@ -250,86 +253,115 @@ public class RegisterAccountController {
       @RequestParam(value = "remember", required = false) String remember,
       HttpServletRequest request,
       HttpServletResponse response) {
-    Optional<UserCreationFacade.PendingRegistration> pending = pending(request);
+    Optional<String> id = pendingId(request);
+    Optional<UserCreationFacade.RegistrationView> pending = id.flatMap(this::view);
     if (pending.isEmpty()) {
+      clearPendingId(request);
       return new ModelAndView("redirect:/activate-cid");
     }
 
     Instant startedAt = Instant.now();
-    UUID userId;
+    UserCreationFacade.Registered registered;
     try {
-      userId = this.userCreationFacade.finishRegistration(pending.get(), code);
+      registered = this.userCreationFacade.finishRegistration(id.get(), code);
     } catch (UserCreationFacade.WrongRegistrationCodeException e) {
       return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL + "?error");
     } catch (UserCreationFacade.RegistrationCodeExpiredException e) {
       return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL + "?expired");
     } catch (UserCreationFacade.TooManyWrongRegistrationCodesException e) {
-      return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL + "?too-many-codes");
-    } catch (UserActivationRepository.TokenNotActivatedRuntimeException e) {
-      clearPending(request);
+      clearPendingId(request);
+      return page(htmxRequest, "register-account/registration-stopped");
+    } catch (UserCreationFacade.RegistrationGoneException
+        | UserActivationRepository.TokenNotActivatedRuntimeException e) {
+      clearPendingId(request);
       return page(htmxRequest, "pages/register-account-token-bad");
     } catch (UserCreationFacade.SomePropertyNotUniqueRuntimeException e) {
       // Someone else took the email or the cid while the code was on its way.
       LOGGER.info("Some property wasn't unique when a user confirmed the email of a new account");
+      clearPendingId(request);
       CreateAccountForm form = formOf(pending.get());
       BindingResult bindingResult = new BeanPropertyBindingResult(form, "form");
       bindingResult.addError(notUniqueError());
       return createGetRegister(htmxRequest, form, bindingResult);
     }
-    clearPending(request);
+    clearPendingId(request);
 
-    if (!pending.get().withPassword()) {
+    if (!registered.withPassword()) {
       this.signInSetupSessions.start(
-          userId, SignInSetupAuthentication.Reason.NEW_ACCOUNT, startedAt, request, response);
+          registered.userId(),
+          SignInSetupAuthentication.Reason.NEW_ACCOUNT,
+          startedAt,
+          request,
+          response);
       return new ModelAndView("redirect:" + SignInSetupSessions.SETUP_URL);
     }
 
     if (remember != null) {
-      this.trustedBrowsers.trust(request, response, new UserId(userId), Instant.now());
+      this.trustedBrowsers.trust(request, response, new UserId(registered.userId()), Instant.now());
     }
     return new ModelAndView("redirect:/login?account-created");
   }
 
   @PostMapping(CONFIRM_EMAIL_URL + "/resend")
   public ModelAndView resendCode(HttpServletRequest request) {
-    Optional<UserCreationFacade.PendingRegistration> pending = pending(request);
-    if (pending.isEmpty()) {
+    Optional<String> id = pendingId(request);
+    if (id.isEmpty()) {
       return new ModelAndView("redirect:/activate-cid");
-    }
-    if (!pending.get().code().canResend(Instant.now())) {
-      return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL + "?wait");
     }
 
     try {
-      request
-          .getSession()
-          .setAttribute(
-              PENDING_REGISTRATION, this.userCreationFacade.resendRegistrationCode(pending.get()));
+      this.userCreationFacade.resendRegistrationCode(id.get());
+    } catch (UserCreationFacade.RegistrationGoneException e) {
+      clearPendingId(request);
+      return new ModelAndView("redirect:/activate-cid");
+    } catch (UserCreationFacade.ResendTooSoonException e) {
+      return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL + "?wait");
     } catch (UserCreationFacade.TooManyRegistrationCodesException e) {
       return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL + "?too-many-sent");
     }
     return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL + "?resent");
   }
 
-  private static Optional<UserCreationFacade.PendingRegistration> pending(
-      HttpServletRequest request) {
+  /** Deletes what was entered, for example on a shared computer. */
+  @PostMapping(CONFIRM_EMAIL_URL + "/cancel")
+  public ModelAndView cancelRegistration(HttpServletRequest request) {
+    cancelPending(request);
+    return new ModelAndView("redirect:/activate-cid?cancelled");
+  }
+
+  private Optional<UserCreationFacade.RegistrationView> pending(HttpServletRequest request) {
+    Optional<UserCreationFacade.RegistrationView> pending = pendingId(request).flatMap(this::view);
+    if (pending.isEmpty()) {
+      clearPendingId(request);
+    }
+    return pending;
+  }
+
+  private Optional<UserCreationFacade.RegistrationView> view(String id) {
+    return this.userCreationFacade.pendingRegistration(id);
+  }
+
+  private void cancelPending(HttpServletRequest request) {
+    pendingId(request).ifPresent(this.userCreationFacade::cancelRegistration);
+    clearPendingId(request);
+  }
+
+  private static Optional<String> pendingId(HttpServletRequest request) {
     HttpSession session = request.getSession(false);
-    if (session != null
-        && session.getAttribute(PENDING_REGISTRATION)
-            instanceof UserCreationFacade.PendingRegistration pending) {
-      return Optional.of(pending);
+    if (session != null && session.getAttribute(PENDING_REGISTRATION) instanceof String id) {
+      return Optional.of(id);
     }
     return Optional.empty();
   }
 
-  private static void clearPending(HttpServletRequest request) {
+  private static void clearPendingId(HttpServletRequest request) {
     HttpSession session = request.getSession(false);
     if (session != null) {
       session.removeAttribute(PENDING_REGISTRATION);
     }
   }
 
-  private static CreateAccountForm formOf(UserCreationFacade.PendingRegistration pending) {
+  private static CreateAccountForm formOf(UserCreationFacade.RegistrationView pending) {
     return new CreateAccountForm(
         pending.token(),
         pending.withPassword() ? SIGN_IN_WITH_PASSWORD : SIGN_IN_WITH_PASSKEY,

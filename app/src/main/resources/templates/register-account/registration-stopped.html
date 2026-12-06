@@ -1,0 +1,19 @@
+<header th:replace="~{common/header-without-nav}"></header>
+<main id="main" class="app__main">
+    <article>
+        <header>
+            <h2>Too many wrong codes</h2>
+        </header>
+        <p>
+            Too many wrong codes were entered, so this registration link has been ended.
+            What you entered has been deleted.
+        </p>
+        <p>
+            Request a new registration link to start over. If you need help, contact
+            <a href="mailto:ita@chalmers.it">ita@chalmers.it</a>.
+        </p>
+        <footer>
+            <a th:href="@{/activate-cid}">Request a new registration link</a>
+        </footer>
+    </article>
+</main>

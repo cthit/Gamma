@@ -1,9 +1,13 @@
 package it.chalmers.gamma.app.user;
 
+import static it.chalmers.gamma.app.Tokens.CharacterTypes.LOWERCASE;
+import static it.chalmers.gamma.app.Tokens.CharacterTypes.NUMBERS;
+import static it.chalmers.gamma.app.Tokens.CharacterTypes.UPPERCASE;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isNotSignedIn;
 
 import it.chalmers.gamma.app.Facade;
+import it.chalmers.gamma.app.Tokens;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.mail.domain.MailService;
@@ -14,10 +18,14 @@ import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationToken;
 import it.chalmers.gamma.app.user.allowlist.AllowListRepository;
 import it.chalmers.gamma.app.user.domain.*;
+import it.chalmers.gamma.app.user.registration.PendingRegistration;
+import it.chalmers.gamma.app.user.registration.PendingRegistration.RegistrationDetails;
+import it.chalmers.gamma.app.user.registration.PendingRegistrationRepository;
 import it.chalmers.gamma.security.TimerBlock;
 import jakarta.transaction.Transactional;
-import java.io.Serializable;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +41,12 @@ public class UserCreationFacade extends Facade {
   /** Codes mailed per registration link and day, so that the link can't flood someone's inbox. */
   public static final int MAX_REGISTRATION_CODES = 5;
 
+  /**
+   * How long a filled in registration waits for its code. The registration link it was filled in
+   * with expires sooner, which also ends it.
+   */
+  public static final Duration REGISTRATION_VALIDITY = Duration.ofMinutes(15);
+
   /** Wrong codes per registration link and day. A guess is right with odds of 1 in a million. */
   public static final int MAX_WRONG_REGISTRATION_CODES = 10;
 
@@ -42,6 +56,7 @@ public class UserCreationFacade extends Facade {
   private final UserRepository userRepository;
   private final ThrottlingService throttlingService;
   private final AllowListRepository allowListRepository;
+  private final PendingRegistrationRepository pendingRegistrations;
   private final PasswordEncoder passwordEncoder;
   private final String baseUrl;
 
@@ -52,6 +67,7 @@ public class UserCreationFacade extends Facade {
       UserRepository userRepository,
       ThrottlingService throttlingService,
       AllowListRepository allowListRepository,
+      PendingRegistrationRepository pendingRegistrations,
       PasswordEncoder passwordEncoder,
       @Value("${application.base-url}") String baseUrl) {
     super(accessGuard);
@@ -60,6 +76,7 @@ public class UserCreationFacade extends Facade {
     this.userRepository = userRepository;
     this.throttlingService = throttlingService;
     this.allowListRepository = allowListRepository;
+    this.pendingRegistrations = pendingRegistrations;
     this.passwordEncoder = passwordEncoder;
     this.baseUrl = baseUrl;
   }
@@ -116,8 +133,10 @@ public class UserCreationFacade extends Facade {
    * account is only created by {@link #finishRegistration} with that code, so that it can't be
    * created with an email its owner can't read. The password is hashed here, so that the pending
    * registration never holds it in plain text.
+   *
+   * @return the id of the pending registration, for the session of the browser that registers
    */
-  public PendingRegistration startRegistration(
+  public String startRegistration(
       NewUserByCode data, String token, String confirmPassword, boolean acceptsUserAgreement)
       throws TooManyRegistrationCodesException {
     this.accessGuard.require(isNotSignedIn());
@@ -146,12 +165,12 @@ public class UserCreationFacade extends Facade {
       throw new SomePropertyNotUniqueRuntimeException();
     }
 
+    SentCode code = sendCode(token, email);
     PasswordHash passwordHash =
         data.password == null
             ? null
             : new PasswordHash(
                 this.passwordEncoder.encode(new UnencryptedPassword(data.password).value()));
-
     RegistrationDetails details =
         new RegistrationDetails(
             data.nick,
@@ -160,30 +179,89 @@ public class UserCreationFacade extends Facade {
             email.value(),
             data.acceptanceYear,
             data.language);
-    return new PendingRegistration(token, details, passwordHash, sendCode(token, email));
+
+    String id = Tokens.generate(64, UPPERCASE, LOWERCASE, NUMBERS);
+    this.pendingRegistrations.save(
+        id,
+        new PendingRegistration(
+            token, details, passwordHash, code, Instant.now().plus(REGISTRATION_VALIDITY)));
+    return id;
+  }
+
+  /**
+   * The registration waiting for its code, or empty if it is gone. One whose registration link has
+   * expired or been used is deleted, since it can't be finished anymore.
+   */
+  public Optional<RegistrationView> pendingRegistration(String id) {
+    this.accessGuard.require(isNotSignedIn());
+
+    return usable(id)
+        .map(pending ->
+            new RegistrationView(pending.token(), pending.details(), pending.withPassword()));
   }
 
   /** Mails a new code for the registration, which replaces the one mailed before. */
-  public PendingRegistration resendRegistrationCode(PendingRegistration pending)
-      throws TooManyRegistrationCodesException {
+  public void resendRegistrationCode(String id)
+      throws TooManyRegistrationCodesException, RegistrationGoneException, ResendTooSoonException {
     this.accessGuard.require(isNotSignedIn());
 
-    return pending.withCode(sendCode(pending.token(), new Email(pending.details().email())));
+    PendingRegistration pending = usable(id).orElseThrow(RegistrationGoneException::new);
+    if (!pending.code().canResend(Instant.now())) {
+      throw new ResendTooSoonException();
+    }
+    this.pendingRegistrations.replaceCode(
+        id, sendCode(pending.token(), new Email(pending.details().email())));
   }
 
-  /** Creates the account of the registration if the code is the one mailed for it. */
-  @Transactional
-  public UUID finishRegistration(PendingRegistration pending, String code)
-      throws WrongRegistrationCodeException,
-          RegistrationCodeExpiredException,
-          TooManyWrongRegistrationCodesException {
+  /** Deletes the registration, when it is replaced by a new one. */
+  public void discardRegistration(String id) {
     this.accessGuard.require(isNotSignedIn());
 
-    String wrongCodesKey =
-        "register-email-code:" + new UserActivationToken(pending.token()).hashed();
+    this.pendingRegistrations.delete(id);
+  }
+
+  /**
+   * Deletes the registration when the user gives it up, and ends its registration link too, so that
+   * nothing entered or left in the browser's history can be used to finish it.
+   */
+  @Transactional
+  public void cancelRegistration(String id) {
+    this.accessGuard.require(isNotSignedIn());
+
+    this.pendingRegistrations.get(id).ifPresent(pending -> endRegistration(id, pending));
+    this.pendingRegistrations.delete(id);
+  }
+
+  private void endRegistration(String id, PendingRegistration pending) {
+    this.pendingRegistrations.delete(id);
+    try {
+      this.userActivationRepository.useToken(new UserActivationToken(pending.token()));
+    } catch (UserActivationRepository.TokenNotActivatedRuntimeException e) {
+      // Already expired or used.
+    }
+  }
+
+  /**
+   * Creates the account of the registration if the code is the one mailed for it, and deletes the
+   * registration. Once too many wrong codes have been entered it can't be finished, so it is
+   * deleted and its registration link ended.
+   */
+  @Transactional
+  public Registered finishRegistration(String id, String code)
+      throws WrongRegistrationCodeException,
+          RegistrationCodeExpiredException,
+          TooManyWrongRegistrationCodesException,
+          RegistrationGoneException {
+    this.accessGuard.require(isNotSignedIn());
+
+    PendingRegistration pending = usable(id).orElseThrow(RegistrationGoneException::new);
+
+    String wrongCodesKey = wrongCodesKey(pending.token());
     // Counted up front, so that concurrent guesses can't get past the limit.
     if (this.throttlingService.count(wrongCodesKey) > MAX_WRONG_REGISTRATION_CODES) {
       this.throttlingService.uncount(wrongCodesKey);
+      // The link can't be finished anymore, so it is ended along with what was entered.
+      endRegistration(id, pending);
       throw new TooManyWrongRegistrationCodesException();
     }
     if (pending.code().isExpired(Instant.now())) {
@@ -194,6 +272,9 @@ public class UserCreationFacade extends Facade {
       throw new WrongRegistrationCodeException();
     }
     this.throttlingService.uncount(wrongCodesKey);
+
+    // The registration can't be used again, whether the account is created or not.
+    this.pendingRegistrations.delete(id);
 
     Cid cid = this.userActivationRepository.useToken(new UserActivationToken(pending.token()));
     UserId userId = UserId.generate();
@@ -219,7 +300,25 @@ public class UserCreationFacade extends Facade {
     this.userActivationRepository.removeActivation(cid);
     this.allowListRepository.remove(cid);
 
-    return userId.value();
+    return new Registered(userId.value(), pending.withPassword());
+  }
+
+  private Optional<PendingRegistration> usable(String id) {
+    if (id == null) {
+      return Optional.empty();
+    }
+    Optional<PendingRegistration> pending = this.pendingRegistrations.get(id);
+    if (pending.isPresent()
+        && !this.userActivationRepository.isTokenValid(
+            new UserActivationToken(pending.get().token()))) {
+      this.pendingRegistrations.delete(id);
+      return Optional.empty();
+    }
+    return pending;
+  }
+
+  private static String wrongCodesKey(String token) {
+    return "register-email-code:" + new UserActivationToken(token).hashed();
   }
 
   private SentCode sendCode(String token, Email email) throws TooManyRegistrationCodesException {
@@ -277,34 +376,10 @@ public class UserCreationFacade extends Facade {
       int acceptanceYear,
       String language) {}
 
-  /** What the registration form gave, apart from the password. */
-  public record RegistrationDetails(
-      String nick,
-      String firstName,
-      String lastName,
-      String email,
-      int acceptanceYear,
-      String language)
-      implements Serializable {}
+  /** A pending registration, as shown to the browser that started it. */
+  public record RegistrationView(String token, RegistrationDetails details, boolean withPassword) {}
 
-  /** A registration that waits for the code mailed to its email. */
-  public record PendingRegistration(
-      String token, RegistrationDetails details, PasswordHash passwordHash, SentCode code)
-      implements Serializable {
-
-    public boolean withPassword() {
-      return this.passwordHash != null;
-    }
-
-    PendingRegistration withCode(SentCode code) {
-      return new PendingRegistration(this.token, this.details, this.passwordHash, code);
-    }
-
-    @Override
-    public String toString() {
-      return "PendingRegistration[code=" + this.code + "]";
-    }
-  }
+  public record Registered(UUID userId, boolean withPassword) {}
 
   public record NewUser(
       String password,
@@ -330,6 +405,11 @@ public class UserCreationFacade extends Facade {
   public static class RegistrationCodeExpiredException extends Exception {}
 
   public static class TooManyWrongRegistrationCodesException extends Exception {}
+
+  /** The registration has been finished or given up, or its registration link has expired. */
+  public static class RegistrationGoneException extends Exception {}
+
+  public static class ResendTooSoonException extends Exception {}
 
   public static class CidNotUniqueException extends Exception {
     public CidNotUniqueException() {

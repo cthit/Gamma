@@ -5,12 +5,9 @@
             <header>
                 <h2>Confirm your email</h2>
             </header>
-            <p class="callout callout--danger" th:if="${tooManyCodes}">
-                Too many wrong codes. Try again tomorrow, or contact
-                <a href="mailto:ita@chalmers.it">ita@chalmers.it</a> for help.
-            </p>
             <p class="callout callout--danger" th:if="${tooManySent}">
-                Too many codes have been mailed for this registration today. Use the latest code you got, or try again tomorrow.
+                No more codes can be mailed for this registration link. Use the latest code you got, or
+                <a th:href="@{/activate-cid}">request a new registration link</a>.
             </p>
             <p class="callout callout--warning" role="status" th:if="${expired}">
                 That code has expired. Send a new code and try again.
@@ -51,6 +48,12 @@
     </form>
     <form th:action="@{/register/confirm-email/resend}" th:method="post">
         <button class="button button--secondary button--small" data-loading-disable>Send a new code</button>
+    </form>
+    <form th:action="@{/register/confirm-email/cancel}" th:method="post">
+        <p>
+            On a shared computer? Cancelling deletes what you entered and ends the registration link.
+        </p>
+        <button class="button button--secondary button--small" data-loading-disable>Cancel registration</button>
     </form>
     <p>
         Didn't get the code, or need help? Contact

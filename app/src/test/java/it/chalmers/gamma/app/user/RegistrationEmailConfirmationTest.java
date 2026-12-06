@@ -8,14 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.mail.domain.MailService;
+import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
-import it.chalmers.gamma.app.user.UserCreationFacade.PendingRegistration;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
 import it.chalmers.gamma.app.user.allowlist.AllowListRepository;
 import it.chalmers.gamma.app.user.domain.Cid;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.PasswordHash;
 import it.chalmers.gamma.app.user.domain.UserRepository;
+import it.chalmers.gamma.app.user.registration.PendingRegistration;
+import it.chalmers.gamma.app.user.registration.PendingRegistrationRepository;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,7 +39,9 @@ class RegistrationEmailConfirmationTest {
   private final List<Object[]> created = new ArrayList<>();
   private final List<String> usedTokens = new ArrayList<>();
   private final Map<String, Long> counts = new HashMap<>();
+  private final Map<String, PendingRegistration> stored = new HashMap<>();
   private Optional<Object> existingAccount = Optional.empty();
+  private boolean tokenValid = true;
   private UserCreationFacade facade;
 
   @BeforeEach
@@ -59,8 +63,12 @@ class RegistrationEmailConfirmationTest {
             UserActivationRepository.class,
             (name, args) ->
                 switch (name) {
-                  case "isTokenValid" -> true;
+                  case "isTokenValid" -> this.tokenValid;
                   case "useToken" -> {
+                    if (!this.tokenValid) {
+                      throw new UserActivationRepository.TokenNotActivatedRuntimeException();
+                    }
+                    this.tokenValid = false;
                     this.usedTokens.add(args[0].toString());
                     yield new Cid("newcid");
                   }
@@ -101,6 +109,29 @@ class RegistrationEmailConfirmationTest {
           }
         };
 
+    PendingRegistrationRepository pendingRegistrations =
+        new PendingRegistrationRepository() {
+          @Override
+          public void save(String id, PendingRegistration pending) {
+            stored.put(id, pending);
+          }
+
+          @Override
+          public Optional<PendingRegistration> get(String id) {
+            return Optional.ofNullable(stored.get(id));
+          }
+
+          @Override
+          public void replaceCode(String id, SentCode code) {
+            stored.computeIfPresent(id, (key, pending) -> pending.withCode(code));
+          }
+
+          @Override
+          public void delete(String id) {
+            stored.remove(id);
+          }
+        };
+
     this.facade =
         new UserCreationFacade(
             new AccessGuard(users, null),
@@ -109,11 +140,12 @@ class RegistrationEmailConfirmationTest {
             users,
             throttling,
             allowList,
+            pendingRegistrations,
             encoder,
             "https://gamma.example.org");
   }
 
-  private PendingRegistration start() throws Exception {
+  private String start() throws Exception {
     return this.facade.startRegistration(
         new UserCreationFacade.NewUserByCode(
             PASSWORD, "newbie", "New", "Person", EMAIL, 2020, "EN"),
@@ -133,48 +165,67 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void theFormOnlyMailsACodeToTheEmailItGave() throws Exception {
-    PendingRegistration pending = start();
+    String id = start();
 
     assertEquals(1, this.mails.size());
     assertEquals(EMAIL, this.mails.getLast()[0]);
     assertEquals(List.of(), this.created);
     assertEquals(List.of(), this.usedTokens);
-    // The pending registration is kept in the session, so it holds no plain text password.
+    // What waits for the code holds no plain text password, and logs nothing personal.
+    PendingRegistration pending = this.stored.get(id);
     assertEquals(new PasswordHash("hashed:" + PASSWORD), pending.passwordHash());
     assertFalse(pending.toString().contains(mailedCode()));
+    assertFalse(pending.toString().contains(EMAIL));
+    assertFalse(pending.details().toString().contains(EMAIL));
+    assertFalse(pending.details().toString().contains("newbie"));
+    // The id handed to the browser's session is not a key to anything else.
+    assertNotEquals(TOKEN, id);
+    assertTrue(id.length() >= 64);
   }
 
   @Test
   void aWrongCodeCreatesNoAccount() throws Exception {
-    PendingRegistration pending = start();
+    String id = start();
     String wrong = mailedCode().equals("000000") ? "111111" : "000000";
 
     assertThrows(
         UserCreationFacade.WrongRegistrationCodeException.class,
-        () -> this.facade.finishRegistration(pending, wrong));
+        () -> this.facade.finishRegistration(id, wrong));
     assertEquals(List.of(), this.created);
     assertEquals(List.of(), this.usedTokens);
+    assertTrue(this.stored.containsKey(id));
   }
 
   @Test
-  void theMailedCodeCreatesTheAccountWithTheConfirmedEmail() throws Exception {
-    PendingRegistration pending = start();
+  void theMailedCodeCreatesTheAccountAndDeletesWhatWasEntered() throws Exception {
+    String id = start();
 
-    this.facade.finishRegistration(pending, mailedCode());
+    UserCreationFacade.Registered registered = this.facade.finishRegistration(id, mailedCode());
 
+    assertTrue(registered.withPassword());
     assertEquals(1, this.created.size());
     GammaUser user = (GammaUser) this.created.getFirst()[0];
     assertEquals(EMAIL, user.extended().email().value());
     assertEquals(new Cid("newcid"), user.cid());
     assertEquals(new PasswordHash("hashed:" + PASSWORD), this.created.getFirst()[1]);
     assertEquals(1, this.usedTokens.size());
+    assertTrue(this.stored.isEmpty());
+    assertThrows(
+        UserCreationFacade.RegistrationGoneException.class,
+        () -> this.facade.finishRegistration(id, mailedCode()));
   }
 
   @Test
   void aNewCodeReplacesTheOldOne() throws Exception {
-    PendingRegistration first = start();
+    String id = start();
     String firstCode = mailedCode();
-    PendingRegistration second = this.facade.resendRegistrationCode(first);
+    // Lets a new code be asked for right away.
+    PendingRegistration pending = this.stored.get(id);
+    this.stored.put(
+        id,
+        pending.withCode(
+            new SentCode(pending.code().code(), pending.code().sentAt().minusSeconds(60))));
+    this.facade.resendRegistrationCode(id);
     String secondCode = mailedCode();
     if (firstCode.equals(secondCode)) {
       return;
@@ -184,55 +235,99 @@ class RegistrationEmailConfirmationTest {
     assertEquals(EMAIL, this.mails.getLast()[0]);
     assertThrows(
         UserCreationFacade.WrongRegistrationCodeException.class,
-        () -> this.facade.finishRegistration(second, firstCode));
-    this.facade.finishRegistration(second, secondCode);
+        () -> this.facade.finishRegistration(id, firstCode));
+    this.facade.finishRegistration(id, secondCode);
     assertEquals(1, this.created.size());
   }
 
   @Test
-  void tooManyWrongCodesStopTheRightOneToo() throws Exception {
-    PendingRegistration pending = start();
+  void aNewCodeCantBeAskedForRightAway() throws Exception {
+    String id = start();
+
+    assertThrows(
+        UserCreationFacade.ResendTooSoonException.class,
+        () -> this.facade.resendRegistrationCode(id));
+    assertEquals(1, this.mails.size());
+  }
+
+  @Test
+  void tooManyWrongCodesDeleteWhatWasEnteredAndEndTheLink() throws Exception {
+    String id = start();
     String code = mailedCode();
     String wrong = code.equals("000000") ? "111111" : "000000";
 
     for (int i = 0; i < UserCreationFacade.MAX_WRONG_REGISTRATION_CODES; i++) {
       assertThrows(
           UserCreationFacade.WrongRegistrationCodeException.class,
-          () -> this.facade.finishRegistration(pending, wrong));
+          () -> this.facade.finishRegistration(id, wrong));
     }
 
     assertThrows(
         UserCreationFacade.TooManyWrongRegistrationCodesException.class,
-        () -> this.facade.finishRegistration(pending, code));
+        () -> this.facade.finishRegistration(id, code));
     assertEquals(List.of(), this.created);
+    assertTrue(this.stored.isEmpty());
+    assertFalse(this.tokenValid);
   }
 
   @Test
   void theCodesMailedPerRegistrationAreLimited() throws Exception {
-    PendingRegistration pending = start();
-    for (int i = 1; i < UserCreationFacade.MAX_REGISTRATION_CODES; i++) {
-      pending = this.facade.resendRegistrationCode(pending);
+    String id = start();
+    for (int i = 1; i <= UserCreationFacade.MAX_REGISTRATION_CODES; i++) {
+      PendingRegistration pending = this.stored.get(id);
+      this.stored.put(
+          id,
+          pending.withCode(
+              new SentCode(pending.code().code(), pending.code().sentAt().minusSeconds(60))));
+      if (i == UserCreationFacade.MAX_REGISTRATION_CODES) {
+        assertThrows(
+            UserCreationFacade.TooManyRegistrationCodesException.class,
+            () -> this.facade.resendRegistrationCode(id));
+      } else {
+        this.facade.resendRegistrationCode(id);
+      }
     }
-    PendingRegistration last = pending;
 
-    assertThrows(
-        UserCreationFacade.TooManyRegistrationCodesException.class,
-        () -> this.facade.resendRegistrationCode(last));
     assertEquals(UserCreationFacade.MAX_REGISTRATION_CODES, this.mails.size());
   }
 
   @Test
-  void anEmailInUseIsRefusedBeforeAnythingIsMailed() {
+  void aRegistrationWhoseLinkExpiredIsDeleted() throws Exception {
+    String id = start();
+    this.tokenValid = false;
+
+    assertEquals(Optional.empty(), this.facade.pendingRegistration(id));
+    assertTrue(this.stored.isEmpty());
+    assertThrows(
+        UserCreationFacade.RegistrationGoneException.class,
+        () -> this.facade.finishRegistration(id, mailedCode()));
+    assertEquals(List.of(), this.created);
+  }
+
+  @Test
+  void cancellingDeletesWhatWasEnteredAndEndsTheLink() throws Exception {
+    String id = start();
+
+    this.facade.cancelRegistration(id);
+
+    assertTrue(this.stored.isEmpty());
+    assertFalse(this.tokenValid);
+    assertEquals(Optional.empty(), this.facade.pendingRegistration(id));
+  }
+
+  @Test
+  void anEmailInUseIsRefusedBeforeAnythingIsMailedOrKept() {
     this.existingAccount = Optional.of(new Object());
 
     assertThrows(UserCreationFacade.SomePropertyNotUniqueRuntimeException.class, this::start);
     assertEquals(List.of(), this.mails);
+    assertTrue(this.stored.isEmpty());
     assertTrue(this.created.isEmpty());
   }
 
   @Test
   void aPasskeyRegistrationHasNoPassword() throws Exception {
-    PendingRegistration pending =
+    String id =
         this.facade.startRegistration(
             new UserCreationFacade.NewUserByCode(
                 null, "newbie", "New", "Person", EMAIL, 2020, "EN"),
@@ -240,10 +335,9 @@ class RegistrationEmailConfirmationTest {
             "",
             true);
 
-    assertFalse(pending.withPassword());
-    this.facade.finishRegistration(pending, mailedCode());
+    UserCreationFacade.Registered registered = this.facade.finishRegistration(id, mailedCode());
+    assertFalse(registered.withPassword());
     assertEquals(null, this.created.getFirst()[1]);
-    assertNotEquals(0, this.created.size());
   }
 
   private interface Handler {

@@ -320,6 +320,8 @@ public class SecurityFiltersConfig {
                 .anonymous()
                 .requestMatchers(HttpMethod.POST, "/register/confirm-email/resend")
                 .anonymous()
+                .requestMatchers(HttpMethod.POST, "/register/confirm-email/cancel")
+                .anonymous()
                 .requestMatchers("/admin-recovery")
                 .anonymous()
                 .requestMatchers(HttpMethod.GET, "/forgot-password")
