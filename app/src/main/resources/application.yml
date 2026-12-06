@@ -57,7 +57,10 @@ server:
   port: "${SERVER_PORT:8081}"
   http2:
     enabled: true
-  forward-headers-strategy: "native"
+  request:
+    header:
+      forwarded:
+        strategy: "web-server"
 logging:
   level:
     root: "${ROOT_DEBUG_LEVEL:INFO}"
