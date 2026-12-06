@@ -58,8 +58,15 @@ public class UserRepositoryAdapter implements UserRepository {
   @Override
   public void create(GammaUser user, UnencryptedPassword password)
       throws CidAlreadyInUseException, EmailAlreadyInUseException {
+    createWithPasswordHash(
+        user, password != null ? new PasswordHash(passwordEncoder.encode(password.value())) : null);
+  }
+
+  @Override
+  public void createWithPasswordHash(GammaUser user, PasswordHash passwordHash)
+      throws CidAlreadyInUseException, EmailAlreadyInUseException {
     try {
-      this.save(toEntity(user, password != null ? password.value() : null));
+      this.save(toEntity(user, passwordHash != null ? passwordHash.value() : null));
     } catch (DataIntegrityViolationException e) {
       PersistenceErrorState state = PersistenceErrorHelper.getState(e);
 
@@ -300,7 +307,7 @@ public class UserRepositoryAdapter implements UserRepository {
     save(userEntity);
   }
 
-  private UserEntity toEntity(GammaUser d, String password) {
+  private UserEntity toEntity(GammaUser d, String passwordHash) {
     UserEntity e = this.repository.findById(d.id().value()).orElse(new UserEntity());
     UserExtended extended = d.extended();
 
@@ -321,8 +328,8 @@ public class UserRepositoryAdapter implements UserRepository {
     e.locked = d.extended().locked();
     e.language = d.language();
 
-    if (password != null) {
-      e.password = passwordEncoder.encode(password);
+    if (passwordHash != null) {
+      e.password = passwordHash;
     }
 
     if (d.extended().avatarUri() != null) {

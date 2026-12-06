@@ -40,7 +40,6 @@ public class EmailSignInCodes extends WrongCodeLimit {
   private final ThrottlingService throttling;
   private final UserRepository userRepository;
   private final MailService mailService;
-  private final SecureRandom random = new SecureRandom();
 
   public EmailSignInCodes(
       ThrottlingService throttling, UserRepository userRepository, MailService mailService) {
@@ -66,8 +65,7 @@ public class EmailSignInCodes extends WrongCodeLimit {
       return Optional.empty();
     }
 
-    String code = "%06d".formatted(this.random.nextInt(1_000_000));
-    Instant sentAt = Instant.now();
+    SentCode sent = SentCode.generate();
     this.mailService.sendSecurityNotification(
         email.get(),
         "Your sign-in code for the IT division of Chalmers",
@@ -82,8 +80,8 @@ public class EmailSignInCodes extends WrongCodeLimit {
 
         If you need help getting into your account, contact ita@chalmers.it.
         """
-            .formatted(user.get().cid().value(), code, VALIDITY.toMinutes()));
-    return Optional.of(new SentCode(code, sentAt));
+            .formatted(user.get().cid().value(), sent.code(), VALIDITY.toMinutes()));
+    return Optional.of(sent);
   }
 
   /** The account's email with most of it hidden, to show which inbox the code was sent to. */
@@ -127,6 +125,13 @@ public class EmailSignInCodes extends WrongCodeLimit {
   }
 
   public record SentCode(String code, Instant sentAt) implements Serializable {
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    /** A new six digit code, sent now. */
+    public static SentCode generate() {
+      return new SentCode("%06d".formatted(RANDOM.nextInt(1_000_000)), Instant.now());
+    }
 
     public boolean isExpired(Instant now) {
       return !now.isBefore(this.sentAt.plus(VALIDITY));

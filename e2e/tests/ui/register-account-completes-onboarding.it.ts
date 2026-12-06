@@ -2,7 +2,7 @@ import {
   expect,
   testWithDefaultGamma as test,
 } from "../../helpers/test-fixtures";
-import { waitForMailLink } from "../../helpers/mail";
+import { waitForMailLink, waitForRegistrationCode } from "../../helpers/mail";
 import { login, logout } from "../../helpers/auth";
 import { uniqueCid, uniqueEmail } from "../../helpers/strings";
 import { rowWithText } from "../../helpers/a11y";
@@ -61,10 +61,9 @@ test("given an allowed cid when completing registration then the new user can si
 
   const password = `${uniqueCid("register")}pw`;
   const nick = uniqueCid("nick");
+  const email = uniqueEmail("newuser");
 
-  await page
-    .getByLabel("Non student email", { exact: true })
-    .fill(uniqueEmail("newuser"));
+  await page.getByLabel("Non student email", { exact: true }).fill(email);
   await page.getByLabel("Nick", { exact: true }).fill(nick);
   await page.getByLabel("First name", { exact: true }).fill("Register");
   await page.getByLabel("Last name", { exact: true }).fill("Tester");
@@ -85,6 +84,21 @@ test("given an allowed cid when completing registration then the new user can si
     .selectOption("EN");
   await page.getByLabel("I accept the user agreement", { exact: true }).check();
 
+  await Promise.all([
+    page.waitForURL("**/register/confirm-email", { timeout: 15000 }),
+    page.getByRole("button", { name: "Create account" }).click(),
+  ]);
+
+  // The account is only created once the email it was given is confirmed.
+  await expect(page.getByText(email)).toBeVisible();
+  await expect(
+    page.getByLabel("Don't ask for an email code on this browser for 30 days", {
+      exact: true,
+    }),
+  ).not.toBeChecked();
+  await page
+    .getByLabel("Six digit code", { exact: true })
+    .fill(await waitForRegistrationCode(gamma.url, email));
   await Promise.all([
     page.waitForURL("**/login?account-created", { timeout: 15000 }),
     page.getByRole("button", { name: "Create account" }).click(),

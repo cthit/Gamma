@@ -7,6 +7,8 @@ import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.mail.domain.MailService;
+import it.chalmers.gamma.app.signin.EmailSignInCodes;
+import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationToken;
@@ -14,22 +16,33 @@ import it.chalmers.gamma.app.user.allowlist.AllowListRepository;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.security.TimerBlock;
 import jakarta.transaction.Transactional;
+import java.io.Serializable;
+import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 @Service
 public class UserCreationFacade extends Facade {
 
   private static final String MAIL_POSTFIX = "chalmers.se";
+
+  /** Codes mailed per registration link and day, so that the link can't flood someone's inbox. */
+  public static final int MAX_REGISTRATION_CODES = 5;
+
+  /** Wrong codes per registration link and day. A guess is right with odds of 1 in a million. */
+  public static final int MAX_WRONG_REGISTRATION_CODES = 10;
+
   private static final Logger LOGGER = LoggerFactory.getLogger(UserCreationFacade.class);
   private final MailService mailService;
   private final UserActivationRepository userActivationRepository;
   private final UserRepository userRepository;
   private final ThrottlingService throttlingService;
   private final AllowListRepository allowListRepository;
+  private final PasswordEncoder passwordEncoder;
   private final String baseUrl;
 
   public UserCreationFacade(
@@ -39,6 +52,7 @@ public class UserCreationFacade extends Facade {
       UserRepository userRepository,
       ThrottlingService throttlingService,
       AllowListRepository allowListRepository,
+      PasswordEncoder passwordEncoder,
       @Value("${application.base-url}") String baseUrl) {
     super(accessGuard);
     this.mailService = mailService;
@@ -46,6 +60,7 @@ public class UserCreationFacade extends Facade {
     this.userRepository = userRepository;
     this.throttlingService = throttlingService;
     this.allowListRepository = allowListRepository;
+    this.passwordEncoder = passwordEncoder;
     this.baseUrl = baseUrl;
   }
 
@@ -96,9 +111,15 @@ public class UserCreationFacade extends Facade {
     }
   }
 
-  @Transactional
-  public UUID createUserWithCode(
-      NewUserByCode data, String token, String confirmPassword, boolean acceptsUserAgreement) {
+  /**
+   * Checks the details given on the registration form and mails a code to the email in them. The
+   * account is only created by {@link #finishRegistration} with that code, so that it can't be
+   * created with an email its owner can't read. The password is hashed here, so that the pending
+   * registration never holds it in plain text.
+   */
+  public PendingRegistration startRegistration(
+      NewUserByCode data, String token, String confirmPassword, boolean acceptsUserAgreement)
+      throws TooManyRegistrationCodesException {
     this.accessGuard.require(isNotSignedIn());
 
     if (data.password != null && !data.password.equals(confirmPassword)) {
@@ -109,21 +130,87 @@ public class UserCreationFacade extends Facade {
       throw new IllegalArgumentException("Must accept user agreement");
     }
 
-    Cid cid = this.userActivationRepository.useToken(new UserActivationToken(token));
+    if (!this.userActivationRepository.isTokenValid(new UserActivationToken(token))) {
+      throw new UserActivationRepository.TokenNotActivatedRuntimeException();
+    }
+
+    // Checks the details the same way as when the account is created.
+    Email email = new Email(data.email);
+    new Nick(data.nick);
+    new FirstName(data.firstName);
+    new LastName(data.lastName);
+    new AcceptanceYear(data.acceptanceYear);
+    Language.valueOf(data.language);
+
+    if (this.userRepository.findId(email).isPresent()) {
+      throw new SomePropertyNotUniqueRuntimeException();
+    }
+
+    PasswordHash passwordHash =
+        data.password == null
+            ? null
+            : new PasswordHash(
+                this.passwordEncoder.encode(new UnencryptedPassword(data.password).value()));
+
+    RegistrationDetails details =
+        new RegistrationDetails(
+            data.nick,
+            data.firstName,
+            data.lastName,
+            email.value(),
+            data.acceptanceYear,
+            data.language);
+    return new PendingRegistration(token, details, passwordHash, sendCode(token, email));
+  }
+
+  /** Mails a new code for the registration, which replaces the one mailed before. */
+  public PendingRegistration resendRegistrationCode(PendingRegistration pending)
+      throws TooManyRegistrationCodesException {
+    this.accessGuard.require(isNotSignedIn());
+
+    return pending.withCode(sendCode(pending.token(), new Email(pending.details().email())));
+  }
+
+  /** Creates the account of the registration if the code is the one mailed for it. */
+  @Transactional
+  public UUID finishRegistration(PendingRegistration pending, String code)
+      throws WrongRegistrationCodeException,
+          RegistrationCodeExpiredException,
+          TooManyWrongRegistrationCodesException {
+    this.accessGuard.require(isNotSignedIn());
+
+    String wrongCodesKey =
+        "register-email-code:" + new UserActivationToken(pending.token()).hashed();
+    // Counted up front, so that concurrent guesses can't get past the limit.
+    if (this.throttlingService.count(wrongCodesKey) > MAX_WRONG_REGISTRATION_CODES) {
+      this.throttlingService.uncount(wrongCodesKey);
+      throw new TooManyWrongRegistrationCodesException();
+    }
+    if (pending.code().isExpired(Instant.now())) {
+      this.throttlingService.uncount(wrongCodesKey);
+      throw new RegistrationCodeExpiredException();
+    }
+    if (!pending.code().matches(code)) {
+      throw new WrongRegistrationCodeException();
+    }
+    this.throttlingService.uncount(wrongCodesKey);
+
+    Cid cid = this.userActivationRepository.useToken(new UserActivationToken(pending.token()));
     UserId userId = UserId.generate();
+    RegistrationDetails details = pending.details();
 
     try {
-      this.userRepository.create(
+      this.userRepository.createWithPasswordHash(
           new GammaUser(
               userId,
               cid,
-              new Nick(data.nick),
-              new FirstName(data.firstName),
-              new LastName(data.lastName),
-              new AcceptanceYear(data.acceptanceYear),
-              Language.valueOf(data.language),
-              new UserExtended(new Email(data.email), 0, false, null)),
-          data.password == null ? null : new UnencryptedPassword(data.password));
+              new Nick(details.nick()),
+              new FirstName(details.firstName()),
+              new LastName(details.lastName()),
+              new AcceptanceYear(details.acceptanceYear()),
+              Language.valueOf(details.language()),
+              new UserExtended(new Email(details.email()), 0, false, null)),
+          pending.passwordHash());
     } catch (UserRepository.CidAlreadyInUseException
         | UserRepository.EmailAlreadyInUseException e) {
       throw new SomePropertyNotUniqueRuntimeException();
@@ -133,6 +220,32 @@ public class UserCreationFacade extends Facade {
     this.allowListRepository.remove(cid);
 
     return userId.value();
+  }
+
+  private SentCode sendCode(String token, Email email) throws TooManyRegistrationCodesException {
+    String key = "register-email-mail:" + new UserActivationToken(token).hashed();
+    if (!this.throttlingService.canProceed(key, MAX_REGISTRATION_CODES)) {
+      LOGGER.info("Throttled the codes mailed for a registration");
+      throw new TooManyRegistrationCodesException();
+    }
+
+    SentCode sent = SentCode.generate();
+    // Not limited per client IP like sendMail, since the limit above already bounds it and many
+    // students register from the same network at the start of a semester.
+    this.mailService.sendSecurityNotification(
+        email.value(),
+        "Confirm your email for the IT division of Chalmers",
+        """
+        Use this code to confirm your email and finish creating your account:
+
+        %s
+
+        The code is valid for %d minutes. Never share it with anyone.
+
+        If you didn't create an account, someone typed your email by mistake and you can ignore this email.
+        """
+            .formatted(sent.code(), EmailSignInCodes.VALIDITY.toMinutes()));
+    return sent;
   }
 
   private void sendEmail(Cid cid, UserActivationToken userActivationToken) {
@@ -164,6 +277,35 @@ public class UserCreationFacade extends Facade {
       int acceptanceYear,
       String language) {}
 
+  /** What the registration form gave, apart from the password. */
+  public record RegistrationDetails(
+      String nick,
+      String firstName,
+      String lastName,
+      String email,
+      int acceptanceYear,
+      String language)
+      implements Serializable {}
+
+  /** A registration that waits for the code mailed to its email. */
+  public record PendingRegistration(
+      String token, RegistrationDetails details, PasswordHash passwordHash, SentCode code)
+      implements Serializable {
+
+    public boolean withPassword() {
+      return this.passwordHash != null;
+    }
+
+    PendingRegistration withCode(SentCode code) {
+      return new PendingRegistration(this.token, this.details, this.passwordHash, code);
+    }
+
+    @Override
+    public String toString() {
+      return "PendingRegistration[code=" + this.code + "]";
+    }
+  }
+
   public record NewUser(
       String password,
       String nick,
@@ -179,6 +321,15 @@ public class UserCreationFacade extends Facade {
       super("Please double check your details");
     }
   }
+
+  /** Too many codes have been mailed for the registration today. */
+  public static class TooManyRegistrationCodesException extends Exception {}
+
+  public static class WrongRegistrationCodeException extends Exception {}
+
+  public static class RegistrationCodeExpiredException extends Exception {}
+
+  public static class TooManyWrongRegistrationCodesException extends Exception {}
 
   public static class CidNotUniqueException extends Exception {
     public CidNotUniqueException() {

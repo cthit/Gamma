@@ -11,17 +11,22 @@ import it.chalmers.gamma.app.user.domain.FirstName.FirstNameValidator;
 import it.chalmers.gamma.app.user.domain.LastName.LastNameValidator;
 import it.chalmers.gamma.app.user.domain.Nick.NickValidator;
 import it.chalmers.gamma.app.user.domain.UnencryptedPassword.UnencryptedPasswordValidator;
+import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.validation.FailedValidation;
 import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
 import it.chalmers.gamma.security.signin.SignInSetupSessions;
+import it.chalmers.gamma.security.signin.TrustedBrowsers;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.time.Instant;
 import java.time.Year;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
+import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
@@ -36,14 +41,18 @@ public class RegisterAccountController {
 
   private final UserCreationFacade userCreationFacade;
   private final SignInSetupSessions signInSetupSessions;
+  private final TrustedBrowsers trustedBrowsers;
 
   private static final Logger LOGGER =
       LoggerFactory.getLogger(RegisterAccountController.class.getName());
 
   public RegisterAccountController(
-      UserCreationFacade userCreationFacade, SignInSetupSessions signInSetupSessions) {
+      UserCreationFacade userCreationFacade,
+      SignInSetupSessions signInSetupSessions,
+      TrustedBrowsers trustedBrowsers) {
     this.userCreationFacade = userCreationFacade;
     this.signInSetupSessions = signInSetupSessions;
+    this.trustedBrowsers = trustedBrowsers;
   }
 
   public ModelAndView createGetActivateCid(
@@ -125,32 +134,30 @@ public class RegisterAccountController {
   @GetMapping("/register")
   public ModelAndView getRegister(
       @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest,
-      @RequestParam(value = "token", required = true) String token) {
+      @RequestParam(value = "token", required = true) String token,
+      HttpServletRequest request) {
     if (!this.userCreationFacade.isValidToken(token)) {
-      ModelAndView mv = new ModelAndView();
-      if (htmxRequest) {
-        mv.setViewName("pages/register-account-token-bad");
-      } else {
-        mv.setViewName("index");
-        mv.addObject("page", "pages/register-account-token-bad");
-      }
-
-      return mv;
+      return page(htmxRequest, "pages/register-account-token-bad");
     }
 
+    // Coming back from the code page to change the email keeps what was entered, but the password.
     CreateAccountForm form =
-        new CreateAccountForm(
-            token,
-            SIGN_IN_WITH_PASSKEY,
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            Year.now().getValue(),
-            "SV",
-            false);
+        pending(request)
+            .filter(pending -> pending.token().equals(token))
+            .map(RegisterAccountController::formOf)
+            .orElseGet(() ->
+                new CreateAccountForm(
+                    token,
+                    SIGN_IN_WITH_PASSKEY,
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    Year.now().getValue(),
+                    "SV",
+                    false));
 
     return createGetRegister(htmxRequest, form, null);
   }
@@ -160,8 +167,7 @@ public class RegisterAccountController {
       @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest,
       CreateAccountForm form,
       BindingResult bindingResult,
-      HttpServletRequest request,
-      HttpServletResponse response) {
+      HttpServletRequest request) {
 
     validateObject(form, bindingResult);
 
@@ -171,12 +177,10 @@ public class RegisterAccountController {
       validatePassword(form.confirmPassword, "confirmPassword", bindingResult);
     }
 
-    UUID userId = null;
-    Instant startedAt = Instant.now();
-    try {
-      if (!bindingResult.hasErrors()) {
-        userId =
-            this.userCreationFacade.createUserWithCode(
+    if (!bindingResult.hasErrors()) {
+      try {
+        UserCreationFacade.PendingRegistration pending =
+            this.userCreationFacade.startRegistration(
                 new UserCreationFacade.NewUserByCode(
                     withPasskey ? null : form.password,
                     form.nick,
@@ -188,34 +192,178 @@ public class RegisterAccountController {
                 form.code,
                 form.confirmPassword,
                 form.acceptUserAgreement);
+        request.getSession().setAttribute(PENDING_REGISTRATION, pending);
+        return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL);
+      } catch (UserCreationFacade.SomePropertyNotUniqueRuntimeException e) {
+        bindingResult.addError(notUniqueError());
+        LOGGER.info(
+            "Some property wasn't unique when a user tried to create an account. More info on debug level...");
+        LOGGER.debug(e.getMessage());
+      } catch (IllegalArgumentException e) {
+        throw new RuntimeException(e);
+      } catch (UserActivationRepository.TokenNotActivatedRuntimeException e) {
+        bindingResult.addError(tokenExpiredError());
+      } catch (UserCreationFacade.TooManyRegistrationCodesException e) {
+        bindingResult.addError(
+            new ObjectError(
+                "global",
+                "Too many codes have been mailed for this registration today. Try again tomorrow, or contact ita@chalmers.it for help."));
       }
-    } catch (UserCreationFacade.SomePropertyNotUniqueRuntimeException e) {
-      bindingResult.addError(
-          new ObjectError(
-              "global",
-              "Please double check what you have entered. Please send an email to ita@chalmers.it if your issues persist."));
-      LOGGER.info(
-          "Some property wasn't unique when a user tried to create an account. More info on debug level...");
-      LOGGER.debug(e.getMessage());
-    } catch (IllegalArgumentException e) {
-      throw new RuntimeException(e);
-    } catch (UserActivationRepository.TokenNotActivatedRuntimeException e) {
-      bindingResult.addError(
-          new ObjectError(
-              "global", "Token not valid anymore. Please request a new registration url."));
     }
 
-    if (bindingResult.hasErrors()) {
+    return createGetRegister(htmxRequest, form, bindingResult);
+  }
+
+  @GetMapping(CONFIRM_EMAIL_URL)
+  public ModelAndView getConfirmEmail(
+      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest,
+      @RequestParam(value = "error", required = false) String error,
+      @RequestParam(value = "expired", required = false) String expired,
+      @RequestParam(value = "too-many-codes", required = false) String tooManyCodes,
+      @RequestParam(value = "too-many-sent", required = false) String tooManySent,
+      @RequestParam(value = "resent", required = false) String resent,
+      @RequestParam(value = "wait", required = false) String wait,
+      HttpServletRequest request) {
+    Optional<UserCreationFacade.PendingRegistration> pending = pending(request);
+    if (pending.isEmpty()) {
+      return new ModelAndView("redirect:/activate-cid");
+    }
+
+    ModelAndView mv = page(htmxRequest, "register-account/confirm-email");
+    mv.addObject("email", pending.get().details().email());
+    mv.addObject("token", pending.get().token());
+    mv.addObject("withPassword", pending.get().withPassword());
+    mv.addObject("trustedDays", TrustedBrowsers.VALIDITY.toDays());
+    mv.addObject("error", error != null);
+    mv.addObject("expired", expired != null);
+    mv.addObject("tooManyCodes", tooManyCodes != null);
+    mv.addObject("tooManySent", tooManySent != null);
+    mv.addObject("resent", resent != null);
+    mv.addObject("wait", wait != null);
+    return mv;
+  }
+
+  @PostMapping(CONFIRM_EMAIL_URL)
+  public ModelAndView confirmEmail(
+      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest,
+      @RequestParam(value = "code", required = false) String code,
+      @RequestParam(value = "remember", required = false) String remember,
+      HttpServletRequest request,
+      HttpServletResponse response) {
+    Optional<UserCreationFacade.PendingRegistration> pending = pending(request);
+    if (pending.isEmpty()) {
+      return new ModelAndView("redirect:/activate-cid");
+    }
+
+    Instant startedAt = Instant.now();
+    UUID userId;
+    try {
+      userId = this.userCreationFacade.finishRegistration(pending.get(), code);
+    } catch (UserCreationFacade.WrongRegistrationCodeException e) {
+      return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL + "?error");
+    } catch (UserCreationFacade.RegistrationCodeExpiredException e) {
+      return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL + "?expired");
+    } catch (UserCreationFacade.TooManyWrongRegistrationCodesException e) {
+      return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL + "?too-many-codes");
+    } catch (UserActivationRepository.TokenNotActivatedRuntimeException e) {
+      clearPending(request);
+      return page(htmxRequest, "pages/register-account-token-bad");
+    } catch (UserCreationFacade.SomePropertyNotUniqueRuntimeException e) {
+      // Someone else took the email or the cid while the code was on its way.
+      LOGGER.info("Some property wasn't unique when a user confirmed the email of a new account");
+      CreateAccountForm form = formOf(pending.get());
+      BindingResult bindingResult = new BeanPropertyBindingResult(form, "form");
+      bindingResult.addError(notUniqueError());
       return createGetRegister(htmxRequest, form, bindingResult);
     }
+    clearPending(request);
 
-    if (withPasskey) {
+    if (!pending.get().withPassword()) {
       this.signInSetupSessions.start(
           userId, SignInSetupAuthentication.Reason.NEW_ACCOUNT, startedAt, request, response);
       return new ModelAndView("redirect:" + SignInSetupSessions.SETUP_URL);
     }
 
+    if (remember != null) {
+      this.trustedBrowsers.trust(request, response, new UserId(userId), Instant.now());
+    }
     return new ModelAndView("redirect:/login?account-created");
+  }
+
+  @PostMapping(CONFIRM_EMAIL_URL + "/resend")
+  public ModelAndView resendCode(HttpServletRequest request) {
+    Optional<UserCreationFacade.PendingRegistration> pending = pending(request);
+    if (pending.isEmpty()) {
+      return new ModelAndView("redirect:/activate-cid");
+    }
+    if (!pending.get().code().canResend(Instant.now())) {
+      return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL + "?wait");
+    }
+
+    try {
+      request
+          .getSession()
+          .setAttribute(
+              PENDING_REGISTRATION, this.userCreationFacade.resendRegistrationCode(pending.get()));
+    } catch (UserCreationFacade.TooManyRegistrationCodesException e) {
+      return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL + "?too-many-sent");
+    }
+    return new ModelAndView("redirect:" + CONFIRM_EMAIL_URL + "?resent");
+  }
+
+  private static Optional<UserCreationFacade.PendingRegistration> pending(
+      HttpServletRequest request) {
+    HttpSession session = request.getSession(false);
+    if (session != null
+        && session.getAttribute(PENDING_REGISTRATION)
+            instanceof UserCreationFacade.PendingRegistration pending) {
+      return Optional.of(pending);
+    }
+    return Optional.empty();
+  }
+
+  private static void clearPending(HttpServletRequest request) {
+    HttpSession session = request.getSession(false);
+    if (session != null) {
+      session.removeAttribute(PENDING_REGISTRATION);
+    }
+  }
+
+  private static CreateAccountForm formOf(UserCreationFacade.PendingRegistration pending) {
+    return new CreateAccountForm(
+        pending.token(),
+        pending.withPassword() ? SIGN_IN_WITH_PASSWORD : SIGN_IN_WITH_PASSKEY,
+        "",
+        "",
+        pending.details().nick(),
+        pending.details().firstName(),
+        pending.details().lastName(),
+        pending.details().email(),
+        pending.details().acceptanceYear(),
+        pending.details().language(),
+        false);
+  }
+
+  private static ObjectError notUniqueError() {
+    return new ObjectError(
+        "global",
+        "Please double check what you have entered. Please send an email to ita@chalmers.it if your issues persist.");
+  }
+
+  private static ObjectError tokenExpiredError() {
+    return new ObjectError(
+        "global", "Token not valid anymore. Please request a new registration url.");
+  }
+
+  private static ModelAndView page(boolean htmxRequest, String name) {
+    ModelAndView mv = new ModelAndView();
+    if (htmxRequest) {
+      mv.setViewName(name);
+    } else {
+      mv.setViewName("index");
+      mv.addObject("page", name);
+    }
+    return mv;
   }
 
   private static void validatePassword(String password, String field, BindingResult bindingResult) {
@@ -223,6 +371,11 @@ public class RegisterAccountController {
       bindingResult.addError(new FieldError("form", field, failed.message()));
     }
   }
+
+  public static final String CONFIRM_EMAIL_URL = "/register/confirm-email";
+
+  private static final String PENDING_REGISTRATION =
+      RegisterAccountController.class.getName() + ".PENDING";
 
   public static final String SIGN_IN_WITH_PASSKEY = "passkey";
 

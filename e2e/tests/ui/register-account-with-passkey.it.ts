@@ -2,7 +2,7 @@ import {
   expect,
   testWithDefaultGamma as test,
 } from "../../helpers/test-fixtures";
-import { waitForMailLink } from "../../helpers/mail";
+import { waitForMailLink, waitForRegistrationCode } from "../../helpers/mail";
 import { login, logout } from "../../helpers/auth";
 import { uniqueCid, uniqueEmail } from "../../helpers/strings";
 import { rowWithText } from "../../helpers/a11y";
@@ -64,10 +64,9 @@ test("a new user who chooses a passkey sets it up right after creating their acc
     ).toBeVisible({ timeout: 10000 });
 
     const nick = uniqueCid("nick");
+    const email = uniqueEmail("newuser");
 
-    await userPage
-      .getByLabel("Non student email", { exact: true })
-      .fill(uniqueEmail("newuser"));
+    await userPage.getByLabel("Non student email", { exact: true }).fill(email);
     await userPage.getByLabel("Nick", { exact: true }).fill(nick);
     await userPage.getByLabel("First name", { exact: true }).fill("Register");
     await userPage.getByLabel("Last name", { exact: true }).fill("Tester");
@@ -79,6 +78,20 @@ test("a new user who chooses a passkey sets it up right after creating their acc
       .getByLabel("I accept the user agreement", { exact: true })
       .check();
 
+    await Promise.all([
+      userPage.waitForURL("**/register/confirm-email", { timeout: 15000 }),
+      userPage.getByRole("button", { name: "Create account" }).click(),
+    ]);
+    // A passkey sign-in never asks for an email code, so there is no browser to remember.
+    await expect(
+      userPage.getByLabel(
+        "Don't ask for an email code on this browser for 30 days",
+        { exact: true },
+      ),
+    ).toHaveCount(0);
+    await userPage
+      .getByLabel("Six digit code", { exact: true })
+      .fill(await waitForRegistrationCode(gamma.url, email));
     await Promise.all([
       userPage.waitForURL("**/sign-in-setup", { timeout: 15000 }),
       userPage.getByRole("button", { name: "Create account" }).click(),
