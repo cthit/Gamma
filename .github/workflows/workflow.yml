@@ -10,13 +10,17 @@ on:
   merge_group:
 
 jobs:
-  build-and-publish:
+  # Runs the pull request's code, so it must never get a write token or secrets.
+  # For pull requests from forks GitHub only grants a read-only token anyway.
+  build:
     runs-on: ubuntu-24.04
     permissions:
-      packages: write
+      contents: read
     steps:
       - uses: actions/checkout@v7
         timeout-minutes: 20
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 25
         uses: actions/setup-java@v6
@@ -33,51 +37,43 @@ jobs:
         run: ./gradlew check
         timeout-minutes: 20
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-        timeout-minutes: 20
-
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@v4
-        timeout-minutes: 20
-        with:
-          registry: ghcr.io
-          username: ${{ github.repository_owner }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract metadata (tags, labels) for Docker
-        id: meta
-        uses: docker/metadata-action@v6
-        timeout-minutes: 20
-        with:
-          images: ghcr.io/${{ github.repository_owner }}/gamma
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
-            type=sha
-            type=edge
-            type=ref,event=pr
-
       - name: Build Docker image
         run: ./gradlew bootBuildImage
         timeout-minutes: 20
 
-      - name: Push docker image
+      - name: Export Docker image
+        run: docker image save app:latest | gzip > gamma-image.tar.gz
+        shell: bash
         timeout-minutes: 20
-        run: |
-          for tag in $(jq -r '.tags | join(" ")' <<< $DOCKER_METADATA_OUTPUT_JSON ); do
-            docker image tag app:latest $tag
-          done
-          docker image push --all-tags ghcr.io/${{ github.repository_owner }}/gamma
 
-  e2e-tests:
-    needs: build-and-publish
-    timeout-minutes: 60
+      - name: Upload Docker image
+        uses: actions/upload-artifact@v7
+        timeout-minutes: 20
+        with:
+          name: gamma-image
+          path: gamma-image.tar.gz
+          if-no-files-found: error
+          # Long enough for "Re-run failed jobs" after a weekend, which reuses
+          # this artifact instead of rebuilding.
+          retention-days: 5
+          compression-level: 0
+          overwrite: true
+
+  e2e-shard:
+    needs: build
+    timeout-minutes: 45
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         timeout-minutes: 20
+        with:
+          persist-credentials: false
 
       - name: Set up JDK for upload storage regression probe
         uses: actions/setup-java@v6
@@ -101,14 +97,17 @@ jobs:
         timeout-minutes: 20
 
       - name: Check code formatting
+        if: matrix.shard == 1
         run: cd e2e && pnpm run format:check
         timeout-minutes: 20
 
       - name: Typecheck E2E
+        if: matrix.shard == 1
         run: cd e2e && pnpm run typecheck
         timeout-minutes: 20
 
       - name: Lint E2E
+        if: matrix.shard == 1
         run: cd e2e && pnpm run lint
         timeout-minutes: 20
 
@@ -116,25 +115,31 @@ jobs:
         run: cd e2e && pnpm exec playwright install --with-deps chromium
         timeout-minutes: 20
 
-      - name: Determine Gamma version
-        id: gamma-version
+      - name: Download Docker image
+        uses: actions/download-artifact@v8
         timeout-minutes: 20
+        with:
+          name: gamma-image
+
+      - name: Load Docker image
+        timeout-minutes: 20
+        shell: bash
         run: |
-          SHA="${{ github.sha }}"
-          echo "version=sha-${SHA:0:7}" >> $GITHUB_OUTPUT
+          gunzip -c gamma-image.tar.gz | docker image load
+          docker image tag app:latest gamma-app:test
 
       - name: Run E2E tests
-        run: make test-e2e GAMMA_VERSION=${{ steps.gamma-version.outputs.version }}
-        # Each test boots fresh Postgres, Redis and Gamma containers (~13-20 s per
-        # test depending on the runner), so 60+ tests can exceed 20 minutes.
-        timeout-minutes: 40
+        run: make test-e2e E2E_ARGS="--shard=${{ matrix.shard }}/4"
+        # Keep one worker per runner: Docker interface churn interrupts Chromium on Linux.
+        # Sharding across 4 runners keeps each shard (~45 isolated tests) well under the timeout.
+        timeout-minutes: 35
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v7
         timeout-minutes: 20
         if: ${{ failure() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: e2e/playwright-report/
           retention-days: 30
 
@@ -143,7 +148,89 @@ jobs:
         timeout-minutes: 20
         if: ${{ failure() }}
         with:
-          name: playwright-test-results
+          name: playwright-test-results-${{ matrix.shard }}
           path: e2e/test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  e2e-tests:
+    needs: [build, e2e-shard]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Verify all E2E shards succeeded
+        if: needs.e2e-shard.result != 'success'
+        run: exit 1
+
+  # Publishes the image that was built and tested above. It never checks out or
+  # runs repository code, and it is skipped for pull requests from forks, where
+  # GITHUB_TOKEN cannot write packages.
+  publish:
+    needs: [build, e2e-tests]
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download Docker image
+        uses: actions/download-artifact@v8
+        timeout-minutes: 20
+        with:
+          name: gamma-image
+
+      - name: Load Docker image
+        run: gunzip -c gamma-image.tar.gz | docker image load
+        shell: bash
+        timeout-minutes: 20
+
+      # Publishing waits for e2e, so an older run (or a re-run of one) can finish
+      # after a newer commit has already published. Only move `edge` if this
+      # commit is still the tip of main.
+      - name: Check whether this commit is still the tip of main
+        id: tip
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          head=$(gh api "repos/$REPO/commits/main" --jq .sha)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "main has moved on to $head; not updating the edge tag"
+            echo "latest=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        timeout-minutes: 20
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (tags, labels) for Docker
+        id: meta
+        uses: docker/metadata-action@v6
+        timeout-minutes: 20
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/gamma
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=sha
+            type=edge,enable=${{ steps.tip.outputs.latest != 'false' }}
+            type=ref,event=pr
+
+      - name: Push docker image
+        timeout-minutes: 20
+        run: |
+          for tag in $(jq -r '.tags | join(" ")' <<< $DOCKER_METADATA_OUTPUT_JSON ); do
+            docker image tag app:latest $tag
+          done
+          docker image push --all-tags ghcr.io/${{ github.repository_owner }}/gamma

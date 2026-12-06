@@ -14,6 +14,14 @@
         <header>
             <h2>Your information</h2>
         </header>
+        <div th:if="${me.recoveryEmailUnverified()}">
+            <h3>Check your email address</h3>
+            <p>
+                An admin recovered your account or changed your email. Make sure the email below is one you can still access.
+                Choose Change email to verify this address or enter a new one if your old student email no longer works.
+            </p>
+            <p>Email recovery stays off until you verify an address and choose to turn it on.</p>
+        </div>
         <dl class="key-value">
             <div class="key-value__row">
                 <dt class="key-value__key">First name</dt>
@@ -54,8 +62,9 @@
         </dl>
         <footer>
             <button class="button button--secondary" th:data-hx-get="@{/me/edit}" data-hx-target="closest article" data-hx-swap="outerHTML" data-loading-disable>Edit</button>
-            <button class="button button--secondary" th:data-hx-get="@{/me/edit-password}" data-hx-target="closest article" data-hx-swap="outerHTML" data-loading-disable>Change password</button>
+            <button class="button button--secondary" th:if="${hasPassword}" th:data-hx-get="@{/me/edit-password}" data-hx-target="closest article" data-hx-swap="outerHTML" data-loading-disable>Change password</button>
             <button class="button button--secondary" th:data-hx-get="@{/me/edit-email}" data-hx-target="closest article" data-hx-swap="outerHTML" data-loading-disable>Change email</button>
+            <a class="button button--secondary" th:href="@{/me/security}">Sign in and security</a>
         </footer>
     </article>
     <article>
@@ -102,14 +111,8 @@
         </header>
         <p>
             Here you can delete your account and prevent further access for clients you have accepted.
-            You have the right to ensure all of your data is removed.
-            Please email <a href="mailto:ita@chalmers.it">ita@chalmers.it</a>, along with:
-        </p>
-        <p>
-            UserId: <span th:text="${me.id()}"></span>
-        </p>
-        <p>
-            Cid: <span th:text="${me.cid()}"></span>
+            Gamma's administrators follow up on erasure of your data with official clients.
+            The next page shows what happens to your data.
         </p>
         <footer>
             <a class="button button--danger" th:href="@{/delete-your-account}">Proceed to deleting your account</a>
