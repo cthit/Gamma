@@ -3,6 +3,7 @@ package it.chalmers.gamma.security.signin;
 import static org.junit.jupiter.api.Assertions.*;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -52,6 +53,33 @@ class HtmxAwareRedirectsTest {
   }
 
   @Test
+  void aReplayedPageIsSavedAgainWhenTheNextSignInStepIsNeeded() {
+    RequestCache cache = HtmxAwareRedirects.requestCache();
+    MockHttpServletRequest boosted = htmx("GET", "/my-clients");
+    boosted.addHeader("hx-boosted", "true");
+    MockHttpServletRequest fromPage = htmx("POST", "/me/edit-password");
+    fromPage.addHeader("hx-current-url", "https://gamma.test/me/security");
+
+    for (Runnable save :
+        List.<Runnable>of(
+            () -> cache.saveRequest(boosted, this.response),
+            () ->
+                HtmxAwareRedirects.saveCurrentPageOfHtmxRequest(fromPage, this.response, cache))) {
+      save.run();
+      String url = cache.getRequest(boosted, this.response).getRedirectUrl();
+      MockHttpServletRequest redirected = page(URI.create(url).getPath());
+      redirected.addHeader("sec-fetch-dest", "document");
+
+      HttpServletRequest replayed = cache.getMatchingRequest(redirected, this.response);
+      assertNull(replayed.getHeader("Sec-Fetch-Dest"));
+      cache.saveRequest(replayed, this.response);
+
+      assertEquals(url, cache.getRequest(replayed, this.response).getRedirectUrl());
+      cache.removeRequest(replayed, this.response);
+    }
+  }
+
+  @Test
   void htmxRequestsForFragmentsAreNotSaved() {
     RequestCache cache = HtmxAwareRedirects.requestCache();
     MockHttpServletRequest request = htmx("GET", "/me/edit-password");
@@ -59,6 +87,30 @@ class HtmxAwareRedirectsTest {
     cache.saveRequest(request, this.response);
 
     assertNull(cache.getRequest(request, this.response));
+  }
+
+  @Test
+  void iconsTheBrowserFetchesOnItsOwnAreNotSaved() {
+    RequestCache cache = HtmxAwareRedirects.requestCache();
+    for (String path : List.of("/favicon.ico", "/apple-touch-icon-precomposed.png")) {
+      MockHttpServletRequest request = page(path);
+
+      cache.saveRequest(request, this.response);
+
+      assertNull(cache.getRequest(request, this.response), path);
+    }
+
+    MockHttpServletRequest image = page("/some-image");
+    image.addHeader("sec-fetch-dest", "image");
+    cache.saveRequest(image, this.response);
+    assertNull(cache.getRequest(image, this.response));
+
+    MockHttpServletRequest navigation = page("/my-clients");
+    navigation.addHeader("sec-fetch-dest", "document");
+    cache.saveRequest(navigation, this.response);
+    assertEquals(
+        "https://gamma.test/my-clients",
+        cache.getRequest(navigation, this.response).getRedirectUrl());
   }
 
   @Test
@@ -109,6 +161,8 @@ class HtmxAwareRedirectsTest {
     // HTTP/2 and most proxies send header names in lower case.
     request.addHeader("hx-request", "true");
     request.addHeader("hx-target", "main");
+    // Browsers send this on every XHR, which htmx uses.
+    request.addHeader("sec-fetch-dest", "empty");
     return request;
   }
 
