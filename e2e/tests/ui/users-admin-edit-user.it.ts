@@ -1,7 +1,7 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { uniqueCid } from "../../helpers/strings";
-import { articleByHeading, rowWithText } from "../../helpers/a11y";
+import { articleByHeading, personWithText } from "../../helpers/a11y";
 
 test("given an admin user when editing another user then updated details are shown", async ({
   page,
@@ -19,9 +19,7 @@ test("given an admin user when editing another user then updated details are sho
   const updatedFirstName = uniqueCid("first");
 
   await page.goto(`${gamma.url}/users`, { timeout: 30000 });
-  await rowWithText(page, "jhalpert")
-    .getByRole("link", { name: "Details" })
-    .click();
+  await personWithText(page, "jhalpert").getByRole("link").first().click();
 
   await expect(page.getByText("User details")).toBeVisible({
     timeout: 10000,

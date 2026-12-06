@@ -1,28 +1,27 @@
 <header th:replace="~{common/header}"></header>
-<main id="main" class="app__main">
-    <div class="toolbar">
-        <h2 class="toolbar__title" id="page-title">Groups</h2>
-        <a class="button" th:if="${isAdmin}" href="/groups/create">
-            <span class="icon icon--plus" aria-hidden="true"></span>
-            Create group
-        </a>
+<main id="main" class="app__main app__main--yearbook">
+    <div class="pagehead">
+        <h2 class="pagehead__title" id="page-title">Groups</h2>
+        <nav class="tabs" aria-label="Types">
+            <a th:href="@{/groups}" th:attr="aria-current=${type == null ? 'page' : null}">All</a>
+            <a th:each="tab : ${types}"
+               th:href="@{/groups(type=${tab.type()})}"
+               th:text="${tab.label()}"
+               th:attr="aria-current=${tab.type() == type ? 'page' : null}"></a>
+        </nav>
+        <div class="pagehead__admin" th:if="${isAdmin}">
+            <a class="abtn" href="/super-groups/create">
+                <span class="icon icon--plus" aria-hidden="true"></span>
+                New super group
+            </a>
+            <a class="abtn" href="/groups/create">
+                <span class="icon icon--plus" aria-hidden="true"></span>
+                New group
+            </a>
+        </div>
     </div>
-    <table class="table" aria-labelledby="page-title">
-        <thead>
-        <tr>
-            <th>Name</th>
-            <th>Super group</th>
-            <th>Details</th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr th:each="group : ${groups}">
-            <td th:text="${group.prettyName()}"></td>
-            <td th:text="${group.superGroup().prettyName()}"></td>
-            <td>
-                <a th:href="${'/groups/' + group.id}">Details<span class="visually-hidden" th:text="| ${group.prettyName()}|"></span></a>
-            </td>
-        </tr>
-        </tbody>
-    </table>
+
+    <th:block th:replace="~{groups/cards :: cards(cards=${cards}, old=false)}"></th:block>
+
+    <th:block th:replace="~{groups/cards :: cards(cards=${alumniCards}, old=true)}"></th:block>
 </main>

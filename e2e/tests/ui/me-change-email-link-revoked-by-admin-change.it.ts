@@ -1,7 +1,7 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import { waitForMailLink } from "../../helpers/mail";
-import { articleByHeading, rowWithText } from "../../helpers/a11y";
+import { articleByHeading, personWithText } from "../../helpers/a11y";
 
 test("a pending email change can't be confirmed once an admin has changed the email", async ({
   page,
@@ -37,9 +37,7 @@ test("a pending email change can't be confirmed once an admin has changed the em
     "admin",
   );
   await page.goto(`${gamma.url}/users`, { timeout: 30000 });
-  await rowWithText(page, "dschrute")
-    .getByRole("link", { name: "Details" })
-    .click();
+  await personWithText(page, "dschrute").getByRole("link").first().click();
   await page.getByRole("button", { name: "Edit user" }).click();
   await page.getByLabel("Email", { exact: true }).fill(adminEmail);
   await page.getByRole("button", { name: "Save" }).click();

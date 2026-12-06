@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 // Helpers for finding things the way assistive technology does. Tests only use
 // accessible queries (roles, accessible names and labels), see eslint.config.mjs.
@@ -11,6 +11,17 @@ export function articleByHeading(
   return page.getByRole("article").filter({
     has: page.getByRole("heading", { level: 2, name: heading, exact: true }),
   });
+}
+
+/**
+ * The person on the people page (/users) whose entry contains `text`: their
+ * name, nick or cid. Their name is the entry's first link.
+ */
+export function personWithText(page: Page, text: string): Locator {
+  return page
+    .getByRole("list", { name: "People", exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: text });
 }
 
 /** The table row that contains `text`. */
@@ -66,4 +77,20 @@ export async function csrfTokenOf(control: Locator): Promise<string> {
     throw new Error("The form has no CSRF token");
   }
   return token;
+}
+
+/**
+ * Picks a person in a user picker (user-picker.js): types `nick` into the
+ * search box and chooses the match whose nick it is.
+ */
+export async function pickUser(combobox: Locator, nick: string) {
+  await combobox.fill(nick);
+  const page = combobox.page();
+  const name = (await combobox.getAttribute("aria-label")) ?? "User";
+  await page
+    .getByRole("listbox", { name, exact: true })
+    .getByRole("option")
+    .filter({ has: page.getByText(nick, { exact: true }) })
+    .click();
+  await expect(combobox).toHaveValue(nick);
 }

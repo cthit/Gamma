@@ -5,6 +5,7 @@ import static it.chalmers.gamma.app.common.UUIDValidator.isValidUUID;
 
 import it.chalmers.gamma.app.common.PrettyName.PrettyNameValidator;
 import it.chalmers.gamma.app.group.GroupFacade;
+import it.chalmers.gamma.app.group.domain.GroupYears;
 import it.chalmers.gamma.app.group.domain.UnofficialPostName;
 import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.post.PostFacade;
@@ -18,6 +19,8 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.springframework.beans.propertyeditors.StringTrimmerEditor;
 import org.springframework.data.util.Pair;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
@@ -52,11 +55,14 @@ public class GroupsController {
     binder.registerCustomEditor(String.class, new StringTrimmerEditor(true));
   }
 
+  /**
+   * Groups and super groups on one page: a card per super group with the banner and members of its
+   * newest group. Alumni super groups come last, in a smaller grid. {@code ?type=} shows one type.
+   */
   @GetMapping("/groups")
   public ModelAndView getGroups(
-      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest) {
-    List<GroupFacade.GroupDTO> groups = this.groupFacade.getAll();
-
+      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest,
+      @RequestParam(value = "type", required = false) String type) {
     ModelAndView mv = new ModelAndView();
     if (htmxRequest) {
       mv.setViewName("groups/page");
@@ -65,13 +71,104 @@ public class GroupsController {
       mv.addObject("page", "groups/page");
     }
 
+    Map<UUID, List<GroupFacade.GroupWithMembersDTO>> groupsBySuperGroup =
+        this.groupFacade.getAllWithMembers().stream()
+            .collect(Collectors.groupingBy(group -> group.superGroup().id()));
+
+    List<SuperGroupCard> cards =
+        this.superGroupFacade.getAll().stream()
+            .filter(superGroup -> type == null || superGroup.type().equals(type))
+            .map(superGroup -> {
+              List<GroupFacade.GroupWithMembersDTO> groups =
+                  groupsBySuperGroup.getOrDefault(superGroup.id(), List.of());
+              return new SuperGroupCard(superGroup, SuperGroupCard.newest(groups), groups.size());
+            })
+            .sorted(
+                Comparator.comparingInt((SuperGroupCard card) -> typeRank(card.superGroup().type()))
+                    .thenComparing(card -> card.superGroup().prettyName().toLowerCase(Locale.ROOT)))
+            .toList();
+
     mv.addObject(
-        "groups",
-        groups.stream()
-            .sorted(Comparator.comparing(group -> group.prettyName().toLowerCase()))
+        "cards", cards.stream().filter(card -> !isAlumni(card.superGroup().type())).toList());
+    mv.addObject(
+        "alumniCards", cards.stream().filter(card -> isAlumni(card.superGroup().type())).toList());
+    mv.addObject(
+        "types",
+        this.superGroupFacade.getAllTypes().stream()
+            .sorted(
+                Comparator.comparingInt(GroupsController::typeRank)
+                    .thenComparing(t -> t.toLowerCase(Locale.ROOT)))
+            .map(t -> new TypeTab(t, typeLabel(t)))
             .toList());
+    mv.addObject("type", type);
 
     return mv;
+  }
+
+  /**
+   * A super group on the groups page, with its newest group (by when it was created), or null when
+   * it has no groups yet.
+   */
+  public record SuperGroupCard(
+      SuperGroupFacade.SuperGroupDTO superGroup,
+      GroupFacade.GroupWithMembersDTO latest,
+      int groupCount) {
+
+    static GroupFacade.GroupWithMembersDTO newest(List<GroupFacade.GroupWithMembersDTO> groups) {
+      return groups.stream().max(NEWEST_LAST).orElse(null);
+    }
+
+    /** The people in the newest group, each once, in post order. */
+    public List<UserFacade.UserDTO> people() {
+      if (latest == null) {
+        return List.of();
+      }
+      Map<UUID, UserFacade.UserDTO> people = new LinkedHashMap<>();
+      latest
+          .groupMembers()
+          .forEach(member -> people.putIfAbsent(member.user().id(), member.user()));
+      return List.copyOf(people.values());
+    }
+  }
+
+  /**
+   * Orders groups oldest first: by their first year, then by when they were created. A group
+   * without years counts as being from the year it was created, so a group added afterwards for an
+   * earlier year still sorts before the newer ones.
+   */
+  public static final Comparator<GroupFacade.GroupWithMembersDTO> NEWEST_LAST =
+      Comparator.comparingInt((GroupFacade.GroupWithMembersDTO group) ->
+              GroupFacade.yearOf(group.yearStart(), group.createdAt()))
+          .thenComparing(GroupFacade.GroupWithMembersDTO::createdAt);
+
+  public record TypeTab(String type, String label) {}
+
+  private static boolean isAlumni(String type) {
+    return "alumni".equalsIgnoreCase(type);
+  }
+
+  /** Board first and alumni last; types Gamma doesn't know of go in between. */
+  static int typeRank(String type) {
+    return switch (type.toLowerCase(Locale.ROOT)) {
+      case "board" -> 0;
+      case "committee" -> 1;
+      case "society" -> 2;
+      case "functionaries" -> 3;
+      case "alumni" -> 5;
+      default -> 4;
+    };
+  }
+
+  static String typeLabel(String type) {
+    return switch (type.toLowerCase(Locale.ROOT)) {
+      case "board" -> "Board";
+      case "committee" -> "Committees";
+      case "society" -> "Societies";
+      case "functionaries" -> "Functionaries";
+      case "alumni" -> "Alumni";
+      default ->
+          type.isEmpty() ? type : type.substring(0, 1).toUpperCase(Locale.ROOT) + type.substring(1);
+    };
   }
 
   public record Member(String name, String post, UUID postId, UUID userId) {}
@@ -220,6 +317,11 @@ public class GroupsController {
     @ValidatedWith(PrettyNameValidator.class)
     private String prettyName;
 
+    /** {@link #NO_YEAR}, {@link #ONE_YEAR} or {@link #TWO_YEARS}. */
+    private String yearKind = NO_YEAR;
+
+    private Integer yearStart;
+
     private int version;
     private UUID superGroupId;
     private List<Member> members;
@@ -228,13 +330,58 @@ public class GroupsController {
       this.members = new ArrayList<>();
     }
 
+    public static final String NO_YEAR = "none";
+    public static final String ONE_YEAR = "one";
+    public static final String TWO_YEARS = "two";
+
     public GroupForm(
-        int version, String name, String prettyName, UUID superGroupId, List<Member> members) {
+        int version,
+        String name,
+        String prettyName,
+        String yearKind,
+        Integer yearStart,
+        UUID superGroupId,
+        List<Member> members) {
       this.version = version;
       this.name = name;
       this.prettyName = prettyName;
+      this.yearKind = yearKind;
+      this.yearStart = yearStart;
       this.superGroupId = superGroupId;
       this.members = members;
+    }
+
+    static String kindOf(Integer yearStart, Integer yearEnd) {
+      if (yearStart == null) {
+        return NO_YEAR;
+      }
+      return yearEnd == null ? ONE_YEAR : TWO_YEARS;
+    }
+
+    /** The first year to store, or null when the group has no year. */
+    Integer startYear() {
+      return NO_YEAR.equals(yearKind) ? null : yearStart;
+    }
+
+    /** The second year to store, or null when the group has one year or none. */
+    Integer endYear() {
+      return TWO_YEARS.equals(yearKind) && yearStart != null ? yearStart + 1 : null;
+    }
+
+    public String getYearKind() {
+      return yearKind;
+    }
+
+    public void setYearKind(String yearKind) {
+      this.yearKind = yearKind;
+    }
+
+    public Integer getYearStart() {
+      return yearStart;
+    }
+
+    public void setYearStart(Integer yearStart) {
+      this.yearStart = yearStart;
     }
 
     public int getVersion() {
@@ -340,7 +487,9 @@ public class GroupsController {
           new GroupForm(
               group.get().version(),
               group.get().name(),
-              group.get().prettyName(),
+              group.get().baseName(),
+              GroupForm.kindOf(group.get().yearStart(), group.get().yearEnd()),
+              group.get().yearStart(),
               group.get().superGroup().id(),
               group.get().groupMembers().stream()
                   .map(groupMember ->
@@ -382,6 +531,29 @@ public class GroupsController {
     return mv;
   }
 
+  private void checkYears(GroupForm form, BindingResult bindingResult) {
+    if (!List.of(GroupForm.NO_YEAR, GroupForm.ONE_YEAR, GroupForm.TWO_YEARS)
+        .contains(form.yearKind)) {
+      form.yearKind = GroupForm.NO_YEAR;
+    }
+    if (GroupForm.NO_YEAR.equals(form.yearKind) || bindingResult.hasFieldErrors("yearStart")) {
+      return;
+    }
+    if (form.yearStart == null
+        || form.yearStart < GroupYears.MIN_YEAR
+        || form.yearStart >= GroupYears.MAX_YEAR) {
+      bindingResult.addError(
+          new FieldError(
+              "form",
+              "yearStart",
+              form.yearStart,
+              false,
+              null,
+              null,
+              "Enter a year between " + GroupYears.MIN_YEAR + " and " + (GroupYears.MAX_YEAR - 1)));
+    }
+  }
+
   private void checkForDuplicateEntries(GroupForm form, BindingResult bindingResult) {
     Set<Pair<UUID, UUID>> uniquePairs = new HashSet<>();
     for (int i = 0; i < form.getMembers().size(); i++) {
@@ -413,6 +585,7 @@ public class GroupsController {
 
     validateObject(form, bindingResult);
 
+    checkYears(form, bindingResult);
     checkForDuplicateEntries(form, bindingResult);
 
     if (!bindingResult.hasErrors() && this.groupFacade.groupWithNameAlreadyExists(id, form.name)) {
@@ -428,7 +601,13 @@ public class GroupsController {
     } else {
       this.groupFacade.update(
           new GroupFacade.UpdateGroup(
-              id, form.version, form.name, form.prettyName, form.superGroupId));
+              id,
+              form.version,
+              form.name,
+              form.prettyName,
+              form.startYear(),
+              form.endYear(),
+              form.superGroupId));
 
       this.groupFacade.setMembers(
           id,
@@ -508,11 +687,52 @@ public class GroupsController {
     return mv;
   }
 
+  /**
+   * With {@code ?superGroup=}, the form starts as the next group of that super group: named like
+   * the newest group, for this year, or next year when this year's group exists (in 2026: digIT 26,
+   * or digIT 27 when digIT 26 exists; RevisIT 26/27, or RevisIT 27/28).
+   */
   @GetMapping("/groups/create")
   public ModelAndView getCreateGroup(
-      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest) {
-    return createGetCreateGroup(htmxRequest, null, null);
+      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest,
+      @RequestParam(value = "superGroup", required = false) UUID superGroupId) {
+    GroupForm form = new GroupForm();
+    if (superGroupId != null) {
+      form.superGroupId = superGroupId;
+      this.groupFacade
+          .suggestNext(superGroupId)
+          .ifPresent(suggestion -> {
+            form.name = suggestion.name();
+            form.prettyName = suggestion.prettyName();
+            form.yearKind = GroupForm.kindOf(suggestion.yearStart(), suggestion.yearEnd());
+            form.yearStart = suggestion.yearStart();
+          });
+    }
+    return createGetCreateGroup(htmxRequest, form, null);
   }
+
+  /**
+   * What the create form suggests for a new group in a super group: this year, or next year when
+   * this year's group exists. The form asks again when the admin picks another super group.
+   */
+  @GetMapping("/groups/create/suggestion")
+  @ResponseBody
+  public ResponseEntity<Suggestion> getCreateGroupSuggestion(
+      @RequestParam("superGroup") UUID superGroupId) {
+    Suggestion suggestion =
+        this.groupFacade
+            .suggestNext(superGroupId)
+            .map(next ->
+                new Suggestion(
+                    next.name(),
+                    next.prettyName(),
+                    GroupForm.kindOf(next.yearStart(), next.yearEnd()),
+                    next.yearStart()))
+            .orElse(new Suggestion("", "", GroupForm.NO_YEAR, null));
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(suggestion);
+  }
+
+  public record Suggestion(String name, String prettyName, String yearKind, Integer yearStart) {}
 
   @PostMapping("/groups/create")
   public ModelAndView createGroup(
@@ -522,7 +742,15 @@ public class GroupsController {
 
     validateObject(form, bindingResult);
 
+    checkYears(form, bindingResult);
     checkForDuplicateEntries(form, bindingResult);
+
+    if (!bindingResult.hasErrors()
+        && this.groupFacade.groupWithNameAlreadyExists(null, form.name)) {
+      bindingResult.addError(
+          new FieldError(
+              "form", "name", form.name, true, null, null, "Group with name already exists"));
+    }
 
     if (bindingResult.hasErrors()) {
       return createGetCreateGroup(htmxRequest, form, bindingResult);
@@ -530,7 +758,8 @@ public class GroupsController {
 
     UUID groupId =
         this.groupFacade.create(
-            new GroupFacade.NewGroup(form.name, form.prettyName, form.superGroupId));
+            new GroupFacade.NewGroup(
+                form.name, form.prettyName, form.startYear(), form.endYear(), form.superGroupId));
 
     this.groupFacade.setMembers(
         groupId,
@@ -552,7 +781,9 @@ public class GroupsController {
 
   @PutMapping("/groups/{groupId}/my-posts")
   public ModelAndView updateUnofficialPostNames(
-      @PathVariable("groupId") UUID groupId, MyMembershipsForm myMembershipsForm) {
+      @PathVariable("groupId") UUID groupId,
+      MyMembershipsForm myMembershipsForm,
+      @RequestParam(value = "back", required = false) String back) {
     if (AuthenticationExtractor.getAuthentication()
         instanceof UserAuthentication userAuthentication) {
       UUID myUserId = userAuthentication.gammaUser().id().value();
@@ -561,6 +792,11 @@ public class GroupsController {
         groupFacade.changeUnofficialPostName(
             groupId, UUID.fromString(postId), myUserId, newUnofficialPostName);
       });
+    }
+
+    // Home lets you rename your posts too; send you back there, not to the group.
+    if ("home".equals(back)) {
+      return new ModelAndView("redirect:/");
     }
 
     return new ModelAndView("redirect:/groups/" + groupId);

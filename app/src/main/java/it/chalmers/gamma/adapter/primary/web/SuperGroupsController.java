@@ -29,26 +29,10 @@ public class SuperGroupsController {
     this.groupFacade = groupFacade;
   }
 
+  /** Super groups are listed on the groups page, which shows one card per super group. */
   @GetMapping("/super-groups")
-  public ModelAndView getSuperGroups(
-      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest) {
-    List<SuperGroupFacade.SuperGroupDTO> superGroups = this.superGroupFacade.getAll();
-
-    ModelAndView mv = new ModelAndView();
-    if (htmxRequest) {
-      mv.setViewName("pages/super-groups");
-    } else {
-      mv.setViewName("index");
-      mv.addObject("page", "pages/super-groups");
-    }
-
-    mv.addObject(
-        "superGroups",
-        superGroups.stream()
-            .sorted(Comparator.comparing(superGroup -> superGroup.prettyName().toLowerCase()))
-            .toList());
-
-    return mv;
+  public ModelAndView getSuperGroups() {
+    return new ModelAndView("redirect:/groups");
   }
 
   @GetMapping("/super-groups/{id}")
@@ -74,8 +58,15 @@ public class SuperGroupsController {
       mv.addObject("page", "pages/super-group-details");
     }
 
+    List<GroupFacade.GroupWithMembersDTO> groups =
+        this.groupFacade.getAllBySuperGroup(superGroup.get().id()).stream()
+            .sorted(GroupsController.NEWEST_LAST.reversed())
+            .toList();
+
     mv.addObject("superGroup", superGroup.get());
-    mv.addObject("usages", this.groupFacade.getAllBySuperGroup(superGroup.get().id()));
+    mv.addObject("usages", groups);
+    mv.addObject("groups", groups);
+    mv.addObject("latest", groups.isEmpty() ? null : groups.getFirst());
 
     return mv;
   }
@@ -209,7 +200,7 @@ public class SuperGroupsController {
       throw new RuntimeException(e);
     }
 
-    return new ModelAndView("redirect:/super-groups");
+    return new ModelAndView("redirect:/groups");
   }
 
   public record CreateSuperGroupForm(

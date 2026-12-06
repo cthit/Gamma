@@ -269,6 +269,8 @@ public class SecurityFiltersConfig {
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, "/css/**")
                 .permitAll()
+                .requestMatchers(HttpMethod.GET, "/fonts/**")
+                .permitAll()
                 .requestMatchers(HttpMethod.GET, "/webjars/**")
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, "/privacy", "/user-agreement")

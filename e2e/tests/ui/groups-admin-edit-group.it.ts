@@ -2,6 +2,7 @@ import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { uniqueCid, uniqueLabel } from "../../helpers/strings";
 import { articleByHeading } from "../../helpers/a11y";
+import { openCreateGroupForm } from "../../helpers/groups";
 
 test("given an admin user when editing a group then updated group details are shown", async ({
   page,
@@ -20,7 +21,7 @@ test("given an admin user when editing a group then updated group details are sh
   const updatedName = uniqueCid("grp");
   const updatedPrettyName = uniqueLabel("E2E Group Updated");
 
-  await page.goto(`${gamma.url}/groups/create`, { timeout: 30000 });
+  await openCreateGroupForm(page, gamma.url);
   await page.getByLabel("Name", { exact: true }).fill(initialName);
   await page.getByLabel("Pretty name", { exact: true }).fill(initialPrettyName);
 

@@ -120,7 +120,7 @@ const CLIENT_GROUPS = [
   {
     id: "047ac437-a789-4cc5-bb6e-ba50efd7c509",
     name: "digit2025",
-    prettyName: "digIT2025",
+    prettyName: "digIT 25",
     superGroup: {
       enDescription: "",
       id: "364a359a-f9eb-4d81-bb99-25cc5adf176d",
@@ -133,7 +133,7 @@ const CLIENT_GROUPS = [
   {
     id: "1ed91274-13c8-4d6d-ab75-37c9d732b51b",
     name: "prit2026",
-    prettyName: "P.R.I.T.2026",
+    prettyName: "P.R.I.T. 26",
     superGroup: {
       enDescription: "",
       id: "b3bcbbcc-0b93-4c41-a3c7-1792448c6fc1",
@@ -146,7 +146,7 @@ const CLIENT_GROUPS = [
   {
     id: "2abe2264-fd61-4899-ba46-851279d85229",
     name: "digit2026",
-    prettyName: "digIT2026",
+    prettyName: "digIT 26",
     superGroup: {
       enDescription: "",
       id: "aed27030-ad90-4526-855c-1e909b1dcecb",
@@ -159,7 +159,7 @@ const CLIENT_GROUPS = [
   {
     id: "5f26a10c-e668-4ec1-b072-a7dd8f11735c",
     name: "prit2025",
-    prettyName: "P.R.I.T.2025",
+    prettyName: "P.R.I.T. 25",
     superGroup: {
       enDescription: "",
       id: "326807b4-ae68-4626-8382-919a15a8e23c",
@@ -172,7 +172,7 @@ const CLIENT_GROUPS = [
   {
     id: "672db849-8afb-4160-9f12-7f8c1d379fcc",
     name: "drawit2025",
-    prettyName: "DrawIT2025",
+    prettyName: "DrawIT 25",
     superGroup: {
       enDescription: "",
       id: "5a427d4d-adb7-4de7-9c87-a569014c7b58",
@@ -185,7 +185,7 @@ const CLIENT_GROUPS = [
   {
     id: "834651d1-34c1-4bac-b148-6546368a8454",
     name: "styrit2026",
-    prettyName: "styrIT2026",
+    prettyName: "styrIT 26",
     superGroup: {
       enDescription: "",
       id: "2157ee72-04cd-4029-8d57-77142d3ef5fa",
@@ -198,7 +198,7 @@ const CLIENT_GROUPS = [
   {
     id: "9b239de9-88a3-4992-96d1-b8dea2a637ec",
     name: "drawit2026",
-    prettyName: "DrawIT2026",
+    prettyName: "DrawIT 26",
     superGroup: {
       enDescription: "",
       id: "b8dbca3a-52e7-4299-9499-e58ec93a0c2c",
@@ -211,7 +211,7 @@ const CLIENT_GROUPS = [
   {
     id: "a2f06d3a-7432-4655-a778-69c9142912f1",
     name: "styrit2025",
-    prettyName: "styrIT2025",
+    prettyName: "styrIT 25",
     superGroup: {
       enDescription: "",
       id: "30c2ee3b-b761-46d0-9029-215a9b484f7a",
@@ -224,7 +224,7 @@ const CLIENT_GROUPS = [
   {
     id: "ee4153d5-830d-445f-acb3-ec09c53e7c0c",
     name: "kandidatmiddagen2026",
-    prettyName: "Kandidatmiddagen2026",
+    prettyName: "Kandidatmiddagen 26",
     superGroup: {
       enDescription: "",
       id: "712e21f5-f3c6-49fc-a9e7-5b7ec3ff31ab",

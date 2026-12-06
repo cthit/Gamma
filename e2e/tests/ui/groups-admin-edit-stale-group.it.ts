@@ -2,6 +2,7 @@ import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { uniqueCid, uniqueLabel } from "../../helpers/strings";
 import { articleByHeading, formValuesOf } from "../../helpers/a11y";
+import { openCreateGroupForm } from "../../helpers/groups";
 
 test("given a group edited in another tab when saving a stale edit then a conflict message is shown", async ({
   page,
@@ -19,7 +20,7 @@ test("given a group edited in another tab when saving a stale edit then a confli
   const stalePrettyName = uniqueLabel("E2E Group Stale");
   const otherTabPrettyName = uniqueLabel("E2E Group Other Tab");
 
-  await page.goto(`${gamma.url}/groups/create`, { timeout: 30000 });
+  await openCreateGroupForm(page, gamma.url);
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page
     .getByLabel("Pretty name", { exact: true })

@@ -1,6 +1,6 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
-import { articleByHeading, rowWithText } from "../../helpers/a11y";
+import { articleByHeading, personWithText } from "../../helpers/a11y";
 
 const lockedMessage =
   "Invalid credentials or locked account due to system migration. Password reset may be needed.";
@@ -24,9 +24,7 @@ test("given an admin when locking a user then the user is signed out and cannot 
     );
 
     await page.goto(`${gamma.url}/users`, { timeout: 30000 });
-    await rowWithText(page, "jhalpert")
-      .getByRole("link", { name: "Details" })
-      .click();
+    await personWithText(page, "jhalpert").getByRole("link").first().click();
 
     const userDetails = articleByHeading(page, "User details");
     await expect(userDetails).toBeVisible({ timeout: 10000 });
@@ -69,9 +67,7 @@ test("given an admin when locking a user then the user is signed out and cannot 
 
     // Admins still see locked users.
     await page.goto(`${gamma.url}/users`, { timeout: 30000 });
-    await rowWithText(page, "jhalpert")
-      .getByRole("link", { name: "Details" })
-      .click();
+    await personWithText(page, "jhalpert").getByRole("link").first().click();
     await articleByHeading(page, "User details")
       .getByRole("button", { name: "Unlock user", exact: true })
       .click();
@@ -100,9 +96,7 @@ test("given an admin when viewing their own user then they cannot lock themselve
   await login(page, gamma.url, adminCid, gamma.adminPassword ?? "", "admin");
 
   await page.goto(`${gamma.url}/users`, { timeout: 30000 });
-  await rowWithText(page, adminCid)
-    .getByRole("link", { name: "Details" })
-    .click();
+  await personWithText(page, adminCid).getByRole("link").first().click();
 
   const userDetails = articleByHeading(page, "User details");
   await expect(
@@ -131,9 +125,7 @@ test("given a signed in user when an admin locks and unlocks them before their n
       "admin",
     );
     await page.goto(`${gamma.url}/users`, { timeout: 30000 });
-    await rowWithText(page, "pbeesly")
-      .getByRole("link", { name: "Details" })
-      .click();
+    await personWithText(page, "pbeesly").getByRole("link").first().click();
 
     const userDetails = articleByHeading(page, "User details");
     page.once("dialog", (dialog) => dialog.accept());

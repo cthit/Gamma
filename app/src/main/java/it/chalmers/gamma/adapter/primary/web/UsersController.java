@@ -4,6 +4,7 @@ import static it.chalmers.gamma.adapter.primary.web.WebValidationHelper.validate
 import static it.chalmers.gamma.app.common.UUIDValidator.isValidUUID;
 
 import it.chalmers.gamma.app.common.Email.EmailValidator;
+import it.chalmers.gamma.app.group.GroupFacade;
 import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade;
 import it.chalmers.gamma.app.user.UserCreationFacade;
@@ -19,10 +20,15 @@ import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Year;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Controller;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
@@ -38,25 +44,31 @@ public class UsersController {
   private final UserGdprTrainingFacade userGdprTrainingFacade;
   private final ImageFacade imageFacade;
   private final SignInMethodsFacade signInMethodsFacade;
+  private final GroupFacade groupFacade;
 
   public UsersController(
+      GroupFacade groupFacade,
       UserFacade userFacade,
       UserCreationFacade userCreationFacade,
       UserGdprTrainingFacade userGdprTrainingFacade,
       ImageFacade imageFacade,
       SignInMethodsFacade signInMethodsFacade) {
     this.signInMethodsFacade = signInMethodsFacade;
+    this.groupFacade = groupFacade;
     this.userFacade = userFacade;
     this.userCreationFacade = userCreationFacade;
     this.userGdprTrainingFacade = userGdprTrainingFacade;
     this.imageFacade = imageFacade;
   }
 
+  /**
+   * Everyone, with the groups they are in now. {@code ?q=} finds people by any mix of first name,
+   * last name, nick and cid (see {@link PeopleSearch}); people.js filters the same way as you type.
+   */
   @GetMapping("/users")
   public ModelAndView getUsers(
-      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest) {
-    List<UserFacade.UserDTO> users = this.userFacade.getAll();
-
+      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest,
+      @RequestParam(value = "q", required = false) String query) {
     ModelAndView mv = new ModelAndView();
     if (htmxRequest) {
       mv.setViewName("users/page");
@@ -65,11 +77,46 @@ public class UsersController {
       mv.addObject("page", "users/page");
     }
 
+    Map<UUID, List<GroupFacade.GroupWithMembersDTO>> currentGroups = new HashMap<>();
+    this.groupFacade.getAllWithMembers().stream()
+        .collect(Collectors.groupingBy(group -> group.superGroup().id()))
+        .values()
+        .stream()
+        .map(groups -> groups.stream().max(GroupsController.NEWEST_LAST).orElseThrow())
+        .filter(group -> !"alumni".equals(group.superGroup().type()))
+        .sorted(Comparator.comparing(group -> group.superGroup().prettyName().toLowerCase()))
+        .forEach(group ->
+            group.groupMembers().stream()
+                .map(member -> member.user().id())
+                .distinct()
+                .forEach(userId ->
+                    currentGroups.computeIfAbsent(userId, id -> new ArrayList<>()).add(group)));
+
     mv.addObject(
-        "users",
-        users.stream().sorted(Comparator.comparing(user -> user.nick().toLowerCase())).toList());
+        "people",
+        this.userFacade.getAll().stream()
+            .sorted(Comparator.comparing(user -> user.nick().toLowerCase()))
+            .map(user -> new Person(user, currentGroups.getOrDefault(user.id(), List.of()), query))
+            .toList());
+    mv.addObject("q", query);
 
     return mv;
+  }
+
+  /**
+   * A person on the people page. {@code shown} is false when they don't match the search, so the
+   * page can hide them and still find them as you edit the search.
+   */
+  public record Person(
+      UserFacade.UserDTO user, List<GroupFacade.GroupWithMembersDTO> groups, boolean shown) {
+    Person(UserFacade.UserDTO user, List<GroupFacade.GroupWithMembersDTO> groups, String query) {
+      this(user, groups, PeopleSearch.matches(user, query));
+    }
+
+    /** What people.js searches: the same fields as {@link PeopleSearch}. */
+    public String searchText() {
+      return user.firstName() + " " + user.lastName() + " " + user.nick() + " " + user.cid();
+    }
   }
 
   public record UserGroup(String text, UUID id) {}
@@ -114,6 +161,8 @@ public class UsersController {
                 .toList());
         mv.addObject("signInMethods", this.signInMethodsFacade.getForUser(u.user().id()));
         mv.addObject("isMe", userAuthenticated.gammaUser().id().value().equals(u.user().id()));
+        addHistory(
+            this.groupFacade, mv, u.user().id(), u.user().firstName() + " " + u.user().lastName());
       } else {
         Optional<UserFacade.UserWithGroupsDTO> user =
             this.userFacade.getWithGroups(UUID.fromString(userId));
@@ -139,10 +188,49 @@ public class UsersController {
                         userGroup.group().prettyName() + " - " + userGroup.post().enName(),
                         userGroup.group().id()))
                 .toList());
+        addHistory(
+            this.groupFacade, mv, u.user().id(), u.user().firstName() + " " + u.user().lastName());
       }
     }
 
     return mv;
+  }
+
+  /** A post someone held in a group. */
+  public record Membership(
+      GroupFacade.GroupWithMembersDTO group, GroupFacade.GroupMemberDTO member) {}
+
+  /** Someone who was in a group together with the person, and the newest such group. */
+  public record Mate(UserFacade.UserDTO user, GroupFacade.GroupWithMembersDTO group) {}
+
+  /** Every group the person has been in, newest first, and the people they were in them with. */
+  /** Adds the person's groups (newest first) and everyone they have been in a group with. */
+  static void addHistory(GroupFacade groupFacade, ModelAndView mv, UUID userId, String fullName) {
+    List<GroupFacade.GroupWithMembersDTO> groups =
+        groupFacade.getAllWithMembers().stream()
+            .filter(
+                group -> group.groupMembers().stream().anyMatch(m -> m.user().id().equals(userId)))
+            .sorted(GroupsController.NEWEST_LAST.reversed())
+            .toList();
+
+    List<Membership> memberships =
+        groups.stream()
+            .flatMap(group ->
+                group.groupMembers().stream()
+                    .filter(member -> member.user().id().equals(userId))
+                    .map(member -> new Membership(group, member)))
+            .toList();
+
+    Map<UUID, Mate> mates = new LinkedHashMap<>();
+    groups.forEach(group ->
+        group.groupMembers().stream()
+            .filter(member -> !member.user().id().equals(userId))
+            .forEach(
+                member -> mates.putIfAbsent(member.user().id(), new Mate(member.user(), group))));
+
+    mv.addObject("fullName", fullName);
+    mv.addObject("memberships", memberships);
+    mv.addObject("mates", List.copyOf(mates.values()));
   }
 
   /** Everything that the user-details/page :: userinfo fragment needs for an admin. */

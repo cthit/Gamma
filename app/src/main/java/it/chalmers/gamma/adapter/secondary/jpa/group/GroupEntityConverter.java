@@ -6,6 +6,7 @@ import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupId;
 import it.chalmers.gamma.app.group.domain.GroupMember;
+import it.chalmers.gamma.app.group.domain.GroupYears;
 import it.chalmers.gamma.app.group.domain.UnofficialPostName;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.user.domain.GammaUser;
@@ -64,9 +65,13 @@ public class GroupEntityConverter {
         entity.getVersion(),
         new Name(entity.name),
         new PrettyName(entity.prettyName),
+        GroupYears.of(
+            entity.yearStart == null ? null : entity.yearStart.intValue(),
+            entity.yearEnd == null ? null : entity.yearEnd.intValue()),
         this.superGroupEntityConverter.toDomain(entity.superGroup),
         members,
         avatarUri,
-        bannerUri);
+        bannerUri,
+        entity.getCreatedAt());
   }
 }

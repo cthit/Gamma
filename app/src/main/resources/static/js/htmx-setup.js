@@ -86,7 +86,7 @@
         evt.stopPropagation();
         input.value = "";
         if (input.form && input.form.id) {
-            document.querySelectorAll('button[form="' + input.form.id + '"]').forEach(function (button) {
+            document.querySelectorAll('button[form="' + input.form.id + '"], #' + CSS.escape(input.form.id) + ' button').forEach(function (button) {
                 button.disabled = true;
             });
         }
@@ -117,7 +117,12 @@
     // announced as the current page (aria-current).
     function markCurrentNavLink() {
         document.querySelectorAll(".app-nav__link").forEach(function (link) {
-            var current = link.origin === window.location.origin && link.pathname === window.location.pathname;
+            // data-nav-match lists path prefixes that also belong to the link,
+            // so /super-groups/<id> marks Groups.
+            var prefixes = (link.dataset.navMatch || "").split(" ").filter(Boolean);
+            var path = window.location.pathname;
+            var current = link.origin === window.location.origin && (link.pathname === path
+                || prefixes.some(function (prefix) { return path === prefix || path.startsWith(prefix + "/"); }));
             if (current) {
                 link.setAttribute("aria-current", "page");
             } else {
@@ -140,3 +145,33 @@
         });
     });
 })();
+
+// Hover preload (hx-preload) sends the fields of the form a boosted link sits in
+// along with the prefetch, typed passwords and tokens included. Links inside
+// forms are still boosted, just not preloaded. Registered after hx-preload, so
+// this runs once its listeners are attached.
+htmx.registerExtension("gamma-no-preload-in-forms", {
+    htmx_after_init: function (elt) {
+        var props = elt._htmx;
+        if (!props || !props.preloadListener || !elt.closest || !elt.closest("form")) return;
+        props.preloadEvents.forEach(function (name) {
+            elt.removeEventListener(name, props.preloadListener);
+        });
+        delete props.preloadListener;
+        delete props.preloadEvents;
+    }
+});
+
+// Safari doesn't focus a button on click. Without this, the field loses focus on
+// mousedown and the Save button, shown only while editing, is gone before the click.
+document.addEventListener("mousedown", function (evt) {
+    if (evt.target.closest && evt.target.closest(".funedit__save")) evt.preventDefault();
+});
+
+// What you searched for stays in this browser only until you sign out.
+document.addEventListener("submit", function (evt) {
+    var form = evt.target;
+    if (form && form.getAttribute && /\/logout$/.test(form.getAttribute("action") || "")) {
+        try { localStorage.removeItem("gamma-search-recent"); } catch (e) { /* no storage */ }
+    }
+}, true);

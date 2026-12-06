@@ -2,7 +2,7 @@ import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import { waitForMail, waitForMailLink } from "../../helpers/mail";
 import { addPasskey, signInWithPasskey } from "../../helpers/passkeys";
-import { articleByHeading, rowWithText } from "../../helpers/a11y";
+import { articleByHeading, personWithText } from "../../helpers/a11y";
 import type { Page } from "@playwright/test";
 
 // The value of the last entry, "Email recovery", in the user's sign-in methods.
@@ -46,9 +46,7 @@ test("an admin changing a user's email turns email recovery off until the user v
       "admin",
     );
     await page.goto(`${gamma.url}/users`);
-    await rowWithText(page, "jhalpert")
-      .getByRole("link", { name: "Details" })
-      .click();
+    await personWithText(page, "jhalpert").getByRole("link").first().click();
     await expect(emailRecoveryValue(page)).toHaveText("Yes");
     await expect(page).toHaveURL(/\/users\/[0-9a-f-]+$/);
     const detailsUrl = page.url();

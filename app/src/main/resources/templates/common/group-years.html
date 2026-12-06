@@ -1,0 +1,31 @@
+<!--/*
+    Year of a group: one year (25), two years (24/25) or none. Used inside a
+    form whose object has yearKind and yearStart. group-years.js shows the
+    second year and the full name as you type.
+*/-->
+<fieldset class="years" th:fragment="groupYears" data-group-years>
+    <legend class="field__label">Year</legend>
+    <div class="years__kinds">
+        <label class="years__kind"><input type="radio" th:field="*{yearKind}" value="one"/>One year</label>
+        <label class="years__kind"><input type="radio" th:field="*{yearKind}" value="two"/>Two years</label>
+        <label class="years__kind"><input type="radio" th:field="*{yearKind}" value="none"/>None</label>
+    </div>
+    <div class="years__range">
+        <label class="visually-hidden" for="yearStart">First year</label>
+        <input class="input years__start"
+               type="number"
+               inputmode="numeric"
+               min="1990"
+               max="2199"
+               th:field="*{yearStart}"
+               th:attr="aria-invalid=${#fields.hasErrors('yearStart') ? 'true' : null},
+                       aria-describedby=${#fields.hasErrors('yearStart') ? 'yearStart-error' : null}"/>
+        <span class="years__end" data-group-years-end aria-hidden="true"></span>
+    </div>
+    <output class="years__name" for="prettyName yearStart" data-group-years-name></output>
+    <small class="field__error"
+           id="yearStart-error"
+           th:if="${#fields.hasErrors('yearStart')}"
+           th:errors="*{yearStart}">
+    </small>
+</fieldset>

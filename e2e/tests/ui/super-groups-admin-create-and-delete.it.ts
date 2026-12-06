@@ -1,7 +1,6 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { uniqueCid, uniqueLabel } from "../../helpers/strings";
-import { rowWithText } from "../../helpers/a11y";
 
 test("given an admin user when creating and deleting a super group then it is removed", async ({
   page,
@@ -53,9 +52,9 @@ test("given an admin user when creating and deleting a super group then it is re
 
   page.once("dialog", async (dialog) => dialog.accept());
   await Promise.all([
-    page.waitForURL("**/super-groups", { timeout: 15000 }),
+    page.waitForURL("**/groups", { timeout: 15000 }),
     page.getByRole("button", { name: "Delete" }).click(),
   ]);
 
-  await expect(rowWithText(page, prettyName)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: prettyName })).toHaveCount(0);
 });

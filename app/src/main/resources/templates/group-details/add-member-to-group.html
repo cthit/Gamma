@@ -1,10 +1,12 @@
 <div class="member-row">
-    <label class="field member-row__field member-row__field--user">
-        <span class="field__label">User</span>
-        <select class="input input--select userId">
+    <div class="field member-row__field member-row__field--user">
+        <span class="field__label" aria-hidden="true">User</span>
+        <!--/* A search box once user-picker.js has run. */-->
+        <select class="input input--select userId" aria-label="User" required data-user-picker>
+            <option value="" selected></option>
             <option th:each="userKey : ${userKeys}" th:value="${userKey}" th:text="${users.get(userKey)}"></option>
         </select>
-    </label>
+    </div>
     <div class="member-row__fields">
         <label class="field member-row__field">
             <span class="field__label">Post</span>

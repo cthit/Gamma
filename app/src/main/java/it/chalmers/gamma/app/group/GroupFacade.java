@@ -6,6 +6,7 @@ import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.group.domain.*;
+import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.post.domain.PostId;
 import it.chalmers.gamma.app.post.domain.PostRepository;
@@ -17,8 +18,14 @@ import it.chalmers.gamma.app.user.domain.Name;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import jakarta.transaction.Transactional;
+import java.time.Instant;
+import java.time.Year;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -57,12 +64,14 @@ public class GroupFacade extends Facade {
             0,
             new Name(newGroup.name),
             new PrettyName(newGroup.prettyName),
+            GroupYears.of(newGroup.yearStart, newGroup.yearEnd),
             this.superGroupRepository
                 .get(new SuperGroupId(newGroup.superGroup))
                 .orElseThrow(SuperGroupNotFoundRuntimeException::new),
             new ArrayList<>(),
             Optional.empty(),
-            Optional.empty());
+            Optional.empty(),
+            Instant.now());
 
     this.groupRepository.save(group);
 
@@ -82,6 +91,7 @@ public class GroupFacade extends Facade {
             .version(updateGroup.version)
             .name(new Name(updateGroup.name))
             .prettyName(new PrettyName(updateGroup.prettyName))
+            .years(GroupYears.of(updateGroup.yearStart, updateGroup.yearEnd))
             .superGroup(
                 this.superGroupRepository
                     .get(new SuperGroupId(updateGroup.superGroup))
@@ -122,30 +132,20 @@ public class GroupFacade extends Facade {
       UUID groupId, UUID postId, UUID userId, String newUnofficialPostName) {
     accessGuard.requireEither(isAdmin(), isMe(new UserId(userId)));
 
-    Group group =
-        this.groupRepository
-            .get(new GroupId(groupId))
-            .orElseThrow(GroupNotFoundRuntimeException::new);
-
-    List<GroupMember> groupMembers = new ArrayList<>(group.groupMembers());
-    boolean found = false;
-    for (int i = 0; i < groupMembers.size() && !found; i++) {
-      GroupMember groupMember = groupMembers.get(i);
-      if (groupMember.user().id().value().equals(userId)
-          && groupMember.post().id().value().equals(postId)) {
-        GroupMember newGroupMember =
-            groupMember.withUnofficialPostName(new UnofficialPostName(newUnofficialPostName));
-        groupMembers.set(i, newGroupMember);
-        found = true;
-      }
+    // Only this membership is written. The group as the signed in user sees it can leave out
+    // members, such as locked users, and saving it whole would remove them.
+    if (this.groupRepository.get(new GroupId(groupId)).isEmpty()) {
+      throw new GroupNotFoundRuntimeException();
     }
-
-    if (!found) {
+    boolean changed =
+        this.groupRepository.changeUnofficialPostName(
+            new GroupId(groupId),
+            new PostId(postId),
+            new UserId(userId),
+            new UnofficialPostName(newUnofficialPostName));
+    if (!changed) {
       throw new PostNotFoundRuntimeException();
     }
-
-    group = group.withGroupMembers(groupMembers);
-    this.groupRepository.save(group);
   }
 
   @Transactional
@@ -173,6 +173,12 @@ public class GroupFacade extends Facade {
     return this.groupRepository.get(new GroupId(groupId)).map(GroupWithMembersDTO::new);
   }
 
+  public List<GroupWithMembersDTO> getAllWithMembers() {
+    accessGuard.require(isSignedIn());
+
+    return this.groupRepository.getAll().stream().map(GroupWithMembersDTO::new).toList();
+  }
+
   public List<GroupDTO> getAll() {
     accessGuard.requireEither(isSignedIn(), isClientApi());
 
@@ -193,10 +199,95 @@ public class GroupFacade extends Facade {
         .toList();
   }
 
-  public record NewGroup(String name, String prettyName, UUID superGroup) {}
+  /**
+   * What a new group in the super group probably looks like: named like its newest group, with the
+   * same kind of years, for this year, or for next year when the super group already has this
+   * year's group. Empty when the super group has no groups yet.
+   */
+  public Optional<NewGroupSuggestion> suggestNext(UUID superGroupId) {
+    accessGuard.require(isAdmin());
+
+    List<Group> groups = this.groupRepository.getAllBySuperGroup(new SuperGroupId(superGroupId));
+    List<GroupYears> taken = groups.stream().flatMap(group -> group.years().stream()).toList();
+    int thisYear = Year.now(SWEDEN).getValue();
+    return groups.stream()
+        .max(
+            Comparator.comparingInt((Group group) ->
+                    yearOf(group.years().map(GroupYears::start).orElse(null), group.createdAt()))
+                .thenComparing(Group::createdAt))
+        .map(latest -> {
+          Optional<GroupYears> next =
+              latest.years().map(like -> suggestedYears(like, taken, thisYear));
+          return new NewGroupSuggestion(
+              next.map(years -> nextName(latest.name().value(), latest.years().get(), years))
+                  .orElse(null),
+              latest.prettyName().value(),
+              next.map(GroupYears::start).orElse(null),
+              next.map(GroupYears::end).orElse(null));
+        });
+  }
+
+  private static final ZoneId SWEDEN = ZoneId.of("Europe/Stockholm");
+
+  /**
+   * Years of the same kind as {@code like} (one year or two) starting this year, or next year when
+   * those are {@code taken}.
+   */
+  static GroupYears suggestedYears(GroupYears like, List<GroupYears> taken, int thisYear) {
+    GroupYears current = like.isSpan() ? GroupYears.span(thisYear) : GroupYears.single(thisYear);
+    return taken.contains(current) ? current.next() : current;
+  }
+
+  /** The year a group is from: its first year, or the year it was created when it has none. */
+  public static int yearOf(Integer yearStart, Instant createdAt) {
+    return yearStart != null ? yearStart : createdAt.atZone(ZoneOffset.UTC).getYear();
+  }
+
+  /**
+   * Changes the years at the end of a group's short name ("digit2025", "revisit2425") to {@code
+   * next}. Returns null when the old years can't be found in the name.
+   */
+  static String nextName(String name, GroupYears years, GroupYears next) {
+    List<Pair> candidates = new ArrayList<>();
+    if (years.isSpan()) {
+      candidates.add(
+          new Pair(
+              "%d%d".formatted(years.start(), years.end()),
+              "%d%d".formatted(next.start(), next.end())));
+      candidates.add(
+          new Pair(
+              "%02d%02d".formatted(years.start() % 100, years.end() % 100),
+              "%02d%02d".formatted(next.start() % 100, next.end() % 100)));
+    }
+    candidates.add(new Pair(String.valueOf(years.start()), String.valueOf(next.start())));
+    candidates.add(
+        new Pair("%02d".formatted(years.start() % 100), "%02d".formatted(next.start() % 100)));
+
+    String lower = name.toLowerCase(Locale.ROOT);
+    for (Pair candidate : candidates) {
+      if (lower.endsWith(candidate.from)) {
+        return name.substring(0, name.length() - candidate.from.length()) + candidate.to;
+      }
+    }
+    return null;
+  }
+
+  private record Pair(String from, String to) {}
+
+  public record NewGroupSuggestion(
+      String name, String prettyName, Integer yearStart, Integer yearEnd) {}
+
+  public record NewGroup(
+      String name, String prettyName, Integer yearStart, Integer yearEnd, UUID superGroup) {}
 
   public record UpdateGroup(
-      UUID id, int version, String name, String prettyName, UUID superGroup) {}
+      UUID id,
+      int version,
+      String name,
+      String prettyName,
+      Integer yearStart,
+      Integer yearEnd,
+      UUID superGroup) {}
 
   public record ShallowMember(UUID userId, UUID postId, String unofficialPostName) {}
 
@@ -210,38 +301,87 @@ public class GroupFacade extends Facade {
     }
   }
 
+  /**
+   * {@code prettyName} is the name people see, with the years ("digIT 25"). {@code baseName} is the
+   * name without them ("digIT"), and {@code years} is just the years ("25", "24/25"), or null.
+   */
   public record GroupDTO(
       UUID id,
       String name,
       String prettyName,
+      String baseName,
+      Integer yearStart,
+      Integer yearEnd,
+      String years,
       SuperGroupFacade.SuperGroupDTO superGroup,
-      int version) {
+      int version,
+      Instant createdAt,
+      String avatarVersion,
+      String bannerVersion) {
     public GroupDTO(Group group) {
       this(
           group.id().value(),
           group.name().value(),
+          group.displayName(),
           group.prettyName().value(),
+          group.years().map(GroupYears::start).orElse(null),
+          group.years().map(GroupYears::end).orElse(null),
+          group.years().map(GroupYears::label).orElse(null),
           new SuperGroupFacade.SuperGroupDTO(group.superGroup()),
-          group.version());
+          group.version(),
+          group.createdAt(),
+          avatarVersionOf(group),
+          bannerVersionOf(group));
     }
   }
 
+  /** See {@link GroupDTO} for the name fields. */
   public record GroupWithMembersDTO(
       UUID id,
       int version,
       String name,
       String prettyName,
+      String baseName,
+      Integer yearStart,
+      Integer yearEnd,
+      String years,
       List<GroupMemberDTO> groupMembers,
-      SuperGroupFacade.SuperGroupDTO superGroup) {
+      SuperGroupFacade.SuperGroupDTO superGroup,
+      Instant createdAt,
+      String avatarVersion,
+      String bannerVersion) {
     public GroupWithMembersDTO(Group group) {
       this(
           group.id().value(),
           group.version(),
           group.name().value(),
+          group.displayName(),
           group.prettyName().value(),
+          group.years().map(GroupYears::start).orElse(null),
+          group.years().map(GroupYears::end).orElse(null),
+          group.years().map(GroupYears::label).orElse(null),
           group.groupMembers().stream().map(GroupMemberDTO::new).toList(),
-          new SuperGroupFacade.SuperGroupDTO(group.superGroup()));
+          new SuperGroupFacade.SuperGroupDTO(group.superGroup()),
+          group.createdAt(),
+          avatarVersionOf(group),
+          bannerVersionOf(group));
     }
+
+    /**
+     * The years if the group has any, otherwise its name: how it's told apart in its super group.
+     */
+    public String yearsOrName() {
+      return years != null ? years : baseName;
+    }
+  }
+
+  /** Identifies the group's avatar image in urls ({@code ?v=}), so a new image is never cached. */
+  private static String avatarVersionOf(Group group) {
+    return group.avatarUri().orElse(ImageUri.defaultGroupAvatar()).version();
+  }
+
+  private static String bannerVersionOf(Group group) {
+    return group.bannerUri().orElse(ImageUri.defaultGroupBanner()).version();
   }
 
   public static class UserNotFoundRuntimeException extends RuntimeException {}

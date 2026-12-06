@@ -72,7 +72,7 @@ public class GroupBootstrap {
           boolean active = !type.equalsIgnoreCase("alumni");
           int year = active ? activeYear : inactiveYear;
           Name name = new Name(mockGroup.name() + year);
-          PrettyName prettyName = new PrettyName(mockGroup.prettyName() + year);
+          PrettyName prettyName = new PrettyName(mockGroup.prettyName());
 
           Group group =
               new Group(
@@ -80,6 +80,7 @@ public class GroupBootstrap {
                   0,
                   name,
                   prettyName,
+                  Optional.of(GroupYears.single(year)),
                   superGroupRepository
                       .get(new SuperGroupId(mockGroup.superGroupId()))
                       .orElseThrow(),
@@ -95,7 +96,8 @@ public class GroupBootstrap {
                                   .orElseThrow(IllegalArgumentException::new)))
                       .toList(),
                   Optional.empty(),
-                  Optional.empty());
+                  Optional.empty(),
+                  Instant.now());
 
           this.groupRepository.save(group);
         });

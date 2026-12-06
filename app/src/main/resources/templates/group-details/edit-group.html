@@ -10,6 +10,7 @@
         <input type="hidden" name="version" th:value="${form.version}"/>
         <div th:replace="~{common/input :: textInput2(field='name', label='Name')}"></div>
         <div th:replace="~{common/input :: textInput2(field='prettyName', label='Pretty name')}"></div>
+        <fieldset th:replace="~{common/group-years :: groupYears}"></fieldset>
         <label class="field">
             <span class="field__label">Super group</span>
             <select class="input input--select" name="superGroupId">

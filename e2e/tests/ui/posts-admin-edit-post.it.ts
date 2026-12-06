@@ -41,5 +41,7 @@ test("given an admin user when editing a created post then updated values are sh
     page.getByRole("button", { name: "Save" }).click(),
   ]);
 
-  await expect(page.getByText(updatedEnName)).toBeVisible({ timeout: 10000 });
+  await expect(
+    page.getByRole("heading", { level: 2, name: updatedEnName, exact: true }),
+  ).toBeVisible({ timeout: 10000 });
 });

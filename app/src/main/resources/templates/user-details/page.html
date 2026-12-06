@@ -1,6 +1,14 @@
 <header th:replace="~{common/header}"></header>
-<main id="main" class="app__main">
-    <article th:fragment="userinfo">
+<main id="main" class="app__main app__main--yearbook">
+    <section class="phead" aria-labelledby="person-nick">
+        <img class="phead__av" th:src="@{/images/user/avatar/{id}(id=${userId},v=${avatarVersion})}" alt=""/>
+        <div class="phead__text">
+            <h2 class="phead__nick" id="person-nick" th:text="${nick}"></h2>
+            <p class="phead__name"><span th:text="${fullName}"></span><span class="phead__cid" th:text="${cid}"></span></p>
+        </div>
+    </section>
+
+    <article class="admin-card" th:fragment="userinfo" th:if="${isAdmin}">
         <header><h2>User details</h2></header>
         <div class="profile">
             <img class="profile__avatar" th:src="@{/images/user/avatar/{id}(id=${userId},v=${avatarVersion})}" alt="User avatar"/>
@@ -59,6 +67,7 @@
     </article>
 
     <article id="sign-in-methods"
+             class="admin-card"
              th:if="${isAdmin and signInMethods != null}"
              th:fragment="sign-in-methods"
              th:attr="data-hx-swap-oob=${signInMethodsOob} ? 'outerHTML:#sign-in-methods' : null">
@@ -119,15 +128,34 @@
         </footer>
     </article>
 
-    <article>
-        <header><h2 th:text="|${nick}:s groups|"></h2></header>
-        <p th:if="${groups.size() == 0}">
-            Is not a part of any groups
-        </p>
-        <ul th:if="${groups.size() > 0}">
-            <li th:each="group : ${groups}">
-                <a th:href="|/groups/${group.id()}|" th:text="${group.text()}"></a>
+    <ol class="ptime" th:if="${!memberships.isEmpty()}" th:attr="aria-label=|${nick}'s groups|">
+        <li class="ptime__row" th:each="membership : ${memberships}"
+            th:with="group=${membership.group()}, member=${membership.member()}"
+            th:classappend="${group.superGroup().type() == 'alumni'} ? 'is-old'">
+            <a class="ptime__photo" th:href="@{/super-groups/{sg}(sg=${group.superGroup().id()})} + '#g-' + ${group.id()}" tabindex="-1" aria-hidden="true">
+                <img class="ptime__img" th:src="@{/images/group/banner/{id}(id=${group.id()},v=${group.bannerVersion()})}" alt="" loading="lazy"/>
+            </a>
+            <div class="ptime__text">
+                <a class="ptime__name" th:href="@{/super-groups/{sg}(sg=${group.superGroup().id()})} + '#g-' + ${group.id()}" th:text="${group.prettyName()}"></a>
+                <span>
+                    <a class="post-link" th:href="@{/posts/{id}(id=${member.post().id()})}" th:text="${member.post().enName()}"></a>
+                    <span class="fun" th:if="${!#strings.isEmpty(member.unofficialPostName())}" th:text="${member.unofficialPostName()}"></span>
+                </span>
+            </div>
+        </li>
+    </ol>
+    <p class="yearbook-empty" th:if="${memberships.isEmpty()}" th:text="|${nick} hasn't been in a group yet.|"></p>
+
+    <section class="mates" th:if="${!mates.isEmpty()}" aria-labelledby="mates-title">
+        <h3 class="mates__title" id="mates-title">In groups with</h3>
+        <ul class="mates__list">
+            <li class="mates__person" th:each="mate : ${mates}">
+                <img class="mates__av" th:src="@{/images/user/avatar/{id}(id=${mate.user().id()})}" alt="" loading="lazy"/>
+                <span class="mates__text">
+                    <a class="mates__nick" th:href="@{/users/{id}(id=${mate.user().id()})}" th:text="${mate.user().nick()}"></a>
+                    <a class="mates__group" th:href="@{/super-groups/{sg}(sg=${mate.group().superGroup().id()})} + '#g-' + ${mate.group().id()}" th:text="${mate.group().prettyName()}"></a>
+                </span>
             </li>
         </ul>
-    </article>
+    </section>
 </main>

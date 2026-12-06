@@ -1,6 +1,41 @@
 <header th:replace="~{common/header}"></header>
-<main id="main" class="app__main">
-    <article th:fragment="group-details-article">
+<main id="main" class="app__main app__main--yearbook">
+    <section class="backdrop" th:classappend="${group.superGroup().type() == 'alumni'} ? 'is-old'" aria-labelledby="group-name">
+        <img class="backdrop__banner" th:src="@{/images/group/banner/{id}(id=${group.id()},v=${groupBannerVersion})}" alt=""/>
+        <div class="backdrop__bar">
+            <img class="backdrop__avatar" th:src="@{/images/group/avatar/{id}(id=${group.id()},v=${groupAvatarVersion})}" alt=""/>
+            <div class="backdrop__text">
+                <a class="backdrop__kicker" th:href="@{/super-groups/{id}(id=${group.superGroup().id()})} + '#g-' + ${group.id()}" th:text="${group.superGroup().prettyName()}"></a>
+                <h2 class="backdrop__name" id="group-name" th:text="${group.prettyName()}"></h2>
+            </div>
+        </div>
+    </section>
+
+    <ul class="mgrid" th:if="${!group.groupMembers().isEmpty()}" aria-labelledby="group-name">
+        <th:block th:each="member : ${group.groupMembers()}">
+            <li th:replace="~{common/member :: member(member=${member})}"></li>
+        </th:block>
+    </ul>
+    <p class="yearbook-empty" th:if="${group.groupMembers().isEmpty()}" th:text="|${group.prettyName()} has no members yet.|"></p>
+
+    <article class="ycard" th:if="${myMembers != null and myMembers.size() > 0}">
+        <header>
+            <h2>Your unofficial post names</h2>
+        </header>
+        <p>'Chairman' is a bit boring. Give your post a name of your own; it shows up next to it everywhere.</p>
+        <form id="update-unofficial-post-name" th:object="${myMembershipsForm}" th:action="|/groups/${group.id()}/my-posts|" th:method="put">
+            <th:block th:each="myMember : ${myMembers}">
+                <div th:replace="~{common/input :: textInput2(field='postNames['+${myMember.post().id()}+']', label=${myMember.post().enName()})}"></div>
+            </th:block>
+        </form>
+        <footer>
+            <button class="button" form="update-unofficial-post-name">
+                Save
+            </button>
+        </footer>
+    </article>
+
+    <article class="admin-card" th:fragment="group-details-article" th:if="${isAdmin}">
         <header>
             <h2>Group details</h2>
         </header>
@@ -45,28 +80,8 @@
         </footer>
     </article>
 
-    <article th:if="${myMembers.size() > 0}">
-        <header>
-            <h2>Change unofficial post name for your posts</h2>
-        </header>
-        <p>
-            Here you are able to update your unofficial post name for <span th:text="${group.prettyName()}"></span>.
-            They are a more fun variant of your post name, since 'Chairman' can be a bit boring.
-        </p>
-        <form id="update-unofficial-post-name" th:object="${myMembershipsForm}" th:action="|/groups/${group.id()}/my-posts|" th:method="put">
-            <th:block th:each="myMember : ${myMembers}">
-                <div th:replace="~{common/input :: textInput2(field='postNames['+${myMember.post().id()}+']', label=${myMember.post().enName()})}"></div>
-            </th:block>
-        </form>
-        <footer>
-            <button class="button" form="update-unofficial-post-name">
-                Update unofficial post names
-            </button>
-        </footer>
-    </article>
-
-    <th:block th:with="groupId=${group.id()}">
-        <article th:fragment="group-avatar">
+    <div class="ycards" th:with="groupId=${group.id()}" th:if="${isAdmin || canEditImages}">
+        <article class="ycard" th:fragment="group-avatar">
             <header>
                 <h2>Group avatar</h2>
             </header>
@@ -94,7 +109,7 @@
             </footer>
         </article>
 
-        <article th:fragment="group-banner">
+        <article class="ycard" th:fragment="group-banner">
             <header>
                 <h2>Group banner</h2>
             </header>
@@ -121,5 +136,5 @@
                 <button class="button" form="edit-group-banner" disabled data-loading-disable>Upload banner</button>
             </footer>
         </article>
-    </th:block>
+    </div>
 </main>

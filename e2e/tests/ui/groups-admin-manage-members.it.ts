@@ -1,6 +1,8 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
-import { articleByHeading } from "../../helpers/a11y";
+import { articleByHeading, pickUser } from "../../helpers/a11y";
+
+const digitGroupId = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
 
 test("given an admin when editing group members then members can be removed and added", async ({
   page,
@@ -14,8 +16,7 @@ test("given an admin when editing group members then members can be removed and 
     "admin",
   );
 
-  await page.goto(`${gamma.url}/groups`, { timeout: 30000 });
-  await page.getByRole("link", { name: "Details" }).first().click();
+  await page.goto(`${gamma.url}/groups/${digitGroupId}`, { timeout: 30000 });
 
   await expect(
     page.getByRole("heading", { level: 2, name: "Group details", exact: true }),
@@ -55,9 +56,10 @@ test("given an admin when editing group members then members can be removed and 
 
   await expect(memberRows).toHaveCount(1);
 
-  await editArticle
-    .getByRole("combobox", { name: "User", exact: true })
-    .selectOption({ label: "Boss" });
+  await pickUser(
+    editArticle.getByRole("combobox", { name: "User", exact: true }),
+    "Boss",
+  );
   await editArticle
     .getByLabel("Unofficial post name", { exact: true })
     .fill("e2e-role");
