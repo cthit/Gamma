@@ -42,17 +42,19 @@
             </footer>
         </article>
     </form>
-    <form th:action="@{/register/confirm-email/resend}" th:method="post">
-        <button class="button button--secondary button--small" data-loading-disable>Send a new code</button>
-    </form>
-    <form th:action="@{/register/cancel}" th:method="post">
+    <div class="app__aside">
+        <form th:action="@{/register/confirm-email/resend}" th:method="post">
+            <button class="button button--secondary button--small" data-loading-disable>Send a new code</button>
+        </form>
         <p>
-            On a shared computer? Cancelling deletes what you entered and ends the registration link.
+            Didn't get the code, or need help? Contact
+            <a href="mailto:ita@chalmers.it">ita@chalmers.it</a>.
         </p>
-        <button class="button button--secondary button--small" data-loading-disable>Cancel registration</button>
-    </form>
-    <p>
-        Didn't get the code, or need help? Contact
-        <a href="mailto:ita@chalmers.it">ita@chalmers.it</a>.
-    </p>
+    </div>
+    <div class="app__aside">
+        <p>On a shared computer? Cancelling deletes what you entered and ends the registration link.</p>
+        <form th:action="@{/register/cancel}" th:method="post">
+            <button class="button button--secondary button--small" data-loading-disable>Cancel registration</button>
+        </form>
+    </div>
 </main>

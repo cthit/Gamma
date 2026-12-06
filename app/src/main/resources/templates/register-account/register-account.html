@@ -80,10 +80,10 @@
             </footer>
         </article>
     </form>
-    <form th:action="@{/register/cancel}" th:method="post">
-        <p>
-            On a shared computer? Cancelling deletes your email from this registration and ends the registration link.
-        </p>
-        <button class="button button--secondary button--small" data-loading-disable>Cancel registration</button>
-    </form>
+    <div class="app__aside">
+        <p>On a shared computer? Cancelling deletes your email from this registration and ends the registration link.</p>
+        <form th:action="@{/register/cancel}" th:method="post">
+            <button class="button button--secondary button--small" data-loading-disable>Cancel registration</button>
+        </form>
+    </div>
 </main>

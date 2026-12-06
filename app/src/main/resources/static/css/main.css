@@ -393,6 +393,20 @@ article ul:not([class]) li::marker {
     max-width: var(--content-width);
 }
 
+/* Secondary actions under a card, lined up with it, with buttons at their own width. */
+.app__main > .app__aside {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    max-width: var(--card-width);
+}
+
+.app__aside p {
+    margin: 0;
+    color: var(--color-text-muted);
+}
+
 .skip-link {
     position: absolute;
     top: var(--space-2);
