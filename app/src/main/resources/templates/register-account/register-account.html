@@ -6,8 +6,11 @@
                 <h2>Finish setting up your account</h2>
             </header>
             <input type="hidden" name="code" th:value="${form.code()}" />
+            <p>
+                Your email <strong th:text="${email}"></strong> is confirmed.
+                <a th:href="@{/register(token=${form.code()}, change-email='')}">Use a different email</a>
+            </p>
             <th:block th:with="autofill=true">
-                <div th:replace="~{common/input :: emailInput2('email', 'Non student email')}"></div>
                 <div th:replace="~{common/input :: textInput2('nick', 'Nick')}"></div>
                 <div th:replace="~{common/input :: textInput2('firstName', 'First name')}"></div>
                 <div th:replace="~{common/input :: textInput2('lastName', 'Last name')}"></div>
@@ -35,6 +38,10 @@
             <div id="password-fields" th:hidden="${form.signInMethod() != 'password'}">
                 <div th:replace="~{common/input :: passwordTextInput2('password', 'Password')}"></div>
                 <div th:replace="~{common/input :: passwordTextInput2('confirmPassword', 'Confirm password')}"></div>
+                <label class="choice">
+                    <input class="checkbox" type="checkbox" th:field="*{remember}">
+                    <span class="choice__label" th:text="|Don't ask for an email code on this browser for ${trustedDays} days|"></span>
+                </label>
             </div>
             <label class="field">
                 <span class="field__label">Which year did the user start at IT?</span>
@@ -72,5 +79,11 @@
                 <button class="button" data-loading-disable>Create account</button>
             </footer>
         </article>
+    </form>
+    <form th:action="@{/register/cancel}" th:method="post">
+        <p>
+            On a shared computer? Cancelling deletes your email from this registration and ends the registration link.
+        </p>
+        <button class="button button--secondary button--small" data-loading-disable>Cancel registration</button>
     </form>
 </main>

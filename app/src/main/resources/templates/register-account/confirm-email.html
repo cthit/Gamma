@@ -20,11 +20,11 @@
             </p>
             <p>
                 Enter the six digit code we sent to <strong th:text="${email}"></strong>.
-                Your account is created once your email is confirmed.
+                Once your email is confirmed, you fill in the rest of your account.
             </p>
             <p>
                 Not the right email?
-                <a th:href="@{/register(token=${token})}">Go back and change it</a>.
+                <a th:href="@{/register(token=${token}, change-email='')}">Use a different email</a>.
             </p>
             <div class="field">
                 <label class="field__label" for="code">Six digit code</label>
@@ -37,19 +37,15 @@
                     That code wasn't right. Check that you used the latest email and try again.
                 </small>
             </div>
-            <label class="choice" th:if="${withPassword}">
-                <input class="checkbox" type="checkbox" name="remember">
-                <span class="choice__label" th:text="|Don't ask for an email code on this browser for ${trustedDays} days|"></span>
-            </label>
             <footer>
-                <button class="button" data-loading-disable>Create account</button>
+                <button class="button" data-loading-disable>Confirm email</button>
             </footer>
         </article>
     </form>
     <form th:action="@{/register/confirm-email/resend}" th:method="post">
         <button class="button button--secondary button--small" data-loading-disable>Send a new code</button>
     </form>
-    <form th:action="@{/register/confirm-email/cancel}" th:method="post">
+    <form th:action="@{/register/cancel}" th:method="post">
         <p>
             On a shared computer? Cancelling deletes what you entered and ends the registration link.
         </p>

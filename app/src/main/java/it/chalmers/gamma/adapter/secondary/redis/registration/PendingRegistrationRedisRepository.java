@@ -2,9 +2,7 @@ package it.chalmers.gamma.adapter.secondary.redis.registration;
 
 import it.chalmers.gamma.app.Tokens;
 import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
-import it.chalmers.gamma.app.user.domain.PasswordHash;
 import it.chalmers.gamma.app.user.registration.PendingRegistration;
-import it.chalmers.gamma.app.user.registration.PendingRegistration.RegistrationDetails;
 import it.chalmers.gamma.app.user.registration.PendingRegistrationRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -34,7 +32,7 @@ public class PendingRegistrationRedisRepository implements PendingRegistrationRe
           Long.class);
 
   // HSET keeps the key's expiry, and a registration that is gone stays gone.
-  private static final RedisScript<Long> REPLACE_CODE =
+  private static final RedisScript<Long> UPDATE =
       RedisScript.of(
           "if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end "
               + "redis.call('HSET', KEYS[1], unpack(ARGV)) "
@@ -51,15 +49,9 @@ public class PendingRegistrationRedisRepository implements PendingRegistrationRe
   public void save(String id, PendingRegistration pending) {
     Map<String, String> fields = new LinkedHashMap<>();
     fields.put("token", pending.token());
-    fields.put("nick", pending.details().nick());
-    fields.put("firstName", pending.details().firstName());
-    fields.put("lastName", pending.details().lastName());
-    fields.put("email", pending.details().email());
-    fields.put("acceptanceYear", Integer.toString(pending.details().acceptanceYear()));
-    fields.put("language", pending.details().language());
-    fields.put(
-        "passwordHash", pending.passwordHash() == null ? "" : pending.passwordHash().value());
+    fields.put("email", pending.email());
     fields.putAll(codeFields(pending.code()));
+    fields.put("emailConfirmed", Boolean.toString(pending.emailConfirmed()));
     fields.put("expiresAt", Long.toString(pending.expiresAt().toEpochMilli()));
 
     List<String> args = new ArrayList<>();
@@ -84,21 +76,14 @@ public class PendingRegistrationRedisRepository implements PendingRegistrationRe
         delete(id);
         return Optional.empty();
       }
-      String passwordHash = field(fields, "passwordHash");
       return Optional.of(
           new PendingRegistration(
               field(fields, "token"),
-              new RegistrationDetails(
-                  field(fields, "nick"),
-                  field(fields, "firstName"),
-                  field(fields, "lastName"),
-                  field(fields, "email"),
-                  Integer.parseInt(field(fields, "acceptanceYear")),
-                  field(fields, "language")),
-              passwordHash.isEmpty() ? null : new PasswordHash(passwordHash),
+              field(fields, "email"),
               new SentCode(
                   field(fields, "code"),
                   Instant.ofEpochMilli(Long.parseLong(field(fields, "sentAt")))),
+              Boolean.parseBoolean(field(fields, "emailConfirmed")),
               expiresAt));
     } catch (RuntimeException e) {
       delete(id);
@@ -108,13 +93,21 @@ public class PendingRegistrationRedisRepository implements PendingRegistrationRe
 
   @Override
   public void replaceCode(String id, SentCode code) {
+    update(id, codeFields(code));
+  }
+
+  @Override
+  public void confirmEmail(String id) {
+    update(id, Map.of("emailConfirmed", Boolean.toString(true)));
+  }
+
+  private void update(String id, Map<String, String> fields) {
     List<String> args = new ArrayList<>();
-    codeFields(code)
-        .forEach((name, value) -> {
-          args.add(name);
-          args.add(value);
-        });
-    this.redis.execute(REPLACE_CODE, List.of(key(id)), args.toArray());
+    fields.forEach((name, value) -> {
+      args.add(name);
+      args.add(value);
+    });
+    this.redis.execute(UPDATE, List.of(key(id)), args.toArray());
   }
 
   @Override

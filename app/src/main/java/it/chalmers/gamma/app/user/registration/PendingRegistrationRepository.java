@@ -14,5 +14,8 @@ public interface PendingRegistrationRepository {
   /** Does nothing if the registration has been deleted or has expired. */
   void replaceCode(String id, SentCode code);
 
+  /** Does nothing if the registration has been deleted or has expired. */
+  void confirmEmail(String id);
+
   void delete(String id);
 }

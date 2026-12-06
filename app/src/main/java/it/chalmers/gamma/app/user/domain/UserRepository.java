@@ -13,10 +13,6 @@ public interface UserRepository {
   void create(GammaUser user, UnencryptedPassword password)
       throws UserAlreadyExistsException, CidAlreadyInUseException, EmailAlreadyInUseException;
 
-  /** Like {@link #create}, for a password that was hashed earlier. The hash may be null. */
-  void createWithPasswordHash(GammaUser user, PasswordHash passwordHash)
-      throws UserAlreadyExistsException, CidAlreadyInUseException, EmailAlreadyInUseException;
-
   void save(GammaUser user);
 
   void delete(UserId userId) throws UserNotFoundException;
