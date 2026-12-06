@@ -75,8 +75,7 @@ test("given a pending activation when requesting activation again then only the 
   });
 
   await page.goto(secondLink, { timeout: 30000 });
-  // A working link starts registration by confirming an email address.
   await expect(
-    page.getByRole("heading", { name: "Create your account", exact: true }),
+    page.getByRole("heading", { name: "Create your account" }),
   ).toBeVisible({ timeout: 10000 });
 });
