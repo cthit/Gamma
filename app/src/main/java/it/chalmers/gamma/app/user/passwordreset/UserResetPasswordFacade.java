@@ -7,6 +7,7 @@ import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.mail.domain.MailService;
+import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.SignInChanged;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
 import it.chalmers.gamma.app.signin.domain.PasskeyRepository;
@@ -43,6 +44,7 @@ public class UserResetPasswordFacade extends Facade {
   private final PasskeyRepository passkeyRepository;
   private final ApplicationEventPublisher events;
   private final TotpCodeLimit totpCodeLimit;
+  private final EmailSignInCodes emailSignInCodes;
   private final String baseUrl;
 
   public UserResetPasswordFacade(
@@ -56,9 +58,11 @@ public class UserResetPasswordFacade extends Facade {
       PasskeyRepository passkeyRepository,
       ApplicationEventPublisher events,
       TotpCodeLimit totpCodeLimit,
+      EmailSignInCodes emailSignInCodes,
       @Value("${application.base-url}") String baseUrl) {
     super(accessGuard);
     this.totpCodeLimit = totpCodeLimit;
+    this.emailSignInCodes = emailSignInCodes;
     this.adminRepository = adminRepository;
     this.totpRepository = totpRepository;
     this.passkeyRepository = passkeyRepository;
@@ -112,8 +116,12 @@ public class UserResetPasswordFacade extends Facade {
         });
   }
 
+  /**
+   * Sets the new password. Returns the account and a time after its sessions were revoked, which
+   * counts as the time its email was confirmed, since the link was mailed to it.
+   */
   @Transactional
-  public void finishResetPasswordProcess(
+  public PasswordReset finishResetPasswordProcess(
       String inputToken, String newPassword, String confirmPassword) {
     this.accessGuard.require(isNotSignedIn());
 
@@ -131,10 +139,14 @@ public class UserResetPasswordFacade extends Facade {
     this.passkeyRepository.deleteAll(userId);
     this.userRepository.revokeSessions(userId);
     this.totpCodeLimit.reset(userId);
+    this.emailSignInCodes.reset(userId);
     this.events.publishEvent(
         new SignInChanged(
             userId,
             "Your password was reset through email. Old passkeys and sessions were revoked. An existing authenticator app is still required."));
+    Instant emailConfirmedAt =
+        this.userRepository.sessionsRevokedAt(userId).orElseThrow().plusMillis(1);
+    return new PasswordReset(userId, emailConfirmedAt);
   }
 
   public Optional<ResetOptions> getResetOptions(String token) {
@@ -160,6 +172,8 @@ public class UserResetPasswordFacade extends Facade {
     this.passkeyRepository.deleteAll(owner);
     this.userRepository.removePassword(owner);
     this.userRepository.revokeSessions(owner);
+    this.totpCodeLimit.reset(owner);
+    this.emailSignInCodes.reset(owner);
     this.events.publishEvent(
         new SignInChanged(
             owner,
@@ -203,6 +217,8 @@ public class UserResetPasswordFacade extends Facade {
   public record ResetOptions(boolean canSetUpPasskey) {}
 
   public record PasskeySetup(UUID userId, Instant startedAt) {}
+
+  public record PasswordReset(UserId userId, Instant emailConfirmedAt) {}
 
   private String generatePasswordResetLink(PasswordResetToken token) {
     return this.baseUrl + "/forgot-password/finalize?token=" + token.value();

@@ -3,6 +3,10 @@ import {
   testWithDefaultGamma as test,
 } from "../../helpers/test-fixtures";
 import { waitForMailLink } from "../../helpers/mail";
+import {
+  confirmRegistrationEmail,
+  giveRegistrationEmail,
+} from "../../helpers/registration";
 import { login, logout } from "../../helpers/auth";
 import { uniqueCid, uniqueEmail } from "../../helpers/strings";
 import { rowWithText } from "../../helpers/a11y";
@@ -59,15 +63,12 @@ test("a new user who chooses a passkey sets it up right after creating their acc
   const userPage = await context.newPage();
   try {
     await userPage.goto(link, { timeout: 30000 });
-    await expect(
-      userPage.getByText("Finish setting up your account"),
-    ).toBeVisible({ timeout: 10000 });
 
     const nick = uniqueCid("nick");
+    const email = uniqueEmail("newuser");
 
-    await userPage
-      .getByLabel("Non student email", { exact: true })
-      .fill(uniqueEmail("newuser"));
+    await giveRegistrationEmail(userPage, email);
+    await confirmRegistrationEmail(userPage, gamma.url, email);
     await userPage.getByLabel("Nick", { exact: true }).fill(nick);
     await userPage.getByLabel("First name", { exact: true }).fill("Register");
     await userPage.getByLabel("Last name", { exact: true }).fill("Tester");
@@ -75,6 +76,13 @@ test("a new user who chooses a passkey sets it up right after creating their acc
       userPage.getByRole("radio", { name: /With a passkey \(recommended\)/ }),
     ).toBeChecked();
     await expect(userPage.getByLabel("Password", { exact: true })).toBeHidden();
+    // A passkey sign-in never asks for an email code, so there is no browser to remember.
+    await expect(
+      userPage.getByLabel(
+        "Don't ask for an email code on this browser for 30 days",
+        { exact: true },
+      ),
+    ).toBeHidden();
     await userPage
       .getByLabel("I accept the user agreement", { exact: true })
       .check();

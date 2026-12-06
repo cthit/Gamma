@@ -49,6 +49,7 @@ public class SignInMethodsFacade extends Facade {
   private final PasswordResetRepository passwordResetRepository;
   private final EmailChangeRepository emailChangeRepository;
   private final TotpCodeLimit totpCodeLimit;
+  private final EmailSignInCodes emailSignInCodes;
   private final String baseUrl;
   private final UsableAdminGuard usableAdminGuard;
 
@@ -64,6 +65,7 @@ public class SignInMethodsFacade extends Facade {
       PasswordResetRepository passwordResetRepository,
       EmailChangeRepository emailChangeRepository,
       TotpCodeLimit totpCodeLimit,
+      EmailSignInCodes emailSignInCodes,
       @Value("${application.base-url}") String baseUrl,
       UsableAdminGuard usableAdminGuard) {
     super(accessGuard);
@@ -77,6 +79,7 @@ public class SignInMethodsFacade extends Facade {
     this.passwordResetRepository = passwordResetRepository;
     this.emailChangeRepository = emailChangeRepository;
     this.totpCodeLimit = totpCodeLimit;
+    this.emailSignInCodes = emailSignInCodes;
     this.baseUrl = baseUrl;
     this.usableAdminGuard = usableAdminGuard;
   }
@@ -310,6 +313,7 @@ public class SignInMethodsFacade extends Facade {
     this.passkeyRepository.deleteAll(userId);
     this.totpRepository.delete(userId);
     this.totpCodeLimit.reset(userId);
+    this.emailSignInCodes.reset(userId);
     this.recoveryKeyRepository.delete(userId);
     this.emailChangeRepository.delete(userId);
     this.userRepository.removePassword(userId);

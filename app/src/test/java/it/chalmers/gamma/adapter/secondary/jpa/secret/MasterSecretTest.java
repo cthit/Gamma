@@ -44,4 +44,20 @@ class MasterSecretTest {
     assertThrows(IllegalArgumentException.class, () -> new MasterSecret(new byte[16]));
     assertThrows(IllegalArgumentException.class, () -> new MasterSecret(new byte[33]));
   }
+
+  @Test
+  void derivesHmacKeysIndependentOfTheEncryptionKeys() throws Exception {
+    MasterSecret secret = new MasterSecret(new byte[MasterSecret.BYTES]);
+    javax.crypto.SecretKey hmac = secret.deriveHmacKey("Gamma trusted browser v1");
+
+    assertEquals("HmacSHA256", hmac.getAlgorithm());
+    assertEquals(MasterSecret.BYTES, hmac.getEncoded().length);
+    assertArrayEquals(
+        hmac.getEncoded(), secret.deriveHmacKey("Gamma trusted browser v1").getEncoded());
+    assertFalse(Arrays.equals(hmac.getEncoded(), secret.deriveHmacKey("other").getEncoded()));
+
+    javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+    mac.init(hmac);
+    assertEquals(32, mac.doFinal(new byte[] {1}).length);
+  }
 }

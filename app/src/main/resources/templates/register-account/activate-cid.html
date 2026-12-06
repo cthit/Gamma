@@ -5,6 +5,9 @@
             <header>
                 <h2>Activate cid</h2>
             </header>
+            <p class="callout callout--success" role="status" th:if="${cancelled}">
+                Your registration was cancelled. What you entered has been deleted, and the registration link no longer works.
+            </p>
             <p>Enter cid to start process of creating an account. </p>
             <p>If you are an IT student, your cid should be on the allowed list of people who can create an account.</p>
             <div th:replace="~{common/input :: textInput2('cid', 'Cid')}"></div>

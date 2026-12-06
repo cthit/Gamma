@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { articleByHeading } from "../../helpers/a11y";
+import { signInWithPassword } from "../../helpers/auth";
 
 test("oauth2 userinfo returns expected claims for mscott", async ({
   page,
@@ -12,13 +13,7 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
     timeout: 60000,
   });
 
-  await page.getByLabel("Cid or email", { exact: true }).fill("mscott");
-  await page.getByLabel("Password", { exact: true }).fill("password1337");
-
-  await Promise.all([
-    page.waitForURL((url) => url.pathname !== "/login", { timeout: 15000 }),
-    page.getByRole("button", { name: "Login" }).click(),
-  ]);
+  await signInWithPassword(page, gamma.url, "mscott", "password1337");
 
   await expect(page.getByText("Hey, Boss!")).toBeVisible({ timeout: 10000 });
 

@@ -1,15 +1,31 @@
 package it.chalmers.gamma.adapter.primary.web;
 
+import it.chalmers.gamma.app.signin.EmailSignInCodes;
+import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade;
+import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.GammaAuthentication;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
+import it.chalmers.gamma.security.signin.CurrentSignIn;
+import it.chalmers.gamma.security.signin.EmailCodeAuthenticationFilter;
+import it.chalmers.gamma.security.signin.HtmxAwareRedirects;
+import it.chalmers.gamma.security.signin.PendingEmailCode;
 import it.chalmers.gamma.security.signin.SignInFactors;
+import it.chalmers.gamma.security.signin.TrustedBrowsers;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import java.io.IOException;
+import java.time.Instant;
+import java.util.Optional;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.ModelAndView;
@@ -18,9 +34,19 @@ import org.springframework.web.servlet.ModelAndView;
 public class LoginController {
 
   private final SignInMethodsFacade signInMethodsFacade;
+  private final EmailSignInCodes emailSignInCodes;
+  private final TrustedBrowsers trustedBrowsers;
+  private final CurrentSignIn currentSignIn;
 
-  public LoginController(SignInMethodsFacade signInMethodsFacade) {
+  public LoginController(
+      SignInMethodsFacade signInMethodsFacade,
+      EmailSignInCodes emailSignInCodes,
+      TrustedBrowsers trustedBrowsers,
+      CurrentSignIn currentSignIn) {
     this.signInMethodsFacade = signInMethodsFacade;
+    this.emailSignInCodes = emailSignInCodes;
+    this.trustedBrowsers = trustedBrowsers;
+    this.currentSignIn = currentSignIn;
   }
 
   @GetMapping("/login")
@@ -75,6 +101,69 @@ public class LoginController {
     return mv;
   }
 
+  @GetMapping(EmailCodeAuthenticationFilter.URL)
+  public ModelAndView getEmail(
+      @RequestParam(value = "error", required = false) String error,
+      @RequestParam(value = "expired", required = false) String expired,
+      @RequestParam(value = "too-many-codes", required = false) String tooManyCodes,
+      @RequestParam(value = "throttle", required = false) String throttle,
+      @RequestParam(value = "resent", required = false) String resent,
+      @RequestParam(value = "wait", required = false) String wait,
+      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest,
+      HttpServletRequest request,
+      HttpServletResponse response,
+      HttpSession session)
+      throws IOException, ServletException {
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    UserId userId = UserId.valueOf(authentication.getName());
+
+    // Taken before checking, so that a revocation committed after the check revokes the factor.
+    Instant verifiedAt = Instant.now();
+    boolean alreadyConfirmed = SignInFactors.isRecent(authentication, SignInFactors.EMAIL);
+    if (alreadyConfirmed || this.trustedBrowsers.isTrusted(request, userId)) {
+      PendingEmailCode.clear(session);
+      if (!alreadyConfirmed) {
+        this.currentSignIn.addFactor(request, response, SignInFactors.EMAIL, verifiedAt);
+      }
+      continueSignIn(request, response);
+      return null;
+    }
+
+    Optional<SentCode> sent =
+        PendingEmailCode.get(session, authentication.getName())
+            .filter(code -> !code.isExpired(verifiedAt));
+    // Opening the page mails a code, unless one that still works was mailed already. Too many wrong
+    // codes means new ones can't be used either.
+    if (sent.isEmpty() && tooManyCodes == null) {
+      sent = this.emailSignInCodes.send(userId);
+      sent.ifPresent(code -> PendingEmailCode.save(session, authentication.getName(), code));
+    }
+
+    ModelAndView mv = page("pages/login-email", htmxRequest, response);
+    mv.addObject("maskedEmail", this.emailSignInCodes.maskedEmail(userId).orElse(null));
+    mv.addObject("sent", sent.isPresent());
+    mv.addObject("error", error != null);
+    mv.addObject("expired", expired != null);
+    mv.addObject("tooManyCodes", tooManyCodes != null);
+    mv.addObject("throttle", throttle != null);
+    mv.addObject("resent", resent != null);
+    mv.addObject("wait", wait != null);
+    mv.addObject("trustedDays", TrustedBrowsers.VALIDITY.toDays());
+    return mv;
+  }
+
+  @PostMapping(EmailCodeAuthenticationFilter.RESEND_URL)
+  public ModelAndView resendEmail(HttpSession session) {
+    String name = SecurityContextHolder.getContext().getAuthentication().getName();
+    Optional<SentCode> sent = PendingEmailCode.get(session, name);
+    if (sent.isPresent() && !sent.get().canResend(Instant.now())) {
+      return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL + "?wait");
+    }
+    // Opening the page again mails the new code.
+    PendingEmailCode.clear(session);
+    return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL + "?resent");
+  }
+
   @GetMapping("/login/confirm")
   public ModelAndView getConfirm(
       @RequestParam(value = "error", required = false) String error,
@@ -110,6 +199,17 @@ public class LoginController {
       return new ModelAndView("redirect:/login/totp");
     }
 
+    if (signedInWithPassword
+        && methods.hasPassword()
+        && !methods.isAdmin()
+        && !methods.totpEnabled()
+        && !methods.hasPasskeys()
+        && !hasFactor(authentication, SignInFactors.EMAIL)
+        && !hasFactor(authentication, SignInFactors.TOTP)
+        && !hasFactor(authentication, SignInFactors.PASSKEY)) {
+      return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL);
+    }
+
     String cid = null;
     if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication user) {
       cid = user.gammaUser().cid().value();
@@ -141,6 +241,16 @@ public class LoginController {
     mv.addObject("error", error != null);
     mv.addObject("throttle", throttle != null);
     return mv;
+  }
+
+  /** Goes on to the page that asked for signing in, like the other sign-in steps do. */
+  private static void continueSignIn(HttpServletRequest request, HttpServletResponse response)
+      throws IOException, ServletException {
+    SavedRequestAwareAuthenticationSuccessHandler handler =
+        new SavedRequestAwareAuthenticationSuccessHandler();
+    handler.setRequestCache(HtmxAwareRedirects.requestCache());
+    handler.onAuthenticationSuccess(
+        request, response, SecurityContextHolder.getContext().getAuthentication());
   }
 
   private static boolean hasFactor(Authentication authentication, String factor) {

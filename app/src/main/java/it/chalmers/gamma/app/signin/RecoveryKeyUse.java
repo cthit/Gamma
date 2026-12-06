@@ -23,6 +23,7 @@ public class RecoveryKeyUse {
   private final TotpRepository totpRepository;
   private final PasskeyRepository passkeyRepository;
   private final TotpCodeLimit totpCodeLimit;
+  private final EmailSignInCodes emailSignInCodes;
   private final ApplicationEventPublisher events;
 
   public RecoveryKeyUse(
@@ -32,8 +33,10 @@ public class RecoveryKeyUse {
       TotpRepository totpRepository,
       PasskeyRepository passkeyRepository,
       TotpCodeLimit totpCodeLimit,
+      EmailSignInCodes emailSignInCodes,
       ApplicationEventPublisher events) {
     this.totpCodeLimit = totpCodeLimit;
+    this.emailSignInCodes = emailSignInCodes;
     this.userRepository = userRepository;
     this.adminRepository = adminRepository;
     this.recoveryKeyRepository = recoveryKeyRepository;
@@ -58,6 +61,7 @@ public class RecoveryKeyUse {
 
     this.totpRepository.delete(userId);
     this.totpCodeLimit.reset(userId);
+    this.emailSignInCodes.reset(userId);
     this.passkeyRepository.deleteAll(userId);
     if (this.userRepository.hasPassword(userId)) {
       this.userRepository.removePassword(userId);

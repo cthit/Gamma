@@ -102,6 +102,119 @@ function mailRecords(logs: string): MailRecord[] | undefined {
   return records;
 }
 
+const mailboxes = new Map<string, Pick<StartedTestContainer, "getId">>();
+
+/** Remembers which Gotify receives the mail of the Gamma at baseUrl. */
+export function registerMailbox(
+  baseUrl: string,
+  gotify: Pick<StartedTestContainer, "getId">,
+): void {
+  mailboxes.set(new URL(baseUrl).origin, gotify);
+}
+
+function mailboxOf(baseUrl: string): Pick<StartedTestContainer, "getId"> {
+  const gotify = mailboxes.get(new URL(baseUrl).origin);
+  if (!gotify) throw new Error(`No Gotify registered for ${baseUrl}`);
+  return gotify;
+}
+
+const SIGN_IN_CODE_SUBJECT = /sign-in code/i;
+const REGISTRATION_CODE_SUBJECT = /confirm your email/i;
+
+function mailedCodes(
+  records: MailRecord[],
+  subject: RegExp,
+  recipient?: string,
+): string[] {
+  return records
+    .filter(
+      (r) =>
+        subject.test(r.subject ?? "") &&
+        (recipient === undefined || r.to === recipient),
+    )
+    .map((r) => /^\s*(\d{6})\s*$/m.exec(r.body ?? "")?.[1])
+    .filter((code): code is string => code !== undefined);
+}
+
+async function mailedCodeCount(
+  baseUrl: string,
+  subject: RegExp,
+  recipient?: string,
+): Promise<number> {
+  const deadline = performance.now() + 15000;
+  while (performance.now() < deadline) {
+    const records = mailRecords(await gotifyLogs(mailboxOf(baseUrl), deadline));
+    if (records) return mailedCodes(records, subject, recipient).length;
+    await delay(100);
+  }
+  throw new Error("Could not read the Gotify mail log");
+}
+
+async function waitForMailedCode(
+  baseUrl: string,
+  subject: RegExp,
+  after: number,
+  recipient?: string,
+  timeoutMs = 15000,
+): Promise<string> {
+  const deadline = performance.now() + timeoutMs;
+  while (performance.now() < deadline) {
+    const records = mailRecords(await gotifyLogs(mailboxOf(baseUrl), deadline));
+    const codes = records ? mailedCodes(records, subject, recipient) : [];
+    if (codes.length > after) return codes.at(-1)!;
+    await delay(Math.max(0, Math.min(200, deadline - performance.now())));
+  }
+  throw new Error(
+    `No new ${subject} code in Gotify logs within ${timeoutMs}ms`,
+  );
+}
+
+/** How many sign-in codes the Gamma at baseUrl has mailed so far. */
+export function signInCodeCount(
+  baseUrl: string,
+  recipient?: string,
+): Promise<number> {
+  return mailedCodeCount(baseUrl, SIGN_IN_CODE_SUBJECT, recipient);
+}
+
+/** Waits for a sign-in code mailed after the first `after` ones, and returns the newest one. */
+export function waitForSignInCode(
+  baseUrl: string,
+  after: number,
+  recipient?: string,
+  timeoutMs = 15000,
+): Promise<string> {
+  return waitForMailedCode(
+    baseUrl,
+    SIGN_IN_CODE_SUBJECT,
+    after,
+    recipient,
+    timeoutMs,
+  );
+}
+
+/** How many codes confirming a new account's email have been mailed to the recipient. */
+export function registrationCodeCount(
+  baseUrl: string,
+  recipient: string,
+): Promise<number> {
+  return mailedCodeCount(baseUrl, REGISTRATION_CODE_SUBJECT, recipient);
+}
+
+/** Waits for a code confirming a new account's email, mailed after the first `after` ones. */
+export function waitForRegistrationCode(
+  baseUrl: string,
+  recipient: string,
+  after = 0,
+): Promise<string> {
+  return waitForMailedCode(
+    baseUrl,
+    REGISTRATION_CODE_SUBJECT,
+    after,
+    recipient,
+  );
+}
+
 export function latestMailLink(
   logs: string,
   baseUrl: string,

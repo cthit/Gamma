@@ -153,6 +153,7 @@ class PasswordlessConfirmationExpiryTest {
             null,
             null,
             guard,
+            null,
             null);
 
     assertThrows(MeFacade.ConfirmationExpiredException.class, () -> facade.deleteMe("", false));
@@ -175,6 +176,7 @@ class PasswordlessConfirmationExpiryTest {
     var facade =
         new MeFacade(
             new AccessGuard(null, null),
+            null,
             null,
             null,
             null,

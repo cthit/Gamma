@@ -79,6 +79,7 @@
         <p>
             After signing in, choose Change email on your profile to verify an address you can access.
             You can confirm your current address or enter a new one if your old student email no longer works.
+            <th:block th:if="${setup.hasPassword()}">Sign in on this browser first: signing in with your password elsewhere asks for a code sent to your email.</th:block>
         </p>
         <p>Email recovery stays off until you verify an address and choose to turn it on.</p>
     </article>

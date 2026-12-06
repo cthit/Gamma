@@ -5,13 +5,18 @@ import it.chalmers.gamma.app.signin.SignInSetupFacade;
 import it.chalmers.gamma.app.signin.SignInSetupFacade.PasswordsDontMatchException;
 import it.chalmers.gamma.app.signin.SignInSetupFacade.SignInSetupDTO;
 import it.chalmers.gamma.app.user.domain.UnencryptedPassword.UnencryptedPasswordValidator;
+import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.validation.FailedValidation;
 import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
 import it.chalmers.gamma.security.signin.SignInSetupSessions;
+import it.chalmers.gamma.security.signin.TrustedBrowsers;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,13 +29,26 @@ public class SignInSetupController {
 
   private static final String PAGE = SignInSetupSessions.SETUP_URL;
 
+  /**
+   * Setups that prove who the user is without their email: an admin checked their identity, or they
+   * used their recovery key. Their stored email may be one they can't read anymore.
+   */
+  private static final Set<SignInSetupAuthentication.Reason> PROVEN_WITHOUT_EMAIL =
+      Set.of(
+          SignInSetupAuthentication.Reason.ADMIN_RECOVERY,
+          SignInSetupAuthentication.Reason.RECOVERY_KEY);
+
   private final SignInSetupFacade signInSetupFacade;
   private final SignInSetupSessions signInSetupSessions;
+  private final TrustedBrowsers trustedBrowsers;
 
   public SignInSetupController(
-      SignInSetupFacade signInSetupFacade, SignInSetupSessions signInSetupSessions) {
+      SignInSetupFacade signInSetupFacade,
+      SignInSetupSessions signInSetupSessions,
+      TrustedBrowsers trustedBrowsers) {
     this.signInSetupFacade = signInSetupFacade;
     this.signInSetupSessions = signInSetupSessions;
+    this.trustedBrowsers = trustedBrowsers;
   }
 
   @GetMapping(PAGE)
@@ -50,7 +68,9 @@ public class SignInSetupController {
   @PostMapping(PAGE + "/password")
   public ModelAndView setPassword(
       @RequestParam("newPassword") String newPassword,
-      @RequestParam("confirmPassword") String confirmPassword) {
+      @RequestParam("confirmPassword") String confirmPassword,
+      HttpServletRequest request,
+      HttpServletResponse response) {
     if (new UnencryptedPasswordValidator().validate(newPassword) instanceof FailedValidation) {
       return redirect("?error=password-invalid");
     }
@@ -61,6 +81,19 @@ public class SignInSetupController {
       return redirect("?error=passwords-dont-match");
     } catch (SignInSetupFacade.SetupDoneException | SignInSetupFacade.RecoveryKeyFirstException e) {
       return redirect("");
+    }
+
+    // Signing in with the new password asks for a code mailed to the stored email, which may be
+    // the address that no longer works. This setup proved more than such a code does, so this
+    // browser isn't asked, and the user can sign in here and change their email. The setup
+    // started after the account's sessions were last revoked, so now is after that too.
+    SignInSetupDTO setup = this.signInSetupFacade.getSetup();
+    if (PROVEN_WITHOUT_EMAIL.contains(setup.reason())) {
+      this.trustedBrowsers.trust(
+          request,
+          response,
+          UserId.valueOf(SecurityContextHolder.getContext().getAuthentication().getName()),
+          Instant.now());
     }
     return redirect("");
   }
