@@ -62,6 +62,30 @@ class HtmxAwareRedirectsTest {
   }
 
   @Test
+  void iconsTheBrowserFetchesOnItsOwnAreNotSaved() {
+    RequestCache cache = HtmxAwareRedirects.requestCache();
+    for (String path : List.of("/favicon.ico", "/apple-touch-icon-precomposed.png")) {
+      MockHttpServletRequest request = page(path);
+
+      cache.saveRequest(request, this.response);
+
+      assertNull(cache.getRequest(request, this.response), path);
+    }
+
+    MockHttpServletRequest image = page("/some-image");
+    image.addHeader("sec-fetch-dest", "image");
+    cache.saveRequest(image, this.response);
+    assertNull(cache.getRequest(image, this.response));
+
+    MockHttpServletRequest navigation = page("/my-clients");
+    navigation.addHeader("sec-fetch-dest", "document");
+    cache.saveRequest(navigation, this.response);
+    assertEquals(
+        "https://gamma.test/my-clients",
+        cache.getRequest(navigation, this.response).getRedirectUrl());
+  }
+
+  @Test
   void theCurrentPageOfABoostedFormSubmitIsSavedWithoutHtmxHeaders() {
     RequestCache cache = HtmxAwareRedirects.requestCache();
     MockHttpServletRequest request = htmx("POST", "/me/security/totp");

@@ -35,9 +35,30 @@ public final class HtmxAwareRedirects {
     }
   }
 
+  /**
+   * Browsers fetch icons on their own, and those requests are denied like any page while signing
+   * in. Saving one would send the user to the icon once signed in, so only documents are saved.
+   * Spring's default request cache skips favicons for the same reason, but a custom cache doesn't
+   * get that check.
+   */
+  private static boolean isPageLoad(HttpServletRequest request) {
+    if (!"GET".equals(request.getMethod())) {
+      return false;
+    }
+    if (isHtmx(request)) {
+      return isBoosted(request);
+    }
+    String path = request.getRequestURI();
+    String file = path == null ? "" : path.substring(path.lastIndexOf('/') + 1);
+    if (file.startsWith("favicon.") || file.startsWith("apple-touch-icon")) {
+      return false;
+    }
+    String destination = request.getHeader("Sec-Fetch-Dest");
+    return destination == null || "document".equals(destination);
+  }
+
   public static HttpSessionRequestCache requestCache() {
-    RequestMatcher pageLoads =
-        request -> "GET".equals(request.getMethod()) && (!isHtmx(request) || isBoosted(request));
+    RequestMatcher pageLoads = HtmxAwareRedirects::isPageLoad;
     HttpSessionRequestCache requestCache =
         new HttpSessionRequestCache() {
           @Override
