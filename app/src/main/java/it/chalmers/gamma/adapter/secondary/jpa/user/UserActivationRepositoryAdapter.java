@@ -20,6 +20,8 @@ public class UserActivationRepositoryAdapter implements UserActivationRepository
   private static final PersistenceErrorState cidNotAllowed =
       new PersistenceErrorState(
           "g_user_activation_cid_fkey", PersistenceErrorState.Type.FOREIGN_KEY_VIOLATION);
+  private static final Duration VALIDITY = Duration.ofMinutes(15);
+
   private final UserActivationJpaRepository userActivationJpaRepository;
 
   public UserActivationRepositoryAdapter(UserActivationJpaRepository userActivationJpaRepository) {
@@ -64,6 +66,13 @@ public class UserActivationRepositoryAdapter implements UserActivationRepository
   }
 
   @Override
+  public Optional<Instant> expiresAt(UserActivationToken token) {
+    return this.userActivationJpaRepository
+        .findByTokenHash(token.hashed())
+        .map(entity -> entity.toDomain().createdAt().plus(VALIDITY));
+  }
+
+  @Override
   @Transactional
   public Cid useToken(UserActivationToken token) {
     Optional<UserActivationEntity> maybeActivation =
@@ -83,7 +92,7 @@ public class UserActivationRepositoryAdapter implements UserActivationRepository
 
   public boolean isStillValid(UserActivationEntity userActivationEntity) {
     Instant createdAt = userActivationEntity.toDomain().createdAt();
-    return Duration.between(createdAt, Instant.now()).toMinutes() < 15;
+    return Duration.between(createdAt, Instant.now()).compareTo(VALIDITY) < 0;
   }
 
   @Override

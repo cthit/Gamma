@@ -19,6 +19,8 @@ import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.registration.PendingRegistration;
 import it.chalmers.gamma.app.user.registration.PendingRegistrationRepository;
 import java.lang.reflect.Proxy;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -46,6 +48,7 @@ class RegistrationEmailConfirmationTest {
   private final Map<String, PendingRegistration> stored = new HashMap<>();
   private Optional<Object> existingAccount = Optional.empty();
   private boolean tokenValid = true;
+  private Instant linkExpiresAt = Instant.now().plus(Duration.ofMinutes(15));
   private UserCreationFacade facade;
 
   @BeforeEach
@@ -68,6 +71,7 @@ class RegistrationEmailConfirmationTest {
             (name, args) ->
                 switch (name) {
                   case "isTokenValid" -> this.tokenValid;
+                  case "expiresAt" -> Optional.of(this.linkExpiresAt);
                   case "useToken" -> {
                     if (!this.tokenValid) {
                       throw new UserActivationRepository.TokenNotActivatedRuntimeException();
@@ -175,6 +179,28 @@ class RegistrationEmailConfirmationTest {
     // The id handed to the browser's session is not a key to anything else.
     assertNotEquals(TOKEN, id);
     assertTrue(id.length() >= 64);
+  }
+
+  @Test
+  void theEmailIsKeptNoLongerThanTheLink() throws Exception {
+    this.linkExpiresAt = Instant.now().plus(Duration.ofMinutes(3));
+
+    String id = this.facade.startRegistration(TOKEN, EMAIL);
+
+    assertEquals(this.linkExpiresAt, this.stored.get(id).expiresAt());
+  }
+
+  @Test
+  void theEmailIsKeptAtMostFifteenMinutes() throws Exception {
+    this.linkExpiresAt = Instant.now().plus(Duration.ofHours(1));
+
+    String id = this.facade.startRegistration(TOKEN, EMAIL);
+
+    assertFalse(
+        this.stored
+            .get(id)
+            .expiresAt()
+            .isAfter(Instant.now().plus(UserCreationFacade.REGISTRATION_VALIDITY)));
   }
 
   @Test

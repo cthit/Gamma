@@ -40,8 +40,8 @@ public class UserCreationFacade extends Facade {
   public static final int MAX_REGISTRATION_CODES = 5;
 
   /**
-   * How long a registration is kept after its email is given. The registration link it was given
-   * with expires sooner, which also ends it.
+   * How long a registration is kept after its email is given at most. It is also deleted when the
+   * registration link it was given with expires, which is usually sooner.
    */
   public static final Duration REGISTRATION_VALIDITY = Duration.ofMinutes(15);
 
@@ -134,8 +134,16 @@ public class UserCreationFacade extends Facade {
       throws TooManyRegistrationCodesException {
     this.accessGuard.require(isNotSignedIn());
 
-    if (!this.userActivationRepository.isTokenValid(new UserActivationToken(token))) {
+    UserActivationToken activationToken = new UserActivationToken(token);
+    if (!this.userActivationRepository.isTokenValid(activationToken)) {
       throw new UserActivationRepository.TokenNotActivatedRuntimeException();
+    }
+    // Kept no longer than the link it can be finished with.
+    Instant expiresAt = Instant.now().plus(REGISTRATION_VALIDITY);
+    Instant linkExpiresAt =
+        this.userActivationRepository.expiresAt(activationToken).orElse(Instant.now());
+    if (linkExpiresAt.isBefore(expiresAt)) {
+      expiresAt = linkExpiresAt;
     }
 
     Email email = new Email(emailRaw);
@@ -146,9 +154,7 @@ public class UserCreationFacade extends Facade {
     SentCode code = sendCode(token, email);
     String id = Tokens.generate(64, UPPERCASE, LOWERCASE, NUMBERS);
     this.pendingRegistrations.save(
-        id,
-        new PendingRegistration(
-            token, email.value(), code, false, Instant.now().plus(REGISTRATION_VALIDITY)));
+        id, new PendingRegistration(token, email.value(), code, false, expiresAt));
     return id;
   }
 

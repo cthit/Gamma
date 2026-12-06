@@ -289,6 +289,8 @@ public class RegisterAccountController {
     Optional<UserCreationFacade.RegistrationView> pending =
         id.flatMap(this::view).filter(view -> view.token().equals(form.code));
     if (pending.isEmpty()) {
+      // Not the link this browser's registration was started with, so that one is given up.
+      id.ifPresent(this.userCreationFacade::discardRegistration);
       clearPendingId(request);
       return page(htmxRequest, "pages/register-account-token-bad");
     }
