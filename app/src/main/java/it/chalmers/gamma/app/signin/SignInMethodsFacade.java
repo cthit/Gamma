@@ -16,6 +16,7 @@ import it.chalmers.gamma.app.signin.domain.RecoveryKeyRepository;
 import it.chalmers.gamma.app.signin.domain.TotpRepository;
 import it.chalmers.gamma.app.signin.domain.TotpSecret;
 import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.domain.UnencryptedPassword;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
@@ -160,6 +161,11 @@ public class SignInMethodsFacade extends Facade {
     LOGGER.info("User {} removed their authenticator app", me.value());
   }
 
+  /**
+   * Removes one of the user's passkeys. A user who isn't an admin replaces their last passkey with
+   * a password instead, see {@link #replaceLastPasskeyWithPassword}. An admin may remove their last
+   * passkey while another usable admin remains, and then needs another admin to recover them.
+   */
   @Transactional
   public void removePasskey(String credentialId) throws LastSignInMethodException {
     this.accessGuard.require(isSignedIn());
@@ -173,7 +179,7 @@ public class SignInMethodsFacade extends Facade {
     }
     boolean removingLast = passkeys.size() == 1;
 
-    if (removingLast && (userIsAdmin(me) || !this.userRepository.hasPassword(me))) {
+    if (removingLast && !userIsAdmin(me) && !this.userRepository.hasPassword(me)) {
       throw new LastSignInMethodException();
     }
 
@@ -183,6 +189,36 @@ public class SignInMethodsFacade extends Facade {
       changed(me, "A passkey was removed from your account.");
       LOGGER.info("User {} removed a passkey", me.value());
     }
+  }
+
+  /**
+   * Removes the last passkey of a user who isn't an admin, and sets a password to sign in with
+   * instead in the same change. Returns a time after the sessions were revoked, which this browser
+   * can be trusted for email codes from.
+   */
+  @Transactional
+  public Instant replaceLastPasskeyWithPassword(String credentialId, String newPassword)
+      throws NotLastPasskeyException, PasswordUnavailableException {
+    this.accessGuard.require(isSignedIn());
+
+    UserId me = me().id();
+    UsableAdminGuard.Check usableAdmin = this.usableAdminGuard.lock();
+    lockAndRecheck(me);
+    if (userIsAdmin(me)) {
+      throw new PasswordUnavailableException();
+    }
+    List<Passkey> passkeys = this.passkeyRepository.getAll(me);
+    if (passkeys.size() != 1 || !passkeys.getFirst().credentialId().equals(credentialId)) {
+      throw new NotLastPasskeyException();
+    }
+
+    this.userRepository.setPassword(me, new UnencryptedPassword(newPassword));
+    this.passkeyRepository.delete(me, credentialId);
+    usableAdmin.assertUsableAdminRemains();
+    this.userRepository.revokeSessions(me);
+    changed(me, "Your last passkey was removed, and you now sign in with a password.");
+    LOGGER.info("User {} replaced their last passkey with a password", me.value());
+    return this.userRepository.sessionsRevokedAt(me).orElseThrow().plusMillis(1);
   }
 
   @Transactional
@@ -398,6 +434,12 @@ public class SignInMethodsFacade extends Facade {
   }
 
   public static final class LastSignInMethodException extends Exception {}
+
+  /** The passkey is gone, or the user has other passkeys and can simply remove it. */
+  public static final class NotLastPasskeyException extends Exception {}
+
+  /** Admins sign in with passkeys only. */
+  public static final class PasswordUnavailableException extends Exception {}
 
   public static final class AdminRecoveryRequiresDemotionException extends Exception {}
 

@@ -24,10 +24,12 @@
         <p th:if="${!methods.hasPasskeys()}">You have no passkeys yet.</p>
         <p th:if="${methods.hasPasskeys() and !methods.hasPassword()}">You sign in with passkeys only.</p>
         <p th:if="${methods.hasPasskeys()}">Keep a second passkey on another device or security key, so losing one does not lock you out. Removing a passkey signs you out of your existing Gamma sessions.</p>
+        <p th:if="${methods.hasPasskeys() and !methods.isAdmin()}">To stop using passkeys, remove your last one and choose a password instead.</p>
         <p th:if="${methods.hasPassword()}">
             <strong>Adding a passkey removes your password<th:block th:if="${methods.totpEnabled()}"> and authenticator app</th:block>.</strong>
         </p>
-        <table class="table" th:if="${methods.hasPasskeys()}" aria-label="Your passkeys">
+        <table class="table" th:if="${methods.hasPasskeys()}" aria-label="Your passkeys"
+               th:with="onlyPasskey=${#lists.size(passkeys) == 1}">
             <thead>
             <tr>
                 <th>Name</th>
@@ -42,8 +44,14 @@
                 <td th:text="${passkey.added()}"></td>
                 <td th:text="${passkey.lastUsed()}"></td>
                 <td class="table__cell table__cell--end">
+                    <a class="button button--danger button--small"
+                       th:if="${onlyPasskey and !methods.isAdmin()}"
+                       th:href="@{/me/security/passkeys/replace-with-password}">Remove</a>
                     <form th:action="@{/me/security/passkeys/remove}" th:method="post"
-                          th:data-hx-confirm="|Remove the passkey ${passkey.label()} and sign out of your existing Gamma sessions?|">
+                          th:unless="${onlyPasskey and !methods.isAdmin()}"
+                          th:data-hx-confirm="${onlyPasskey}
+                              ? |Remove your only passkey ${passkey.label()}? You will be signed out and can't sign in again until another admin resets how you sign in.|
+                              : |Remove the passkey ${passkey.label()} and sign out of your existing Gamma sessions?|">
                         <input type="hidden" name="credentialId" th:value="${passkey.credentialId()}">
                         <button class="button button--danger button--small" data-loading-disable>Remove</button>
                     </form>

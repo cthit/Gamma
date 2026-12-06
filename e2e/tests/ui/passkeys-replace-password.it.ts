@@ -77,14 +77,15 @@ test("adding a passkey replaces the password and authenticator app, and a recove
   await expect(page).toHaveURL(/\/login\?security-changed/);
   await signInWithPasskey(page);
   await page.goto(`${gamma.url}/me/security`);
-  page.once("dialog", (dialog) => dialog.accept());
   await passkeys
     .getByRole("row", { name: /Phone/ })
-    .getByRole("button", { name: "Remove" })
+    .getByRole("link", { name: "Remove" })
     .click();
   await expect(
-    page.getByText("You can't remove your only passkey"),
+    page.getByRole("heading", { name: "Remove your only passkey" }),
   ).toBeVisible();
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await expect(passkeys.getByRole("row")).toHaveCount(2);
 
   await logout(page);
   await page.getByLabel("Cid or email", { exact: true }).fill("jhalpert");

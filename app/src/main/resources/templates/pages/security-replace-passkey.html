@@ -1,0 +1,43 @@
+<header th:replace="~{common/header}"></header>
+<main id="main" class="app__main">
+    <article>
+        <header><h2>Remove your only passkey</h2></header>
+        <p>
+            <th:block th:text="${passkey.label()}"></th:block> is your only passkey. Choose a password to sign in with
+            instead. Signing in with it also asks for a code sent to your email, or from an authenticator app if you
+            set one up later.
+        </p>
+        <p>
+            This browser won't be asked for an email code for 30 days. Saving the password removes the passkey and
+            signs you out of your existing Gamma sessions.
+        </p>
+        <form th:action="@{/me/security/passkeys/replace-with-password}" th:method="post" id="replace-passkey">
+            <input type="hidden" name="credentialId" th:value="${passkey.credentialId()}">
+            <input type="hidden" name="username" th:value="${cid}" autocomplete="username">
+            <div class="field">
+                <label class="field__label" for="newPassword">New password</label>
+                <input class="input" id="newPassword" type="password" name="newPassword" autocomplete="new-password"
+                       minlength="12" required
+                       th:attr="aria-invalid=${passwordInvalid ? 'true' : null},
+                               aria-describedby=${passwordInvalid ? 'new-password-error' : null}">
+                <small class="field__error" id="new-password-error" th:if="${passwordInvalid}">
+                    The password must be at least 12 characters long.
+                </small>
+            </div>
+            <div class="field">
+                <label class="field__label" for="confirmPassword">Confirm new password</label>
+                <input class="input" id="confirmPassword" type="password" name="confirmPassword" autocomplete="new-password"
+                       minlength="12" required
+                       th:attr="aria-invalid=${passwordsDontMatch ? 'true' : null},
+                               aria-describedby=${passwordsDontMatch ? 'confirm-password-error' : null}">
+                <small class="field__error" id="confirm-password-error" th:if="${passwordsDontMatch}">
+                    The passwords were not the same.
+                </small>
+            </div>
+        </form>
+        <footer>
+            <a class="button button--secondary" href="/me/security">Cancel</a>
+            <button class="button button--danger" form="replace-passkey" data-loading-disable>Remove passkey and use password</button>
+        </footer>
+    </article>
+</main>

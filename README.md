@@ -171,6 +171,8 @@ Keep at least two passkeys on independently accessible devices or security keys,
 
 Choosing passkeys replaces the password: adding a passkey removes the user's password and authenticator app, wherever it is added. Users then sign in with passkeys only.
 
+To go back to a password, a user who isn't an admin removes their last passkey, which asks for a new password and saves it in the same change. They then sign in with the password and an email code, or a code from an authenticator app they set up later. The browser they chose the password in isn't asked for an email code for 30 days, so an outdated email doesn't lock them out. An admin can remove their last passkey without choosing a password, as long as another admin can still sign in, and then needs another admin to recover them.
+
 Users manage this under **Sign in and security** (`/me/security`): add and remove passkeys, set up an authenticator app (QR code, or the key typed in by hand) while they use a password, and turn email recovery off.
 
 ### Getting back in
