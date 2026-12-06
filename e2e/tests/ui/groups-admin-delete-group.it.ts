@@ -1,6 +1,7 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { uniqueCid, uniqueLabel } from "../../helpers/strings";
+import { openCreateGroupForm } from "../../helpers/groups";
 
 test("given an admin user when deleting a created group then the group is removed", async ({
   page,
@@ -17,7 +18,7 @@ test("given an admin user when deleting a created group then the group is remove
   const groupName = uniqueCid("grp");
   const prettyName = uniqueLabel("E2E Group Delete");
 
-  await page.goto(`${gamma.url}/groups/create`, { timeout: 30000 });
+  await openCreateGroupForm(page, gamma.url);
   await page.getByLabel("Name", { exact: true }).fill(groupName);
   await page.getByLabel("Pretty name", { exact: true }).fill(prettyName);
 
@@ -26,7 +27,9 @@ test("given an admin user when deleting a created group then the group is remove
     page.getByRole("button", { name: "Create" }).click(),
   ]);
 
-  await expect(page.getByText(prettyName)).toBeVisible({ timeout: 10000 });
+  await expect(
+    page.getByRole("heading", { level: 2, name: prettyName, exact: true }),
+  ).toBeVisible({ timeout: 10000 });
 
   page.once("dialog", async (dialog) => dialog.accept());
   await Promise.all([

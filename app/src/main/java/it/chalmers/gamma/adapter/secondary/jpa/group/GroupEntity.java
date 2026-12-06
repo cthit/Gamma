@@ -20,6 +20,12 @@ public class GroupEntity extends MutableEntity<UUID> {
   @Column(name = "pretty_name")
   protected String prettyName;
 
+  @Column(name = "year_start")
+  protected Short yearStart;
+
+  @Column(name = "year_end")
+  protected Short yearEnd;
+
   @ManyToOne
   @JoinColumn(name = "super_group_id")
   protected SuperGroupEntity superGroup;
@@ -43,6 +49,11 @@ public class GroupEntity extends MutableEntity<UUID> {
 
   public SuperGroupEntity getSuperGroup() {
     return this.superGroup;
+  }
+
+  @Override
+  public java.time.Instant getCreatedAt() {
+    return super.getCreatedAt();
   }
 
   public String getName() {

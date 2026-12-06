@@ -7,7 +7,9 @@ test("given a non admin user when viewing navigation then admin links are hidden
 }) => {
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
 
-  await expect(page.getByRole("link", { name: "Users" })).toBeVisible({
+  await expect(
+    page.getByRole("link", { name: "People", exact: true }),
+  ).toBeVisible({
     timeout: 10000,
   });
   await expect(page.getByRole("link", { name: "Api keys" })).toHaveCount(0);

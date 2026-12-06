@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { GammaInstance } from "../gamma-setup";
 import { login } from "./auth";
-import { articleByHeading, rowWithText } from "./a11y";
+import { articleByHeading, personWithText } from "./a11y";
 import { saveRecoveryKey } from "./recovery-key";
 
 export async function issueAdminRecoveryLink(
@@ -11,7 +11,7 @@ export async function issueAdminRecoveryLink(
 ): Promise<string> {
   await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!, "admin");
   await page.goto(`${gamma.url}/users`);
-  await rowWithText(page, cid).getByRole("link", { name: "Details" }).click();
+  await personWithText(page, cid).getByRole("link").first().click();
   const article = articleByHeading(page, "How the user signs in");
   page.once("dialog", (dialog) => dialog.accept());
   await article

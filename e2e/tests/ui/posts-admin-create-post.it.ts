@@ -3,6 +3,7 @@ import {
   testWithDefaultGamma as test,
 } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
+import { articleByHeading } from "../../helpers/a11y";
 import { uniqueLabel } from "../../helpers/strings";
 
 test("given an admin user when creating a post then it is visible in posts and details", async ({
@@ -35,8 +36,9 @@ test("given an admin user when creating a post then it is visible in posts and d
     page.getByRole("button", { name: "Create" }).click(),
   ]);
 
-  await expect(page.getByText(svName)).toBeVisible({ timeout: 10000 });
-  await expect(page.getByText(enName)).toBeVisible({ timeout: 10000 });
+  const details = articleByHeading(page, "Post details");
+  await expect(details).toContainText(svName, { timeout: 10000 });
+  await expect(details).toContainText(enName, { timeout: 10000 });
 
   await page.goto(`${gamma.url}/posts`, { timeout: 30000 });
   await expect(

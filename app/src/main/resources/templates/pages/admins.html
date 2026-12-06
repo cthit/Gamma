@@ -5,6 +5,14 @@
             <h2 class="toolbar__title" id="page-title">Admins</h2>
             <button class="button" data-loading-disable>Save</button>
         </div>
+        <input class="input psearch__input rfilter"
+               type="search"
+               aria-label="Find people by name, nick or cid"
+               aria-controls="admins-people"
+               placeholder="Name, nick or cid"
+               autocomplete="off"
+               spellcheck="false"
+               data-row-filter/>
         <p th:if="${errorMessage}" th:text="${errorMessage}"></p>
         <table class="table" aria-labelledby="page-title">
             <thead>
@@ -15,8 +23,9 @@
                 <th>Last name</th>
             </tr>
             </thead>
-            <tbody>
-            <tr th:each="user : ${users}">
+            <tbody id="admins-people">
+            <tr th:each="user : ${users}"
+                th:attr="data-search=|${user.nick()} ${user.firstName()} ${user.lastName()}|, data-cid=${user.cid()}">
                 <td>
                     <input class="checkbox" type="checkbox"
                            th:name="${user.id()}"
@@ -30,5 +39,6 @@
             </tr>
             </tbody>
         </table>
+        <p class="rfilter__empty" hidden data-row-filter-empty>No one found.</p>
     </form>
 </main>

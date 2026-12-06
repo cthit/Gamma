@@ -159,7 +159,7 @@ public class AccountScaffoldFacade extends Facade {
   public record AccountScaffoldGroupDTO(
       String name, String prettyName, List<AccountScaffoldUserPostDTO> members) {
     public AccountScaffoldGroupDTO(Group group, List<AccountScaffoldUserPostDTO> members) {
-      this(group.name().value(), group.prettyName().value(), members);
+      this(group.name().value(), group.displayName(), members);
     }
   }
 

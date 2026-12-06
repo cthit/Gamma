@@ -5,7 +5,7 @@ import { issueAdminRecoveryLink } from "../../helpers/admin-recovery";
 import {
   articleByHeading,
   formValuesOf,
-  rowWithText,
+  personWithText,
 } from "../../helpers/a11y";
 import { addPasskey, signInWithPasskey } from "../../helpers/passkeys";
 import type { GammaEnvironment } from "../../gamma-setup";
@@ -115,9 +115,7 @@ test("the last admin who can sign in can't delete their own account", async ({
   expect(await userId(env, gamma.adminCid!)).not.toBe("");
 
   await page.goto(`${gamma.url}/users`);
-  await rowWithText(page, gamma.adminCid!)
-    .getByRole("link", { name: "Details" })
-    .click();
+  await personWithText(page, gamma.adminCid!).getByRole("link").first().click();
   page.once("dialog", (dialog) => dialog.accept());
   await articleByHeading(page, "User details")
     .getByRole("button", { name: "Delete user", exact: true })

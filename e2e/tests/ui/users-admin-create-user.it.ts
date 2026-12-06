@@ -3,6 +3,7 @@ import {
   testWithDefaultGamma as test,
 } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
+import { articleByHeading } from "../../helpers/a11y";
 import { uniqueCid, uniqueEmail } from "../../helpers/strings";
 
 test("given an admin user when creating a user then the new user is visible in users and details", async ({
@@ -45,7 +46,9 @@ test("given an admin user when creating a user then the new user is visible in u
     page.getByRole("button", { name: "Create user" }).click(),
   ]);
 
-  await expect(page.getByText(cid)).toBeVisible({ timeout: 10000 });
+  await expect(articleByHeading(page, "User details")).toContainText(cid, {
+    timeout: 10000,
+  });
 
   await page.goto(`${gamma.url}/users`, { timeout: 30000 });
   await expect(page.getByText(cid)).toBeVisible({ timeout: 10000 });

@@ -4,7 +4,7 @@ import { login } from "../../helpers/auth";
 import { createUserClientWithApiKeyViaUi } from "../../helpers/client-api";
 import { authorizeClientWithPkce } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
-import { articleByHeading } from "../../helpers/a11y";
+import { articleByHeading, pickUser } from "../../helpers/a11y";
 
 const DIGIT = {
   enDescription: "",
@@ -132,9 +132,10 @@ async function createAuthority(
   await authorityForm
     .getByRole("button", { name: "Add user authority" })
     .click();
-  await authorityForm
-    .getByRole("combobox", { name: "User", exact: true })
-    .selectOption({ label: members.user });
+  await pickUser(
+    authorityForm.getByRole("combobox", { name: "User", exact: true }),
+    members.user,
+  );
 
   await Promise.all([
     page.waitForResponse(

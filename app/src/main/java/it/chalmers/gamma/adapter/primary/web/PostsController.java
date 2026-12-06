@@ -9,10 +9,13 @@ import it.chalmers.gamma.app.group.GroupFacade;
 import it.chalmers.gamma.app.group.domain.EmailPrefix;
 import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.post.domain.PostRepository;
+import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
+import it.chalmers.gamma.app.user.UserFacade;
 import it.chalmers.gamma.app.validation.ValidationResult;
 import it.chalmers.gamma.app.validation.Validator;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.*;
+import java.util.stream.Collectors;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Controller;
 import org.springframework.validation.BindingResult;
@@ -60,7 +63,40 @@ public class PostsController {
     return mv;
   }
 
-  public record PostUsage(UUID groupId, String groupPrettyName, UUID userId, String username) {}
+  /** Everyone who has held a post in a super group, newest first. */
+  public record HolderRow(
+      SuperGroupFacade.SuperGroupDTO superGroup,
+      GroupFacade.GroupWithMembersDTO latest,
+      List<Holder> holders) {}
+
+  public record Holder(UserFacade.UserDTO user, GroupFacade.GroupWithMembersDTO group) {}
+
+  /**
+   * Groups the people who held the post by super group. The super group that had the post most
+   * recently comes first.
+   */
+  static List<HolderRow> holders(UUID postId, List<GroupFacade.GroupWithMembersDTO> groups) {
+    Map<UUID, List<GroupFacade.GroupWithMembersDTO>> bySuperGroup =
+        groups.stream()
+            .sorted(GroupsController.NEWEST_LAST.reversed())
+            .collect(
+                Collectors.groupingBy(
+                    group -> group.superGroup().id(), LinkedHashMap::new, Collectors.toList()));
+
+    return bySuperGroup.values().stream()
+        .map(superGroupGroups ->
+            new HolderRow(
+                superGroupGroups.getFirst().superGroup(),
+                superGroupGroups.getFirst(),
+                superGroupGroups.stream()
+                    .flatMap(group ->
+                        group.groupMembers().stream()
+                            .filter(member -> member.post().id().equals(postId))
+                            .map(member -> new Holder(member.user(), group)))
+                    .toList()))
+        .filter(row -> !row.holders().isEmpty())
+        .toList();
+  }
 
   private ModelAndView createGetPost(String postId, boolean htmxRequest) {
     if (!UUIDValidator.isValidUUID(postId)) {
@@ -86,21 +122,7 @@ public class PostsController {
 
     mv.addObject("post", post.get());
 
-    List<PostUsage> usages = new ArrayList<>();
-    for (GroupFacade.GroupWithMembersDTO postUsage : postFacade.getPostUsages(post.get().id())) {
-      for (GroupFacade.GroupMemberDTO user : postUsage.groupMembers()) {
-        if (user.post().id().equals(id)) {
-          usages.add(
-              new PostUsage(
-                  postUsage.id(),
-                  postUsage.prettyName(),
-                  user.user().id(),
-                  user.user().fullName()));
-        }
-      }
-    }
-
-    mv.addObject("usages", usages);
+    mv.addObject("holders", holders(id, postFacade.getPostUsages(id)));
 
     return mv;
   }

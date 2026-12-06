@@ -18,20 +18,34 @@
                  set @aria-expanded to 'false'
                end">
         <span class="icon icon--menu" aria-hidden="true"></span>
-        Menu
+        <span class="visually-hidden">Menu</span>
     </button>
     <a class="app-header__brand" href="/">
         <img class="app-header__logo" src="/img/itlogo.svg" alt="" width="32" height="32"/>
         <h1 class="app-header__title">Gamma</h1>
     </a>
+    <button class="app-search"
+            type="button"
+            data-palette-open
+            aria-haspopup="dialog"
+            aria-keyshortcuts="Meta+K Control+K"
+            sec:authorize="isAuthenticated()">
+        <span class="icon icon--search" aria-hidden="true"></span>
+        <span class="app-search__text">Search people, groups, posts</span>
+        <kbd class="app-search__kbd" data-palette-kbd>Ctrl K</kbd>
+    </button>
     <div class="app-header__user">
         <th:block sec:authorize="isAuthenticated()">
-            <th:block th:if="${#authentication.details instanceof T(it.chalmers.gamma.security.authentication.UserAuthentication)}">
-                <span class="app-header__greeting" th:text="|Hey, ${#authentication.details.gammaUser().nick().value()}!|"></span>
+            <th:block th:if="${#authentication.details instanceof T(it.chalmers.gamma.security.authentication.UserAuthentication)}"
+                      th:with="me=${#authentication.details.gammaUser()}">
+                <a class="app-header__me" href="/" th:attr="data-me=${me.id().value()}">
+                    <img class="app-header__avatar" th:src="@{/images/user/avatar/{id}(id=${me.id().value()})}" alt="" width="32" height="32"/>
+                    <span class="app-header__greeting" th:text="|Hey, ${me.nick().value()}!|"></span>
+                </a>
                 <form class="app-header__logout" th:action="@{/logout}" th:method="post">
-                    <button class="button button--secondary" data-loading-disable>
+                    <button class="button button--secondary button--small" data-loading-disable>
                         <span class="icon icon--logout" aria-hidden="true"></span>
-                        Logout
+                        <span class="app-header__logout-text">Logout</span>
                     </button>
                 </form>
             </th:block>
@@ -41,44 +55,41 @@
 <nav id="app-nav" class="app-nav" aria-label="Main">
     <ul class="app-nav__list">
         <li class="app-nav__item">
-            <a class="app-nav__link" th:href="@{/me/security}">Sign in and security</a>
+            <a class="app-nav__link" href="/">Home</a>
+        </li>
+        <li class="app-nav__item">
+            <a class="app-nav__link" th:href="@{/groups}" data-nav-match="/groups /super-groups">Groups</a>
+        </li>
+        <li class="app-nav__item">
+            <a class="app-nav__link" th:href="@{/users}" data-nav-match="/users">People</a>
         </li>
         <li class="app-nav__item">
             <a class="app-nav__link" th:href="@{/me/accepted-clients}">Your accepted clients</a>
         </li>
         <li class="app-nav__item">
-            <a class="app-nav__link" th:href="@{/my-clients}">Your clients</a>
+            <a class="app-nav__link" th:href="@{/my-clients}" data-nav-match="/my-clients">Your clients</a>
         </li>
         <li class="app-nav__item">
-            <a class="app-nav__link" th:href="@{/users}">Users</a>
-        </li>
-        <li class="app-nav__item">
-            <a class="app-nav__link" th:href="@{/groups}">Groups</a>
-        </li>
-        <li class="app-nav__item">
-            <a class="app-nav__link" th:href="@{/super-groups}">Super groups</a>
-        </li>
-        <li class="app-nav__item">
-            <a class="app-nav__link" th:href="@{/types}">Types</a>
-        </li>
-        <li class="app-nav__item">
-            <a class="app-nav__link" th:href="@{/posts}">Posts</a>
-        </li>
-        <li class="app-nav__item">
-            <a class="app-nav__link" th:href="@{/user-agreement}">User agreement</a>
+            <a class="app-nav__link" th:href="@{/me/security}">Sign in and security</a>
         </li>
     </ul>
     <th:block th:if="${isAdmin}">
         <h2 class="app-nav__heading" id="app-nav-admin">Admin</h2>
-        <ul class="app-nav__list" aria-labelledby="app-nav-admin">
+        <ul class="app-nav__list app-nav__list--admin" aria-labelledby="app-nav-admin">
             <li class="app-nav__item">
-                <a class="app-nav__link" th:href="@{/clients}">Official clients</a>
+                <a class="app-nav__link" th:href="@{/posts}" data-nav-match="/posts">Posts</a>
+            </li>
+            <li class="app-nav__item">
+                <a class="app-nav__link" th:href="@{/types}" data-nav-match="/types">Types</a>
+            </li>
+            <li class="app-nav__item">
+                <a class="app-nav__link" th:href="@{/clients}" data-nav-match="/clients">Official clients</a>
             </li>
             <li class="app-nav__item">
                 <a class="app-nav__link" th:href="@{/user-clients}">User clients</a>
             </li>
             <li class="app-nav__item">
-                <a class="app-nav__link" th:href="@{/api-keys}">Api keys</a>
+                <a class="app-nav__link" th:href="@{/api-keys}" data-nav-match="/api-keys">Api keys</a>
             </li>
             <li class="app-nav__item">
                 <a class="app-nav__link" th:href="@{/activation-codes}">Activation codes</a>
@@ -101,6 +112,7 @@
         </ul>
     </th:block>
     <div class="app-nav__footer">
+        <a class="app-nav__link" th:href="@{/user-agreement}">User agreement</a>
         <a class="app-nav__link app-nav__link--external" href="https://github.com/cthit/gamma" target="_blank" rel="noopener noreferrer">
             GitHub
             <span class="icon icon--external" aria-hidden="true"></span>

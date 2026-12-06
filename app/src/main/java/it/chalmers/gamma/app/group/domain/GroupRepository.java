@@ -18,6 +18,15 @@ public interface GroupRepository {
 
   void delete(GroupId groupId) throws GroupNotFoundException;
 
+  /**
+   * Sets the unofficial post name of one membership, and only that one. Saving the whole group
+   * would drop the members the signed in user can't see, such as locked users.
+   *
+   * @return whether the membership exists
+   */
+  boolean changeUnofficialPostName(
+      GroupId groupId, PostId postId, UserId userId, UnofficialPostName unofficialPostName);
+
   List<Group> getAll();
 
   List<Group> getAllBySuperGroup(SuperGroupId superGroupId);

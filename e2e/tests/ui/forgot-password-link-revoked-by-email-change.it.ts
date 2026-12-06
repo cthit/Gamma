@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import { waitForMailLink } from "../../helpers/mail";
-import { rowWithText } from "../../helpers/a11y";
+import { personWithText } from "../../helpers/a11y";
 
 async function requestPasswordReset(
   page: Page,
@@ -46,9 +46,7 @@ test("a reset link mailed to the old email stays revoked after an admin changes 
     "admin",
   );
   await page.goto(`${gamma.url}/users`, { timeout: 30000 });
-  await rowWithText(page, "jhalpert")
-    .getByRole("link", { name: "Details" })
-    .click();
+  await personWithText(page, "jhalpert").getByRole("link").first().click();
   await page.getByRole("button", { name: "Edit user" }).click();
   await page.getByLabel("Email", { exact: true }).fill(newEmail);
   await page.getByRole("button", { name: "Save" }).click();

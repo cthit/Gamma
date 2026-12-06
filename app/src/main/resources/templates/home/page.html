@@ -1,5 +1,5 @@
 <header th:replace="~{common/header}"></header>
-<main id="main" class="app__main">
+<main id="main" class="app__main app__main--yearbook">
     <article class="callout callout--danger" th:if="${me.cid() == 'admin'}">
         <header>
             <h2>Urgency for Deletion of This 'Admin' Account</h2>
@@ -9,6 +9,64 @@
             attract higher rates of brute-force attack attempts, we strongly advise you to delete this account promptly.
         </p>
     </article>
+
+    <section class="phead" aria-labelledby="me-nick">
+        <!--/* Your avatar is the picker: choose a picture, then upload it. */-->
+        <div class="meavatar" th:fragment="me-avatar">
+            <form class="meavatar__form" id="update-me-avatar" th:data-hx-post="@{/me/avatar}"
+                  enctype="multipart/form-data"
+                  data-hx-target="closest .meavatar"
+                  data-hx-swap="outerHTML">
+                <div th:replace="~{common/form-csrf}"></div>
+                <input type="hidden" name="_method" value="put"/>
+                <label class="meavatar__pick" for="update-me-avatar-file">
+                    <img class="phead__av" th:src="@{/images/user/avatar/{id}(id=${meId},v=${meAvatarVersion})}" alt="Me avatar"/>
+                    <span class="meavatar__badge" aria-hidden="true"><span class="icon icon--upload"></span></span>
+                </label>
+                <input class="visually-hidden meavatar__input" id="update-me-avatar-file"
+                       aria-label="Choose a new avatar"
+                       _="on change remove @hidden from the next <button/> then remove @disabled from the next <button/>"
+                       type="file" name="file"
+                       accept="image/jpeg,image/png,image/gif"
+                       th:data-max-size="${imageUploadLimit.bytes()}"
+                       th:data-max-size-message="|The file is too large. It must be at most ${imageUploadLimit.text()}.|"/>
+                <button class="button meavatar__upload" hidden data-loading-disable>Upload avatar</button>
+            </form>
+        </div>
+        <div class="phead__text">
+            <h2 class="phead__nick" id="me-nick"><a th:href="@{/users/{id}(id=${me.id()})}" th:text="${me.nick()}"></a></h2>
+            <p class="phead__name"><span th:text="${fullName}"></span><span class="phead__cid" th:text="${me.cid()}"></span></p>
+        </div>
+    </section>
+
+    <ol class="ptime" th:if="${!memberships.isEmpty()}" aria-labelledby="me-nick">
+        <li class="ptime__row" th:each="membership : ${memberships}"
+            th:with="group=${membership.group()}, member=${membership.member()}"
+            th:classappend="${group.superGroup().type() == 'alumni'} ? 'is-old'">
+            <a class="ptime__photo" th:href="@{/super-groups/{sg}(sg=${group.superGroup().id()})} + '#g-' + ${group.id()}" tabindex="-1" aria-hidden="true">
+                <img class="ptime__img" th:src="@{/images/group/banner/{id}(id=${group.id()},v=${group.bannerVersion()})}" alt="" loading="lazy"/>
+            </a>
+            <div class="ptime__text">
+                <a class="ptime__name" th:href="@{/super-groups/{sg}(sg=${group.superGroup().id()})} + '#g-' + ${group.id()}" th:text="${group.prettyName()}"></a>
+                <form class="funedit" th:action="@{/groups/{id}/my-posts(id=${group.id()})}" th:method="put">
+                    <input type="hidden" name="back" value="home"/>
+                    <a class="post-link" th:href="@{/posts/{id}(id=${member.post().id()})}" th:text="${member.post().enName()}"></a>
+                    <span class="funedit__field">
+                        <input class="funedit__input"
+                               th:name="|postNames[${member.post().id()}]|"
+                               th:value="${member.unofficialPostName()}"
+                               th:attr="aria-label=|Your own name for ${member.post().enName()} in ${group.prettyName()}|"
+                               placeholder="Your own name for it"
+                               maxlength="50"
+                               autocomplete="off"
+                               spellcheck="false"/>
+                        <button class="button funedit__save">Save</button>
+                    </span>
+                </form>
+            </div>
+        </li>
+    </ol>
+    <p class="yearbook-empty" th:if="${memberships.isEmpty()}">You're not in a group yet.</p>
 
     <article th:fragment="userinfo">
         <header>
@@ -22,7 +80,7 @@
             </p>
             <p>Email recovery stays off until you verify an address and choose to turn it on.</p>
         </div>
-        <dl class="key-value">
+        <dl class="key-value key-value--tiles">
             <div class="key-value__row">
                 <dt class="key-value__key">First name</dt>
                 <dd class="key-value__value" th:text="${me.firstName()}"></dd>
@@ -67,55 +125,7 @@
             <a class="button button--secondary" th:href="@{/me/security}">Sign in and security</a>
         </footer>
     </article>
-    <article>
-        <header>
-            <h2>My groups</h2>
-        </header>
-        <p th:if="${me.groups().size() == 0}">
-            You are not part of any groups
-        </p>
-        <ul th:if="${me.groups().size() > 0}">
-            <li th:each="group : ${me.groups()}">
-                <a th:href="|/groups/${group.group().id()}|" th:text="|${group.group().prettyName()} - ${group.post().enName()}|"></a>
-            </li>
-        </ul>
-    </article>
-    <article th:with="meId = ${me.id()}">
-        <header>
-            <h2>Your avatar</h2>
-        </header>
-        <div class="image-upload" th:fragment="me-avatar">
-            <img class="image-upload__preview image-upload__preview--avatar" th:src="@{/images/user/avatar/{id}(id=${meId},v=${meAvatarVersion})}" alt="Me avatar" />
-            <form class="image-upload__form" id="update-me-avatar" th:data-hx-post="@{/me/avatar}"
-                  _="on htmx:before:request add @disabled to the next <button/> "
-                  enctype="multipart/form-data"
-                  data-hx-target="closest div"
-                  data-hx-swap="outerHTML">
-                <div th:replace="~{common/form-csrf}"></div>
-                <input type="hidden" name="_method" value="put" />
-                <label class="image-upload__label" for="update-me-avatar-file">Choose a new avatar</label>
-                <input class="image-upload__input" id="update-me-avatar-file"
-                       _='on change remove @disabled from the next <button/>' type='file' name='file'
-                           accept="image/jpeg,image/png,image/gif"
-                           th:data-max-size="${imageUploadLimit.bytes()}"
-                           th:data-max-size-message="|The file is too large. It must be at most ${imageUploadLimit.text()}.|">
-            </form>
-        </div>
-        <footer>
-            <button disabled class="button" form="update-me-avatar">Upload avatar</button>
-        </footer>
-    </article>
-    <article>
-        <header>
-            <h2>Do you want to delete your account?</h2>
-        </header>
-        <p>
-            Here you can delete your account and prevent further access for clients you have accepted.
-            Gamma's administrators follow up on erasure of your data with official clients.
-            The next page shows what happens to your data.
-        </p>
-        <footer>
-            <a class="button button--danger" th:href="@{/delete-your-account}">Proceed to deleting your account</a>
-        </footer>
-    </article>
+    <p class="home__leave">
+        Leaving? <a th:href="@{/delete-your-account}">Delete your account</a> and stop clients you have accepted from getting your data.
+    </p>
 </main>

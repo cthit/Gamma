@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { login } from "../../helpers/auth";
 import { createUserClientWithApiKeyViaUi } from "../../helpers/client-api";
 import { uniqueLabel } from "../../helpers/strings";
-import { articleByHeading } from "../../helpers/a11y";
+import { articleByHeading, pickUser } from "../../helpers/a11y";
 
 const DIGIT_ID = "aed27030-ad90-4526-855c-1e909b1dcecb";
 const PRIT_ID = "b3bcbbcc-0b93-4c41-a3c7-1792448c6fc1";
@@ -35,9 +35,10 @@ test("the owner of a client can change who has an authority without recreating i
     .getByRole("combobox", { name: "Super group", exact: true })
     .selectOption({ label: "digIT" });
   await createForm.getByRole("button", { name: "Add user authority" }).click();
-  await createForm
-    .getByRole("combobox", { name: "User", exact: true })
-    .selectOption({ label: "Pam-Pam" });
+  await pickUser(
+    createForm.getByRole("combobox", { name: "User", exact: true }),
+    "Pam-Pam",
+  );
   await saveAndWait(page, createForm, "/authority");
 
   const authority = articleByHeading(page, "editable");
@@ -54,7 +55,7 @@ test("the owner of a client can change who has an authority without recreating i
   ).toHaveValue(DIGIT_ID);
   await expect(
     editForm.getByRole("combobox", { name: "User", exact: true }),
-  ).toHaveValue(PBEESLY_ID);
+  ).toHaveValue("Pam-Pam");
   await editForm.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(authority.getByRole("listitem")).toHaveText([
     "digIT",
@@ -80,7 +81,7 @@ test("the owner of a client can change who has an authority without recreating i
   });
   // Wait for the new row, so that the existing one is not changed instead.
   await expect(userSelects).toHaveCount(2);
-  await userSelects.last().selectOption({ label: "Big Tuna" });
+  await pickUser(userSelects.last(), "Big Tuna");
   await saveAndWait(page, editForm, "/authority/editable");
 
   await expect(authority.getByText("No super groups")).toBeVisible();

@@ -3,7 +3,7 @@ import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { login } from "../../helpers/auth";
 import { createUserClientViaUi } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
-import { articleByHeading } from "../../helpers/a11y";
+import { articleByHeading, pickUser } from "../../helpers/a11y";
 
 const PBEESLY_ID = "ec8987d7-4087-461d-bed5-9365086b6e3b";
 
@@ -23,9 +23,10 @@ test("editing an authority as its owner keeps the locked users the owner can't s
   const createForm = articleByHeading(page, "Create client authority");
   await createForm.getByLabel("Authority name", { exact: true }).fill("kept");
   await createForm.getByRole("button", { name: "Add user authority" }).click();
-  await createForm
-    .getByRole("combobox", { name: "User", exact: true })
-    .selectOption({ label: "Pam-Pam" });
+  await pickUser(
+    createForm.getByRole("combobox", { name: "User", exact: true }),
+    "Pam-Pam",
+  );
   await createForm.getByRole("button", { name: "Save", exact: true }).click();
 
   const authority = articleByHeading(page, "kept");
@@ -50,9 +51,10 @@ test("editing an authority as its owner keeps the locked users the owner can't s
   await authority.getByRole("button", { name: "Edit", exact: true }).click();
   const ownerForm = articleByHeading(page, "Edit kept");
   await ownerForm.getByRole("button", { name: "Add user authority" }).click();
-  await ownerForm
-    .getByRole("combobox", { name: "User", exact: true })
-    .selectOption({ label: "Big Tuna" });
+  await pickUser(
+    ownerForm.getByRole("combobox", { name: "User", exact: true }),
+    "Big Tuna",
+  );
   await ownerForm.getByRole("button", { name: "Save", exact: true }).click();
   await expect(authority.getByRole("listitem")).toHaveText(["Big Tuna"]);
 
@@ -79,7 +81,7 @@ test("editing an authority as its owner keeps the locked users the owner can't s
       exact: true,
     });
     await expect(users).toHaveCount(2);
-    await expect(users.nth(1)).toHaveValue(PBEESLY_ID);
+    await expect(users.nth(1)).toHaveValue("Pam-Pam");
     await adminForm
       .getByRole("button", { name: "Delete user", exact: true })
       .nth(1)

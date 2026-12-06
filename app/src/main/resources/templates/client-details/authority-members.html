@@ -62,8 +62,10 @@
 </div>
 
 <div th:fragment="user-row(selected, index)" class="authority-row">
-    <select class="input input--select authority-user" required aria-label="User"
+    <!--/* A search box once user-picker.js has run (#957). */-->
+    <select class="input input--select authority-user" required aria-label="User" data-user-picker
             th:name="${index != null} ? |users[${index}]| : null">
+        <option value="" th:selected="${selected == null}"></option>
         <option th:each="user : ${users}" th:value="${user.key}" th:text="${user.value}"
                 th:selected="${user.key == selected}"></option>
     </select>

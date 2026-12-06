@@ -8,6 +8,7 @@ const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const jhalpertUserId = "bc605869-9a4d-46ec-8a29-d00819d4c195";
 const digitGroupId = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
+const digitSuperGroupId = "aed27030-ad90-4526-855c-1e909b1dcecb";
 const missingId = "00000000-0000-0000-0000-000000000000";
 
 const signedInPages = [
@@ -16,7 +17,7 @@ const signedInPages = [
   { name: "user details", path: `/users/${jhalpertUserId}` },
   { name: "groups", path: "/groups" },
   { name: "group details", path: `/groups/${digitGroupId}` },
-  { name: "super groups", path: "/super-groups" },
+  { name: "super group yearbook", path: `/super-groups/${digitSuperGroupId}` },
   { name: "posts", path: "/posts" },
   { name: "my clients", path: "/my-clients" },
   { name: "create official client", path: "/clients/create" },
@@ -32,7 +33,10 @@ const signedInPages = [
 const darkModePages = [
   "home",
   "users",
+  "user details",
+  "groups",
   "group details",
+  "super group yearbook",
   "create official client",
 ];
 

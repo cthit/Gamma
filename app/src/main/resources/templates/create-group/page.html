@@ -9,16 +9,18 @@
                <h2>Create group</h2>
             </header>
             <input type="hidden" name="version" th:value="${form.version}"/>
-            <div th:replace="~{common/input :: textInput2(field='name', label='Name')}"></div>
-            <div th:replace="~{common/input :: textInput2(field='prettyName', label='Pretty name')}"></div>
+            <!--/* Picking a super group suggests the next group's name and year (group-years.js). */-->
             <label class="field">
                 <span class="field__label">Super group</span>
-                <select class="input input--select" name="superGroupId">
+                <select class="input input--select" name="superGroupId" th:data-group-suggest="@{/groups/create/suggestion}">
                     <option th:each="superGroup : ${superGroups}" th:text="${superGroup.prettyName()}"
                             th:value="${superGroup.id()}"
                             th:selected="${superGroup.id() == form.superGroupId}"></option>
                 </select>
             </label>
+            <div th:replace="~{common/input :: textInput2(field='name', label='Name')}"></div>
+            <div th:replace="~{common/input :: textInput2(field='prettyName', label='Pretty name')}"></div>
+            <fieldset th:replace="~{common/group-years :: groupYears}"></fieldset>
             <div class="member-row" th:each="member, memberStat : *{members}">
                 <p class="member-row__name" th:text="${users.get(member.userId)}"></p>
                 <input class="userId" type="hidden" th:field="*{members[__${memberStat.index}__].userId}"/>

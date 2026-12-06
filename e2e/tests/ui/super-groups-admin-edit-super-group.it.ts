@@ -51,7 +51,7 @@ test("given an admin user when editing a super group then updated details are sh
 
   await page.getByRole("button", { name: "Save" }).click();
 
-  const superGroupInfo = articleByHeading(page, updatedPrettyName);
+  const superGroupInfo = articleByHeading(page, "Super group details");
   await expect(superGroupInfo).toContainText(updatedPrettyName, {
     timeout: 15000,
   });

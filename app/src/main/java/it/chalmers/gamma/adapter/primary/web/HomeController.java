@@ -5,6 +5,7 @@ import static it.chalmers.gamma.app.user.domain.FirstName.FirstNameValidator;
 import static it.chalmers.gamma.app.user.domain.LastName.LastNameValidator;
 
 import it.chalmers.gamma.adapter.secondary.image.ImageFile;
+import it.chalmers.gamma.app.group.GroupFacade;
 import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.image.domain.ImageService;
 import it.chalmers.gamma.app.user.MeFacade;
@@ -32,12 +33,15 @@ public class HomeController {
   private final UserGdprTrainingFacade userGdprTrainingFacade;
   private final ImageFacade imageFacade;
   private final CurrentSignIn currentSignIn;
+  private final GroupFacade groupFacade;
 
   public HomeController(
       MeFacade meFacade,
       UserGdprTrainingFacade userGdprTrainingFacade,
       ImageFacade imageFacade,
-      CurrentSignIn currentSignIn) {
+      CurrentSignIn currentSignIn,
+      GroupFacade groupFacade) {
+    this.groupFacade = groupFacade;
     this.meFacade = meFacade;
     this.userGdprTrainingFacade = userGdprTrainingFacade;
     this.imageFacade = imageFacade;
@@ -59,8 +63,10 @@ public class HomeController {
     MeFacade.MeDTO me = this.meFacade.getMe();
 
     mv.addObject("me", me);
+    mv.addObject("meId", me.id());
     mv.addObject("meAvatarVersion", this.imageFacade.getAvatarVersion(me.id()));
     mv.addObject("gdpr", this.userGdprTrainingFacade.hasGdprTraining(me.id()));
+    UsersController.addHistory(this.groupFacade, mv, me.id(), me.firstName() + " " + me.lastName());
 
     return mv;
   }

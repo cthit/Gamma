@@ -4,7 +4,7 @@ import {
   saveSetupRecoveryKey,
   startAdminRecovery,
 } from "../../helpers/admin-recovery";
-import { rowWithText } from "../../helpers/a11y";
+import { personWithText } from "../../helpers/a11y";
 import { login } from "../../helpers/auth";
 import { waitForMailLink } from "../../helpers/mail";
 
@@ -37,7 +37,7 @@ test("an admin recovery link keeps working after the admin corrects the user's e
     ["pbeesly", "pam.fixed@example.org"],
   ] as const) {
     await page.goto(`${gamma.url}/users`);
-    await rowWithText(page, cid).getByRole("link", { name: "Details" }).click();
+    await personWithText(page, cid).getByRole("link").first().click();
     await page.getByRole("button", { name: "Edit user" }).click();
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByRole("button", { name: "Save" }).click();

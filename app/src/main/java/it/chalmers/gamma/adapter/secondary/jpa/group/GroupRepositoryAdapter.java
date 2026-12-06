@@ -7,6 +7,7 @@ import it.chalmers.gamma.adapter.secondary.jpa.util.PersistenceErrorState;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupId;
 import it.chalmers.gamma.app.group.domain.GroupRepository;
+import it.chalmers.gamma.app.group.domain.GroupYears;
 import it.chalmers.gamma.app.group.domain.UnofficialPostName;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.post.domain.PostId;
@@ -93,6 +94,25 @@ public class GroupRepositoryAdapter implements GroupRepository {
   }
 
   @Override
+  public boolean changeUnofficialPostName(
+      GroupId groupId, PostId postId, UserId userId, UnofficialPostName unofficialPostName) {
+    GroupEntity group = this.groupJpaRepository.findById(groupId.value()).orElse(null);
+    if (group == null) {
+      return false;
+    }
+    int changed =
+        this.membershipJpaRepository.updateUnofficialPostName(
+            groupId.value(), postId.value(), userId.value(), unofficialPostName.value());
+    if (changed == 0) {
+      return false;
+    }
+    // An admin editing the group at the same time gets a stale edit instead of undoing this.
+    group.increaseVersion(group.getVersion());
+    this.groupJpaRepository.saveAndFlush(group);
+    return true;
+  }
+
+  @Override
   public List<Group> getAll() {
     return this.groupJpaRepository.findAll().stream()
         .map(this.groupEntityConverter::toDomain)
@@ -149,6 +169,8 @@ public class GroupRepositoryAdapter implements GroupRepository {
     entity.id = group.id().getValue();
     entity.name = group.name().value();
     entity.prettyName = group.prettyName().value();
+    entity.yearStart = group.years().map(y -> (short) y.start()).orElse(null);
+    entity.yearEnd = group.years().map(GroupYears::end).map(Integer::shortValue).orElse(null);
     entity.superGroup = superGroupJpaRepository.getById(group.superGroup().id().value());
 
     if (entity.members == null) {

@@ -5,7 +5,7 @@ import {
   createUserClientViaUi,
 } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
-import { articleByHeading, rowWithText } from "../../helpers/a11y";
+import { articleByHeading, personWithText } from "../../helpers/a11y";
 
 test("given a user with an approved client when an admin locks the user then the session can no longer authorize the client", async ({
   page,
@@ -38,9 +38,7 @@ test("given a user with an approved client when an admin locks the user then the
       "admin",
     );
     await page.goto(`${gamma.url}/users`, { timeout: 30000 });
-    await rowWithText(page, "jhalpert")
-      .getByRole("link", { name: "Details" })
-      .click();
+    await personWithText(page, "jhalpert").getByRole("link").first().click();
     page.once("dialog", (dialog) => dialog.accept());
     await articleByHeading(page, "User details")
       .getByRole("button", { name: "Lock user", exact: true })
