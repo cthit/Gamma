@@ -17,7 +17,7 @@ Gamma is a **membership and identity management system** built for [Chalmers IT 
 
 - JDK 25 (Temurin recommended)
 - Docker (for Testcontainers dev services and E2E tests)
-- Node.js 20+ and pnpm (for E2E tests)
+- Node.js 22.22+ and pnpm (for E2E tests)
 
 ### Run locally
 

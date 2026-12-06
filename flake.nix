@@ -8,7 +8,7 @@
       # Change these values to update the whole stack
       javaVersion = 25;
       nodeVersion = 26;
-      pnpmVersion = 12;
+      pnpmVersion = 11;
 
       supportedSystems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       forEachSupportedSystem = f: nixpkgs.lib.genAttrs supportedSystems (system: f {
