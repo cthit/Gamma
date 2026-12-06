@@ -75,7 +75,7 @@ dependencies {
             "org.springframework.boot:spring-boot-starter-thymeleaf",
 
             // Thymeleaf
-            "org.thymeleaf.extras:thymeleaf-extras-springsecurity6:3.1.7.RELEASE",
+            "org.thymeleaf.extras:thymeleaf-extras-springsecurity6",
 
             // web dependencies
             "org.webjars.npm:htmx.org:4.0.2",
