@@ -42,6 +42,11 @@ public final class HtmxAwareRedirects {
    * get that check.
    */
   private static boolean isPageLoad(HttpServletRequest request) {
+    // The page an htmx request was sent from. Its other headers are the XHR's, so the checks
+    // below would reject it.
+    if (request instanceof PageLoad) {
+      return true;
+    }
     if (!"GET".equals(request.getMethod())) {
       return false;
     }

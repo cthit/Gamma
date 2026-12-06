@@ -133,6 +133,8 @@ class HtmxAwareRedirectsTest {
     // HTTP/2 and most proxies send header names in lower case.
     request.addHeader("hx-request", "true");
     request.addHeader("hx-target", "main");
+    // Browsers send this on every XHR, which htmx uses.
+    request.addHeader("sec-fetch-dest", "empty");
     return request;
   }
 
