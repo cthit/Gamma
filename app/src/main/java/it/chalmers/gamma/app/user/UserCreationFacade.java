@@ -224,7 +224,6 @@ public class UserCreationFacade extends Facade {
    * Deletes the registration when the user gives it up, and ends its registration link too, so that
    * nothing entered or left in the browser's history can be used to finish it.
    */
-  @Transactional
   public void cancelRegistration(String id) {
     this.accessGuard.require(isNotSignedIn());
 
@@ -234,10 +233,15 @@ public class UserCreationFacade extends Facade {
 
   private void endRegistration(String id, PendingRegistration pending) {
     this.pendingRegistrations.delete(id);
+    UserActivationToken token = new UserActivationToken(pending.token());
+    // Checked first, since a failed useToken would roll back a transaction this runs in.
+    if (!this.userActivationRepository.isTokenValid(token)) {
+      return;
+    }
     try {
-      this.userActivationRepository.useToken(new UserActivationToken(pending.token()));
+      this.userActivationRepository.useToken(token);
     } catch (UserActivationRepository.TokenNotActivatedRuntimeException e) {
-      // Already expired or used.
+      // Expired or used in the meantime.
     }
   }
 

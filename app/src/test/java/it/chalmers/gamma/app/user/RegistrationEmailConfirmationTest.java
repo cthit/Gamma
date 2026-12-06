@@ -316,6 +316,17 @@ class RegistrationEmailConfirmationTest {
   }
 
   @Test
+  void cancellingAfterTheLinkExpiredStillDeletesWhatWasEntered() throws Exception {
+    String id = start();
+    this.tokenValid = false;
+
+    this.facade.cancelRegistration(id);
+
+    assertTrue(this.stored.isEmpty());
+    assertEquals(List.of(), this.usedTokens);
+  }
+
+  @Test
   void anEmailInUseIsRefusedBeforeAnythingIsMailedOrKept() {
     this.existingAccount = Optional.of(new Object());
 
