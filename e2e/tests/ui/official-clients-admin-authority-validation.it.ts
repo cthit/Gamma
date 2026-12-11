@@ -12,9 +12,9 @@ async function submitAuthority(page: Page): Promise<void> {
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes("/authority") &&
-        response.status() >= 200 &&
-        response.status() < 400,
+        response
+          .url()
+          .endsWith("/rpc/gamma.web.v1.ClientsService/CreateClientAuthority"),
     ),
     articleByHeading(page, "Create client authority")
       .getByRole("button", { name: "Save", exact: true })

@@ -9,7 +9,8 @@ public interface PostRepository {
 
   void saveAll(List<Post> posts);
 
-  void delete(PostId postId) throws PostNotFoundException;
+  /** Deletes a post, unless someone holds it in a group. */
+  void delete(PostId postId) throws PostNotFoundException, PostIsUsedException;
 
   List<Post> getAll();
 
@@ -18,4 +19,7 @@ public interface PostRepository {
   int numberOfPosts();
 
   class PostNotFoundException extends Exception {}
+
+  /** Members of groups hold the post, so it can't be deleted. */
+  class PostIsUsedException extends Exception {}
 }

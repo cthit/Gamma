@@ -8,6 +8,17 @@ import {
   type TokenResponse,
 } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
+import type { APIResponse } from "@playwright/test";
+
+/** The token endpoint refused the exchange with `error`, and handed out no tokens. */
+async function expectRejectedExchange(response: APIResponse, error: string) {
+  expect([400, 401]).toContain(response.status());
+  expect(response.headers()["content-type"]).toContain("application/json");
+  const body = (await response.json()) as Record<string, unknown>;
+  expect(body["error"]).toBe(error);
+  expect(body).not.toHaveProperty("access_token");
+  expect(body).not.toHaveProperty("id_token");
+}
 
 for (const mode of [
   { pkce: true, method: "basic" },
@@ -96,7 +107,7 @@ test("OAuth rejects invalid exchanges and authorization code replay", async ({
     uniqueLabel("Invalid exchange"),
   );
   let first = true;
-  for (const invalid of ["secret", "verifier", "redirect", "replay"] as const) {
+  for (const invalid of ["secret", "verifier", "redirect"] as const) {
     const grant = await authorizeClientWithPkce(
       page,
       gamma.url,
@@ -105,10 +116,6 @@ test("OAuth rejects invalid exchanges and authorization code replay", async ({
       { consent: first ? "required" : "none" },
     );
     first = false;
-    if (invalid === "replay") {
-      const valid = await exchangeCode(request, gamma.url, client, grant);
-      expect(valid.status()).toBe(200);
-    }
     const response = await exchangeCode(
       request,
       gamma.url,
@@ -126,15 +133,23 @@ test("OAuth rejects invalid exchanges and authorization code replay", async ({
           ? { redirectUri: `${gamma.url}/wrong-callback` }
           : {},
     );
-    expect([400, 401]).toContain(response.status());
-    expect(response.headers()["content-type"]).toContain("application/json");
-    const error = (await response.json()) as Record<string, unknown>;
-    expect(error.error).toBe(
+    await expectRejectedExchange(
+      response,
       invalid === "secret" ? "invalid_client" : "invalid_grant",
     );
-    expect(error).not.toHaveProperty("access_token");
-    expect(error).not.toHaveProperty("id_token");
   }
+  // A code that was exchanged once can't be exchanged again.
+  const grant = await authorizeClientWithPkce(
+    page,
+    gamma.url,
+    client.clientId,
+    client.redirectUri,
+    { consent: "none" },
+  );
+  const valid = await exchangeCode(request, gamma.url, client, grant);
+  expect(valid.status()).toBe(200);
+  const replayed = await exchangeCode(request, gamma.url, client, grant, {});
+  await expectRejectedExchange(replayed, "invalid_grant");
   const invalidToken = await request.get(`${gamma.url}/oauth2/userinfo`, {
     headers: { Authorization: "Bearer invalid-token" },
     maxRedirects: 0,

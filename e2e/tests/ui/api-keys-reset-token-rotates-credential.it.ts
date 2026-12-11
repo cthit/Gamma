@@ -45,7 +45,7 @@ test("given an api key when resetting its token then old token is rejected and n
         response.request().method() === "POST" &&
         response
           .url()
-          .includes(`/api-keys/${originalCredentials.apiKeyId}/reset`) &&
+          .endsWith("/rpc/gamma.web.v1.ApiKeysService/ResetApiKeyToken") &&
         response.status() >= 200 &&
         response.status() < 400,
     ),

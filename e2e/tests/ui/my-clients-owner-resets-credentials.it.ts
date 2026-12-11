@@ -5,7 +5,8 @@ import { login } from "../../helpers/auth";
 import { createUserClientWithApiKeyViaUi } from "../../helpers/client-api";
 import { authorizeClientWithPkce, exchangeCode } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
-import { articleByHeading, csrfTokenOf } from "../../helpers/a11y";
+import { articleByHeading } from "../../helpers/a11y";
+import { rpc, rpcErrorCode } from "../../helpers/rpc";
 
 // jhalpert and pbeesly are non-admin users in the mock data.
 const OWNER = { cid: "jhalpert", nick: "Big Tuna" };
@@ -41,11 +42,15 @@ test("a non-admin owner can reset the secret of a client that has an api key", a
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().endsWith(`/clients/${client.clientUid}/reset`),
+        response
+          .url()
+          .endsWith("/rpc/gamma.web.v1.ClientsService/ResetClientSecret"),
     ),
     page.getByRole("button", { name: "Reset client secret" }).click(),
   ]);
   expect(resetResponse.status()).toBe(200);
+  // The response holds the new secret, so no cache may keep it.
+  expect(resetResponse.headers()["cache-control"]).toBe("no-store");
 
   const secret = articleByHeading(page, "Credentials")
     .getByRole("code")
@@ -126,11 +131,15 @@ test("a non-admin owner can open and reset the api key of their client", async (
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().endsWith(`/api-keys/${client.apiKeyId}/reset`),
+        response
+          .url()
+          .endsWith("/rpc/gamma.web.v1.ApiKeysService/ResetApiKeyToken"),
     ),
     page.getByRole("button", { name: "Reset token" }).click(),
   ]);
   expect(resetResponse.status()).toBe(200);
+  // The response holds the new secret, so no cache may keep it.
+  expect(resetResponse.headers()["cache-control"]).toBe("no-store");
   await expect(
     articleByHeading(page, "Credentials").getByRole("code").first(),
   ).toBeVisible();
@@ -179,24 +188,18 @@ test("another non-admin user cannot open or reset the api key of someone else's 
     await expect(other.getByText("403 - Unauthorized")).toBeVisible();
     await expect(other.getByText("Api key details")).toHaveCount(0);
 
-    await other.goto(`${gamma.url}/my-clients/create`);
-    const csrf = await csrfTokenOf(
-      other.getByLabel("Pretty name", { exact: true }),
-    );
-    // Use the other user's valid CSRF token so denial must come from authorization.
-    const response = await other.request.post(
-      `${gamma.url}/api-keys/${client.apiKeyId}/reset`,
-      {
-        headers: { "HX-Request": "true" },
-        form: { _csrf: csrf },
-        maxRedirects: 0,
-      },
-    );
-    // Gamma currently renders its access-denied page with HTTP 200.
-    expect(response.status()).toBe(200);
-    const body = await response.text();
-    expect(body).toContain("403 - Unauthorized");
-    expect(body).not.toContain("Reset token");
+    // Calls with the other user's own session and CSRF token, so denial must come from
+    // authorization.
+    for (const method of [
+      "ApiKeysService/GetApiKey",
+      "ApiKeysService/ResetApiKeyToken",
+    ]) {
+      const response = await rpc(other, gamma.url, method, {
+        id: client.apiKeyId,
+      });
+      expect(await rpcErrorCode(response)).toBe("permission_denied");
+      expect(await response.text()).not.toContain("credentials");
+    }
   } finally {
     await otherContext.close();
   }

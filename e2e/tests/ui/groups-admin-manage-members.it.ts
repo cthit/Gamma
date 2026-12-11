@@ -44,15 +44,7 @@ test("given an admin when editing group members then members can be removed and 
   }
   await expect(memberRows).toHaveCount(0);
 
-  await Promise.all([
-    page.waitForResponse(
-      (response) =>
-        response.request().method() === "GET" &&
-        response.url().includes("/groups/new-member") &&
-        response.status() === 200,
-    ),
-    page.getByRole("button", { name: "Add member" }).click(),
-  ]);
+  await page.getByRole("button", { name: "Add member" }).click();
 
   await expect(memberRows).toHaveCount(1);
 

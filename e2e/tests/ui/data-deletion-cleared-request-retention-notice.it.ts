@@ -6,6 +6,7 @@ import {
 } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
 import { rowWithText } from "../../helpers/a11y";
+import { adminCredentials } from "../../helpers/gamma";
 
 test("given a cleared data deletion request when visiting the delete account page then the user is told that the record is kept", async ({
   page,
@@ -13,7 +14,12 @@ test("given a cleared data deletion request when visiting the delete account pag
 }) => {
   const officialName = uniqueLabel("Official");
 
-  await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!);
+  await login(
+    page,
+    gamma.url,
+    adminCredentials(gamma).cid,
+    adminCredentials(gamma).password,
+  );
   const official = await createUserClientViaUi(page, gamma.url, officialName, {
     official: true,
   });
@@ -41,16 +47,24 @@ test("given a cleared data deletion request when visiting the delete account pag
   ).toHaveCount(0);
   await logout(page);
 
-  await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!);
+  await login(
+    page,
+    gamma.url,
+    adminCredentials(gamma).cid,
+    adminCredentials(gamma).password,
+  );
   await page.goto(`${gamma.url}/data-deletion`, { timeout: 30000 });
   const openRequests = page.getByRole("table", {
     name: "Data deletion requests",
   });
-  page.once("dialog", async (dialog) => dialog.accept());
   await rowWithText(openRequests, officialName)
     .getByRole("button", {
       name: `Clear the request for pbeesly in ${officialName}`,
     })
+    .click();
+  await page
+    .getByRole("alertdialog", { name: "Clear the request?" })
+    .getByRole("button", { name: "Clear", exact: true })
     .click();
   await expect(rowWithText(openRequests, officialName)).toHaveCount(0, {
     timeout: 10000,

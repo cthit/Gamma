@@ -17,8 +17,14 @@ test("given an anonymous user when an error occurs then the error is returned in
   );
   expect(htmlErrorResponse.status()).toBe(400);
   expect(htmlErrorResponse.headers()["location"]).toBeUndefined();
+  // The web interface shows the error that the page carries in its meta tags.
   const htmlErrorBody = await htmlErrorResponse.text();
-  expect(htmlErrorBody).toContain("400 - Bad Request");
+  expect(htmlErrorBody).toContain(
+    '<meta name="gamma-error-status" content="400">',
+  );
+  expect(htmlErrorBody).toContain(
+    '<meta name="gamma-error-reason" content="Bad Request">',
+  );
   expect(htmlErrorBody).not.toContain('name="username"');
 
   const jsonErrorResponse = await request.get(
@@ -40,7 +46,12 @@ test("given an anonymous user when an error occurs then the error is returned in
   });
   expect(errorPageResponse.status()).toBe(500);
   const errorPageBody = await errorPageResponse.text();
-  expect(errorPageBody).toContain("500 - Internal Server Error");
+  expect(errorPageBody).toContain(
+    '<meta name="gamma-error-status" content="500">',
+  );
+  expect(errorPageBody).toContain(
+    '<meta name="gamma-error-reason" content="Internal Server Error">',
+  );
   expect(errorPageBody).not.toContain('name="username"');
 
   const protectedPageResponse = await request.get(`${gamma.url}/users`, {

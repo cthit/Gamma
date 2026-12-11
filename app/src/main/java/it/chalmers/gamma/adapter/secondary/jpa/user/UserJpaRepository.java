@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
@@ -25,6 +26,13 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
       value = "SELECT CAST(user_id AS VARCHAR) FROM g_user WHERE user_id = :id FOR UPDATE",
       nativeQuery = true)
   Optional<String> lockForUpdate(@Param("id") UUID id);
+
+  /** The version of a user, which locks it until the transaction ends. Empty when there is none. */
+  @Transactional(propagation = Propagation.MANDATORY)
+  @Query(
+      value = "SELECT version FROM g_user WHERE user_id = :id FOR NO KEY UPDATE",
+      nativeQuery = true)
+  Optional<Integer> lockVersion(@Param("id") UUID id);
 
   @Query("SELECT u.locked FROM UserEntity u WHERE u.id = :id")
   Optional<Boolean> findLockedById(@Param("id") UUID id);

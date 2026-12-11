@@ -50,8 +50,9 @@ test("given an official client when an admin resets its secret then a new secret
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes("/clients/") &&
-        response.url().includes("/reset") &&
+        response
+          .url()
+          .endsWith("/rpc/gamma.web.v1.ClientsService/ResetClientSecret") &&
         response.status() >= 200 &&
         response.status() < 400,
     ),

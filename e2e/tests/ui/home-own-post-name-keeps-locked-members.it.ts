@@ -32,7 +32,10 @@ test("naming your own post on home keeps the group's locked members", async ({
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes(`/groups/${DIGIT_2025_ID}/my-posts`),
+        response
+          .url()
+          .endsWith("/rpc/gamma.web.v1.GroupsService/UpdateMyPostNames") &&
+        response.ok(),
     ),
     ownName.press("Enter"),
   ]);

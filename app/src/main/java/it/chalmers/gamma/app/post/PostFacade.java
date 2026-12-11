@@ -67,7 +67,8 @@ public class PostFacade extends Facade {
     this.postRepository.save(newPost);
   }
 
-  public void delete(UUID postId) throws PostRepository.PostNotFoundException {
+  public void delete(UUID postId)
+      throws PostRepository.PostNotFoundException, PostRepository.PostIsUsedException {
     accessGuard.require(isAdmin());
 
     this.postRepository.delete(new PostId(postId));

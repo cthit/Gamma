@@ -147,10 +147,6 @@ public class DataDeletionFacade extends Facade {
           ChronoUnit.DAYS.between(date(now), request.deadline()),
           date(request.reApprovedAt()));
     }
-
-    public boolean reApproved() {
-      return this.reApprovedOn != null;
-    }
   }
 
   public record ClearedRequestDTO(

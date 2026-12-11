@@ -276,7 +276,12 @@ public class UserCreationFacade extends Facade {
     }
 
     this.userActivationRepository.removeActivation(cid);
-    this.allowListRepository.remove(cid);
+    try {
+      this.allowListRepository.remove(cid);
+    } catch (AllowListRepository.HasActivationCodeException e) {
+      // Its activation was removed just above.
+      throw new IllegalStateException("The cid was activated again while registering", e);
+    }
 
     return new Registered(userId.value(), password != null);
   }

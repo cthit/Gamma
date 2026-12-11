@@ -16,6 +16,9 @@ public interface ClientAuthorityRepository {
   void save(Authority authority)
       throws ClientAuthorityNotFoundRuntimeException, NotCompleteClientAuthorityException;
 
+  /** Waits for other changes of who has an authority, until the transaction ends. */
+  void lockChanges();
+
   List<Authority> getAllByClient(ClientUid clientUid);
 
   List<AuthorityName> getAllByUser(ClientUid clientUid, UserId userId);

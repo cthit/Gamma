@@ -2,9 +2,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
+import playwright from "eslint-plugin-playwright";
 import tseslint from "typescript-eslint";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// Playwright's recommended rules, as errors: a test that breaks them is a test to fix.
+const playwrightRecommended = playwright.configs["flat/recommended"];
+const playwrightRules = Object.fromEntries(
+  Object.entries(playwrightRecommended.rules).map(([rule, level]) => [
+    rule,
+    level === "warn" ? "error" : level,
+  ]),
+);
 
 // Page and Frame still have methods that take a selector string, like
 // page.click("#save") or page.fill(selector, value). Locators have methods of
@@ -110,7 +120,8 @@ export default defineConfig(
     ],
   },
   js.configs.recommended,
-  tseslint.configs.recommendedTypeChecked,
+  tseslint.configs.strictTypeChecked,
+  tseslint.configs.stylisticTypeChecked,
   {
     files: ["**/*.ts"],
     languageOptions: {
@@ -121,7 +132,22 @@ export default defineConfig(
     },
     rules: {
       "@typescript-eslint/no-explicit-any": "error",
-      "@typescript-eslint/restrict-template-expressions": "off",
+      "@typescript-eslint/restrict-template-expressions": [
+        "error",
+        { allowNumber: true, allowBoolean: true },
+      ],
+    },
+  },
+  {
+    files: ["**/*.ts"],
+    ...playwrightRecommended,
+    rules: {
+      ...playwrightRules,
+      // Tests assert with helpers too, such as expectFullPage and assertApiSnapshot.
+      "playwright/expect-expect": [
+        "error",
+        { assertFunctionPatterns: ["^expect[A-Z]", "^assert[A-Z]"] },
+      ],
     },
   },
   {

@@ -1,5 +1,6 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { issueAdminRecoveryLink } from "../../helpers/admin-recovery";
+import { defined } from "../../helpers/defined";
 
 test("an admin issues a recovery link while revoking old credentials and leaving email recovery off", async ({
   page,
@@ -20,7 +21,10 @@ test("an admin issues a recovery link while revoking old credentials and leaving
   ]);
   expect(result.exitCode).toBe(0);
   expect(result.stdout.trim()).toBe("t|f|t|t");
-  const token = new URL(link).searchParams.get("token")!;
+  const token = defined(
+    new URL(link).searchParams.get("token"),
+    "the token of the link",
+  );
   const stored = await env.postgres.exec([
     "psql",
     "-U",

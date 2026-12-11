@@ -3,6 +3,7 @@ import { login, logout } from "../../helpers/auth";
 import { currentTimeStep, totpCode } from "../../helpers/totp";
 import { saveRecoveryKey } from "../../helpers/recovery-key";
 import { csrfTokenOf } from "../../helpers/a11y";
+import { csrfToken, rpc, rpcErrorCode } from "../../helpers/rpc";
 
 test("a session that has only given the password gets no passkey registration options or sign-in methods", async ({
   page,
@@ -42,14 +43,27 @@ test("a session that has only given the password gets no passkey registration op
     { headers: { "X-CSRF-TOKEN": csrf }, maxRedirects: 0 },
   );
   expect(options.status()).toBe(302);
-  expect(options.headers().location).toContain("/login/totp");
+  expect(options.headers()["location"]).toContain("/login/totp");
   expect(await options.text()).not.toContain("challenge");
 
   const confirm = await page.request.get(`${gamma.url}/login/confirm`, {
     maxRedirects: 0,
   });
   expect(confirm.status()).toBe(302);
-  expect(confirm.headers().location).toContain("/login/totp");
+  expect(confirm.headers()["location"]).toContain("/login/totp");
+  // Nor does the confirm step's data: the call is sent to the code step instead.
+  const methods = await rpc(
+    page,
+    gamma.url,
+    "SignInStepService/GetConfirmStep",
+  );
+  expect(await rpcErrorCode(methods)).toBe("unauthenticated");
+  expect(await methods.text()).not.toContain("hasPassword");
+  // Nor does it get the account from the session, which every page asks for.
+  const session = await rpc(page, gamma.url, "SessionService/GetSession");
+  expect(session.ok()).toBe(true);
+  expect(await session.text()).not.toContain("jhalpert");
+  expect(((await session.json()) as { user?: unknown }).user).toBeUndefined();
 
   // Once the code is given, the same session gets registration options.
   await page
@@ -60,12 +74,15 @@ test("a session that has only given the password gets no passkey registration op
     page.getByRole("button", { name: "Continue" }).click(),
   ]);
   await page.goto(`${gamma.url}/me/security`);
-  const token = await page
-    .getByRole("button", { name: "Add a passkey", exact: true })
-    .getAttribute("data-csrf-token");
+  await expect(
+    page.getByRole("button", { name: "Add a passkey", exact: true }),
+  ).toBeVisible();
   const signedIn = await page.request.post(
     `${gamma.url}/webauthn/register/options`,
-    { headers: { "X-CSRF-TOKEN": token! }, maxRedirects: 0 },
+    {
+      headers: { "X-CSRF-TOKEN": await csrfToken(page.request, gamma.url) },
+      maxRedirects: 0,
+    },
   );
   expect(signedIn.status()).toBe(200);
   expect(await signedIn.text()).toContain("challenge");

@@ -12,10 +12,9 @@ test("given a throttling key when admin deletes it then it is removed from throt
   await Promise.all([
     page.waitForResponse(
       (response) =>
-        response.request().method() === "POST" &&
-        response.url().includes("/forgot-password") &&
-        response.status() >= 200 &&
-        response.status() < 400,
+        new URL(response.url()).pathname ===
+          "/rpc/gamma.web.v1.PasswordResetService/RequestPasswordReset" &&
+        response.ok(),
     ),
     page.getByRole("button", { name: "Reset password" }).click(),
   ]);

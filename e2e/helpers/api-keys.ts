@@ -38,7 +38,9 @@ export async function createApiKeyViaUi(
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes("/api-keys/create") &&
+        response
+          .url()
+          .endsWith("/rpc/gamma.web.v1.ApiKeysService/CreateApiKey") &&
         response.status() >= 200 &&
         response.status() < 400,
     ),

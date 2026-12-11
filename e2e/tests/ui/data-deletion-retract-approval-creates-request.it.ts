@@ -6,6 +6,7 @@ import {
 } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
 import { rowWithText } from "../../helpers/a11y";
+import { adminCredentials } from "../../helpers/gamma";
 
 test("given an approved official client when retracting and approving it again then the data deletion request is marked as approved again", async ({
   page,
@@ -14,7 +15,12 @@ test("given an approved official client when retracting and approving it again t
   const officialName = uniqueLabel("Official");
   const unofficialName = uniqueLabel("Own app");
 
-  await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!);
+  await login(
+    page,
+    gamma.url,
+    adminCredentials(gamma).cid,
+    adminCredentials(gamma).password,
+  );
   const official = await createUserClientViaUi(page, gamma.url, officialName, {
     official: true,
   });
@@ -52,7 +58,12 @@ test("given an approved official client when retracting and approving it again t
   ).toBeVisible();
   await logout(page);
 
-  await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!);
+  await login(
+    page,
+    gamma.url,
+    adminCredentials(gamma).cid,
+    adminCredentials(gamma).password,
+  );
   await page.goto(`${gamma.url}/data-deletion`, { timeout: 30000 });
   const openRequests = page.getByRole("table", {
     name: "Data deletion requests",
@@ -76,7 +87,12 @@ test("given an approved official client when retracting and approving it again t
   await page.goto(gamma.url, { timeout: 30000 });
   await logout(page);
 
-  await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!);
+  await login(
+    page,
+    gamma.url,
+    adminCredentials(gamma).cid,
+    adminCredentials(gamma).password,
+  );
   await page.goto(`${gamma.url}/data-deletion`, { timeout: 30000 });
   await expect(rowWithText(openRequests, officialName)).toContainText(
     "Approved the client again",

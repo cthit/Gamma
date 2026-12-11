@@ -30,15 +30,19 @@ test("given an admin user when creating and deleting a super group type then the
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes("/types") &&
+        response
+          .url()
+          .endsWith(".SuperGroupTypesService/CreateSuperGroupType") &&
         response.status() >= 200 &&
         response.status() < 400,
     ),
     page.getByRole("button", { name: "Save" }).click(),
   ]);
 
+  // The type's name in the list links to its page.
   const detailsLink = rowWithText(page, typeName).getByRole("link", {
-    name: "Details",
+    name: typeName,
+    exact: true,
   });
   await expect(detailsLink).toBeVisible({ timeout: 10000 });
 
@@ -51,10 +55,13 @@ test("given an admin user when creating and deleting a super group type then the
     timeout: 10000,
   });
 
-  page.once("dialog", async (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete" }).click();
   await Promise.all([
     page.waitForURL("**/types", { timeout: 15000 }),
-    page.getByRole("button", { name: "Delete" }).click(),
+    page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Delete", exact: true })
+      .click(),
   ]);
 
   await expect(page.getByText(typeName)).toHaveCount(0);

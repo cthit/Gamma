@@ -42,7 +42,7 @@ test("given a banner larger than the limit when selecting it then an error is sh
 
   const uploadRequests: string[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("/groups/banner/")) {
+    if (request.url().endsWith(".GroupsService/SetGroupImage")) {
       uploadRequests.push(request.url());
     }
   });
@@ -59,9 +59,11 @@ test("given a banner larger than the limit when selecting it then an error is sh
   await expectGroupPageIntact(page);
 });
 
-for (const [description, bytes] of [
-  ["slightly larger than the limit", 2 * 1024 * 1024 + 100 * 1024],
-  ["far larger than the limit", 20 * 1024 * 1024],
+// Connect's status for resource_exhausted is 429. A request larger than any
+// Gamma reads is refused before it is read, with 413.
+for (const [description, bytes, status] of [
+  ["slightly larger than the limit", 2 * 1024 * 1024 + 100 * 1024, 429],
+  ["far larger than the limit", 20 * 1024 * 1024, 413],
 ] as const) {
   test(`given a banner ${description} when the browser check is bypassed then the server responds with an error alert instead of a broken page`, async ({
     page,
@@ -71,18 +73,18 @@ for (const [description, bytes] of [
 
     const fileInput = page.getByLabel("Choose a new banner", { exact: true });
     // Simulate a client that does not check the size before uploading.
-    await fileInput.evaluate((input: unknown) =>
+    await fileInput.evaluate((input: unknown) => {
       (input as { removeAttribute(name: string): void }).removeAttribute(
         "data-max-size",
-      ),
-    );
+      );
+    });
     await fileInput.setInputFiles(pngOfSize(bytes));
 
     const uploadResponse = page.waitForResponse((response) =>
-      response.url().includes(`/groups/banner/${digitGroupId}`),
+      response.url().endsWith(".GroupsService/SetGroupImage"),
     );
     await page.getByRole("button", { name: "Upload banner" }).click();
-    expect((await uploadResponse).status()).toBe(413);
+    expect((await uploadResponse).status()).toBe(status);
 
     await expect(page.getByRole("alert")).toHaveText(tooLargeMessage);
     await expectGroupPageIntact(page);

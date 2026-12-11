@@ -33,7 +33,7 @@ test("given an admin user when editing another user then updated details are sho
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes("/users/") &&
+        response.url().endsWith("/rpc/gamma.web.v1.PeopleService/UpdateUser") &&
         response.status() >= 200 &&
         response.status() < 400,
     ),

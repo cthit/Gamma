@@ -14,7 +14,9 @@ async function requestEmailChange(
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes("/me/edit-email"),
+        response
+          .url()
+          .endsWith("/rpc/gamma.web.v1.MeService/RequestEmailChange"),
     ),
     page.getByRole("button", { name: "Send confirmation link" }).click(),
   ]);

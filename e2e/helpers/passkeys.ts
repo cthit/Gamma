@@ -1,4 +1,5 @@
 import { expect, type CDPSession, type Page } from "@playwright/test";
+import { defined } from "./defined";
 
 const authenticators = new WeakMap<
   Page,
@@ -65,8 +66,9 @@ export async function addPasskey(page: Page, name: string): Promise<void> {
     .getByLabel(/Name of the (new )?passkey/, { exact: true })
     .fill(name);
   const button = page.getByRole("button", { name: "Add a passkey" });
+  // When the passkey replaces the password, the button asks in a dialog first.
   const replacesPassword =
-    (await button.getAttribute("data-passkey-confirm-box")) !== null;
+    (await button.getAttribute("aria-haspopup")) === "dialog";
   if (replacesPassword) {
     await button.click();
     await Promise.all([
@@ -116,7 +118,10 @@ export async function signInWithSavedPasskey(
   if (!saved || saved.length === 0) return false;
 
   await useVirtualAuthenticator(page);
-  const authenticator = authenticators.get(page)!;
+  const authenticator = defined(
+    authenticators.get(page),
+    "the virtual authenticator",
+  );
   const existing = await credentialsOf(
     authenticator.cdp,
     authenticator.authenticatorId,
@@ -146,6 +151,12 @@ export async function finishAdminSignIn(
   const addPasskeyHeading = page.getByRole("heading", {
     name: "Add a passkey to continue",
   });
+  // The page shows one of the two once its data has loaded.
+  await expect(
+    addPasskeyHeading
+      .or(page.getByRole("button", { name: "Sign in with a passkey" }))
+      .first(),
+  ).toBeVisible({ timeout: 15000 });
   if (await addPasskeyHeading.isVisible()) {
     await page.getByLabel("Name of the passkey", { exact: true }).fill("E2E");
     await page.getByRole("button", { name: "Add a passkey" }).click();

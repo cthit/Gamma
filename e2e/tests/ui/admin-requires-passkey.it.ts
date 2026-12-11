@@ -3,6 +3,7 @@ import { login, logout } from "../../helpers/auth";
 import { createUserClientViaUi } from "../../helpers/oauth";
 import { finishAdminSignIn, signInWithPasskey } from "../../helpers/passkeys";
 import { waitForMailLink } from "../../helpers/mail";
+import { adminCredentials } from "../../helpers/gamma";
 
 async function signInWithPassword(
   page: import("@playwright/test").Page,
@@ -24,8 +25,8 @@ test("an admin can't use Gamma or sign in to clients until they have signed in w
   gamma,
   env,
 }) => {
-  const admin = gamma.adminCid!;
-  const adminPassword = gamma.adminPassword!;
+  const admin = adminCredentials(gamma).cid;
+  const adminPassword = adminCredentials(gamma).password;
 
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
   const client = await createUserClientViaUi(page, gamma.url, "Admin gate");

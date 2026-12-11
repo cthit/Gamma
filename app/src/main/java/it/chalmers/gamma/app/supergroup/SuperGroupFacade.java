@@ -144,6 +144,7 @@ public class SuperGroupFacade extends Facade {
         this.superGroupRepository.get(new SuperGroupId(updateSuperGroup.id)).orElseThrow();
     SuperGroup newSuperGroup =
         SuperGroupBuilder.builder(oldSuperGroup)
+            .version(updateSuperGroup.version)
             .name(new Name(updateSuperGroup.name))
             .prettyName(new PrettyName(updateSuperGroup.prettyName))
             .type(new SuperGroupType(updateSuperGroup.type))
@@ -162,7 +163,7 @@ public class SuperGroupFacade extends Facade {
     } catch (SuperGroupRepository.SuperGroupNotFoundException e) {
       throw new SuperGroupNotFoundException();
     } catch (SuperGroupRepository.SuperGroupIsUsedException e) {
-      throw new SuperGroupIsUsedException();
+      throw new SuperGroupIsUsedException(e.usage());
     }
   }
 
@@ -224,5 +225,16 @@ public class SuperGroupFacade extends Facade {
 
   public static class SuperGroupNotFoundException extends Exception {}
 
-  public static class SuperGroupIsUsedException extends Exception {}
+  public static class SuperGroupIsUsedException extends Exception {
+    private final SuperGroupRepository.SuperGroupUsage usage;
+
+    public SuperGroupIsUsedException(SuperGroupRepository.SuperGroupUsage usage) {
+      super("The super group is used: " + usage);
+      this.usage = usage;
+    }
+
+    public SuperGroupRepository.SuperGroupUsage usage() {
+      return this.usage;
+    }
+  }
 }

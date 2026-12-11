@@ -26,7 +26,7 @@ export function totpCode(secret: string, timeStep: number): string {
   const hmac = createHmac("sha1", base32Decode(secret))
     .update(counter)
     .digest();
-  const offset = hmac[hmac.length - 1]! & 0xf;
+  const offset = hmac.readUInt8(hmac.length - 1) & 0xf;
   const code = (hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
   return String(code).padStart(6, "0");
 }

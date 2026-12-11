@@ -99,6 +99,11 @@ public class ClientAuthorityRepositoryAdapter implements ClientAuthorityReposito
   }
 
   @Override
+  public void lockChanges() {
+    this.clientAuthorityJpaRepository.lockChanges();
+  }
+
+  @Override
   public List<Authority> getAllByClient(ClientUid clientUid) {
     return this.clientAuthorityJpaRepository.findAllById_Client_Id(clientUid.value()).stream()
         .map(this.clientAuthorityEntityConverter::toDomain)

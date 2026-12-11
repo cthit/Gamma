@@ -4,7 +4,7 @@ import {
   saveSetupRecoveryKey,
   startAdminRecovery,
 } from "../../helpers/admin-recovery";
-import { csrfTokenOf } from "../../helpers/a11y";
+import { csrfToken, rpc, rpcErrorCode } from "../../helpers/rpc";
 import { login, logout } from "../../helpers/auth";
 import { waitForMail, waitForMailLink } from "../../helpers/mail";
 import { addPasskey } from "../../helpers/passkeys";
@@ -45,34 +45,26 @@ const signInState = (env: GammaEnvironment, cid: string) =>
 async function expectSetupRefusesChanges(page: Page, baseUrl: string) {
   const done = page.getByRole("button", { name: "Continue to signing in" });
   await expect(done).toBeVisible();
-  const csrf = await csrfTokenOf(done);
 
-  const password = await page.request.post(
-    `${baseUrl}/sign-in-setup/password`,
-    {
-      form: {
-        _csrf: csrf,
-        newPassword: "Leftover-tab-1337",
-        confirmPassword: "Leftover-tab-1337",
-      },
-      maxRedirects: 0,
-    },
+  const password = await rpc(
+    page,
+    baseUrl,
+    "SignInSetupService/SetSignInSetupPassword",
+    { newPassword: "Leftover-tab-1337", confirmPassword: "Leftover-tab-1337" },
   );
-  expect(password.status()).toBe(302);
+  expect(await rpcErrorCode(password)).toBe("failed_precondition");
 
-  const recoveryKey = await page.request.post(
-    `${baseUrl}/sign-in-setup/recovery-key`,
-    {
-      form: { _csrf: csrf },
-      maxRedirects: 0,
-    },
+  const recoveryKey = await rpc(
+    page,
+    baseUrl,
+    "SignInSetupService/CreateSignInSetupRecoveryKey",
   );
-  expect(recoveryKey.headers().location).not.toContain("/recovery-key");
+  expect(await rpcErrorCode(recoveryKey)).toBe("failed_precondition");
 
   const options = await page.request.post(
     `${baseUrl}/webauthn/register/options`,
     {
-      headers: { "X-CSRF-TOKEN": csrf },
+      headers: { "X-CSRF-TOKEN": await csrfToken(page.request, baseUrl) },
       maxRedirects: 0,
     },
   );

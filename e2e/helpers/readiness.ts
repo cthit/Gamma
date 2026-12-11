@@ -29,13 +29,13 @@ function getContent(
         } else resolve(Buffer.concat(chunks).toString("utf8"));
       });
     });
-    request.on("error", (error) =>
+    request.on("error", (error) => {
       reject(
         new Error(`Readiness request failed: ${url.pathname}`, {
           cause: error,
         }),
-      ),
-    );
+      );
+    });
   });
 }
 
@@ -52,18 +52,18 @@ export async function waitForLoginReady(
     maxCachedSessions: 0,
     ALPNProtocols: ["http/1.1"],
   });
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
   const login = new URL("/login", baseUrl);
   let lastError: unknown;
   try {
     while (!controller.signal.aborted) {
       try {
         const html = await getContent(login, controller.signal, agent);
-        if (
-          !/name=["']username["']/.test(html) ||
-          !/name=["']password["']/.test(html)
-        ) {
-          throw new Error("/login did not render the login form");
+        // The login form is rendered by the web interface's script, which is checked below.
+        if (!/<div id=["']root["']/.test(html)) {
+          throw new Error("/login did not serve the web interface");
         }
         const assets = new Set<string>();
         for (const [tag] of html.matchAll(/<(?:script|link)\b[^>]*>/gi)) {
@@ -75,18 +75,16 @@ export async function waitForLoginReady(
         }
         if (assets.size === 0)
           throw new Error("/login did not include scripts or stylesheets");
-        // Use the assets the rendered page actually references, so versioned
-        // WebJar paths do not have to be duplicated in the test setup.
+        // Use the assets the rendered page actually references, so the hashed
+        // file names of the build do not have to be duplicated in the test setup.
         for (const asset of assets)
           await getContent(new URL(asset), controller.signal, agent);
         return;
       } catch (error) {
         lastError = error;
-        if (!controller.signal.aborted) {
-          await delay(100, undefined, { signal: controller.signal }).catch(
-            () => {},
-          );
-        }
+        await delay(100, undefined, { signal: controller.signal }).catch(() => {
+          // The time is up, which ends the loop.
+        });
       }
     }
     throw new Error(`Gamma login/assets were not ready within ${timeoutMs}ms`, {

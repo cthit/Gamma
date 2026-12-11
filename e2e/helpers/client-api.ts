@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { articleByHeading } from "./a11y";
+import { defined } from "./defined";
 
 export interface ClientApiCredentials {
   clientUid: string;
@@ -37,7 +38,9 @@ export async function createUserClientWithApiKeyViaUi(
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes("/my-clients") &&
+        response
+          .url()
+          .endsWith("/rpc/gamma.web.v1.ClientsService/CreateMyClient") &&
         response.status() >= 200 &&
         response.status() < 400,
     ),
@@ -61,7 +64,10 @@ export async function createUserClientWithApiKeyViaUi(
       .innerText()
   ).trim();
   await page.waitForURL(/\/clients\/[0-9a-f-]+$/);
-  const clientUid = new URL(page.url()).pathname.split("/").at(-1)!;
+  const clientUid = defined(
+    new URL(page.url()).pathname.split("/").at(-1),
+    "the client's uid in the url",
+  );
   const authorizationHeader = (
     await articleByHeading(page, "Credentials")
       .getByRole("code")

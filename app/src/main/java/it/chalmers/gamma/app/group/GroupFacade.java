@@ -5,6 +5,7 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.PrettyName;
+import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.group.domain.*;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.post.PostFacade;
@@ -27,6 +28,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -101,6 +103,27 @@ public class GroupFacade extends Facade {
     this.groupRepository.save(newGroup);
   }
 
+  /**
+   * Creates a group with its members, all or nothing: a member or post that no longer exists leaves
+   * no group behind.
+   */
+  @Transactional
+  public UUID createWithMembers(NewGroup newGroup, List<ShallowMember> members) {
+    UUID id = create(newGroup);
+    setMembers(id, members);
+    return id;
+  }
+
+  /**
+   * Changes a group and its members, all or nothing: a member or post that no longer exists leaves
+   * the group as it was.
+   */
+  @Transactional
+  public void updateWithMembers(UpdateGroup updateGroup, List<ShallowMember> members) {
+    update(updateGroup);
+    setMembers(updateGroup.id, members);
+  }
+
   public void setMembers(UUID groupId, List<ShallowMember> newMembers)
       throws GroupNotFoundRuntimeException {
     accessGuard.require(isAdmin());
@@ -127,26 +150,47 @@ public class GroupFacade extends Facade {
     this.groupRepository.save(oldGroup.withGroupMembers(newGroupMembers));
   }
 
+  /**
+   * Changes the unofficial names of a user's posts in a group, all or nothing. Each name is only
+   * changed while it is still the name it is changed from, the one the user started from: when
+   * someone else has changed it since, nothing is changed, so that their change isn't undone
+   * unseen. Only these memberships are written: the group as the signed in user sees it can leave
+   * out members, such as locked users, and saving it whole would remove them.
+   *
+   * @return the group's version after the change, or empty when there was nothing to change
+   * @throws GroupNotFoundRuntimeException when there is no such group
+   * @throws PostNotFoundRuntimeException when the user doesn't hold one of the posts in the group
+   * @throws StaleDomainObjectException when one of the names is no longer the name it is changed
+   *     from
+   */
   @Transactional
-  public void changeUnofficialPostName(
-      UUID groupId, UUID postId, UUID userId, String newUnofficialPostName) {
+  public OptionalInt changeUnofficialPostNames(
+      UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {
     accessGuard.requireEither(isAdmin(), isMe(new UserId(userId)));
 
-    // Only this membership is written. The group as the signed in user sees it can leave out
-    // members, such as locked users, and saving it whole would remove them.
-    if (this.groupRepository.get(new GroupId(groupId)).isEmpty()) {
+    List<GroupRepository.UnofficialPostNameChange> checked =
+        changes.stream()
+            .map(change ->
+                new GroupRepository.UnofficialPostNameChange(
+                    new PostId(change.postId()),
+                    change.from(),
+                    new UnofficialPostName(change.to())))
+            .toList();
+    try {
+      return this.groupRepository.changeUnofficialPostNames(
+          new GroupId(groupId), new UserId(userId), checked);
+    } catch (GroupRepository.GroupNotFoundException e) {
       throw new GroupNotFoundRuntimeException();
-    }
-    boolean changed =
-        this.groupRepository.changeUnofficialPostName(
-            new GroupId(groupId),
-            new PostId(postId),
-            new UserId(userId),
-            new UnofficialPostName(newUnofficialPostName));
-    if (!changed) {
+    } catch (GroupRepository.PostNotFoundRuntimeException e) {
       throw new PostNotFoundRuntimeException();
     }
   }
+
+  /**
+   * A new unofficial name for one of a user's posts, null for none, and the name it is changed
+   * from: empty for none.
+   */
+  public record UnofficialPostNameChange(UUID postId, String from, String to) {}
 
   @Transactional
   public void delete(UUID id) throws GroupNotFoundRuntimeException {

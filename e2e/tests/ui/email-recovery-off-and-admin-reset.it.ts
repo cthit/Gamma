@@ -8,7 +8,7 @@ import {
   saveSetupRecoveryKey,
   startAdminRecovery,
 } from "../../helpers/admin-recovery";
-import { csrfTokenOf } from "../../helpers/a11y";
+import { rpc, rpcErrorCode, rpcJson } from "../../helpers/rpc";
 
 test("admin recovery works without old email and only permits email recovery after verifying a current address", async ({
   page,
@@ -41,14 +41,15 @@ test("admin recovery works without old email and only permits email recovery aft
       ),
     ).rejects.toThrow();
     await startAdminRecovery(user, link);
-    const csrf = await csrfTokenOf(
+    await expect(
       user.getByRole("button", { name: "Create a recovery key" }),
+    ).toBeVisible();
+    const blocked = await rpc(
+      user,
+      gamma.url,
+      "SignInMethodsService/EnableEmailRecovery",
     );
-    const blocked = await user.request.post(
-      `${gamma.url}/me/security/email-recovery/enable`,
-      { form: { _csrf: csrf }, maxRedirects: 0 },
-    );
-    expect(blocked.status()).toBe(302);
+    expect(await rpcErrorCode(blocked)).toBe("unauthenticated");
     await saveSetupRecoveryKey(user);
     await addPasskey(user, "Recovered phone");
     await user.getByRole("button", { name: "Continue to signing in" }).click();
@@ -56,18 +57,12 @@ test("admin recovery works without old email and only permits email recovery aft
     await signInWithPasskey(user);
     await expect(user.getByText("Hey, Pumpkin!")).toBeVisible();
     await user.goto(`${gamma.url}/me/security`);
-    const rejected = await user.request.post(
-      `${gamma.url}/me/security/email-recovery/enable`,
-      {
-        form: {
-          _csrf: await csrfTokenOf(
-            user.getByRole("button", { name: "Create a new recovery key" }),
-          ),
-        },
-        maxRedirects: 0,
-      },
+    const rejected = await rpcJson<{ location: string }>(
+      user,
+      gamma.url,
+      "SignInMethodsService/EnableEmailRecovery",
     );
-    expect(rejected.headers().location).toContain("recovery-email-unverified");
+    expect(rejected.location).toContain("recovery-email-unverified");
     await user.goto(gamma.url);
     await user.getByRole("button", { name: "Change email" }).click();
     const newEmail = "pumpkin.current@example.org";

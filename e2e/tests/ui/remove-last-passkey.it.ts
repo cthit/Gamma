@@ -3,6 +3,7 @@ import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import { addPasskey, signInWithPasskey } from "../../helpers/passkeys";
 import type { GammaEnvironment } from "../../gamma-setup";
+import { adminCredentials } from "../../helpers/gamma";
 
 async function sql(env: GammaEnvironment, query: string): Promise<string> {
   const result = await env.postgres.exec([
@@ -35,6 +36,8 @@ const userId = (env: GammaEnvironment, cid: string) =>
 
 async function promote(page: Page, baseUrl: string, id: string) {
   await page.goto(`${baseUrl}/admins`);
+  // The page renders once its data is loaded.
+  await expect(page.getByRole("table", { name: "Admins" })).toBeVisible();
   const boxes = page.getByRole("checkbox");
   const n = await boxes.count();
   for (let i = 0; i < n; i++) {
@@ -44,12 +47,13 @@ async function promote(page: Page, baseUrl: string, id: string) {
   await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.request().method() !== "GET" &&
-        new URL(r.url()).pathname === "/admins",
+        new URL(r.url()).pathname ===
+        "/rpc/gamma.web.v1.AdminService/SetAdmins",
     ),
     page.getByRole("button", { name: "Save" }).click(),
   ]);
-  await page.waitForLoadState("networkidle");
+  // Saving is done once the page has loaded who is an admin again.
+  await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
 }
 
 async function submitPassword(page: Page, username: string, password: string) {
@@ -144,34 +148,36 @@ test("an admin can remove their only passkey while another admin can still sign 
     await login(
       page,
       gamma.url,
-      gamma.adminCid!,
-      gamma.adminPassword!,
+      adminCredentials(gamma).cid,
+      adminCredentials(gamma).password,
       "admin",
     );
     await promote(page, gamma.url, await userId(env, "jhalpert"));
     await expect(page.getByText(refused)).toHaveCount(0);
 
     await page.goto(`${gamma.url}/me/security`);
-    expect(await passkeyCount(env, gamma.adminCid!)).toBe(1);
-    page.once("dialog", (dialog) => {
-      expect(dialog.message()).toContain("Remove your only passkey");
-      void dialog.accept();
-    });
+    expect(await passkeyCount(env, adminCredentials(gamma).cid)).toBe(1);
     await page
       .getByRole("table", { name: "Your passkeys" })
       .getByRole("button", { name: "Remove" })
       .click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Remove your only passkey");
+    await confirm.getByRole("button", { name: "Remove" }).click();
     await expect(page).toHaveURL(/\/login\?security-changed/);
-    expect(await passkeyCount(env, gamma.adminCid!)).toBe(0);
+    expect(await passkeyCount(env, adminCredentials(gamma).cid)).toBe(0);
 
     // Jim is now the only admin who can sign in, so he keeps his passkey.
     await jim.goto(gamma.url);
     await logout(jim);
     await signInWithPasskey(jim);
     await jim.goto(`${gamma.url}/me/security`);
-    jim.once("dialog", (dialog) => void dialog.accept());
     await jim
       .getByRole("table", { name: "Your passkeys" })
+      .getByRole("button", { name: "Remove" })
+      .click();
+    await jim
+      .getByRole("alertdialog")
       .getByRole("button", { name: "Remove" })
       .click();
     await expect(jim.getByText(refused)).toBeVisible();

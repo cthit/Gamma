@@ -12,6 +12,7 @@ import it.chalmers.gamma.security.authentication.ApiAuthentication;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.LocalRunnerAuthentication;
 import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
+import it.chalmers.gamma.security.authentication.SigningInAuthentication;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -110,6 +111,16 @@ public class AccessGuard {
   public static AccessChecker isSignedIn() {
     return (clientRepository, userRepository) ->
         AuthenticationExtractor.getAuthentication() instanceof UserAuthentication;
+  }
+
+  /**
+   * A user who has started signing in, whether or not they have taken every step yet. Only for the
+   * sign-in steps themselves.
+   */
+  public static AccessChecker isAtSignInStep() {
+    return (clientRepository, userRepository) ->
+        AuthenticationExtractor.getAuthentication() instanceof SigningInAuthentication
+            || AuthenticationExtractor.getAuthentication() instanceof UserAuthentication;
   }
 
   public static AccessChecker isSettingUpSignIn() {

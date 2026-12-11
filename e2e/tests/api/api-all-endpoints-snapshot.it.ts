@@ -496,10 +496,7 @@ async function toApiSnapshot(response: APIResponse): Promise<ApiSnapshot> {
 
   let body: unknown = null;
   if (bodyRaw.length > 0) {
-    if (
-      contentType === "application/json" ||
-      (contentType !== null && contentType.endsWith("+json"))
-    ) {
+    if (contentType === "application/json" || contentType?.endsWith("+json")) {
       body = normalizeSnapshotValue(JSON.parse(bodyRaw) as unknown);
     } else {
       body = bodyRaw;

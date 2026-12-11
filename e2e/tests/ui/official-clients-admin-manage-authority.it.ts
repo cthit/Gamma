@@ -48,7 +48,9 @@ test("given an official client when an admin creates and deletes an authority th
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes("/authority") &&
+        response
+          .url()
+          .endsWith("/rpc/gamma.web.v1.ClientsService/CreateClientAuthority") &&
         response.status() >= 200 &&
         response.status() < 400,
     ),
@@ -68,7 +70,9 @@ test("given an official client when an admin creates and deletes an authority th
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes(`/authority/${authorityName}`) &&
+        response
+          .url()
+          .endsWith("/rpc/gamma.web.v1.ClientsService/DeleteClientAuthority") &&
         response.status() >= 200 &&
         response.status() < 400,
     ),

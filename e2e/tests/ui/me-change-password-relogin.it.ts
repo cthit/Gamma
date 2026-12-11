@@ -27,7 +27,7 @@ test("given a signed in user when changing password then old password fails and 
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes("/me/edit-password") &&
+        response.url().endsWith("/rpc/gamma.web.v1.MeService/ChangePassword") &&
         response.status() >= 200 &&
         response.status() < 400,
     ),

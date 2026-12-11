@@ -19,8 +19,10 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { csrfTokenOf } from "../../helpers/a11y";
-import { startMockGamma } from "../../helpers/gamma";
+import { csrfToken, rpc, rpcJson, rpcRedirect } from "../../helpers/rpc";
+import { startMockGamma, adminCredentials } from "../../helpers/gamma";
 import { stopGammaInstance, type GammaEnvironment } from "../../gamma-setup";
+import { defined } from "../../helpers/defined";
 
 test("OAuth token revocation accepts an untyped token and removes UserInfo access", async ({
   page,
@@ -134,14 +136,15 @@ test("replacing an authenticator app revokes old completed MFA sessions", async 
       .fill(totpCode(secret, Math.max(step, currentTimeStep()) + 1));
     await other.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(other.getByText("Hey, Big Tuna!")).toBeVisible();
-    const csrf = await csrfTokenOf(
+    await expect(
       page.getByRole("button", { name: "Remove authenticator app" }),
+    ).toBeVisible();
+    const start = await rpcJson<{ location: string }>(
+      page,
+      gamma.url,
+      "SignInMethodsService/StartTotpSetup",
     );
-    const start = await page.request.post(
-      `${gamma.url}/me/security/totp/start`,
-      { form: { _csrf: csrf }, maxRedirects: 0 },
-    );
-    expect(start.status()).toBe(302);
+    expect(start.location).toBe("/me/security/totp");
     await page.goto(`${gamma.url}/me/security/totp`);
     const replacement = (
       await page
@@ -302,9 +305,12 @@ test("removing a passkey revokes sessions and prevents the removed device enroll
     await attacker.goto(`${gamma.url}/login`);
     await signInWithPasskey(attacker);
     await expect(attacker.getByText("Hey, Big Tuna!")).toBeVisible();
-    page.once("dialog", (d) => d.accept());
     await page
       .getByRole("row", { name: /Lost laptop/ })
+      .getByRole("button", { name: "Remove" })
+      .click();
+    await page
+      .getByRole("alertdialog")
       .getByRole("button", { name: "Remove" })
       .click();
     await expect(page).toHaveURL(/\/login\?security-changed/);
@@ -500,22 +506,29 @@ test("concurrent TOTP code redemption succeeds only once with encrypted secrets"
     const pages = await Promise.all(contexts.map((c) => c.newPage()));
     await Promise.all(pages.map((p) => rawPassword(p, gamma.url)));
     for (const p of pages) await expect(p).toHaveURL(/\/login\/totp/);
-    const csrf = await Promise.all(
-      pages.map((p) =>
-        csrfTokenOf(p.getByLabel("Six digit code", { exact: true })),
-      ),
+    const withCsrf = await Promise.all(
+      pages.map(async (p) => ({
+        page: p,
+        csrf: await csrfTokenOf(
+          p.getByLabel("Six digit code", { exact: true }),
+        ),
+      })),
     );
     const code = totpCode(secret, Math.max(step, currentTimeStep()) + 1);
     const responses = await Promise.all(
-      pages.map((p, i) =>
+      withCsrf.map(({ page: p, csrf }) =>
         p.request.post(`${gamma.url}/login/totp`, {
-          form: { code, _csrf: csrf[i]! },
+          form: { code, _csrf: csrf },
           maxRedirects: 0,
         }),
       ),
     );
     const redirects = responses.map(
-      (r) => new URL(r.headers().location!, gamma.url),
+      (r) =>
+        new URL(
+          defined(r.headers()["location"], "a redirect after the code"),
+          gamma.url,
+        ),
     );
     expect(
       redirects.filter(
@@ -533,7 +546,13 @@ test("the documented last-admin recovery invalidates old sessions even after adm
   gamma,
   env,
 }) => {
-  await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!, "admin");
+  await login(
+    page,
+    gamma.url,
+    adminCredentials(gamma).cid,
+    adminCredentials(gamma).password,
+    "admin",
+  );
   const owner = await env.postgres.exec([
     "psql",
     "-U",
@@ -542,7 +561,7 @@ test("the documented last-admin recovery invalidates old sessions even after adm
     "postgres",
     "-At",
     "-c",
-    `SELECT user_id FROM g_user WHERE cid='${gamma.adminCid!}'`,
+    `SELECT user_id FROM g_user WHERE cid='${adminCredentials(gamma).cid}'`,
   ]);
   expect(owner.exitCode).toBe(0);
   const userId = owner.stdout.trim();
@@ -561,9 +580,10 @@ test("the documented last-admin recovery invalidates old sessions even after adm
     path.resolve(__dirname, "../../../README.md"),
     "utf8",
   );
-  const recoverySql = readme
-    .match(/```sql\n(BEGIN;[\s\S]*?)```/)![1]!
-    .replaceAll("<user id>", userId);
+  const recoverySql = defined(
+    /```sql\n(BEGIN;[\s\S]*?)```/.exec(readme)?.[1],
+    "the recovery SQL in the README",
+  ).replaceAll("<user id>", userId);
   const [resetSql, restoreSql] = recoverySql.split(
     "-- after they have set up a new passkey:",
   );
@@ -576,7 +596,7 @@ test("the documented last-admin recovery invalidates old sessions even after adm
     "-v",
     "ON_ERROR_STOP=1",
     "-c",
-    resetSql!,
+    defined(resetSql, "the SQL that resets the admin"),
   ]);
   expect(removed.exitCode).toBe(0);
   const recoveredEmail = await env.postgres.exec([
@@ -603,7 +623,7 @@ test("the documented last-admin recovery invalidates old sessions even after adm
     "-v",
     "ON_ERROR_STOP=1",
     "-c",
-    restoreSql!,
+    defined(restoreSql, "the SQL that restores the admin"),
   ]);
   expect(restored.exitCode).toBe(0);
   await page.goto(`${gamma.url}/users`);
@@ -625,23 +645,20 @@ test("partial sign-in and setup sessions cannot change security or authorize cli
   await logout(page);
   await rawPassword(page, gamma.url);
   await expect(page).toHaveURL(/\/login\/totp/);
-  let csrf = await csrfTokenOf(
+  const csrf = await csrfTokenOf(
     page.getByLabel("Six digit code", { exact: true }),
   );
-  const blocked = [
-    "/me/security/totp/disable",
-    "/me/security/email-recovery/enable",
-    "/me/security/recovery-key",
-    "/webauthn/register",
-  ];
-  for (const endpoint of blocked) {
-    const r = await page.request.post(gamma.url + endpoint, {
-      form: { _csrf: csrf },
-      maxRedirects: 0,
-    });
-    expect(r.status()).toBe(302);
-    expect(r.headers().location).toContain("/login/totp");
+  const blocked = ["DisableTotp", "EnableEmailRecovery", "CreateRecoveryKey"];
+  for (const method of blocked) {
+    const r = await rpc(page, gamma.url, `SignInMethodsService/${method}`);
+    expect(await rpcRedirect(r), method).toContain("/login/totp");
   }
+  const register = await page.request.post(`${gamma.url}/webauthn/register`, {
+    form: { _csrf: csrf },
+    maxRedirects: 0,
+  });
+  expect(register.status()).toBe(302);
+  expect(register.headers()["location"]).toContain("/login/totp");
   const noCsrf = await page.request.post(`${gamma.url}/login/totp`, {
     form: { code: "123456" },
     maxRedirects: 0,
@@ -657,14 +674,16 @@ test("partial sign-in and setup sessions cannot change security or authorize cli
       .getByRole("button", { name: "Continue", exact: true })
       .click();
     await expect(recovery).toHaveURL(/\/sign-in-setup/);
-    csrf = await csrfTokenOf(recovery.getByLabel("Password", { exact: true }));
-    for (const endpoint of blocked.slice(0, 3)) {
-      const r = await recovery.request.post(gamma.url + endpoint, {
-        form: { _csrf: csrf },
-        maxRedirects: 0,
-      });
-      expect(r.status()).toBe(302);
-      expect(r.headers().location).toContain("/sign-in-setup");
+    await expect(
+      recovery.getByLabel("Password", { exact: true }),
+    ).toBeVisible();
+    for (const method of blocked) {
+      const r = await rpc(
+        recovery,
+        gamma.url,
+        `SignInMethodsService/${method}`,
+      );
+      expect(await rpcRedirect(r), method).toContain("/sign-in-setup");
     }
     const url = new URL("/oauth2/authorize", gamma.url);
     url.search = new URLSearchParams({
@@ -681,8 +700,23 @@ test("partial sign-in and setup sessions cannot change security or authorize cli
   }
 });
 
-for (const wrongOrigin of [false, true])
-  test(`the server rejects WebAuthn registration ${wrongOrigin ? "with wrong origin" : "without user verification"}`, async ({
+for (const { wrongOrigin, scenario, checkFlags } of [
+  {
+    wrongOrigin: false,
+    scenario: "without user verification",
+    checkFlags: (flags: number) => {
+      expect(flags & 4).toBe(0);
+    },
+  },
+  {
+    wrongOrigin: true,
+    scenario: "with wrong origin",
+    checkFlags: () => {
+      // The user was verified; the origin is what is wrong.
+    },
+  },
+])
+  test(`the server rejects WebAuthn registration ${scenario}`, async ({
     page,
     gamma,
   }) => {
@@ -700,12 +734,15 @@ for (const wrongOrigin of [false, true])
         automaticPresenceSimulation: true,
       },
     });
-    const results = await page
-      .getByRole("button", { name: "Add a passkey", exact: true })
-      .evaluate(async (button, wrongOrigin) => {
+    await expect(
+      page.getByRole("button", { name: "Add a passkey", exact: true }),
+    ).toBeVisible();
+    const token = await csrfToken(page.request, gamma.url);
+    const results = await page.evaluate(
+      async ({ wrongOrigin, token }) => {
         const headers: Record<string, string> = {
           "Content-Type": "application/json",
-          [button.dataset.csrfHeader!]: button.dataset.csrfToken!,
+          "X-CSRF-TOKEN": token,
         };
         function decode(value: string) {
           return Uint8Array.from(
@@ -781,13 +818,15 @@ for (const wrongOrigin of [false, true])
           return {
             status: response.status,
             text: await response.text(),
-            flags: new Uint8Array(r.getAuthenticatorData())[32],
+            flags: new DataView(r.getAuthenticatorData()).getUint8(32),
           };
         }
         return [await attempt(wrongOrigin)];
-      }, wrongOrigin);
+      },
+      { wrongOrigin, token },
+    );
     for (const result of results) {
-      if (!wrongOrigin) expect(result.flags! & 4).toBe(0);
+      checkFlags(result.flags);
       expect(result.text).not.toContain('"success":true');
     }
     await page.reload();

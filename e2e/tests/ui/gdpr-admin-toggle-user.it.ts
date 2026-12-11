@@ -34,5 +34,5 @@ test("given an admin user when toggling gdpr trained for a user then the new gdp
     .getByRole("checkbox");
 
   await expect(refreshedCheckbox).toBeVisible({ timeout: 10000 });
-  expect(await refreshedCheckbox.isChecked()).toBe(!wasChecked);
+  await expect(refreshedCheckbox).toBeChecked({ checked: !wasChecked });
 });

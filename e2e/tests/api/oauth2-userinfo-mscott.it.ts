@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { articleByHeading } from "../../helpers/a11y";
 import { signInWithPassword } from "../../helpers/auth";
+import { authorizeIfAsked } from "../../helpers/oauth";
 
 test("oauth2 userinfo returns expected claims for mscott", async ({
   page,
@@ -37,7 +38,9 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes("/my-clients") &&
+        response
+          .url()
+          .endsWith("/rpc/gamma.web.v1.ClientsService/CreateMyClient") &&
         response.status() >= 200 &&
         response.status() < 400,
     ),
@@ -81,15 +84,7 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
   }).toString();
 
   await page.goto(authorizeUrl.toString(), { timeout: 30000 });
-  const authorizeButton = page.getByRole("button", { name: "Authorize" });
-  if (await authorizeButton.isVisible().catch(() => false)) {
-    await Promise.all([
-      page.waitForURL("**/oauth2/callback**", { timeout: 15000 }),
-      authorizeButton.click(),
-    ]);
-  } else {
-    await page.waitForURL("**/oauth2/callback**", { timeout: 15000 });
-  }
+  await authorizeIfAsked(page);
 
   const callbackUrl = new URL(page.url());
   const authorizationCode = callbackUrl.searchParams.get("code");
@@ -136,15 +131,15 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
   expect(userInfoResponse.ok()).toBe(true);
 
   const userInfo = (await userInfoResponse.json()) as Record<string, unknown>;
-  expect(userInfo.cid).toEqual("mscott");
-  expect(userInfo.given_name).toEqual("Michael");
-  expect(userInfo.family_name).toEqual("Scott");
-  expect(userInfo.nickname).toEqual("Boss");
-  expect(userInfo.name).toEqual("Michael 'Boss' Scott");
-  expect(userInfo.email).toEqual("mscott@example.org");
-  expect(userInfo.locale).toEqual("en");
-  expect(String(userInfo.picture)).toMatch(
+  expect(userInfo["cid"]).toEqual("mscott");
+  expect(userInfo["given_name"]).toEqual("Michael");
+  expect(userInfo["family_name"]).toEqual("Scott");
+  expect(userInfo["nickname"]).toEqual("Boss");
+  expect(userInfo["name"]).toEqual("Michael 'Boss' Scott");
+  expect(userInfo["email"]).toEqual("mscott@example.org");
+  expect(userInfo["locale"]).toEqual("en");
+  expect(String(userInfo["picture"])).toMatch(
     /\/images\/user\/avatar\/[0-9a-f-]{36}\?v=[0-9a-f]{16}$/,
   );
-  expect(userInfo.sub).toBeTruthy();
+  expect(userInfo["sub"]).toBeTruthy();
 });

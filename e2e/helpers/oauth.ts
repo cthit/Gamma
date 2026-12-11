@@ -7,6 +7,7 @@ import {
 } from "node:crypto";
 import { expect, type Page, type APIRequestContext } from "@playwright/test";
 import { articleByHeading } from "./a11y";
+import { defined } from "./defined";
 
 export interface CreatedUserClient {
   clientId: string;
@@ -58,7 +59,11 @@ export async function createUserClientViaUi(
         response.request().method() === "POST" &&
         response
           .url()
-          .includes(options.official ? "/clients/create" : "/my-clients") &&
+          .endsWith(
+            options.official
+              ? "/rpc/gamma.web.v1.ClientsService/CreateOfficialClient"
+              : "/rpc/gamma.web.v1.ClientsService/CreateMyClient",
+          ) &&
         response.status() >= 200 &&
         response.status() < 400,
     ),
@@ -84,11 +89,37 @@ export async function createUserClientViaUi(
 
   await page.waitForURL(/\/clients\/[0-9a-f-]+$/);
   return {
-    clientUid: new URL(page.url()).pathname.split("/").at(-1)!,
+    clientUid: defined(
+      new URL(page.url()).pathname.split("/").at(-1),
+      "the client's uid in the url",
+    ),
     clientId,
     clientSecret,
     redirectUri,
   };
+}
+
+/**
+ * Authorizes the client on the consent page, if Gamma asks for consent, and
+ * waits for the client's callback.
+ */
+export async function authorizeIfAsked(page: Page): Promise<void> {
+  const authorizeButton = page.getByRole("button", { name: "Authorize" });
+  const atCallback = () =>
+    new URL(page.url()).pathname.includes("/oauth2/callback");
+  // Gamma goes straight to the callback when it needs no consent. Otherwise the consent page
+  // shows the button once its data has loaded.
+  await expect
+    .poll(async () => atCallback() || (await authorizeButton.isVisible()), {
+      timeout: 15000,
+    })
+    .toBe(true);
+  if (!atCallback()) {
+    await Promise.all([
+      page.waitForURL("**/oauth2/callback**", { timeout: 15000 }),
+      authorizeButton.click(),
+    ]);
+  }
 }
 
 export async function authorizeClientWithPkce(
@@ -140,13 +171,8 @@ export async function authorizeClientWithPkce(
   if (options.consent === "none") {
     await page.waitForURL("**/oauth2/callback**");
     await expect(authorizeButton).toHaveCount(0);
-  } else if (await authorizeButton.isVisible().catch(() => false)) {
-    await Promise.all([
-      page.waitForURL("**/oauth2/callback**", { timeout: 15000 }),
-      authorizeButton.click(),
-    ]);
   } else {
-    await page.waitForURL("**/oauth2/callback**", { timeout: 15000 });
+    await authorizeIfAsked(page);
   }
 
   const callbackUrl = new URL(page.url());
@@ -221,10 +247,10 @@ export async function verifyTokenSignature(
   const { keys } = (await keysResponse.json()) as {
     keys: (webcrypto.JsonWebKey & { kid: string })[];
   };
-  const [headerPart, payloadPart, signature] = token.split(".");
+  const [headerPart = "", payloadPart = "", signature = ""] = token.split(".");
   expect(headerPart && payloadPart && signature).toBeTruthy();
   const header = JSON.parse(
-    Buffer.from(headerPart!, "base64url").toString(),
+    Buffer.from(headerPart, "base64url").toString(),
   ) as { kid: string; alg: string };
   expect(header.alg).toBe("RS256");
   const jwk = keys.find((key) => key.kid === header.kid);
@@ -234,12 +260,15 @@ export async function verifyTokenSignature(
     verify(
       "RSA-SHA256",
       Buffer.from(`${headerPart}.${payloadPart}`),
-      createPublicKey({ key: jwk!, format: "jwk" }),
-      Buffer.from(signature!, "base64url"),
+      createPublicKey({
+        key: defined(jwk, "the key the token names"),
+        format: "jwk",
+      }),
+      Buffer.from(signature, "base64url"),
     ),
   ).toBe(true);
   const claims = JSON.parse(
-    Buffer.from(payloadPart!, "base64url").toString(),
+    Buffer.from(payloadPart, "base64url").toString(),
   ) as Record<string, unknown>;
   return { issuer: discovery.issuer, kid: header.kid, claims };
 }
@@ -258,28 +287,28 @@ export async function verifyIdentity(
     baseUrl,
     tokens.id_token,
   );
-  expect(claims.iss).toBe(issuer);
-  expect(Array.isArray(claims.aud) ? claims.aud : [claims.aud]).toContain(
-    clientId,
-  );
-  expect(claims.exp).toBeGreaterThan(Date.now() / 1000);
-  expect(claims.nonce).toBe(nonce);
-  expect(claims.sub).toBeTruthy();
-  expect(claims.cid).toBe("mscott");
-  expect(claims.nickname).toBe("Boss");
+  expect(claims["iss"]).toBe(issuer);
+  expect(
+    Array.isArray(claims["aud"]) ? claims["aud"] : [claims["aud"]],
+  ).toContain(clientId);
+  expect(claims["exp"]).toBeGreaterThan(Date.now() / 1000);
+  expect(claims["nonce"]).toBe(nonce);
+  expect(claims["sub"]).toBeTruthy();
+  expect(claims["cid"]).toBe("mscott");
+  expect(claims["nickname"]).toBe("Boss");
   const infoResponse = await request.get(`${baseUrl}/oauth2/userinfo`, {
     headers: { Authorization: `Bearer ${tokens.access_token}` },
     maxRedirects: 0,
   });
   expect(infoResponse.status()).toBe(200);
   const info = (await infoResponse.json()) as Record<string, unknown>;
-  expect(info.sub).toBe(claims.sub);
-  expect(info.given_name).toBe("Michael");
-  expect(info.family_name).toBe("Scott");
-  expect(info.cid).toBe("mscott");
+  expect(info["sub"]).toBe(claims["sub"]);
+  expect(info["given_name"]).toBe("Michael");
+  expect(info["family_name"]).toBe("Scott");
+  expect(info["cid"]).toBe("mscott");
   if (email) {
-    expect(claims.email).toBe(email);
-    expect(info.email).toBe(email);
+    expect(claims["email"]).toBe(email);
+    expect(info["email"]).toBe(email);
   } else {
     expect(claims).not.toHaveProperty("email");
     expect(info).not.toHaveProperty("email");

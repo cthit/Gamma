@@ -6,6 +6,7 @@ import {
 } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
 import { waitForMail } from "../../helpers/mail";
+import { adminCredentials } from "../../helpers/gamma";
 
 const test = testWithMockGammaEnv({
   DATA_DELETION_DIGEST_CRON: "*/5 * * * * *",
@@ -19,7 +20,12 @@ test("given an open data deletion request when the daily email is sent then the 
   const officialName = uniqueLabel("Official");
   const recipient = "dpo@example.org";
 
-  await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!);
+  await login(
+    page,
+    gamma.url,
+    adminCredentials(gamma).cid,
+    adminCredentials(gamma).password,
+  );
   const official = await createUserClientViaUi(page, gamma.url, officialName, {
     official: true,
   });

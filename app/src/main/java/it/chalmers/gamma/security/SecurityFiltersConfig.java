@@ -2,6 +2,7 @@ package it.chalmers.gamma.security;
 
 import static org.springframework.security.web.header.writers.ClearSiteDataHeaderWriter.Directive.CACHE;
 
+import it.chalmers.gamma.adapter.primary.spa.SpaShell;
 import it.chalmers.gamma.adapter.secondary.jpa.user.TrustedUserDetailsRepository;
 import it.chalmers.gamma.adapter.secondary.jpa.user.UserJpaRepository;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
@@ -21,7 +22,7 @@ import it.chalmers.gamma.security.api.ApiAuthenticationProvider;
 import it.chalmers.gamma.security.signin.EmailCodeAuthenticationFilter;
 import it.chalmers.gamma.security.signin.EmailCodeAuthenticationProvider;
 import it.chalmers.gamma.security.signin.FactorCheckedAtStartProvider;
-import it.chalmers.gamma.security.signin.HtmxAwareRedirects;
+import it.chalmers.gamma.security.signin.PageRedirects;
 import it.chalmers.gamma.security.signin.PasskeyConfig;
 import it.chalmers.gamma.security.signin.PasskeyRegistrationConverter;
 import it.chalmers.gamma.security.signin.PasskeyRegistrationOptionsGuardFilter;
@@ -34,6 +35,7 @@ import it.chalmers.gamma.security.signin.SignInRequirements;
 import it.chalmers.gamma.security.signin.SignInSessionStrategy;
 import it.chalmers.gamma.security.signin.SignInSetupSessions;
 import it.chalmers.gamma.security.signin.SignInStepEntryPoint;
+import it.chalmers.gamma.security.signin.StepContinuationFilter;
 import it.chalmers.gamma.security.signin.TotpAuthenticationFilter;
 import it.chalmers.gamma.security.signin.TotpAuthenticationProvider;
 import it.chalmers.gamma.security.signin.TrustedBrowsers;
@@ -63,6 +65,7 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.ExceptionTranslationFilter;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -72,7 +75,6 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.header.writers.ClearSiteDataHeaderWriter;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
-import org.springframework.security.web.savedrequest.RequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
@@ -86,6 +88,8 @@ import org.springframework.security.web.webauthn.management.WebAuthnRelyingParty
 @Configuration
 @EnableMultiFactorAuthentication(authorities = {})
 public class SecurityFiltersConfig {
+
+  private static final String SESSION_RPC = "/rpc/gamma.web.v1.SessionService/GetSession";
 
   @Order(1)
   @Bean
@@ -134,7 +138,7 @@ public class SecurityFiltersConfig {
           exceptions.defaultAuthenticationEntryPointFor(
               new LoginUrlAuthenticationEntryPoint("/login?authorizing"),
               new MediaTypeRequestMatcher(MediaType.TEXT_HTML));
-          signInSteps(exceptions, new HttpSessionRequestCache(), signInAuthorizationManagers);
+          signInSteps(exceptions, signInAuthorizationManagers);
         })
         .oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults()));
 
@@ -190,10 +194,18 @@ public class SecurityFiltersConfig {
     return http.build();
   }
 
+  /**
+   * The images, and only them: a regular expression is matched against the path and the query, so
+   * it must end the path with its slash, and the path must go on after it, or it would also take
+   * {@code /imagesfoo}, {@code /images?x} and {@code /images/?x}, which are pages and must be
+   * checked as such.
+   */
+  static final RequestMatcher IMAGES = new RegexRequestMatcher("^/images/[^?]+", null);
+
   @Order(3)
   @Bean
   SecurityFilterChain imagesSecurityFilterChain(HttpSecurity http) throws Exception {
-    http.securityMatcher(new RegexRequestMatcher("\\/images.+", null))
+    http.securityMatcher(IMAGES)
         .authorizeHttpRequests(authorization -> authorization.anyRequest().permitAll())
         .sessionManagement(sessionManagement ->
             sessionManagement.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -229,7 +241,7 @@ public class SecurityFiltersConfig {
         new DaoAuthenticationProvider(trustedUserDetails);
     userAuthenticationProvider.setPasswordEncoder(passwordEncoder);
 
-    HttpSessionRequestCache requestCache = HtmxAwareRedirects.requestCache();
+    HttpSessionRequestCache requestCache = PageRedirects.requestCache();
 
     http.setSharedObject(
         UserDetailsService.class, PasskeyConfig.passkeyUserDetailsService(userJpaRepository));
@@ -258,96 +270,79 @@ public class SecurityFiltersConfig {
         .addFilterAfter(
             new UpdateUserPrincipalFilter(trustedUserDetails, adminRepository, signIn),
             UsernamePasswordAuthenticationFilter.class)
+        // A sign-in step that a call was sent to returns to the page the call was made from, once
+        // the browser loads it (see PageRedirects.followContinuation).
+        .addFilterBefore(new StepContinuationFilter(requestCache), AuthorizationFilter.class)
         // Runs inside ExceptionTranslationFilter, before Spring Security serves the options.
         .addFilterAfter(
             new PasskeyRegistrationOptionsGuardFilter(signIn), ExceptionTranslationFilter.class)
-        .authorizeHttpRequests(authorize ->
-            authorize
-                .requestMatchers(HttpMethod.GET, "/img/**")
-                .permitAll()
-                .requestMatchers(HttpMethod.GET, "/js/**")
-                .permitAll()
-                .requestMatchers(HttpMethod.GET, "/css/**")
-                .permitAll()
-                .requestMatchers(HttpMethod.GET, "/fonts/**")
-                .permitAll()
-                .requestMatchers(HttpMethod.GET, "/webjars/**")
-                .permitAll()
-                .requestMatchers(HttpMethod.GET, "/privacy", "/user-agreement")
-                .permitAll()
-                .requestMatchers(HttpMethod.GET, "/login")
-                .permitAll()
-                .requestMatchers(HttpMethod.POST, "/login")
-                .permitAll()
-                .requestMatchers(HttpMethod.GET, TotpAuthenticationFilter.URL)
-                .access(signIn.signingInWithTotp())
-                .requestMatchers(HttpMethod.GET, EmailCodeAuthenticationFilter.URL)
-                .access(signIn.signingInWithEmail())
-                .requestMatchers(HttpMethod.POST, EmailCodeAuthenticationFilter.RESEND_URL)
-                .access(signIn.signingInWithEmail())
-                .requestMatchers(HttpMethod.GET, "/login/confirm")
-                .access(signIn.signingIn())
-                .requestMatchers(HttpMethod.GET, RecoveryKeyAuthenticationFilter.URL)
-                .permitAll()
-                .requestMatchers(
-                    SignInSetupSessions.SETUP_URL, SignInSetupSessions.SETUP_URL + "/**")
-                .access(signIn.settingUpSignIn())
-                .requestMatchers(HttpMethod.POST, "/webauthn/register")
-                .access(signIn.mayAddPasskey())
-                .requestMatchers("/webauthn/register/**")
-                .denyAll()
-                .requestMatchers("/me/security", "/me/security/**")
-                .access(signIn.recentlySignedIn())
-                .requestMatchers("/me/edit-password", "/users/*/reset-sign-in", "/admins")
-                .access(signIn.recentlySignedIn())
-                .requestMatchers(HttpMethod.GET, "/users/*/edit")
-                .access(signIn.recentlySignedIn())
-                .requestMatchers(savesUserEdit())
-                .access(signIn.recentlySignedIn())
-                .requestMatchers("/me/edit-email", "/delete-your-account")
-                .access(signIn.recentlySignedInIfPasswordless())
-                .requestMatchers(HttpMethod.GET, "/activate-cid")
-                .anonymous()
-                .requestMatchers(HttpMethod.POST, "/activate-cid")
-                .anonymous()
-                .requestMatchers(HttpMethod.GET, "/email-sent")
-                .anonymous()
-                .requestMatchers(HttpMethod.GET, "/register")
-                .anonymous()
-                .requestMatchers(HttpMethod.POST, "/register")
-                .anonymous()
-                .requestMatchers(HttpMethod.GET, "/register/confirm-email")
-                .anonymous()
-                .requestMatchers(HttpMethod.POST, "/register/confirm-email")
-                .anonymous()
-                .requestMatchers(HttpMethod.POST, "/register/confirm-email/resend")
-                .anonymous()
-                .requestMatchers(HttpMethod.POST, "/register/email")
-                .anonymous()
-                .requestMatchers(HttpMethod.POST, "/register/cancel")
-                .anonymous()
-                .requestMatchers("/admin-recovery")
-                .anonymous()
-                .requestMatchers(HttpMethod.GET, "/forgot-password")
-                .anonymous()
-                .requestMatchers(HttpMethod.POST, "/forgot-password")
-                .anonymous()
-                .requestMatchers(HttpMethod.GET, "/forgot-password/finalize")
-                .anonymous()
-                .requestMatchers(HttpMethod.POST, "/forgot-password/finalize")
-                .anonymous()
-                .requestMatchers(HttpMethod.POST, "/forgot-password/finalize/passkey")
-                .anonymous()
-                .requestMatchers(HttpMethod.GET, "/robots.txt")
-                .permitAll()
-                // The error page must be reachable without logging in, otherwise errors
-                // are turned into redirects to the login page.
-                .dispatcherTypeMatchers(DispatcherType.ERROR)
-                .permitAll()
-                .requestMatchers(HttpMethod.GET, "/error")
-                .permitAll()
-                .anyRequest()
-                .access(signIn.signedIn()))
+        .authorizeHttpRequests(authorize -> {
+          RpcAccessRules.configure(authorize, signIn);
+          authorize
+              // The files of the web interface. Every page loads them, signed in or not.
+              .requestMatchers(HttpMethod.GET, "/assets/**", "/img/**")
+              .permitAll()
+              // Who is signed in, and the CSRF token. Every page asks for it.
+              .requestMatchers(HttpMethod.POST, SESSION_RPC)
+              .permitAll()
+              .requestMatchers(HttpMethod.GET, "/privacy", "/user-agreement")
+              .permitAll()
+              .requestMatchers(HttpMethod.GET, "/login")
+              .permitAll()
+              .requestMatchers(HttpMethod.POST, "/login")
+              .permitAll()
+              .requestMatchers(HttpMethod.GET, TotpAuthenticationFilter.URL)
+              .access(signIn.signingInWithTotp())
+              .requestMatchers(HttpMethod.GET, EmailCodeAuthenticationFilter.URL)
+              .access(signIn.signingInWithEmail())
+              .requestMatchers(HttpMethod.POST, EmailCodeAuthenticationFilter.RESEND_URL)
+              .access(signIn.signingInWithEmail())
+              .requestMatchers(HttpMethod.GET, "/login/confirm")
+              .access(signIn.signingIn())
+              .requestMatchers(HttpMethod.GET, RecoveryKeyAuthenticationFilter.URL)
+              .permitAll()
+              .requestMatchers(SignInSetupSessions.SETUP_URL, SignInSetupSessions.SETUP_URL + "/**")
+              .access(signIn.settingUpSignIn())
+              .requestMatchers(HttpMethod.POST, "/webauthn/register")
+              .access(signIn.mayAddPasskey())
+              .requestMatchers("/webauthn/register/**")
+              .denyAll()
+              // Pages whose calls need a recent sign-in ask for it when they are loaded, so the
+              // step returns to the page rather than to a call of it.
+              .requestMatchers(HttpMethod.GET, "/me/security", "/me/security/**")
+              .access(signIn.recentlySignedIn())
+              .requestMatchers(HttpMethod.GET, "/admins", "/users/*/edit")
+              .access(signIn.recentlySignedIn())
+              .requestMatchers(HttpMethod.GET, "/delete-your-account")
+              .access(signIn.recentlySignedInIfPasswordless())
+              // The pages of signing up and of a forgotten password. Their calls have rules of
+              // their own, in RpcAccessRules.
+              .requestMatchers(
+                  HttpMethod.GET,
+                  "/activate-cid",
+                  "/email-sent",
+                  "/register",
+                  "/register/confirm-email",
+                  "/forgot-password",
+                  "/forgot-password/finalize")
+              .anonymous()
+              // Posted by the browser itself: the link of an admin's recovery, and a passkey made
+              // from a reset link.
+              .requestMatchers("/admin-recovery")
+              .anonymous()
+              .requestMatchers(HttpMethod.POST, "/forgot-password/finalize/passkey")
+              .anonymous()
+              .requestMatchers(HttpMethod.GET, "/robots.txt")
+              .permitAll()
+              // The error page must be reachable without logging in, otherwise errors
+              // are turned into redirects to the login page.
+              .dispatcherTypeMatchers(DispatcherType.ERROR)
+              .permitAll()
+              .requestMatchers(HttpMethod.GET, "/error")
+              .permitAll()
+              .anyRequest()
+              .access(signIn.signedIn());
+        })
         .formLogin(new LoginCustomizer(requestCache))
         .webAuthn(webAuthn ->
             webAuthn
@@ -380,40 +375,46 @@ public class SecurityFiltersConfig {
             new FactorCheckedAtStartProvider(userAuthenticationProvider, SignInFactors.PASSWORD))
         .sessionManagement(sessionManagement ->
             sessionManagement.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
-        .cors(Customizer.withDefaults())
-        .csrf(csrf -> csrf.csrfTokenRequestHandler(new XorCsrfTokenRequestAttributeHandler()))
+        // No CORS: no other site may read anything of Gamma's in a user's browser.
+        // The web interface gets the CSRF token from GetSession, which changes nothing, and sends
+        // it in the X-CSRF-TOKEN header with every call. Forms that the browser posts itself, such
+        // as signing in, send it as the _csrf field. The token is kept in the session, so that
+        // other sites, including sites on other subdomains of the same domain, can't set it.
+        .csrf(csrf ->
+            csrf.csrfTokenRequestHandler(new XorCsrfTokenRequestAttributeHandler())
+                .ignoringRequestMatchers(
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, SESSION_RPC)))
         .requestCache(cacheConfig -> cacheConfig.requestCache(requestCache))
-        .exceptionHandling(exceptions -> signInSteps(exceptions, requestCache, signIn))
+        .exceptionHandling(exceptions -> {
+          // Calls of the web interface get an error that makes it load the sign-in page, and the
+          // page they were made from is returned to after signing in. Registered before the
+          // login page of formLogin(), so it is chosen first.
+          exceptions.defaultAuthenticationEntryPointFor(
+              new SignInStepEntryPoint("/login"), PageRedirects::isRpc);
+          signInSteps(exceptions, signIn);
+        })
+        // The page sets its policy itself, whichever chain takes it (see SpaShell). Every other
+        // answer of this chain, such as a file of the build, gets it as well.
         .headers(headers ->
-            headers.contentSecurityPolicy(csp ->
-                csp.policyDirectives(
-                    "default-src 'self'; object-src 'none'; frame-ancestors 'none'; frame-src 'none'; base-uri 'none';")));
+            headers.contentSecurityPolicy(
+                csp -> csp.policyDirectives(SpaShell.CONTENT_SECURITY_POLICY)));
 
     return http.build();
   }
 
   /**
-   * The edit user form posts with a hidden {@code _method=put}. That is only turned into a PUT
-   * after this filter chain, so a rule for PUT alone would never match the form.
+   * Sends a request that is refused for a missing sign-in factor to the step that adds it: the
+   * authenticator app code, the email code, or the confirm step, which signs in again with a
+   * passkey or password when that factor is missing or too old for the request. Page loads are
+   * redirected to the step, and calls of the web interface get an error that makes it load the step
+   * (see {@link SignInStepEntryPoint}). Any other refusal is handled by {@link
+   * SignInAccessDeniedHandler}.
    */
-  private static RequestMatcher savesUserEdit() {
-    PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
-    RequestMatcher put = paths.matcher(HttpMethod.PUT, "/users/{id}");
-    RequestMatcher post = paths.matcher(HttpMethod.POST, "/users/{id}");
-    return request ->
-        put.matches(request)
-            || (post.matches(request) && "put".equalsIgnoreCase(request.getParameter("_method")));
-  }
-
   private static void signInSteps(
-      ExceptionHandlingConfigurer<HttpSecurity> exceptions,
-      RequestCache requestCache,
-      SignInAuthorizationManagers signIn) {
-    AuthenticationEntryPoint totp =
-        new SignInStepEntryPoint(TotpAuthenticationFilter.URL, requestCache);
-    AuthenticationEntryPoint confirm = new SignInStepEntryPoint("/login/confirm", requestCache);
-    AuthenticationEntryPoint email =
-        new SignInStepEntryPoint(EmailCodeAuthenticationFilter.URL, requestCache);
+      ExceptionHandlingConfigurer<HttpSecurity> exceptions, SignInAuthorizationManagers signIn) {
+    AuthenticationEntryPoint totp = new SignInStepEntryPoint(TotpAuthenticationFilter.URL);
+    AuthenticationEntryPoint confirm = new SignInStepEntryPoint("/login/confirm");
+    AuthenticationEntryPoint email = new SignInStepEntryPoint(EmailCodeAuthenticationFilter.URL);
 
     exceptions
         .defaultDeniedHandlerForMissingAuthority(

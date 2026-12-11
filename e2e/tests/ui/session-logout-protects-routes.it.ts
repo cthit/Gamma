@@ -37,7 +37,7 @@ test("given a signed in session when logging out then protected routes require l
     maxRedirects: 0,
   });
   expect(after.status()).toBe(302);
-  expect(after.headers().location).toContain("/login");
+  expect(after.headers()["location"]).toContain("/login");
 
   await page.goto(`${gamma.url}/users`, { timeout: 30000 });
 

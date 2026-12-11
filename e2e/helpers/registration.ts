@@ -5,7 +5,11 @@ import { rowWithText } from "./a11y";
 import { uniqueCid } from "./strings";
 import { waitForMailLink, waitForRegistrationCode } from "./mail";
 
-type Gamma = { url: string; adminCid?: string; adminPassword?: string };
+interface Gamma {
+  url: string;
+  adminCid?: string;
+  adminPassword?: string;
+}
 
 /** Allows a new cid, activates it and opens the registration link mailed to it. */
 export async function openRegistrationLink(

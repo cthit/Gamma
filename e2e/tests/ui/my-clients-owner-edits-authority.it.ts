@@ -39,7 +39,11 @@ test("the owner of a client can change who has an authority without recreating i
     createForm.getByRole("combobox", { name: "User", exact: true }),
     "Pam-Pam",
   );
-  await saveAndWait(page, createForm, "/authority");
+  await saveAndWait(
+    page,
+    createForm,
+    "/rpc/gamma.web.v1.ClientsService/CreateClientAuthority",
+  );
 
   const authority = articleByHeading(page, "editable");
   await expect(authority.getByRole("listitem")).toHaveText([
@@ -82,7 +86,11 @@ test("the owner of a client can change who has an authority without recreating i
   // Wait for the new row, so that the existing one is not changed instead.
   await expect(userSelects).toHaveCount(2);
   await pickUser(userSelects.last(), "Big Tuna");
-  await saveAndWait(page, editForm, "/authority/editable");
+  await saveAndWait(
+    page,
+    editForm,
+    "/rpc/gamma.web.v1.ClientsService/SetClientAuthorityMembers",
+  );
 
   await expect(authority.getByText("No super groups")).toBeVisible();
   await expect(authority.getByRole("listitem")).toHaveText([
@@ -130,7 +138,11 @@ test("the owner of a client can change who has an authority without recreating i
   await editForm
     .getByRole("button", { name: "Delete user", exact: true })
     .click();
-  await saveAndWait(page, editForm, "/authority/editable");
+  await saveAndWait(
+    page,
+    editForm,
+    "/rpc/gamma.web.v1.ClientsService/SetClientAuthorityMembers",
+  );
 
   await expect(authority.getByRole("listitem")).toHaveCount(0);
   for (const userId of [JHALPERT_ID, PBEESLY_ID]) {
@@ -142,7 +154,7 @@ test("the owner of a client can change who has an authority without recreating i
   }
 });
 
-/** Saves the form of the article and waits for the response to `path`. */
+/** Saves the form of the article and waits for the response of the method at `path`. */
 async function saveAndWait(
   page: Page,
   article: Locator,

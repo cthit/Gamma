@@ -6,16 +6,28 @@ import {
   exchangeCode,
   type TokenResponse,
 } from "../../helpers/oauth";
+import { defined } from "../../helpers/defined";
 import { uniqueLabel } from "../../helpers/strings";
+
+/** The error that Gamma added to a page as meta tags, for the web interface to show. */
+function errorMeta(html: string): Record<string, string> {
+  const meta: Record<string, string> = {};
+  for (const [, name, content] of html.matchAll(
+    /<meta name="gamma-error-(\w+)" content="([^"]*)">/g,
+  )) {
+    if (name !== undefined && content !== undefined) meta[name] = content;
+  }
+  return meta;
+}
 
 test("given a valid api key when requesting an unknown api path then a 404 error is returned without redirect", async ({
   request,
   gamma,
 }) => {
-  const credentials = gamma.apiKeys?.INFO;
-  if (!credentials) {
-    throw new Error("Bootstrap INFO api key credentials were not captured");
-  }
+  const credentials = defined(
+    gamma.apiKeys?.INFO,
+    "the bootstrap INFO api key credentials to be captured",
+  );
   const authorization = `pre-shared ${credentials.id}:${credentials.token}`;
 
   const jsonResponse = await request.get(
@@ -40,8 +52,14 @@ test("given a valid api key when requesting an unknown api path then a 404 error
     },
   );
   expect(htmlResponse.status()).toBe(404);
+  expect(htmlResponse.headers()["content-type"]).toContain("text/html");
+  // The web interface shows the error that Gamma puts in the page (see SpaShell.java).
   const htmlBody = await htmlResponse.text();
-  expect(htmlBody).toContain("Page not found.");
+  expect(errorMeta(htmlBody)).toEqual({
+    status: "404",
+    reason: "Not Found",
+    kind: "not-found",
+  });
   expect(htmlBody).not.toContain("Hey,");
 
   const missingKeyResponse = await request.get(
@@ -98,8 +116,13 @@ test("given an OAuth access token when an OAuth endpoint fails then the error st
     headers: { Authorization: authorization, Accept: "text/html" },
   });
   expect(htmlResponse.status()).toBe(400);
+  expect(htmlResponse.headers()["content-type"]).toContain("text/html");
   const htmlBody = await htmlResponse.text();
-  expect(htmlBody).toContain("400 - Bad Request");
+  expect(errorMeta(htmlBody)).toEqual({
+    status: "400",
+    reason: "Bad Request",
+    kind: "error",
+  });
   expect(htmlBody).not.toContain("Hey,");
 
   const userInfoResponse = await request.get(`${gamma.url}/oauth2/userinfo`, {

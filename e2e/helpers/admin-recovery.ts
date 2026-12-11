@@ -3,13 +3,20 @@ import type { GammaInstance } from "../gamma-setup";
 import { login } from "./auth";
 import { articleByHeading, personWithText } from "./a11y";
 import { saveRecoveryKey } from "./recovery-key";
+import { adminCredentials } from "./gamma";
 
 export async function issueAdminRecoveryLink(
   page: Page,
   gamma: GammaInstance,
   cid: string,
 ): Promise<string> {
-  await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!, "admin");
+  await login(
+    page,
+    gamma.url,
+    adminCredentials(gamma).cid,
+    adminCredentials(gamma).password,
+    "admin",
+  );
   await page.goto(`${gamma.url}/users`);
   await personWithText(page, cid).getByRole("link").first().click();
   const article = articleByHeading(page, "How the user signs in");

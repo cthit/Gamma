@@ -1,5 +1,8 @@
+import org.gradle.internal.os.OperatingSystem
+
 plugins {
     id "java"
+    id "com.google.protobuf" version "0.10.1"
     id "com.diffplug.spotless" version "8.12.0"
     id "io.spring.dependency-management" version "1.1.7"
     id 'org.springframework.boot' version '4.2.0'
@@ -17,10 +20,18 @@ java {
 
 group = "it.chalmers"
 
+def protobufVersion = "4.35.0"
+def webDir = rootProject.file("web")
+
 dependencies {
     testImplementation "org.junit.jupiter:junit-jupiter"
     testImplementation "org.springframework:spring-test"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+    // Tests that run the whole of Gamma start PostgreSQL and Redis like the dev services do.
+    testRuntimeOnly(
+            "org.testcontainers:testcontainers:2.0.5",
+            "org.testcontainers:testcontainers-postgresql:2.0.5",
+    )
     annotationProcessor(
             // Used to generate Record Builder classes
             "io.soabase.record-builder:record-builder-processor:53",
@@ -49,6 +60,10 @@ dependencies {
             // Spring session
             "org.springframework.boot:spring-boot-starter-session-data-redis",
 
+            // The web interface talks to Gamma with protobuf messages over the Connect protocol.
+            "com.google.protobuf:protobuf-java:${protobufVersion}",
+            "com.google.protobuf:protobuf-java-util:${protobufVersion}",
+
             // Redis
             "org.springframework.data:spring-data-redis",
     )
@@ -72,16 +87,76 @@ dependencies {
 
             // Spring Boot
             "org.springframework.boot:spring-boot-devtools",
-            "org.springframework.boot:spring-boot-starter-thymeleaf",
-
-            // Thymeleaf
-            "org.thymeleaf.extras:thymeleaf-extras-springsecurity6",
-
-            // web dependencies
-            "org.webjars.npm:htmx.org:4.0.2",
-            "org.webjars.npm:hyperscript.org:0.9.94",
-            "org.webjars.npm:sortablejs:1.15.7"
     )
+}
+
+// The messages and services shared with the web interface live in /proto. protoc generates the
+// Java messages, and GenerateRpcServices (buildSrc) an interface for each service.
+sourceSets {
+    main {
+        proto {
+            srcDir rootProject.file("proto")
+        }
+    }
+}
+
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:${protobufVersion}"
+    }
+    generateProtoTasks {
+        ofSourceSet("main").configureEach { task ->
+            task.generateDescriptorSet = true
+            task.descriptorSetOptions.includeImports = true
+            task.descriptorSetOptions.path = layout.buildDirectory.file("rpc/descriptor-set.binpb").get().asFile.path
+        }
+    }
+}
+
+def generateRpcServices = tasks.register("generateRpcServices", it.chalmers.gamma.codegen.GenerateRpcServices) {
+    dependsOn tasks.named("generateProto")
+    descriptorSet = layout.buildDirectory.file("rpc/descriptor-set.binpb")
+    outputDirectory = layout.buildDirectory.dir("generated/sources/rpc/java/main")
+}
+
+sourceSets.main.java.srcDir(generateRpcServices)
+
+// The web interface (/web) is built with pnpm and served from the classpath under /web. Skip it
+// with -PskipWeb while working on the backend alone, for example with `pnpm dev` from /web.
+def pnpm = OperatingSystem.current().isWindows() ? ["cmd", "/c", "pnpm"] : ["pnpm"]
+
+def installWeb = tasks.register("installWeb", Exec) {
+    workingDir webDir
+    inputs.files("${webDir}/package.json", "${webDir}/pnpm-lock.yaml", "${webDir}/pnpm-workspace.yaml")
+    outputs.dir("${webDir}/node_modules")
+    commandLine(pnpm + ["install", "--frozen-lockfile"])
+}
+
+def buildWeb = tasks.register("buildWeb", Exec) {
+    dependsOn installWeb
+    workingDir webDir
+    inputs.dir("${webDir}/src").withPropertyName("sources")
+    inputs.dir("${webDir}/public").withPropertyName("public")
+    inputs.dir(rootProject.file("proto")).withPropertyName("proto")
+    inputs.files(
+            "${webDir}/index.html",
+            "${webDir}/vite.config.ts",
+            "${webDir}/tsconfig.json",
+            "${webDir}/buf.gen.yaml",
+            "${webDir}/tsr.config.json",
+            "${webDir}/package.json",
+            "${webDir}/pnpm-lock.yaml",
+    ).withPropertyName("config")
+    outputs.dir("${webDir}/dist")
+    commandLine(pnpm + ["run", "build"])
+}
+
+tasks.named("processResources", ProcessResources) {
+    if (!project.hasProperty("skipWeb")) {
+        from(buildWeb) {
+            into "web"
+        }
+    }
 }
 
 tasks.withType(Test).configureEach {
@@ -90,12 +165,19 @@ tasks.withType(Test).configureEach {
 
 tasks.named("bootBuildImage") {
     builder = "paketobuildpacks/builder-noble-java-tiny:0.0.228"
-    environment = ["BP_JVM_VERSION": "25.*"]
+    environment = [
+        "BP_JVM_VERSION": "25.*",
+        // The memory calculator sizes Metaspace from the classes in the image. Gamma loads more than
+        // it expects (generated, proxy and lambda classes), so count half as many again (150% of
+        // the estimate).
+        "BPE_DEFAULT_BPL_JVM_CLASS_ADJUSTMENT": "150%",
+    ]
 }
 
 
 spotless {
     java {
+        target "src/**/*.java"
         importOrder()
         removeUnusedImports()
         googleJavaFormat()
