@@ -33,6 +33,26 @@ jobs:
         uses: gradle/actions/wrapper-validation@v6
         timeout-minutes: 20
 
+      # The web interface is built with pnpm, as part of the Gradle build.
+      - uses: actions/setup-node@v7
+        timeout-minutes: 20
+        with:
+          node-version: lts/*
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        timeout-minutes: 20
+        with:
+          package_json_file: web/package.json
+
+      - name: Install web dependencies
+        run: cd web && pnpm install --frozen-lockfile
+        timeout-minutes: 20
+
+      - name: Check the web interface
+        run: cd web && pnpm run typecheck && pnpm run lint && pnpm run format:check
+        timeout-minutes: 20
+
       - name: Check
         run: ./gradlew check
         timeout-minutes: 20

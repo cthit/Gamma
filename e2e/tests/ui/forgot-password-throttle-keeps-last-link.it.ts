@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { waitForMailLink } from "../../helpers/mail";
+import { defined } from "../../helpers/defined";
 
 async function requestPasswordReset(page: Page, baseUrl: string) {
   await page.goto(`${baseUrl}/forgot-password`);
@@ -9,7 +10,8 @@ async function requestPasswordReset(page: Page, baseUrl: string) {
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        new URL(response.url()).pathname === "/forgot-password",
+        new URL(response.url()).pathname ===
+          "/rpc/gamma.web.v1.PasswordResetService/RequestPasswordReset",
       { timeout: 15000 },
     ),
     page.getByRole("button", { name: /reset|send/i }).click(),
@@ -38,6 +40,6 @@ test("a throttled password reset request leaves the last mailed link working", a
   await requestPasswordReset(page, gamma.url);
   expect(await latestLink()).toBe(previous);
 
-  await page.goto(previous!);
+  await page.goto(defined(previous, "the last link"));
   await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
 });

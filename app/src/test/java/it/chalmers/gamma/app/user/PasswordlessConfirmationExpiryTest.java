@@ -1,12 +1,14 @@
 package it.chalmers.gamma.app.user;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import it.chalmers.gamma.adapter.primary.web.DeleteYourAccountController;
-import it.chalmers.gamma.adapter.primary.web.EmailChangeController;
+import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
+import it.chalmers.gamma.adapter.primary.rpc.RpcException;
+import it.chalmers.gamma.adapter.primary.rpc.me.AccountDeletionRpc;
+import it.chalmers.gamma.adapter.primary.rpc.me.MeRpc;
 import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
@@ -23,6 +25,9 @@ import it.chalmers.gamma.app.user.domain.UserExtended;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.emailchange.UserEmailChangeFacade;
+import it.chalmers.gamma.rpc.v1.DeleteAccountRequest;
+import it.chalmers.gamma.rpc.v1.Redirect;
+import it.chalmers.gamma.rpc.v1.RequestEmailChangeRequest;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
@@ -36,14 +41,15 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.validation.BeanPropertyBindingResult;
-import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 class PasswordlessConfirmationExpiryTest {
 
   @AfterEach
   void clearContext() {
     SecurityContextHolder.clearContext();
+    RequestContextHolder.resetRequestAttributes();
   }
 
   @Test
@@ -95,15 +101,14 @@ class PasswordlessConfirmationExpiryTest {
         UserEmailChangeFacade.ConfirmationExpiredException.class,
         () -> facade.requestEmailChange("new@example.com", ""));
 
-    var controller = new EmailChangeController(facade, null, null);
-    var request = new MockHttpServletRequest("PUT", "/me/edit-email");
-    request.addHeader("HX-Request", "true");
-    var response = new MockHttpServletResponse();
-    var form = new EmailChangeController.EditEmailForm("new@example.com", "");
-    var binding = new BeanPropertyBindingResult(form, "form");
-
-    assertNull(controller.editEmail(true, form, binding, request, response));
-    assertEquals("/login/confirm", response.getHeader("HX-Redirect"));
+    var rpc = new MeRpc(null, facade, null, null, null, null);
+    call();
+    // With the continuation that returns to the page the call was made from.
+    assertTrue(
+        redirectOf(() ->
+                rpc.requestEmailChange(
+                    RequestEmailChangeRequest.newBuilder().setNewEmail("new@example.com").build()))
+            .startsWith("/login/confirm?return-to="));
   }
 
   @Test
@@ -158,67 +163,26 @@ class PasswordlessConfirmationExpiryTest {
 
     assertThrows(MeFacade.ConfirmationExpiredException.class, () -> facade.deleteMe("", false));
 
-    var controller = new DeleteYourAccountController(facade);
-    var request = new MockHttpServletRequest("DELETE", "/delete-your-account");
-    var response = new MockHttpServletResponse();
-    var form = new DeleteYourAccountController.DeleteYourAccountForm("", false);
-    var binding = new BeanPropertyBindingResult(form, "form");
-
-    assertNull(controller.deleteYourAccount(false, form, binding, request, response));
-    assertEquals("/login/confirm", response.getRedirectedUrl());
+    var rpc = new AccountDeletionRpc(facade, null);
+    call();
+    assertTrue(
+        redirectOf(() -> rpc.deleteAccount(DeleteAccountRequest.getDefaultInstance()))
+            .startsWith("/login/confirm?return-to="));
   }
 
-  @Test
-  void nonHtmxInvalidDeleteFormRendersFullPage() throws Exception {
-    GammaUser user = sampleUser();
-    signIn(user);
+  /** A call from the home page, which is returned to once the sign-in is confirmed. */
+  private static void call() {
+    var request = new MockHttpServletRequest("POST", "/rpc/gamma.web.v1.MeService/Method");
+    request.setServletPath("/rpc/gamma.web.v1.MeService/Method");
+    request.addHeader("X-Gamma-Page", "/");
+    RequestContextHolder.setRequestAttributes(
+        new ServletRequestAttributes(request, new MockHttpServletResponse()));
+  }
 
-    var facade =
-        new MeFacade(
-            new AccessGuard(null, null),
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null) {
-          @Override
-          public void deleteMe(String password, boolean clientDataDeleted) {
-            throw new IllegalArgumentException();
-          }
-
-          @Override
-          public AccountDeletionOverviewDTO getAccountDeletionOverview() {
-            return new AccountDeletionOverviewDTO(
-                user.id().value(),
-                user.cid().value(),
-                user.firstName().value(),
-                List.of(),
-                false,
-                List.of(),
-                List.of());
-          }
-        };
-
-    var controller = new DeleteYourAccountController(facade);
-    var form = new DeleteYourAccountController.DeleteYourAccountForm("wrong", false);
-    var binding = new BeanPropertyBindingResult(form, "form");
-    ModelAndView mv =
-        controller.deleteYourAccount(
-            false,
-            form,
-            binding,
-            new MockHttpServletRequest("DELETE", "/delete-your-account"),
-            new MockHttpServletResponse());
-
-    assertEquals("index", mv.getViewName());
-    assertEquals("pages/delete-your-account", mv.getModel().get("page"));
+  private static String redirectOf(org.junit.jupiter.api.function.Executable call) {
+    RpcException error = assertThrows(RpcException.class, call);
+    assertEquals(RpcCode.UNAUTHENTICATED, error.code());
+    return ((Redirect) error.details().getFirst()).getLocation();
   }
 
   private static GammaUser sampleUser() {

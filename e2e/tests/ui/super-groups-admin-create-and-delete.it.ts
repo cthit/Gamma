@@ -50,10 +50,13 @@ test("given an admin user when creating and deleting a super group then it is re
     page.getByRole("heading", { level: 2, name: prettyName, exact: true }),
   ).toBeVisible({ timeout: 10000 });
 
-  page.once("dialog", async (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete" }).click();
   await Promise.all([
     page.waitForURL("**/groups", { timeout: 15000 }),
-    page.getByRole("button", { name: "Delete" }).click(),
+    page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Delete", exact: true })
+      .click(),
   ]);
 
   await expect(page.getByRole("link", { name: prettyName })).toHaveCount(0);

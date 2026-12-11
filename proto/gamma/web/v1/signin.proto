@@ -1,0 +1,287 @@
+syntax = "proto3";
+
+package gamma.web.v1;
+
+option java_multiple_files = true;
+option java_package = "it.chalmers.gamma.rpc.v1";
+
+// The sign-in steps after the password. The steps themselves are posted to Gamma's sign-in
+// endpoints; these methods only tell the pages what to show.
+service SignInStepService {
+  // The email code step (/login/email). Opening the page mails the code, so this only tells where
+  // it was sent. Only while signing in with a password that needs an email code.
+  rpc GetEmailCodeStep(GetEmailCodeStepRequest) returns (GetEmailCodeStepResponse);
+  // Confirming who you are (/login/confirm). A session that still needs another step is sent to
+  // it instead.
+  rpc GetConfirmStep(GetConfirmStepRequest) returns (GetConfirmStepResponse);
+}
+
+message GetEmailCodeStepRequest {}
+
+message GetEmailCodeStepResponse {
+  // The account's email with most of it hidden, such as "m***t@example.org".
+  optional string masked_email = 1;
+  // Whether a code that still works has been mailed.
+  bool sent = 2;
+  // How long "Don't ask for a code on this browser" lasts.
+  int32 trusted_days = 3;
+}
+
+message GetConfirmStepRequest {}
+
+message GetConfirmStepResponse {
+  // The cid of the account signing in, which the password form posts as its username.
+  string cid = 1;
+  bool admin = 2;
+  bool has_passkeys = 3;
+  bool has_password = 4;
+  bool totp_enabled = 5;
+  // A passkey just replaced the password, so the user signs in with it.
+  bool passkey_added = 6;
+  // An admin signed in without a passkey.
+  bool admin_needs_passkey = 7;
+  // An admin adding a first passkey gives the password again first.
+  bool admin_confirms_password = 8;
+}
+
+// Creating an account: activating a cid, which mails a registration link, and the registration
+// that link opens. Only without signing in.
+service RegistrationService {
+  rpc ActivateCid(ActivateCidRequest) returns (ActivateCidResponse);
+  // The step of the registration link: giving an email, or the rest of the account once the email
+  // is confirmed. The email is only shown to the browser that gave it.
+  rpc GetRegistration(GetRegistrationRequest) returns (GetRegistrationResponse);
+  // Gives the email and mails a code to it.
+  rpc StartRegistration(StartRegistrationRequest) returns (StartRegistrationResponse);
+  // The page that asks for the code mailed to the email.
+  rpc GetEmailConfirmation(GetEmailConfirmationRequest) returns (GetEmailConfirmationResponse);
+  rpc ConfirmRegistrationEmail(ConfirmRegistrationEmailRequest) returns (ConfirmRegistrationEmailResponse);
+  rpc ResendRegistrationCode(ResendRegistrationCodeRequest) returns (ResendRegistrationCodeResponse);
+  // Deletes what was entered and ends the registration link.
+  rpc CancelRegistration(CancelRegistrationRequest) returns (CancelRegistrationResponse);
+  rpc CreateAccount(CreateAccountRequest) returns (CreateAccountResponse);
+}
+
+message ActivateCidRequest {
+  string cid = 1;
+}
+
+message ActivateCidResponse {}
+
+message GetRegistrationRequest {
+  string token = 1 [debug_redact = true];
+  // Asks for the email again, to change it.
+  bool change_email = 2;
+}
+
+message GetRegistrationResponse {
+  oneof step {
+    // The link has expired or has been used.
+    BadRegistrationLink bad_link = 1;
+    RegistrationEmailStep email = 2;
+    RegistrationDetailsStep details = 3;
+    // The page to go to instead, such as the code step.
+    string location = 4;
+  }
+}
+
+message BadRegistrationLink {}
+
+message RegistrationEmailStep {
+  // The email given before, when it is being changed.
+  string email = 1;
+}
+
+message RegistrationDetailsStep {
+  // The confirmed email.
+  string email = 1;
+  int32 current_year = 2;
+  int32 trusted_days = 3;
+}
+
+message StartRegistrationRequest {
+  string token = 1 [debug_redact = true];
+  string email = 2;
+}
+
+message StartRegistrationResponse {
+  // The link has expired or has been used.
+  bool bad_link = 1;
+}
+
+message GetEmailConfirmationRequest {}
+
+message GetEmailConfirmationResponse {
+  // The page to go to instead: the start without a registration, the rest of the account once the
+  // email is confirmed.
+  optional string location = 1;
+  string email = 2;
+  // The registration link, for changing the email.
+  string token = 3 [debug_redact = true];
+}
+
+message ConfirmRegistrationEmailRequest {
+  string code = 1 [debug_redact = true];
+}
+
+message ConfirmRegistrationEmailResponse {
+  enum Result {
+    RESULT_UNSPECIFIED = 0;
+    // Confirmed: go on to location.
+    RESULT_CONFIRMED = 1;
+    RESULT_WRONG_CODE = 2;
+    RESULT_EXPIRED = 3;
+    // Too many wrong codes ended the registration.
+    RESULT_STOPPED = 4;
+    // The registration link has expired or has been used.
+    RESULT_BAD_LINK = 5;
+    // There is no registration in this browser: start over at location.
+    RESULT_NO_REGISTRATION = 6;
+  }
+  Result result = 1;
+  string location = 2;
+}
+
+message ResendRegistrationCodeRequest {}
+
+message ResendRegistrationCodeResponse {
+  enum Result {
+    RESULT_UNSPECIFIED = 0;
+    RESULT_RESENT = 1;
+    // A code was sent a moment ago.
+    RESULT_WAIT = 2;
+    RESULT_TOO_MANY_SENT = 3;
+    // There is no registration in this browser: start over at /activate-cid.
+    RESULT_NO_REGISTRATION = 4;
+  }
+  Result result = 1;
+}
+
+message CancelRegistrationRequest {}
+
+message CancelRegistrationResponse {}
+
+message CreateAccountRequest {
+  // The registration link's token.
+  string token = 1 [debug_redact = true];
+  // "passkey" or "password".
+  string sign_in_method = 2;
+  string password = 3 [debug_redact = true];
+  string confirm_password = 4 [debug_redact = true];
+  string nick = 5;
+  string first_name = 6;
+  string last_name = 7;
+  int32 acceptance_year = 8;
+  string language = 9;
+  bool accept_user_agreement = 10;
+  // Don't ask for an email code on this browser for a while.
+  bool remember = 11;
+}
+
+message CreateAccountResponse {
+  oneof result {
+    // The page to go to: setting up a passkey, signing in, or the code step.
+    string location = 1;
+    // The link has expired or has been used.
+    BadRegistrationLink bad_link = 2;
+    // The email or cid was taken meanwhile. The link still works, and another email can be given.
+    RegistrationEmailTaken email_taken = 3;
+  }
+}
+
+message RegistrationEmailTaken {}
+
+// Resetting a forgotten password, or setting up a passkey instead, with a link mailed to the
+// account. Only without signing in.
+service PasswordResetService {
+  rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse);
+  rpc GetPasswordReset(GetPasswordResetRequest) returns (GetPasswordResetResponse);
+  rpc FinishPasswordReset(FinishPasswordResetRequest) returns (FinishPasswordResetResponse);
+}
+
+message RequestPasswordResetRequest {
+  string cid_or_email = 1;
+}
+
+message RequestPasswordResetResponse {}
+
+message GetPasswordResetRequest {
+  string token = 1 [debug_redact = true];
+}
+
+message GetPasswordResetResponse {
+  // False when the link is not valid, has expired or has been used.
+  bool valid = 1;
+  // Accounts without an authenticator app may set up a passkey instead of a password.
+  bool can_set_up_passkey = 2;
+  int32 trusted_days = 3;
+}
+
+message FinishPasswordResetRequest {
+  string token = 1 [debug_redact = true];
+  string password = 2 [debug_redact = true];
+  string confirm_password = 3 [debug_redact = true];
+  // Don't ask for an email code on this browser for a while.
+  bool remember = 4;
+}
+
+message FinishPasswordResetResponse {}
+
+// Recovering an admin's account with a link from another admin. Only without signing in.
+service AdminRecoveryService {
+  rpc GetAdminRecovery(GetAdminRecoveryRequest) returns (GetAdminRecoveryResponse);
+}
+
+message GetAdminRecoveryRequest {
+  string token = 1 [debug_redact = true];
+}
+
+message GetAdminRecoveryResponse {
+  // False when the link is not valid, has expired or has been used.
+  bool valid = 1;
+}
+
+// Authorizing a client to use your account (/oauth2/consent). The decision is posted to
+// /oauth2/authorize.
+service ConsentService {
+  rpc GetConsent(GetConsentRequest) returns (GetConsentResponse);
+}
+
+message GetConsentRequest {
+  // The parameters Gamma's authorization endpoint sent the browser to the consent page with.
+  optional string client_id = 1;
+  optional string scope = 2;
+  optional string state = 3;
+}
+
+message GetConsentResponse {
+  oneof result {
+    Consent consent = 1;
+    // Why the client can't be authorized.
+    ConsentIssue issue = 2;
+  }
+}
+
+message Consent {
+  string client_name = 1;
+  // Set for clients made by users, which are not official.
+  optional ConsentClientOwner owner = 2;
+  bool email_scope = 3;
+  // The scopes to authorize, in the order they were asked for.
+  repeated string scopes = 4;
+}
+
+// Who owns a client that isn't official.
+message ConsentClientOwner {
+  // As "First 'nick' Last".
+  string name = 1;
+  // For asking the owner to erase your data. Only set for a pending authorization of the client by
+  // the signed in user, as anyone signed in can ask for the consent page of any client.
+  optional string email = 2;
+  optional string mailto = 3;
+}
+
+message ConsentIssue {
+  string title = 1;
+  string description = 2;
+}

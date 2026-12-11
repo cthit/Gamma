@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package gamma.web.v1;
+
+option java_multiple_files = true;
+option java_package = "it.chalmers.gamma.rpc.v1";
+
+// Everything the search dialog and the person pickers search: people, super groups with their
+// groups, and posts. Signed in users can already see all of it on the people and groups pages; the
+// web interface fetches it once and searches it in the browser, so results come as fast as you
+// type.
+service SearchService {
+  rpc GetSearchIndex(GetSearchIndexRequest) returns (GetSearchIndexResponse);
+}
+
+message GetSearchIndexRequest {}
+
+message GetSearchIndexResponse {
+  string me = 1;
+  bool admin = 2;
+  repeated SearchPerson people = 3;
+  repeated SearchSuperGroup super_groups = 4;
+  repeated SearchPost posts = 5;
+}
+
+message SearchPerson {
+  string id = 1;
+  string nick = 2;
+  string first_name = 3;
+  string last_name = 4;
+  string cid = 5;
+}
+
+message SearchSuperGroup {
+  string id = 1;
+  string name = 2;
+  string type = 3;
+  // Plural label of the type, such as "Committees".
+  string type_label = 4;
+  string description = 5;
+  // Newest first.
+  repeated SearchGroup groups = 6;
+}
+
+message SearchGroup {
+  string id = 1;
+  // The full name, such as "digIT 2025".
+  string name = 2;
+  string base_name = 3;
+  // Only the years, such as "2025".
+  string years = 4;
+  optional int32 year_start = 5;
+  optional int32 year_end = 6;
+  string avatar_version = 7;
+  string banner_version = 8;
+  repeated SearchMember members = 9;
+}
+
+message SearchMember {
+  string user_id = 1;
+  string post_id = 2;
+  string unofficial_post_name = 3;
+}
+
+message SearchPost {
+  string id = 1;
+  string en_name = 2;
+  string sv_name = 3;
+  // Only for admins; empty for anyone else.
+  string email_prefix = 4;
+}

@@ -10,8 +10,9 @@ import { finishAdminSignIn } from "../../helpers/passkeys";
 import { saveRecoveryKey } from "../../helpers/recovery-key";
 import { currentTimeStep, totpCode } from "../../helpers/totp";
 
-// An htmx request that is sent to a sign-in step saves the page to return to. After the step
-// that page must be served as a full page, not as the htmx fragment it was requested as.
+// A call of the web interface that needs a further sign-in step gets a Redirect to that step, and
+// Gamma saves the page the call was made from (the X-Gamma-Page header). After the step the
+// browser must load that page as a full page of the web interface, which then works.
 
 async function signInWithPassword(page: Page, baseUrl: string) {
   await page.goto(`${baseUrl}/login`);
@@ -72,14 +73,14 @@ async function promoteToAdmin(env: GammaEnvironment) {
 async function expectFullPage(page: Page, path: string) {
   await expect(page).toHaveURL((url) => url.pathname === path);
   await page.waitForLoadState("load");
-  const state = await page.evaluate(() => ({
-    stylesheets: document.styleSheets.length > 0,
-    htmx: typeof (window as unknown as { htmx?: unknown }).htmx,
-  }));
-  expect(state).toEqual({ stylesheets: true, htmx: "object" });
+  // The web interface itself, with its styles, rendered the page: not the answer to a call.
+  expect(
+    await page.evaluate(() => document.styleSheets.length),
+  ).toBeGreaterThan(0);
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
 }
 
-test("an htmx button that needs the authenticator code returns to the full page", async ({
+test("a button whose call needs the authenticator code returns to the full page", async ({
   page,
   browser,
   gamma,
@@ -97,7 +98,7 @@ test("an htmx button that needs the authenticator code returns to the full page"
   ).toBeVisible();
 });
 
-test("a boosted link that needs the authenticator code returns to the full page", async ({
+test("a link whose page needs the authenticator code returns to that full page", async ({
   page,
   browser,
   gamma,
@@ -105,13 +106,21 @@ test("a boosted link that needs the authenticator code returns to the full page"
   await signInWithPassword(page, gamma.url);
   const secret = await turnOnTotpInAnotherSession(browser, gamma.url);
 
-  await page.getByRole("link", { name: "Your clients" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Your clients" })
+    .click();
   await enterTotp(page, secret);
 
   await expectFullPage(page, "/my-clients");
+  await expect(
+    page.getByRole("heading", { name: "Your clients" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Create client" }).click();
+  await expect(page).toHaveURL(/\/my-clients\/create$/);
 });
 
-test("an htmx button that needs a passkey returns to the full page", async ({
+test("a button whose call needs a passkey returns to the full page", async ({
   page,
   gamma,
   env,

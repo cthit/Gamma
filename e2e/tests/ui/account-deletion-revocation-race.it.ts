@@ -1,17 +1,58 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { addPasskey } from "../../helpers/passkeys";
-import { csrfTokenOf } from "../../helpers/a11y";
+import { rpc, rpcJson } from "../../helpers/rpc";
+import type { Page } from "@playwright/test";
 
-for (const { method, clearPassword, scenario } of [
-  { method: "password", clearPassword: true, scenario: "password credentials" },
-  { method: "passkey", clearPassword: true, scenario: "passkey credentials" },
+/** Changes something after signing in, so that the session has used its credentials. */
+async function uploadAvatar(page: Page): Promise<void> {
+  await page.getByLabel("Choose a new avatar", { exact: true }).setInputFiles({
+    name: "avatar.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9l8AAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
+  await page
+    .getByRole("button", { name: "Upload avatar", exact: true })
+    .click();
+  await expect(
+    page.getByText("You have uploaded a new avatar", { exact: true }),
+  ).toBeVisible();
+}
+
+async function addDeletionRacePasskey(
+  page: Page,
+  baseUrl: string,
+): Promise<void> {
+  await page.goto(`${baseUrl}/me/security`);
+  await addPasskey(page, "Deletion race device");
+  await expect(
+    page.getByRole("row", { name: /Deletion race device/ }),
+  ).toBeVisible();
+}
+
+for (const { scenario, clearPassword, password, prepare } of [
   {
-    method: "password",
-    clearPassword: false,
-    scenario: "a revoked password session",
+    scenario: "password credentials",
+    clearPassword: true,
+    password: "password1337",
+    prepare: () => Promise.resolve(),
   },
-] as const) {
+  {
+    scenario: "passkey credentials",
+    clearPassword: true,
+    password: "",
+    prepare: addDeletionRacePasskey,
+  },
+  {
+    scenario: "a revoked password session",
+    clearPassword: false,
+    password: "password1337",
+    prepare: uploadAvatar,
+  },
+]) {
   test(`account deletion rechecks ${scenario} after waiting for a concurrent recovery`, async ({
     page,
     gamma,
@@ -34,34 +75,16 @@ for (const { method, clearPassword, scenario } of [
       return result.stdout.trim();
     };
     await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
-    if (!clearPassword) {
-      await page
-        .getByLabel("Choose a new avatar", { exact: true })
-        .setInputFiles({
-          name: "avatar.png",
-          mimeType: "image/png",
-          buffer: Buffer.from(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9l8AAAAASUVORK5CYII=",
-            "base64",
-          ),
-        });
-      await page
-        .getByRole("button", { name: "Upload avatar", exact: true })
-        .click();
-      await expect(
-        page.getByText("You have uploaded a new avatar", { exact: true }),
-      ).toBeVisible();
-    }
-    if (method === "passkey") {
-      await page.goto(`${gamma.url}/me/security`);
-      await addPasskey(page, "Deletion race device");
-      await expect(
-        page.getByRole("row", { name: /Deletion race device/ }),
-      ).toBeVisible();
-    }
+    await prepare(page, gamma.url);
     await page.goto(`${gamma.url}/delete-your-account`);
-    const csrf = await csrfTokenOf(
+    await expect(
       page.getByRole("button", { name: "Delete the account", exact: true }),
+    ).toBeVisible();
+    // Read before recovery holds the user's row, so that only the deletion waits for it.
+    const { csrfToken } = await rpcJson<{ csrfToken: string }>(
+      page,
+      gamma.url,
+      "SessionService/GetSession",
     );
     // Keep recovery's credential/session changes uncommitted while deletion
     // passes request authorization. It must check again after obtaining the lock.
@@ -79,15 +102,16 @@ for (const { method, clearPassword, scenario } of [
         ),
       )
       .toBe("1");
-    const deletion = page.request.post(`${gamma.url}/delete-your-account`, {
-      form: {
-        _csrf: csrf,
-        _method: "delete",
-        password: method === "password" ? "password1337" : "",
-        clientDataDeleted: "true",
+    const deletion = rpc(
+      page,
+      gamma.url,
+      "AccountDeletionService/DeleteAccount",
+      {
+        password,
+        clientDataDeleted: true,
       },
-      maxRedirects: 0,
-    });
+      { csrf: false, headers: { "X-CSRF-TOKEN": csrfToken } },
+    );
     await expect
       .poll(() =>
         sql(
@@ -98,7 +122,8 @@ for (const { method, clearPassword, scenario } of [
     await recovery;
     const response = await deletion;
     expect(response.status()).toBeLessThan(500);
-    expect(response.headers().location ?? "").not.toContain("deleted");
+    // A deleted account is the only successful answer.
+    expect(response.ok()).toBe(false);
     expect(await sql("SELECT count(*) FROM g_user WHERE cid='jhalpert'")).toBe(
       "1",
     );

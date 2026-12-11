@@ -25,6 +25,12 @@ public class GroupImagesEntity extends MutableEntity<GroupId> {
 
   protected GroupImagesEntity() {}
 
+  /** The images of a group that has none yet. */
+  GroupImagesEntity(GroupEntity group) {
+    this.group = group;
+    this.groupId = group.getId();
+  }
+
   @Override
   public GroupId getId() {
     return new GroupId(this.groupId);

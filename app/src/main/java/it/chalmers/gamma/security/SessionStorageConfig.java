@@ -15,10 +15,14 @@ public class SessionStorageConfig {
 
   @Bean
   RedisSerializer<Object> springSessionDefaultRedisSerializer() {
-    return new JdkSerializationRedisSerializer() {
+    // Gamma's own classes in the session, such as PendingEmailCode, are read back with the class
+    // loader that loaded Gamma. Under spring-boot-devtools that is not the default one, and a
+    // class read with the default one is another class, which the session's readers don't know.
+    return new JdkSerializationRedisSerializer(SessionStorageConfig.class.getClassLoader()) {
       @Override
       public byte[] serialize(Object value) {
-        // UserAuthentication contains a fresh database snapshot for this request only.
+        // UserAuthentication and SigningInAuthentication hold a fresh database snapshot for this
+        // request only.
         // Persist the login identity and factor times, never the profile in its details.
         if (value instanceof SecurityContext context) {
           Authentication auth = context.getAuthentication();

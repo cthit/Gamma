@@ -34,5 +34,5 @@ test("given an admin user when toggling another admin then the new admin state i
     .getByRole("checkbox");
 
   await expect(refreshedCheckbox).toBeVisible({ timeout: 10000 });
-  expect(await refreshedCheckbox.isChecked()).toBe(!wasChecked);
+  await expect(refreshedCheckbox).toBeChecked({ checked: !wasChecked });
 });

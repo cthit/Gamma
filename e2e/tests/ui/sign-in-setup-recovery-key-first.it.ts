@@ -4,7 +4,7 @@ import {
   saveSetupRecoveryKey,
   startAdminRecovery,
 } from "../../helpers/admin-recovery";
-import { csrfTokenOf } from "../../helpers/a11y";
+import { csrfToken, rpc, rpcErrorCode } from "../../helpers/rpc";
 import { login, logout } from "../../helpers/auth";
 import { saveRecoveryKey } from "../../helpers/recovery-key";
 import type { GammaEnvironment } from "../../gamma-setup";
@@ -30,14 +30,9 @@ async function sql(env: GammaEnvironment, statement: string): Promise<string> {
 const jim = "(SELECT user_id FROM g_user WHERE cid='jhalpert')";
 
 async function postPassword(page: Page, baseUrl: string, password: string) {
-  const csrf = await csrfTokenOf(
-    page
-      .getByRole("button", { name: "Create a recovery key" })
-      .or(page.getByRole("button", { name: "Use a password" })),
-  );
-  return page.request.post(`${baseUrl}/sign-in-setup/password`, {
-    form: { _csrf: csrf, newPassword: password, confirmPassword: password },
-    maxRedirects: 0,
+  return rpc(page, baseUrl, "SignInSetupService/SetSignInSetupPassword", {
+    newPassword: password,
+    confirmPassword: password,
   });
 }
 
@@ -59,6 +54,10 @@ test("an admin recovery can't set up a password or passkey before a recovery key
   try {
     const user = await ctx.newPage();
     await startAdminRecovery(user, link);
+    // Rendered, so the page has its CSRF token before the calls below.
+    await expect(
+      user.getByRole("heading", { name: "First, save a new recovery key" }),
+    ).toBeVisible();
     await expect(
       user.getByRole("button", { name: "Use a password" }),
     ).toHaveCount(0);
@@ -67,7 +66,7 @@ test("an admin recovery can't set up a password or passkey before a recovery key
     ).toHaveCount(0);
 
     const early = await postPassword(user, gamma.url, "Early-password-1337");
-    expect(early.status()).toBe(302);
+    expect(await rpcErrorCode(early)).toBe("failed_precondition");
     expect(
       await sql(
         env,
@@ -75,12 +74,12 @@ test("an admin recovery can't set up a password or passkey before a recovery key
       ),
     ).toBe("t");
 
-    const csrf = await csrfTokenOf(
-      user.getByRole("button", { name: "Create a recovery key" }),
-    );
     const options = await user.request.post(
       `${gamma.url}/webauthn/register/options`,
-      { headers: { "X-CSRF-TOKEN": csrf }, maxRedirects: 0 },
+      {
+        headers: { "X-CSRF-TOKEN": await csrfToken(user.request, gamma.url) },
+        maxRedirects: 0,
+      },
     );
     expect(options.status()).not.toBe(200);
 
@@ -133,8 +132,11 @@ test("a recovery key setup keeps the new recovery key and takes only one passwor
 
   await useRecoveryKey(page, gamma.url, usedKey);
   await expect(page).toHaveURL(/\/sign-in-setup$/);
+  await expect(
+    page.getByRole("button", { name: "Create a recovery key" }),
+  ).toBeVisible();
   const early = await postPassword(page, gamma.url, "Early-password-1337");
-  expect(early.status()).toBe(302);
+  expect(await rpcErrorCode(early)).toBe("failed_precondition");
   expect(
     await sql(env, `SELECT password IS NULL FROM g_user WHERE user_id=${jim}`),
   ).toBe("t");
@@ -143,7 +145,10 @@ test("a recovery key setup keeps the new recovery key and takes only one passwor
   let firstHash = "";
   for (const password of ["First-password-1337", "Second-password-1337"]) {
     const set = await postPassword(page, gamma.url, password);
-    expect(set.status()).toBe(302);
+    // The first password finishes the setup, which then takes no other.
+    expect(await rpcErrorCode(set)).toBe(
+      password === "First-password-1337" ? undefined : "failed_precondition",
+    );
     expect(
       await sql(
         env,

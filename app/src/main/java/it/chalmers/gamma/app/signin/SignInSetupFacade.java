@@ -80,8 +80,13 @@ public class SignInSetupFacade extends Facade {
         needsRecoveryKey);
   }
 
+  /**
+   * Sets the password of the user setting up how they sign in.
+   *
+   * @return why they set up how they sign in, as the setup that set the password says
+   */
   @Transactional
-  public void setPassword(String newPassword, String confirmPassword)
+  public Reason setPassword(String newPassword, String confirmPassword)
       throws PasswordsDontMatchException, SetupDoneException, RecoveryKeyFirstException {
     this.accessGuard.require(isSettingUpSignIn());
 
@@ -104,6 +109,7 @@ public class SignInSetupFacade extends Facade {
     this.setupRecoveryKey.retireUsedKey(setup);
     this.events.publishEvent(new SignInChanged(userId, "A password was set for your account."));
     LOGGER.info("User {} set a password while setting up how they sign in", userId.value());
+    return setup.reason();
   }
 
   @Transactional

@@ -1,0 +1,286 @@
+syntax = "proto3";
+
+package gamma.web.v1;
+
+option java_multiple_files = true;
+option java_package = "it.chalmers.gamma.rpc.v1";
+
+// The sign in and security page (/me/security) and its steps. Every method needs a recent sign-in,
+// like the page. Setting up an authenticator app or a recovery key keeps the new secret in the
+// session: it is shown from there and checked against it, and never taken from the client.
+//
+// Methods that lead to another page answer with its location, such as
+// "/me/security?done=totp-enabled". Changes that sign the user out end the session and answer with
+// a Redirect error to "/login?security-changed".
+service SignInMethodsService {
+  rpc GetSignInMethods(GetSignInMethodsRequest) returns (GetSignInMethodsResponse);
+  // Signs the user out. A user who isn't an admin is sent to replace their last passkey with a
+  // password instead.
+  rpc RemovePasskey(RemovePasskeyRequest) returns (RemovePasskeyResponse);
+  rpc GetReplaceLastPasskey(GetReplaceLastPasskeyRequest) returns (GetReplaceLastPasskeyResponse);
+  // Signs the user out, and trusts this browser for email codes.
+  rpc ReplaceLastPasskey(ReplaceLastPasskeyRequest) returns (ReplaceLastPasskeyResponse);
+  // Signs the user out.
+  rpc RemovePassword(RemovePasswordRequest) returns (RemovePasswordResponse);
+  rpc StartTotpSetup(StartTotpSetupRequest) returns (StartTotpSetupResponse);
+  rpc GetTotpSetup(GetTotpSetupRequest) returns (GetTotpSetupResponse);
+  // Signs the user out when it replaced an authenticator app.
+  rpc ConfirmTotp(ConfirmTotpRequest) returns (ConfirmTotpResponse);
+  // Forgets the pending secret of an authenticator app that is being set up.
+  rpc CancelTotpSetup(CancelTotpSetupRequest) returns (CancelTotpSetupResponse);
+  // Signs the user out.
+  rpc DisableTotp(DisableTotpRequest) returns (DisableTotpResponse);
+  rpc CreateRecoveryKey(CreateRecoveryKeyRequest) returns (CreateRecoveryKeyResponse);
+  // Starts turning email recovery off, which needs a new recovery key first.
+  rpc DisableEmailRecovery(DisableEmailRecoveryRequest) returns (DisableEmailRecoveryResponse);
+  rpc EnableEmailRecovery(EnableEmailRecoveryRequest) returns (EnableEmailRecoveryResponse);
+  rpc GetRecoveryKey(GetRecoveryKeyRequest) returns (GetRecoveryKeyResponse);
+  rpc GetRecoveryKeyConfirmation(GetRecoveryKeyConfirmationRequest) returns (GetRecoveryKeyConfirmationResponse);
+  rpc ConfirmRecoveryKey(ConfirmRecoveryKeyRequest) returns (ConfirmRecoveryKeyResponse);
+  rpc CancelRecoveryKey(CancelRecoveryKeyRequest) returns (CancelRecoveryKeyResponse);
+}
+
+message GetSignInMethodsRequest {}
+
+message GetSignInMethodsResponse {
+  bool admin = 1;
+  bool has_password = 2;
+  repeated Passkey passkeys = 3;
+  bool totp_enabled = 4;
+  bool email_recovery = 5;
+  // An admin recovered the account, and email recovery stays off until an email is verified.
+  bool recovery_email_unverified = 6;
+  bool has_recovery_key = 7;
+  // When the recovery key was created, as yyyy-MM-dd.
+  string recovery_key_created = 8;
+}
+
+message Passkey {
+  string credential_id = 1;
+  string label = 2;
+  // As yyyy-MM-dd.
+  string added = 3;
+  // As yyyy-MM-dd HH:mm, empty if never used.
+  string last_used = 4;
+}
+
+message RemovePasskeyRequest {
+  string credential_id = 1;
+}
+
+message RemovePasskeyResponse {
+  string location = 1;
+}
+
+message GetReplaceLastPasskeyRequest {}
+
+message GetReplaceLastPasskeyResponse {
+  // Set when there is no single passkey to replace. Go there instead.
+  string location = 1;
+  Passkey passkey = 2;
+  // For password managers, to save the new password with.
+  string cid = 3;
+}
+
+message ReplaceLastPasskeyRequest {
+  string credential_id = 1;
+  string new_password = 2 [debug_redact = true];
+  string confirm_password = 3 [debug_redact = true];
+}
+
+message ReplaceLastPasskeyResponse {
+  string location = 1;
+}
+
+message RemovePasswordRequest {}
+
+message RemovePasswordResponse {
+  string location = 1;
+}
+
+message StartTotpSetupRequest {}
+
+message StartTotpSetupResponse {
+  string location = 1;
+}
+
+message GetTotpSetupRequest {}
+
+message GetTotpSetupResponse {
+  // Set when no setup is pending, or the user can't use an authenticator app. Go there instead.
+  string location = 1;
+  // The secret in groups of four characters, to type into the app.
+  string secret = 2 [debug_redact = true];
+  QrCode qr_code = 3 [debug_redact = true];
+}
+
+// A QR code as square modules: draw `path` as an SVG path in a viewBox of size × size.
+message QrCode {
+  int32 size = 1;
+  string path = 2;
+}
+
+message ConfirmTotpRequest {
+  string code = 1 [debug_redact = true];
+}
+
+message ConfirmTotpResponse {
+  string location = 1;
+}
+
+message DisableTotpRequest {}
+
+message DisableTotpResponse {}
+
+message CreateRecoveryKeyRequest {}
+
+message CreateRecoveryKeyResponse {
+  string location = 1;
+}
+
+message DisableEmailRecoveryRequest {}
+
+message DisableEmailRecoveryResponse {
+  string location = 1;
+}
+
+message EnableEmailRecoveryRequest {}
+
+message EnableEmailRecoveryResponse {
+  string location = 1;
+}
+
+// Why a new recovery key is being saved.
+enum RecoveryKeyPurpose {
+  RECOVERY_KEY_PURPOSE_UNSPECIFIED = 0;
+  RECOVERY_KEY_PURPOSE_REPLACE = 1;
+  RECOVERY_KEY_PURPOSE_DISABLE_EMAIL_RECOVERY = 2;
+  RECOVERY_KEY_PURPOSE_ENABLE_TOTP = 3;
+  RECOVERY_KEY_PURPOSE_SIGN_IN_SETUP = 4;
+}
+
+message GetRecoveryKeyRequest {}
+
+message GetRecoveryKeyResponse {
+  // Set when no recovery key is pending. Go there instead.
+  string location = 1;
+  // The pending key, formatted in groups.
+  string recovery_key = 2 [debug_redact = true];
+  RecoveryKeyPurpose purpose = 3;
+}
+
+message GetRecoveryKeyConfirmationRequest {}
+
+message GetRecoveryKeyConfirmationResponse {
+  // Set when no recovery key is pending. Go there instead.
+  string location = 1;
+}
+
+message ConfirmRecoveryKeyRequest {
+  string recovery_key = 1 [debug_redact = true];
+}
+
+message ConfirmRecoveryKeyResponse {
+  string location = 1;
+}
+
+message CancelTotpSetupRequest {}
+
+message CancelTotpSetupResponse {
+  string location = 1;
+}
+
+message CancelRecoveryKeyRequest {}
+
+message CancelRecoveryKeyResponse {
+  string location = 1;
+}
+
+// Setting up how to sign in after registering, or after recovering an account by email, with a
+// recovery key or through an admin (/sign-in-setup). Only for sessions that are setting up sign-in.
+// Like above, methods that lead to another page answer with its location.
+service SignInSetupService {
+  rpc GetSignInSetup(GetSignInSetupRequest) returns (GetSignInSetupResponse);
+  rpc SetSignInSetupPassword(SetSignInSetupPasswordRequest) returns (SetSignInSetupPasswordResponse);
+  // Starts saving a new recovery key, which some setups need before anything else.
+  rpc CreateSignInSetupRecoveryKey(CreateSignInSetupRecoveryKeyRequest) returns (CreateSignInSetupRecoveryKeyResponse);
+  rpc GetSignInSetupRecoveryKey(GetSignInSetupRecoveryKeyRequest) returns (GetSignInSetupRecoveryKeyResponse);
+  rpc GetSignInSetupRecoveryKeyConfirmation(GetSignInSetupRecoveryKeyConfirmationRequest) returns (GetSignInSetupRecoveryKeyConfirmationResponse);
+  rpc ConfirmSignInSetupRecoveryKey(ConfirmSignInSetupRecoveryKeyRequest) returns (ConfirmSignInSetupRecoveryKeyResponse);
+  rpc CancelSignInSetupRecoveryKey(CancelSignInSetupRecoveryKeyRequest) returns (CancelSignInSetupRecoveryKeyResponse);
+  // Ends the setup and answers with a Redirect error to the sign-in page.
+  rpc FinishSignInSetup(FinishSignInSetupRequest) returns (FinishSignInSetupResponse);
+  // Ends the setup and answers with a Redirect error to the sign-in page.
+  rpc CancelSignInSetup(CancelSignInSetupRequest) returns (CancelSignInSetupResponse);
+}
+
+enum SignInSetupReason {
+  SIGN_IN_SETUP_REASON_UNSPECIFIED = 0;
+  SIGN_IN_SETUP_REASON_NEW_ACCOUNT = 1;
+  SIGN_IN_SETUP_REASON_EMAIL = 2;
+  SIGN_IN_SETUP_REASON_ADMIN_RECOVERY = 3;
+  SIGN_IN_SETUP_REASON_RECOVERY_KEY = 4;
+}
+
+message GetSignInSetupRequest {}
+
+message GetSignInSetupResponse {
+  string cid = 1;
+  string nick = 2;
+  SignInSetupReason reason = 3;
+  bool has_password = 4;
+  bool done = 5;
+  bool can_add_passkey = 6;
+  bool needs_recovery_key = 7;
+}
+
+message SetSignInSetupPasswordRequest {
+  string new_password = 1 [debug_redact = true];
+  string confirm_password = 2 [debug_redact = true];
+}
+
+message SetSignInSetupPasswordResponse {}
+
+message CreateSignInSetupRecoveryKeyRequest {}
+
+message CreateSignInSetupRecoveryKeyResponse {
+  string location = 1;
+}
+
+message GetSignInSetupRecoveryKeyRequest {}
+
+message GetSignInSetupRecoveryKeyResponse {
+  // Set when no recovery key is pending. Go there instead.
+  string location = 1;
+  // The pending key, formatted in groups.
+  string recovery_key = 2 [debug_redact = true];
+}
+
+message GetSignInSetupRecoveryKeyConfirmationRequest {}
+
+message GetSignInSetupRecoveryKeyConfirmationResponse {
+  // Set when no recovery key is pending. Go there instead.
+  string location = 1;
+}
+
+message ConfirmSignInSetupRecoveryKeyRequest {
+  string recovery_key = 1 [debug_redact = true];
+}
+
+message ConfirmSignInSetupRecoveryKeyResponse {
+  string location = 1;
+}
+
+message CancelSignInSetupRecoveryKeyRequest {}
+
+message CancelSignInSetupRecoveryKeyResponse {
+  string location = 1;
+}
+
+message FinishSignInSetupRequest {}
+
+message FinishSignInSetupResponse {}
+
+message CancelSignInSetupRequest {}
+
+message CancelSignInSetupResponse {}

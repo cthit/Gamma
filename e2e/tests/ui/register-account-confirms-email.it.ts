@@ -13,6 +13,16 @@ import {
   giveRegistrationEmail,
   openRegistrationLink,
 } from "../../helpers/registration";
+import type { Page } from "@playwright/test";
+
+/** A code mailed to an email that was changed since is turned down. */
+async function expectCodeRejected(page: Page, oldCode: string, code: string) {
+  // Codes are random: the new one can be the same, rarely.
+  if (oldCode === code) return;
+  await page.getByLabel("Six digit code", { exact: true }).fill(oldCode);
+  await page.getByRole("button", { name: "Confirm email" }).click();
+  await expect(page.getByText("That code wasn't right.")).toBeVisible();
+}
 
 test("a mistyped email can be changed before anything else is asked for", async ({
   page,
@@ -42,11 +52,7 @@ test("a mistyped email can be changed before anything else is asked for", async 
 
   // The code mailed to the mistyped email no longer works.
   const code = await waitForRegistrationCode(gamma.url, email, codesBefore);
-  if (mistypedCode !== code) {
-    await page.getByLabel("Six digit code", { exact: true }).fill(mistypedCode);
-    await page.getByRole("button", { name: "Confirm email" }).click();
-    await expect(page.getByText("That code wasn't right.")).toBeVisible();
-  }
+  await expectCodeRejected(page, mistypedCode, code);
   await confirmRegistrationEmail(page, gamma.url, email, codesBefore);
   await expect(page.getByText(email, { exact: true })).toBeVisible();
 

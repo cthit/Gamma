@@ -7,6 +7,7 @@ import {
 } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
 import { articleByHeading } from "../../helpers/a11y";
+import { adminCredentials } from "../../helpers/gamma";
 
 for (const official of [false, true]) {
   test(`rotating a ${official ? "official client's secret as admin" : "user client's secret as owner"} invalidates the old secret`, async ({
@@ -17,8 +18,8 @@ for (const official of [false, true]) {
     await login(
       page,
       gamma.url,
-      official ? gamma.adminCid! : "pbeesly",
-      official ? gamma.adminPassword! : "password1337",
+      official ? adminCredentials(gamma).cid : "pbeesly",
+      official ? adminCredentials(gamma).password : "password1337",
     );
     const client = await createUserClientViaUi(
       page,

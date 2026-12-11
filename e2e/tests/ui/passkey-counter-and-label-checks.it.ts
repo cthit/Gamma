@@ -5,7 +5,9 @@ import {
   signInWithPasskey,
   useVirtualAuthenticator,
 } from "../../helpers/passkeys";
+import { csrfToken } from "../../helpers/rpc";
 import type { GammaEnvironment } from "../../gamma-setup";
+import { defined } from "../../helpers/defined";
 
 async function sql(env: GammaEnvironment, statement: string): Promise<string> {
   const result = await env.postgres.exec([
@@ -44,6 +46,7 @@ test("a cloned passkey whose signature counter went back can't sign in", async (
     await cdp.send("WebAuthn.getCredentials", { authenticatorId })
   ).credentials;
   expect(snapshot).toHaveLength(1);
+  const credential = defined(snapshot[0], "the passkey");
 
   for (let i = 0; i < 3; i++) {
     await page.context().clearCookies();
@@ -52,7 +55,7 @@ test("a cloned passkey whose signature counter went back can't sign in", async (
     await expect(page.getByText("Hey, Big Tuna!")).toBeVisible();
   }
   const stored = await sql(env, "SELECT signature_count FROM user_credentials");
-  expect(Number(stored)).toBeGreaterThan(snapshot[0]!.signCount);
+  expect(Number(stored)).toBeGreaterThan(credential.signCount);
 
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
@@ -74,7 +77,7 @@ test("a cloned passkey whose signature counter went back can't sign in", async (
     );
     await cloneCdp.send("WebAuthn.addCredential", {
       authenticatorId: cloneId,
-      credential: snapshot[0]!,
+      credential,
     });
     await clone.goto(`${gamma.url}/login`);
     await clone.getByRole("button", { name: "Sign in with a passkey" }).click();
@@ -111,12 +114,15 @@ test("the server rejects a passkey label that is missing, blank or too long", as
     "x".repeat(61),
     "x".repeat(60),
   ];
-  const statuses = await page
-    .getByRole("button", { name: "Add a passkey", exact: true })
-    .evaluate(async (button, labels) => {
+  await expect(
+    page.getByRole("button", { name: "Add a passkey", exact: true }),
+  ).toBeVisible();
+  const token = await csrfToken(page.request, gamma.url);
+  const statuses = await page.evaluate(
+    async ({ labels, token }) => {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
-        [button.dataset.csrfHeader!]: button.dataset.csrfToken!,
+        "X-CSRF-TOKEN": token,
       };
       function decode(value: string) {
         return Uint8Array.from(
@@ -166,7 +172,7 @@ test("the server rejects a passkey label that is missing, blank or too long", as
             clientExtensionResults: credential.getClientExtensionResults(),
           },
         };
-        if (label !== null) publicKey.label = label;
+        if (label !== null) publicKey["label"] = label;
         const response = await fetch("/webauthn/register", {
           method: "POST",
           headers,
@@ -175,7 +181,9 @@ test("the server rejects a passkey label that is missing, blank or too long", as
         statuses.push(response.status);
       }
       return statuses;
-    }, labels);
+    },
+    { labels, token },
+  );
 
   expect(statuses).toEqual([400, 400, 400, 200]);
   expect(await sql(env, "SELECT label FROM user_credentials")).toBe(

@@ -1,0 +1,17 @@
+plugins {
+    id "java"
+}
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+dependencies {
+    implementation "com.google.protobuf:protobuf-java:4.35.0"
+}

@@ -1,6 +1,7 @@
 package it.chalmers.gamma.adapter.secondary.jpa.user;
 
 import it.chalmers.gamma.adapter.secondary.jpa.client.ClientJpaRepository;
+import it.chalmers.gamma.adapter.secondary.jpa.util.MutableEntity;
 import it.chalmers.gamma.adapter.secondary.jpa.util.PersistenceErrorHelper;
 import it.chalmers.gamma.adapter.secondary.jpa.util.PersistenceErrorState;
 import it.chalmers.gamma.app.common.Email;
@@ -74,7 +75,14 @@ public class UserRepositoryAdapter implements UserRepository {
   }
 
   @Override
+  @Transactional
   public void save(GammaUser user) {
+    // Locked before the version is checked, so that nothing can change the user between the check
+    // and the write, which writes every column: a new email confirmed meanwhile would otherwise be
+    // undone unseen. Users are created with create(), so a user who is gone was deleted meanwhile,
+    // and is not created again.
+    MutableEntity.requireExistingVersion(
+        this.repository.lockVersion(user.id().value()), user.extended().version());
     this.save(toEntity(user, null));
   }
 

@@ -12,6 +12,9 @@ public interface ClientAuthorityJpaRepository
     extends JpaRepository<ClientAuthorityEntity, ClientAuthorityEntityPK> {
   List<ClientAuthorityEntity> findAllById_Client_Id(UUID clientUid);
 
+  @Query(value = "SELECT CAST(pg_advisory_xact_lock(7102465) AS VARCHAR)", nativeQuery = true)
+  String lockChanges();
+
   @Query(
       value =
           """

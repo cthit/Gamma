@@ -3,6 +3,7 @@ import { login } from "../../helpers/auth";
 import { uniqueCid, uniqueLabel } from "../../helpers/strings";
 import { articleByHeading, formValuesOf } from "../../helpers/a11y";
 import { openCreateGroupForm } from "../../helpers/groups";
+import { rpc, rpcErrorCode } from "../../helpers/rpc";
 
 test("given a group edited in another tab when saving a stale edit then a conflict message is shown", async ({
   page,
@@ -69,10 +70,8 @@ test("given a group edited in another tab when saving a stale edit then a confli
   await otherTab.close();
 
   const [staleResponse] = await Promise.all([
-    page.waitForResponse(
-      (response) =>
-        response.url() === `${gamma.url}/groups/${groupId}` &&
-        response.request().method() !== "GET",
+    page.waitForResponse((response) =>
+      response.url().endsWith(".GroupsService/UpdateGroup"),
     ),
     page.getByRole("button", { name: "Save" }).click(),
   ]);
@@ -84,27 +83,24 @@ test("given a group edited in another tab when saving a stale edit then a confli
   expect(page.url()).toBe(groupUrl);
   await expect(page.getByText("Internal Server Error")).toHaveCount(0);
 
+  // Gamma itself refuses the version the form was loaded with, whatever sends it.
   const formValues = await formValuesOf(
     page.getByLabel("Name", { exact: true }),
   );
   const formValue = (field: string) => (formValues[field] ?? "").trim();
-  const staleFormResponse = await page.request.fetch(groupUrl, {
-    method: "POST",
-    maxRedirects: 0,
-    headers: { Accept: "text/html" },
-    form: {
-      _method: "put",
-      _csrf: formValue("_csrf"),
-      version: formValue("version"),
+  const staleCall = await rpc(page, gamma.url, "GroupsService/UpdateGroup", {
+    id: groupId,
+    version: Number(formValue("version")),
+    group: {
       name: formValue("name"),
       prettyName: stalePrettyName,
+      yearKind: "YEAR_KIND_NONE",
       superGroupId: formValue("superGroupId"),
     },
   });
-  expect(staleFormResponse.status()).toBe(409);
-  const staleFormBody = await staleFormResponse.text();
-  expect(staleFormBody).toContain("409 - Conflict");
-  expect(staleFormBody).toContain("modified by someone else");
+  expect(staleCall.status()).toBe(409);
+  expect(await rpcErrorCode(staleCall)).toBe("aborted");
+  expect(await staleCall.text()).toContain("modified by someone else");
 
   await page.reload();
   await expect(articleByHeading(page, "Group details")).toContainText(

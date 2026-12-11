@@ -6,6 +6,8 @@ import {
 } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
 import { rowWithText } from "../../helpers/a11y";
+import { adminCredentials } from "../../helpers/gamma";
+import { rpcJson } from "../../helpers/rpc";
 
 const jhalpertUserId = "bc605869-9a4d-46ec-8a29-d00819d4c195";
 
@@ -16,7 +18,12 @@ test("given a user that approved clients when deleting the account then the admi
   const officialName = uniqueLabel("Official");
   const unofficialName = uniqueLabel("Scott app");
 
-  await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!);
+  await login(
+    page,
+    gamma.url,
+    adminCredentials(gamma).cid,
+    adminCredentials(gamma).password,
+  );
   const official = await createUserClientViaUi(page, gamma.url, officialName, {
     official: true,
   });
@@ -46,6 +53,11 @@ test("given a user that approved clients when deleting the account then the admi
     {
       consent: "required",
       beforeAuthorize: async (consentPage) => {
+        await expect(
+          consentPage.getByText(
+            "It is created, and owned by Michael 'Boss' Scott",
+          ),
+        ).toBeVisible();
         const ownerEmail = consentPage.getByRole("link", {
           name: "mscott@example.org",
           exact: true,
@@ -55,6 +67,20 @@ test("given a user that approved clients when deleting the account then the admi
           "href",
           "mailto:mscott@example.org",
         );
+
+        // Anyone signed in can ask for the consent page of a client, but only a pending
+        // authorization of it, by its state, tells them the owner's email.
+        const withoutAuthorization = await rpcJson<{
+          consent?: { owner?: { name?: string; email?: string } };
+        }>(consentPage, gamma.url, "ConsentService/GetConsent", {
+          clientId: unofficial.clientId,
+          scope: "openid profile email",
+          state: "made-up",
+        });
+        expect(withoutAuthorization.consent?.owner?.name).toBe(
+          "Michael 'Boss' Scott",
+        );
+        expect(withoutAuthorization.consent?.owner?.email).toBeUndefined();
       },
     },
   );
@@ -86,7 +112,12 @@ test("given a user that approved clients when deleting the account then the admi
     page.getByRole("button", { name: "Delete the account" }).click(),
   ]);
 
-  await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!);
+  await login(
+    page,
+    gamma.url,
+    adminCredentials(gamma).cid,
+    adminCredentials(gamma).password,
+  );
 
   await expect(
     page.getByRole("heading", { name: "Action required" }),
@@ -127,11 +158,14 @@ test("given a user that approved clients when deleting the account then the admi
     page.getByRole("heading", { name: "Action required" }),
   ).toHaveCount(0);
 
-  page.once("dialog", async (dialog) => dialog.accept());
   await request
     .getByRole("button", {
       name: `Clear the request for jhalpert in ${officialName}`,
     })
+    .click();
+  await page
+    .getByRole("alertdialog", { name: "Clear the request?" })
+    .getByRole("button", { name: "Clear", exact: true })
     .click();
 
   await expect(rowWithText(openRequests, officialName)).toHaveCount(0, {

@@ -13,6 +13,8 @@ import {
 import { login } from "../../helpers/auth";
 import { waitForMailLink } from "../../helpers/mail";
 import type { GammaEnvironment } from "../../gamma-setup";
+import { adminCredentials } from "../../helpers/gamma";
+import { defined } from "../../helpers/defined";
 
 async function sql(env: GammaEnvironment, statement: string): Promise<string> {
   const result = await env.postgres.exec([
@@ -37,30 +39,35 @@ test("admin recovery links require CSRF and can only be consumed once, including
   gamma,
 }) => {
   const link = await issueAdminRecoveryLink(page, gamma, "jhalpert");
-  const token = new URL(link).searchParams.get("token")!;
+  const token = defined(
+    new URL(link).searchParams.get("token"),
+    "the token of the link",
+  );
   const contexts = await Promise.all([
     browser.newContext({ ignoreHTTPSErrors: true }),
     browser.newContext({ ignoreHTTPSErrors: true }),
   ]);
   try {
-    const pages = await Promise.all(contexts.map((c) => c.newPage()));
+    const [first, second] = contexts;
+    const pages = await Promise.all([first.newPage(), second.newPage()]);
     for (const p of pages) await p.goto(link);
-    const noCsrf = await pages[0]!.request.post(`${gamma.url}/admin-recovery`, {
+    const noCsrf = await pages[0].request.post(`${gamma.url}/admin-recovery`, {
       form: { token },
       maxRedirects: 0,
     });
     expect(noCsrf.status()).toBe(403);
-    const csrf = await Promise.all(
-      pages.map((p) =>
-        csrfTokenOf(
+    const withCsrf = await Promise.all(
+      pages.map(async (p) => ({
+        page: p,
+        csrf: await csrfTokenOf(
           p.getByRole("button", { name: "Set up new sign-in credentials" }),
         ),
-      ),
+      })),
     );
     const responses = await Promise.all(
-      pages.map((p, i) =>
+      withCsrf.map(({ page: p, csrf }) =>
         p.request.post(`${gamma.url}/admin-recovery`, {
-          form: { token, _csrf: csrf[i]! },
+          form: { token, _csrf: csrf },
           maxRedirects: 0,
         }),
       ),
@@ -69,21 +76,23 @@ test("admin recovery links require CSRF and can only be consumed once, including
       responses.filter(
         (r) =>
           r.status() === 302 &&
-          r.headers().location?.endsWith("/sign-in-setup"),
+          r.headers()["location"]?.endsWith("/sign-in-setup"),
       ),
     ).toHaveLength(1);
     expect(responses.filter((r) => r.status() === 200)).toHaveLength(1);
     const winner = responses.findIndex((r) => r.status() === 302);
-    await pages[winner]!.goto(`${gamma.url}/me/security`);
+    const winnerPage = defined(pages[winner], "the page that set up");
+    const loserPage = defined(pages[1 - winner], "the other page");
+    await winnerPage.goto(`${gamma.url}/me/security`);
     await expect(
-      pages[winner]!.getByRole("heading", {
+      winnerPage.getByRole("heading", {
         name: "Sign in and security",
         exact: true,
       }),
     ).toHaveCount(0);
-    await pages[1 - winner]!.goto(link);
+    await loserPage.goto(link);
     await expect(
-      pages[1 - winner]!.getByRole("button", {
+      loserPage.getByRole("button", {
         name: "Set up new sign-in credentials",
       }),
     ).toHaveCount(0);
@@ -102,7 +111,10 @@ test("admin and emailed recovery tokens cannot be substituted for each other", a
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const user = await context.newPage();
-    const adminToken = new URL(adminLink).searchParams.get("token")!;
+    const adminToken = defined(
+      new URL(adminLink).searchParams.get("token"),
+      "the token of the link",
+    );
     await user.goto(
       `${gamma.url}/forgot-password/finalize?token=${adminToken}`,
     );
@@ -119,7 +131,7 @@ test("admin and emailed recovery tokens cannot be substituted for each other", a
       "/forgot-password/finalize",
     );
     await user.goto(
-      `${gamma.url}/admin-recovery?token=${new URL(emailed).searchParams.get("token")!}`,
+      `${gamma.url}/admin-recovery?token=${defined(new URL(emailed).searchParams.get("token"), "the token of the link")}`,
     );
     await expect(
       user.getByRole("button", { name: "Set up new sign-in credentials" }),
@@ -182,7 +194,10 @@ test("recovery links and setup sessions reject locked accounts and newly promote
     const csrf = await csrfTokenOf(
       user.getByRole("button", { name: "Set up new sign-in credentials" }),
     );
-    const token = new URL(link).searchParams.get("token")!;
+    const token = defined(
+      new URL(link).searchParams.get("token"),
+      "the token of the link",
+    );
     await sql(env, "UPDATE g_user SET locked=TRUE WHERE cid='jhalpert'");
     const locked = await user.request.post(`${gamma.url}/admin-recovery`, {
       form: { token, _csrf: csrf },
@@ -285,8 +300,8 @@ test("another admin can be demoted, recovered without email, and restored after 
     await login(
       page,
       gamma.url,
-      gamma.adminCid!,
-      gamma.adminPassword!,
+      adminCredentials(gamma).cid,
+      adminCredentials(gamma).password,
       "admin",
     );
     const setAdmin = async (enabled: boolean) => {
@@ -297,8 +312,8 @@ test("another admin can be demoted, recovered without email, and restored after 
       await Promise.all([
         page.waitForResponse(
           (r) =>
-            r.request().method() === "POST" &&
-            new URL(r.url()).pathname === "/admins",
+            new URL(r.url()).pathname ===
+            "/rpc/gamma.web.v1.AdminService/SetAdmins",
         ),
         page.getByRole("button", { name: "Save", exact: true }).click(),
       ]);

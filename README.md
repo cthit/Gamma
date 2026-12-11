@@ -7,7 +7,7 @@ Gamma is a **membership and identity management system** built for [Chalmers IT 
 - **Build:** Gradle 9.9.3 (wrapper)
 - **Database:** PostgreSQL 16+ with Flyway migrations
 - **Cache/Sessions:** Redis 7+
-- **UI:** Thymeleaf + HTMX, styled by a single hand-written stylesheet (`app/src/main/resources/static/css/main.css`, BEM naming)
+- **UI:** React 19 with the React Compiler, TanStack Router and Query, shadcn/Radix and Tailwind CSS in [`web/`](web/README.md), talking to Gamma over protobuf ([Connect](https://connectrpc.com)) with messages and services from [`proto/`](proto/)
 - **Auth:** Spring Security, OAuth2 Authorization Server, API keys
 
 
@@ -17,7 +17,7 @@ Gamma is a **membership and identity management system** built for [Chalmers IT 
 
 - JDK 25 (Temurin recommended)
 - Docker (for Testcontainers dev services and E2E tests)
-- Node.js 22.22+ and pnpm (for E2E tests)
+- Node.js 22.22+ and pnpm (for the web interface and the E2E tests)
 
 ### Run locally
 
@@ -135,7 +135,7 @@ All configuration is environment-variable-driven via `application.yml`.
 | `REDIS_HOST` | `redis` | Redis host |
 | `REDIS_PORT` | `6379` | Redis port |
 | `REDIS_PASSWORD` | *(empty)* | Redis password |
-| `PRODUCTION` | `true` | Production mode (disables Thymeleaf caching, dev services, etc.) |
+| `PRODUCTION` | `true` | Production mode (disables dev services, mock data, etc.) |
 | `OAUTH2_SIGNING_KEY` | *(empty)* | RSA private key that signs OAuth2 tokens. Will be required in production from v3, see [OAuth2 signing keys](#oauth2-signing-keys) |
 | `OAUTH2_VERIFICATION_KEYS` | *(empty)* | Comma separated keys that are still published so the tokens they signed can be verified, but that no longer sign tokens |
 | `DEV_SERVICES_ENABLED` | `false` | Auto-start PostgreSQL + Redis via Testcontainers |
@@ -288,9 +288,10 @@ Wait for successful application startup. Flyway applies the migrations to the de
 
 ### Adding UI pages
 
-1. Create a Thymeleaf controller in `adapter/primary/web/`.
-2. Create templates in `app/src/main/resources/templates/`.
-3. Use HTMX for dynamic partial updates.
+1. Add the messages and RPCs the page needs to a service in `proto/gamma/web/v1/`. Gradle generates a Java interface for each service, and `pnpm generate` (in `web/`) the TypeScript client.
+2. Implement the service in `adapter/primary/rpc/<area>/` on top of the facades, and give its RPCs access rules in `security/RpcAccessRules.java`. RPCs are reachable only from Gamma's own pages, with the session cookie (`RpcOriginFilter`).
+3. Add the page as a route in `web/src/routes/`. Its loader loads the data before the page is shown, so nothing shifts. See [`web/README.md`](web/README.md).
+4. Add E2E tests in `e2e/tests/ui/`.
 
 
 ## Architecture
@@ -305,7 +306,9 @@ src/main/java/it/chalmers/gamma/
 ├── adapter/
 │   ├── primary/                   # Inbound ports (driving adapters)
 │   │   ├── api/                   #   REST controllers
-│   │   ├── web/                   #   Thymeleaf MVC controllers
+│   │   ├── rpc/                   #   The web interface's API (protobuf over Connect), per area
+│   │   ├── spa/                   #   Serves the web interface's page
+│   │   ├── web/                   #   Error responses
 │   │   └── images/                #   Image serving controller
 │   └── secondary/                 # Outbound ports (driven adapters)
 │       ├── jpa/                   #   JPA persistence (entities, repositories, converters)
@@ -347,7 +350,7 @@ src/main/java/it/chalmers/gamma/
 
 ### Java tests
 
-There are currently no Java unit/integration tests. Spotless formatting checks run via `./gradlew check`.
+`./gradlew test` runs the Java tests, and `./gradlew check` also checks the formatting with Spotless. Tests that run the whole of Gamma, such as `EveryPageCarriesItsPolicyTest`, start PostgreSQL and Redis with Testcontainers, so they need Docker.
 
 ### E2E tests (Playwright + TypeScript)
 

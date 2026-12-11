@@ -2,7 +2,9 @@ import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { addPasskey, finishAdminSignIn } from "../../helpers/passkeys";
+import { rpcJson } from "../../helpers/rpc";
 import { currentTimeStep, totpCode } from "../../helpers/totp";
+import { adminCredentials } from "../../helpers/gamma";
 
 const totpUnavailable =
   "An authenticator app is only used together with a password and not by admins, so it wasn't set up.";
@@ -29,29 +31,20 @@ async function replacePasswordWithPasskey(page: Page, url: string) {
   ).toBeVisible();
 }
 
-async function csrfOf(page: Page, url: string): Promise<string> {
-  await page.goto(`${url}/me/security`);
-  const token = await page
-    .getByRole("button", { name: "Add a passkey" })
-    .getAttribute("data-csrf-token");
-  if (!token) {
-    throw new Error("The security page has no CSRF token");
-  }
-  return token;
-}
-
-async function post(
+/** Calls a method of the security page, and returns where it sends the user. */
+async function call(
   page: Page,
   url: string,
-  path: string,
-  form: Record<string, string>,
-) {
-  const response = await page.request.post(`${url}${path}`, {
-    form,
-    maxRedirects: 0,
-  });
-  expect(response.status(), path).toBe(302);
-  return response.headers().location;
+  method: string,
+  body: object = {},
+): Promise<string> {
+  const response = await rpcJson<{ location: string }>(
+    page,
+    url,
+    `SignInMethodsService/${method}`,
+    body,
+  );
+  return response.location;
 }
 
 async function expectNoAuthenticatorApp(page: Page, url: string) {
@@ -80,10 +73,9 @@ test("an authenticator app setup started before a passkey replaced the password 
   await expect(page).toHaveURL(/\/me\/security\?error=totp-unavailable$/);
   await expect(page.getByText(totpUnavailable)).toBeVisible();
 
-  const csrf = await csrfOf(other, gamma.url);
-  expect(
-    await post(other, gamma.url, "/me/security/totp/start", { _csrf: csrf }),
-  ).toMatch(/\/me\/security\?error=totp-unavailable$/);
+  expect(await call(other, gamma.url, "StartTotpSetup")).toMatch(
+    /\/me\/security\?error=totp-unavailable$/,
+  );
   await expectNoAuthenticatorApp(other, gamma.url);
 });
 
@@ -111,12 +103,8 @@ test("a stale recovery key step of an authenticator app setup is dropped once th
   const other = await page.context().newPage();
   await replacePasswordWithPasskey(other, gamma.url);
 
-  const csrf = await csrfOf(other, gamma.url);
   expect(
-    await post(other, gamma.url, "/me/security/recovery-key/confirm", {
-      _csrf: csrf,
-      recoveryKey: key,
-    }),
+    await call(other, gamma.url, "ConfirmRecoveryKey", { recoveryKey: key }),
   ).toMatch(/\/me\/security\?error=totp-unavailable$/);
 
   await page.goto(`${gamma.url}/me/security/recovery-key`);
@@ -129,23 +117,23 @@ test("an admin is told they can't set up an authenticator app or recovery key", 
   gamma,
 }) => {
   await page.goto(`${gamma.url}/login`);
-  await page.getByLabel("Cid or email", { exact: true }).fill(gamma.adminCid!);
-  await page.getByLabel("Password", { exact: true }).fill(gamma.adminPassword!);
+  await page
+    .getByLabel("Cid or email", { exact: true })
+    .fill(adminCredentials(gamma).cid);
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill(adminCredentials(gamma).password);
   await Promise.all([
     page.waitForURL((u) => u.pathname !== "/login", { timeout: 15000 }),
     page.getByRole("button", { name: "Login" }).click(),
   ]);
   await finishAdminSignIn(page);
 
-  const csrf = await csrfOf(page, gamma.url);
-  expect(
-    await post(page, gamma.url, "/me/security/totp/start", { _csrf: csrf }),
-  ).toMatch(/\/me\/security\?error=totp-unavailable$/);
-  for (const path of [
-    "/me/security/recovery-key",
-    "/me/security/email-recovery/disable",
-  ]) {
-    expect(await post(page, gamma.url, path, { _csrf: csrf })).toMatch(
+  expect(await call(page, gamma.url, "StartTotpSetup")).toMatch(
+    /\/me\/security\?error=totp-unavailable$/,
+  );
+  for (const method of ["CreateRecoveryKey", "DisableEmailRecovery"]) {
+    expect(await call(page, gamma.url, method)).toMatch(
       /\/me\/security\?error=recovery-key-unavailable$/,
     );
   }

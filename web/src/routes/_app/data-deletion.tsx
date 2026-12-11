@@ -1,0 +1,334 @@
+import { createConnectQueryKey, useMutation, useSuspenseQuery } from "@connectrpc/connect-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import { useId, useState } from "react";
+import { DataTable, DataTableColumns, DataTableEmpty } from "@/components/data-table";
+import { Page } from "@/components/page";
+import { Section } from "@/components/section";
+import { Callout } from "@/components/sign-in-card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { ActionButton } from "@/components/action-button";
+import { Button } from "@/components/ui/button";
+import { useBusyScope } from "@/lib/busy";
+import { BusyScope } from "@/lib/busy-scope";
+import { Input } from "@/components/ui/input";
+import { TableBody, TableCell, TableRow } from "@/components/ui/table";
+import {
+  DataDeletionReason,
+  DataDeletionService,
+  type OpenDataDeletionRequest,
+} from "@/gen/gamma/web/v1/admin_pb";
+import { everyFailureShownInPlace } from "@/lib/failures";
+import { Field } from "@/lib/forms";
+import { errorMessage, fieldErrors } from "@/lib/rpc";
+import { sessionQueryKey } from "@/lib/session";
+import { RpcForm } from "@/lib/rpc-form";
+import { ensureQuery } from "@/lib/query";
+
+export const Route = createFileRoute("/_app/data-deletion")({
+  loader: ({ context, ...load }) =>
+    ensureQuery(context.queryClient, load, DataDeletionService.method.getDataDeletion, {}),
+  component: DataDeletion,
+});
+
+/** After a change, the page and the "action required" banner of the app shell. */
+function useRefresh() {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: createConnectQueryKey({
+          schema: DataDeletionService.method.getDataDeletion,
+          cardinality: undefined,
+        }),
+      }),
+      queryClient.invalidateQueries({ queryKey: sessionQueryKey }),
+    ]);
+}
+
+function reasonText(reason: DataDeletionReason) {
+  return reason === DataDeletionReason.ACCOUNT_DELETED ? "Account deleted" : "Approval retracted";
+}
+
+function days(count: number) {
+  return `${count} ${count === 1 ? "day" : "days"}`;
+}
+
+function DataDeletion() {
+  const titleId = useId();
+  const recipientsTitleId = useId();
+  const clearedTitleId = useId();
+  const { data } = useSuspenseQuery(DataDeletionService.method.getDataDeletion, {});
+
+  return (
+    <Page title="Data deletion requests" titleId={titleId}>
+      <p className="max-w-3xl text-muted-foreground">
+        A user has deleted their account, or retracted their approval of an official client. Erase
+        data without undue delay where erasure applies, and respond to the user within one month.
+        The displayed dates are internal response targets, not permission to delay erasure. Escalate
+        exceptions or extensions to{" "}
+        <a className="link" href="mailto:ita@chalmers.it">
+          ita@chalmers.it
+        </a>{" "}
+        before the response deadline. Reapproval does not cancel an outstanding request. Do not
+        clear a request just because it is old or a client cannot be reached. Make sure the official
+        client has deleted the data it has about the user, then clear the request. Clearing it
+        removes the cid and the client name. The ids are kept for one year as a record that the data
+        was deleted.
+      </p>
+      <DataTable aria-labelledby={titleId}>
+        <DataTableColumns
+          columns={[
+            "User",
+            "Client",
+            "Reason",
+            "Response target",
+            { label: "Actions", hidden: true, className: "w-0" },
+          ]}
+        />
+        <TableBody>
+          {data.openRequests.length === 0 ? (
+            <DataTableEmpty colSpan={5}>There are no open requests.</DataTableEmpty>
+          ) : (
+            data.openRequests.map((request) => (
+              <OpenRequestRow key={request.id} request={request} />
+            ))
+          )}
+        </TableBody>
+      </DataTable>
+
+      <Section
+        title="Daily email"
+        titleId={recipientsTitleId}
+        description="While there are open requests, these addresses get an email every day with the deadlines."
+        className="mt-4"
+      >
+        {data.recipients.length === 0 ? (
+          <Callout tone="danger">No one gets the email. Add at least one address.</Callout>
+        ) : (
+          <DataTable aria-labelledby={recipientsTitleId}>
+            <DataTableColumns
+              columns={["Email", { label: "Actions", hidden: true, className: "w-0" }]}
+            />
+            <TableBody>
+              {data.recipients.map((recipient) => (
+                <RecipientRow key={recipient} email={recipient} />
+              ))}
+            </TableBody>
+          </DataTable>
+        )}
+        <AddRecipient />
+      </Section>
+
+      <Section
+        title="Cleared requests"
+        titleId={clearedTitleId}
+        description={
+          data.clearedRequests.length === 0
+            ? undefined
+            : "Removed one year after they were cleared."
+        }
+        className="mt-4"
+      >
+        {data.clearedRequests.length === 0 ? (
+          <p className="text-muted-foreground">No requests have been cleared in the last year.</p>
+        ) : (
+          <DataTable aria-labelledby={clearedTitleId}>
+            <DataTableColumns columns={["User id", "Client uid", "Reason", "Cleared"]} />
+            <TableBody>
+              {data.clearedRequests.map((request) => (
+                <TableRow key={request.id}>
+                  <TableCell>
+                    <code className={idClass}>{request.userId}</code>
+                  </TableCell>
+                  <TableCell>
+                    <code className={idClass}>{request.clientUid}</code>
+                  </TableCell>
+                  <TableCell>
+                    {reasonText(request.reason)} on <Day date={request.createdOn} />
+                  </TableCell>
+                  <TableCell>
+                    <Day date={request.clearedOn} />
+                    <br />
+                    <span className="text-meta text-muted-foreground">
+                      {request.clearedByName !== undefined
+                        ? `by ${request.clearedByName}`
+                        : "by a deleted admin"}
+                    </span>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </DataTable>
+        )}
+      </Section>
+    </Page>
+  );
+}
+
+/** Ids under a name in a cell: small, muted and in JetBrains Mono. */
+const idClass = "font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]";
+
+function Day({ date }: { date: string }) {
+  return (
+    <time dateTime={date} className="whitespace-nowrap">
+      {date}
+    </time>
+  );
+}
+
+function OpenRequestRow({ request }: { request: OpenDataDeletionRequest }) {
+  const refresh = useRefresh();
+  const clear = useMutation(DataDeletionService.method.clearDataDeletionRequest, {
+    onSettled: refresh,
+  });
+  const scope = useBusyScope();
+  const clearRequest = () => clear.mutateAsync({ id: request.id });
+
+  return (
+    <TableRow>
+      <TableCell className="min-w-40">
+        <strong className="font-semibold">{request.cid}</strong>
+        <br />
+        <code className={idClass}>{request.userId}</code>
+      </TableCell>
+      <TableCell className="min-w-40">
+        {request.clientName}
+        <br />
+        <code className={idClass}>{request.clientUid}</code>
+      </TableCell>
+      <TableCell className="min-w-40">
+        {reasonText(request.reason)} on <Day date={request.createdOn} />
+        {request.reApprovedOn ? (
+          <>
+            <br />
+            <strong>
+              Approved the client again on <Day date={request.reApprovedOn} />
+            </strong>
+          </>
+        ) : null}
+      </TableCell>
+      <TableCell>
+        <Day date={request.deadline} />
+        <br />
+        {request.overdue ? (
+          <strong className="text-meta font-semibold text-destructive-text">
+            Overdue by {days(-request.daysLeft)}
+          </strong>
+        ) : request.daysLeft === 0 ? (
+          <span className="text-meta text-muted-foreground">Due today</span>
+        ) : (
+          <span className="text-meta text-muted-foreground">{days(request.daysLeft)} left</span>
+        )}
+      </TableCell>
+      <TableCell className="text-right">
+        <AlertDialog>
+          <BusyScope scope={scope}>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="text-destructive-text"
+                aria-label={`Clear the request for ${request.cid} in ${request.clientName}`}
+              >
+                Clear
+              </Button>
+            </AlertDialogTrigger>
+          </BusyScope>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Clear the request?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Has {request.clientName} deleted the data about {request.cid}? The cid and the
+                client name will be removed from the request.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={() => {
+                  void scope.run(clearRequest);
+                }}
+              >
+                Clear
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function RecipientRow({ email }: { email: string }) {
+  const refresh = useRefresh();
+  const remove = useMutation(DataDeletionService.method.removeDataDeletionRecipient, {
+    onSettled: refresh,
+  });
+  return (
+    <TableRow>
+      <TableCell className="break-all">{email}</TableCell>
+      <TableCell className="text-right">
+        <ActionButton
+          variant="secondary"
+          size="sm"
+          aria-label={`Remove ${email}`}
+          action={() => remove.mutateAsync({ email })}
+        >
+          Remove
+        </ActionButton>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function AddRecipient() {
+  const refresh = useRefresh();
+  const [email, setEmail] = useState("");
+  const add = useMutation(DataDeletionService.method.addDataDeletionRecipient, {
+    meta: everyFailureShownInPlace,
+    onSuccess: async () => {
+      setEmail("");
+      await refresh();
+    },
+  });
+  const error = add.error
+    ? (fieldErrors<"email">(add.error).email ?? errorMessage(add.error))
+    : undefined;
+
+  return (
+    <RpcForm onSave={() => add.mutateAsync({ email })} className="w-full max-w-md">
+      <Field label="Email" error={error}>
+        {(control) => (
+          <div className="flex gap-2">
+            <Input
+              {...control}
+              name="email"
+              type="text"
+              inputMode="email"
+              autoComplete="off"
+              value={email}
+              onChange={(event) => {
+                setEmail(event.target.value);
+              }}
+            />
+            <Button type="submit" variant="secondary">
+              Add
+            </Button>
+          </div>
+        )}
+      </Field>
+    </RpcForm>
+  );
+}

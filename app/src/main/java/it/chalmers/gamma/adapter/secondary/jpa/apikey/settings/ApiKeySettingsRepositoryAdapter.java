@@ -3,6 +3,7 @@ package it.chalmers.gamma.adapter.secondary.jpa.apikey.settings;
 import it.chalmers.gamma.adapter.secondary.jpa.apikey.ApiKeyEntity;
 import it.chalmers.gamma.adapter.secondary.jpa.apikey.ApiKeyJpaRepository;
 import it.chalmers.gamma.adapter.secondary.jpa.supergroup.SuperGroupTypeJpaRepository;
+import it.chalmers.gamma.adapter.secondary.jpa.util.MutableEntity;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyAccountScaffoldSettings;
@@ -115,8 +116,12 @@ public class ApiKeySettingsRepositoryAdapter implements ApiKeySettingsRepository
 
   @Transactional
   @Override
-  public void setAccountScaffoldSettings(
-      ApiKeyId apiKeyId, ApiKeyAccountScaffoldSettings settings) {
+  public int setAccountScaffoldSettings(ApiKeyId apiKeyId, ApiKeyAccountScaffoldSettings settings) {
+    // Locked before the version is checked, so that nothing can change the settings between the
+    // check and the write. The settings were created with the key, so settings that are gone went
+    // with it: a key deleted meanwhile.
+    MutableEntity.requireExistingVersion(
+        this.apiKeySettingsJpaRepository.lockVersion(apiKeyId.value()), settings.version());
     ApiKeySettingsEntity apiKeySettingsEntity =
         this.apiKeySettingsJpaRepository.getApiKeySettingsEntityByApiKeyEntity_Id(apiKeyId.value());
 
@@ -148,11 +153,17 @@ public class ApiKeySettingsRepositoryAdapter implements ApiKeySettingsRepository
     apiKeySettingsEntity.increaseVersion(settings.version());
 
     this.apiKeySettingsJpaRepository.save(apiKeySettingsEntity);
+    return apiKeySettingsEntity.getVersion();
   }
 
   @Transactional
   @Override
-  public void setInfoSettings(ApiKeyId apiKeyId, ApiKeyInfoSettings settings) {
+  public int setInfoSettings(ApiKeyId apiKeyId, ApiKeyInfoSettings settings) {
+    // Locked before the version is checked, so that nothing can change the settings between the
+    // check and the write. The settings were created with the key, so settings that are gone went
+    // with it: a key deleted meanwhile.
+    MutableEntity.requireExistingVersion(
+        this.apiKeySettingsJpaRepository.lockVersion(apiKeyId.value()), settings.version());
     ApiKeySettingsEntity apiKeySettingsEntity =
         this.apiKeySettingsJpaRepository.getApiKeySettingsEntityByApiKeyEntity_Id(apiKeyId.value());
 
@@ -172,5 +183,6 @@ public class ApiKeySettingsRepositoryAdapter implements ApiKeySettingsRepository
     apiKeySettingsEntity.increaseVersion(settings.version());
 
     this.apiKeySettingsJpaRepository.save(apiKeySettingsEntity);
+    return apiKeySettingsEntity.getVersion();
   }
 }

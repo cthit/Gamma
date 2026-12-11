@@ -8,10 +8,10 @@ import {
   type GammaInstance,
 } from "../gamma-setup";
 
-type GammaFixture = {
+interface GammaFixture {
   env: GammaEnvironment;
   gamma: GammaInstance;
-};
+}
 
 async function withEnvironment(
   use: (env: GammaEnvironment) => Promise<void>,
@@ -25,15 +25,13 @@ async function withEnvironment(
 }
 
 export const testWithEnvironment = base.extend<Pick<GammaFixture, "env">>({
-  env: async ({ browserName }, use) => {
-    void browserName;
+  env: async ({}, use) => {
     await withEnvironment(use);
   },
 });
 
 export const testWithDefaultGamma = base.extend<GammaFixture>({
-  env: async ({ browserName }, use) => {
-    void browserName;
+  env: async ({}, use) => {
     await withEnvironment(use);
   },
   gamma: async ({ env }, use) => {
@@ -47,8 +45,7 @@ export const testWithDefaultGamma = base.extend<GammaFixture>({
 });
 
 export const testWithMockGamma = base.extend<GammaFixture>({
-  env: async ({ browserName }, use) => {
-    void browserName;
+  env: async ({}, use) => {
     await withEnvironment(use);
   },
   gamma: async ({ env }, use) => {
@@ -63,8 +60,7 @@ export const testWithMockGamma = base.extend<GammaFixture>({
 
 export function testWithMockGammaEnv(extraEnv: Record<string, string>) {
   return base.extend<GammaFixture>({
-    env: async ({ browserName }, use) => {
-      void browserName;
+    env: async ({}, use) => {
       await withEnvironment(use);
     },
     gamma: async ({ env }, use) => {

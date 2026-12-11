@@ -16,6 +16,7 @@ import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
@@ -42,21 +43,18 @@ public class ImageFacade extends Facade {
     this.userAvatarRepository = userAvatarRepository;
   }
 
-  public void setGroupBanner(UUID groupId, Image image)
+  /**
+   * Sets the group's banner.
+   *
+   * @return the banner and the group's version, as the change left them
+   */
+  public GroupImageChange setGroupBanner(UUID groupId, Image image)
       throws ImageService.ImageCouldNotBeSavedException {
-    Group group = this.groupRepository.get(new GroupId(groupId)).orElseThrow();
-    accessGuard.requireEither(isAdmin(), isSignedInUserMemberOfGroup(group));
-
-    ImageUri imageUri = this.imageService.saveImage(image);
-    this.groupRepository.save(group.withBannerUri(Optional.of(imageUri)));
+    return setGroupImage(groupId, false, image);
   }
 
   public ImageDetails getGroupBanner(UUID groupId) {
     return getImageDetails(groupBannerUri(groupId));
-  }
-
-  public String getGroupBannerVersion(UUID groupId) {
-    return groupBannerUri(groupId).version();
   }
 
   private ImageUri groupBannerUri(UUID groupId) {
@@ -64,35 +62,28 @@ public class ImageFacade extends Facade {
     return group.bannerUri().orElse(ImageUri.defaultGroupBanner());
   }
 
-  public void removeGroupBanner(UUID groupId) {
-    Group group = this.groupRepository.get(new GroupId(groupId)).orElseThrow();
-    accessGuard.requireEither(isAdmin(), isSignedInUserMemberOfGroup(group));
-
-    ImageUri imageUri = group.bannerUri().orElseThrow();
-
-    try {
-      this.groupRepository.save(group.withBannerUri(Optional.empty()));
-      this.imageService.removeImage(imageUri);
-    } catch (ImageService.ImageCouldNotBeRemovedException e) {
-      throw new RuntimeException(e);
-    }
+  /**
+   * Removes the group's banner, if it has one of its own.
+   *
+   * @return the default banner, and the group's version after the change: none when it had no
+   *     banner of its own
+   */
+  public GroupImageChange removeGroupBanner(UUID groupId) {
+    return removeGroupImage(groupId, false);
   }
 
-  public void setGroupAvatar(UUID groupId, Image image)
+  /**
+   * Sets the group's avatar.
+   *
+   * @return the avatar and the group's version, as the change left them
+   */
+  public GroupImageChange setGroupAvatar(UUID groupId, Image image)
       throws ImageService.ImageCouldNotBeSavedException {
-    Group group = this.groupRepository.get(new GroupId(groupId)).orElseThrow();
-    accessGuard.requireEither(isAdmin(), isSignedInUserMemberOfGroup(group));
-
-    ImageUri imageUri = this.imageService.saveImage(image);
-    this.groupRepository.save(group.withAvatarUri(Optional.of(imageUri)));
+    return setGroupImage(groupId, true, image);
   }
 
   public ImageDetails getGroupAvatar(UUID groupId) {
     return getImageDetails(groupAvatarUri(groupId));
-  }
-
-  public String getGroupAvatarVersion(UUID groupId) {
-    return groupAvatarUri(groupId).version();
   }
 
   private ImageUri groupAvatarUri(UUID groupId) {
@@ -100,17 +91,122 @@ public class ImageFacade extends Facade {
     return group.avatarUri().orElse(ImageUri.defaultGroupAvatar());
   }
 
-  public void removeGroupAvatar(UUID groupId) {
-    Group group = this.groupRepository.get(new GroupId(groupId)).orElseThrow();
-    accessGuard.requireEither(isAdmin(), isSignedInUserMemberOfGroup(group));
+  /**
+   * Removes the group's avatar, if it has one of its own.
+   *
+   * @return the default avatar, and the group's version after the change: none when it had no
+   *     avatar of its own
+   */
+  public GroupImageChange removeGroupAvatar(UUID groupId) {
+    return removeGroupImage(groupId, true);
+  }
 
-    ImageUri imageUri = group.avatarUri().orElseThrow();
+  private GroupImageChange setGroupImage(UUID groupId, boolean avatar, Image image)
+      throws ImageService.ImageCouldNotBeSavedException {
+    // Checked before the image is stored too, so that nothing is stored for someone who may not
+    // change the group's images.
+    requireGroupImageAccess(groupId);
 
+    ImageUri imageUri = this.imageService.saveImage(image);
+    GroupRepository.ImageChange change;
     try {
-      this.groupRepository.save(group.withAvatarUri(Optional.empty()));
+      change = writeGroupImage(groupId, avatar, Optional.of(imageUri));
+    } catch (AccessGuard.AccessDeniedException | GroupNotFoundRuntimeException e) {
+      // Refused before anything was written, such as for a member who was removed from the group
+      // while the image was stored: nothing refers to the image.
+      removeImage(imageUri);
+      throw e;
+    }
+    change.replaced().ifPresent(this::removeImage);
+    return GroupImageChange.of(change, avatar);
+  }
+
+  private GroupImageChange removeGroupImage(UUID groupId, boolean avatar) {
+    Group group = requireGroupImageAccess(groupId);
+    if ((avatar ? group.avatarUri() : group.bannerUri()).isEmpty()) {
+      // Nothing is written: the group has the default image, as read here.
+      return new GroupImageChange(defaultGroupImage(avatar).version(), OptionalInt.empty());
+    }
+    GroupRepository.ImageChange change = writeGroupImage(groupId, avatar, Optional.empty());
+    change.replaced().ifPresent(this::removeImage);
+    return GroupImageChange.of(change, avatar);
+  }
+
+  private static ImageUri defaultGroupImage(boolean avatar) {
+    return avatar ? ImageUri.defaultGroupAvatar() : ImageUri.defaultGroupBanner();
+  }
+
+  /**
+   * A change of a group's avatar or banner, as the change itself left the group. Never read again
+   * once the change is written: another change may have come in between.
+   *
+   * @param imageVersion identifies the image the group has now, see {@link ImageUri#version()}
+   * @param groupVersion the group's version after the change, which a group loaded at the version
+   *     right before differs from only in this image; empty when nothing was changed
+   */
+  public record GroupImageChange(String imageVersion, OptionalInt groupVersion) {
+
+    private static GroupImageChange of(GroupRepository.ImageChange change, boolean avatar) {
+      return new GroupImageChange(
+          change.image().orElseGet(() -> defaultGroupImage(avatar)).version(),
+          OptionalInt.of(change.groupVersion()));
+    }
+  }
+
+  /**
+   * The group, once it is checked that the signed in user may change its images: admins and the
+   * group's members. Checked before anything else, also before finding out that there is nothing to
+   * change.
+   *
+   * @throws GroupNotFoundRuntimeException when there is no such group
+   */
+  private Group requireGroupImageAccess(UUID groupId) {
+    Group group =
+        this.groupRepository
+            .get(new GroupId(groupId))
+            .orElseThrow(GroupNotFoundRuntimeException::new);
+    requireGroupImageAccess(group);
+    return group;
+  }
+
+  private void requireGroupImageAccess(Group group) {
+    accessGuard.requireEither(isAdmin(), isSignedInUserMemberOfGroup(group));
+  }
+
+  /**
+   * Writes only the image, never the whole group: the group as the signed in user sees it leaves
+   * out the members they may not see, such as locked users, and saving it would remove them.
+   *
+   * <p>Whether the signed in user may change the group's images is checked again with the group
+   * locked, in the transaction that writes the image: a member removed meanwhile is refused, and
+   * nothing is written.
+   *
+   * @throws AccessGuard.AccessDeniedException when they may no longer change them
+   */
+  private GroupRepository.ImageChange writeGroupImage(
+      UUID groupId, boolean avatar, Optional<ImageUri> uri) {
+    try {
+      return avatar
+          ? this.groupRepository.setAvatarUri(
+              new GroupId(groupId), uri, this::requireGroupImageAccess)
+          : this.groupRepository.setBannerUri(
+              new GroupId(groupId), uri, this::requireGroupImageAccess);
+    } catch (GroupRepository.GroupNotFoundException e) {
+      throw new GroupNotFoundRuntimeException();
+    }
+  }
+
+  /**
+   * Deletes the file of an image that nothing refers to any more, once the change that let go of it
+   * is written. A file that can't be deleted is left for {@code ImageRemovalJob}, which deletes
+   * files that nothing refers to: the change itself went through.
+   */
+  private void removeImage(ImageUri imageUri) {
+    try {
       this.imageService.removeImage(imageUri);
     } catch (ImageService.ImageCouldNotBeRemovedException e) {
-      throw new RuntimeException(e);
+      LOGGER.warn(
+          "The image {} could not be deleted; it is left for the cleanup", imageUri.value());
     }
   }
 
@@ -187,4 +283,7 @@ public class ImageFacade extends Facade {
    * @param version identifies the image, see {@link ImageUri#version()}
    */
   public record ImageDetails(byte[] data, String imageType, String version) {}
+
+  /** There is no such group. */
+  public static class GroupNotFoundRuntimeException extends RuntimeException {}
 }

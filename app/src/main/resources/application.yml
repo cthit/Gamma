@@ -33,9 +33,6 @@ spring:
       port: "${REDIS_PORT:6379}"
       repositories:
         enabled: true
-  thymeleaf:
-    cache: "${PRODUCTION:false}"
-    encoding: "UTF-8"
   web:
     error:
       whitelabel:
@@ -46,10 +43,6 @@ spring:
     data:
       redis:
         repository-type: "indexed"
-  mvc:
-    hiddenmethod:
-      filter:
-        enabled: true
   threads:
     virtual:
       enabled: true

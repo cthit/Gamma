@@ -16,6 +16,11 @@ import {
 // Accounts without an authenticator app give a code mailed to them after their password, unless
 // the browser entered one for the account in the last 30 days.
 
+/** A six digit code that isn't `code`. */
+function otherCode(code: string): string {
+  return code === "000000" ? "111111" : "000000";
+}
+
 async function givePassword(page: Page, baseUrl: string, cid: string) {
   await page.goto(`${baseUrl}/login`);
   await page.getByLabel("Cid or email", { exact: true }).fill(cid);
@@ -55,7 +60,7 @@ test("a password alone doesn't sign in an account without an authenticator app",
       maxRedirects: 0,
     });
     expect(response.status(), path).toBe(302);
-    expect(response.headers().location, path).toContain("/login/email");
+    expect(response.headers()["location"], path).toContain("/login/email");
   }
 
   // Reloading doesn't mail another code.
@@ -65,7 +70,7 @@ test("a password alone doesn't sign in an account without an authenticator app",
     before + 1,
   );
 
-  const wrong = code === "000000" ? "111111" : "000000";
+  const wrong = otherCode(code);
   await page.getByLabel("Six digit code", { exact: true }).fill(wrong);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page).toHaveURL(/\/login\/email\?error/);
@@ -81,7 +86,7 @@ test("a password alone doesn't sign in an account without an authenticator app",
     form: { code, _csrf: csrf },
     maxRedirects: 0,
   });
-  expect(reused.headers().location).toContain("/login/email?expired");
+  expect(reused.headers()["location"]).toContain("/login/email?expired");
 });
 
 test("a browser that entered the code is only remembered when it chooses to be", async ({

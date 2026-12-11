@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Linter } from "eslint";
+import tseslint from "typescript-eslint";
+import { restrictedBut } from "./eslint.config.js";
+
+// The rules that only lint holds, run on code that breaks them, so that a rule that stops seeing
+// what it is for fails here rather than lets it through.
+
+const linter = new Linter();
+const config = [
+  {
+    files: ["**/*.tsx"],
+    languageOptions: { parser: tseslint.parser },
+    rules: { "no-restricted-syntax": restrictedBut() },
+  },
+];
+
+/** What lint refuses in `code`, in a file of the app. */
+function refused(code) {
+  return linter
+    .verify(code, config, { filename: "src/routes/example.tsx" })
+    .map((message) => message.message);
+}
+
+const namedOnly = /Name a method of the API as Service\.method\.name/;
+const secret = /holds a secret/;
+
+test("a method that holds a secret is refused outside the secret helpers", () => {
+  assert.match(refused("useMutation(ClientsService.method.resetClientSecret);").join(), secret);
+  assert.deepEqual(refused("useSecretMutation(ClientsService.method.resetClientSecret);"), []);
+  assert.deepEqual(refused("useMutation(ClientsService.method.deleteClient);"), []);
+  // loadStep keeps nothing, so a page would get what it loaded from its loader, which the router
+  // keeps: a page that loads a secret loads it with loadSecretStep.
+  assert.match(
+    refused("loadStep(q, load, RegistrationService.method.getEmailConfirmation, {});").join(),
+    secret,
+  );
+});
+
+test("a method is never named by computed access, which lint can't read", () => {
+  for (const code of [
+    'useMutation(ClientsService["method"].resetClientSecret);',
+    "useMutation(ClientsService[`method`].resetClientSecret);",
+    'useMutation(ClientsService.method["resetClientSecret"]);',
+    "useMutation(ClientsService.method[name]);",
+    "useMutation(ClientsService[key].resetClientSecret);",
+    'useMutation(service["method"].resetClientSecret);',
+    'useMutation(service["methods"][0]);',
+  ]) {
+    assert.match(refused(code).join("\n"), namedOnly, code);
+  }
+});
+
+test("a service's methods are never taken as a whole", () => {
+  assert.match(refused("const methods = ClientsService.method;").join(), namedOnly);
+  assert.match(refused("const { method } = ClientsService;").join(), namedOnly);
+});
+
+const returnsNothing = /A route that spreads secretRoute returns nothing from its loader/;
+
+test("the loader of a secret route returns nothing, which the router would keep", () => {
+  for (const code of [
+    "createFileRoute('/x')({ ...secretRoute, loader: async () => { const a = await f(); return a; } });",
+    "createFileRoute('/x')({ ...secretRoute, loader: async () => { if (x) { return { token }; } } });",
+    "createFileRoute('/x')({ ...secretRoute, loader: () => loadSecretStep(q, l, S.method.getX, {}) });",
+    "createFileRoute('/x')({ ...secretRoute, loader: async () => { await g(() => token); } });",
+    "createFileRoute('/x')({ ...secretRoute, loader });",
+    "createFileRoute('/x')({ ...secretRoute, loader: load });",
+    "createFileRoute('/x')({ ...secretRoute, beforeLoad: () => ({ token }) });",
+    "createFileRoute('/x')({ ...secretRoute, async loader() { return token; } });",
+  ]) {
+    assert.match(refused(code).join("\n"), returnsNothing, code);
+  }
+  assert.deepEqual(
+    refused(
+      "createFileRoute('/x')({ ...secretRoute, loader: async () => { redirectIfMoved(await f()); return; } });",
+    ),
+    [],
+  );
+  assert.deepEqual(refused("createFileRoute('/x')({ loader: async () => { return a; } });"), []);
+});

@@ -1,5 +1,6 @@
 package it.chalmers.gamma.adapter.secondary.jpa.apikey;
 
+import it.chalmers.gamma.adapter.secondary.jpa.apikey.settings.ApiKeySettingsJpaRepository;
 import it.chalmers.gamma.adapter.secondary.jpa.client.apikey.ClientApiKeyEntity;
 import it.chalmers.gamma.adapter.secondary.jpa.client.apikey.ClientApiKeyJpaRepository;
 import it.chalmers.gamma.app.apikey.domain.ApiKey;
@@ -21,14 +22,17 @@ public class ApiKeyRepositoryAdapter implements ApiKeyRepository {
   private final ApiKeyJpaRepository repository;
   private final ApiKeyEntityConverter apiKeyEntityConverter;
   private final ClientApiKeyJpaRepository clientApiKeyJpaRepository;
+  private final ApiKeySettingsJpaRepository apiKeySettingsJpaRepository;
 
   public ApiKeyRepositoryAdapter(
       ApiKeyJpaRepository repository,
       ApiKeyEntityConverter apiKeyEntityConverter,
-      ClientApiKeyJpaRepository clientApiKeyJpaRepository) {
+      ClientApiKeyJpaRepository clientApiKeyJpaRepository,
+      ApiKeySettingsJpaRepository apiKeySettingsJpaRepository) {
     this.repository = repository;
     this.apiKeyEntityConverter = apiKeyEntityConverter;
     this.clientApiKeyJpaRepository = clientApiKeyJpaRepository;
+    this.apiKeySettingsJpaRepository = apiKeySettingsJpaRepository;
   }
 
   @Override
@@ -55,6 +59,9 @@ public class ApiKeyRepositoryAdapter implements ApiKeyRepository {
         clientApiKeyEntity.removeApiKey();
         this.clientApiKeyJpaRepository.saveAndFlush(clientApiKeyEntity);
       } else {
+        // The settings of info and account scaffold keys go with the key, once the super group
+        // types they name are gone.
+        this.apiKeySettingsJpaRepository.deleteSuperGroupTypesOfApiKey(apiKeyId.value());
         this.repository.deleteById(apiKeyId.value());
       }
 

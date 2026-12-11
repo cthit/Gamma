@@ -39,10 +39,13 @@ public class ApiKeySettingsFacade extends Facade {
         infoSettings.superGroupTypes().stream().map(SuperGroupType::value).toList());
   }
 
-  public void setInfoSettings(UUID apiKeyId, ApiKeySettingsInfoDTO settings) {
+  /**
+   * @return the settings' new version
+   */
+  public int setInfoSettings(UUID apiKeyId, ApiKeySettingsInfoDTO settings) {
     accessGuard.require(isAdmin());
 
-    this.apiKeySettingsRepository.setInfoSettings(
+    return this.apiKeySettingsRepository.setInfoSettings(
         new ApiKeyId(apiKeyId),
         new ApiKeyInfoSettings(
             settings.version, settings.superGroupTypes.stream().map(SuperGroupType::new).toList()));
@@ -68,10 +71,13 @@ public class ApiKeySettingsFacade extends Facade {
             .toList());
   }
 
-  public void setAccountScaffoldSettings(UUID apiKeyId, ApiKeySettingsAccountScaffoldDTO settings) {
+  /**
+   * @return the settings' new version
+   */
+  public int setAccountScaffoldSettings(UUID apiKeyId, ApiKeySettingsAccountScaffoldDTO settings) {
     accessGuard.require(isAdmin());
 
-    this.apiKeySettingsRepository.setAccountScaffoldSettings(
+    return this.apiKeySettingsRepository.setAccountScaffoldSettings(
         new ApiKeyId(apiKeyId),
         new ApiKeyAccountScaffoldSettings(
             settings.version,

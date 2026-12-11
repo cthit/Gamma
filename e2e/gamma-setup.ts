@@ -78,8 +78,12 @@ export async function startDependencies(): Promise<GammaEnvironment> {
     .withUsername("postgres")
     .withPassword("postgres")
     .withLogConsumer((stream) => {
-      stream.on("data", (line) => console.log(`[POSTGRES] ${line}`));
-      stream.on("err", (line) => console.error(`[POSTGRES] ${line}`));
+      stream.on("data", (line) => {
+        console.log(`[POSTGRES] ${line}`);
+      });
+      stream.on("err", (line) => {
+        console.error(`[POSTGRES] ${line}`);
+      });
     })
     .start();
 
@@ -88,8 +92,12 @@ export async function startDependencies(): Promise<GammaEnvironment> {
     .withNetwork(network)
     .withNetworkAliases("redis")
     .withLogConsumer((stream) => {
-      stream.on("data", (line) => console.log(`[REDIS] ${line}`));
-      stream.on("err", (line) => console.error(`[REDIS] ${line}`));
+      stream.on("data", (line) => {
+        console.log(`[REDIS] ${line}`);
+      });
+      stream.on("err", (line) => {
+        console.error(`[REDIS] ${line}`);
+      });
     })
     .start();
 
@@ -107,8 +115,12 @@ export async function startDependencies(): Promise<GammaEnvironment> {
     })
     .withExposedPorts(80)
     .withLogConsumer((stream) => {
-      stream.on("data", (line) => console.log(`[GOTIFY] ${line}`));
-      stream.on("err", (line) => console.error(`[GOTIFY] ${line}`));
+      stream.on("data", (line) => {
+        console.log(`[GOTIFY] ${line}`);
+      });
+      stream.on("err", (line) => {
+        console.error(`[GOTIFY] ${line}`);
+      });
     })
     .withWaitStrategy(Wait.forLogMessage("Serving application on port 80"))
     .start();
@@ -163,8 +175,9 @@ export async function startGammaInstance(
   };
 
   if (localhostTlsFilesAvailable) {
-    defaultEnvironment.SERVER_SSL_CERTIFICATE = "file:/tmp/tls/localhost.crt";
-    defaultEnvironment.SERVER_SSL_CERTIFICATE_PRIVATE_KEY =
+    defaultEnvironment["SERVER_SSL_CERTIFICATE"] =
+      "file:/tmp/tls/localhost.crt";
+    defaultEnvironment["SERVER_SSL_CERTIFICATE_PRIVATE_KEY"] =
       "file:/tmp/tls/localhost.key";
   }
 
@@ -186,7 +199,7 @@ export async function startGammaInstance(
   const filesToCopy = [...tlsFiles, ...(options.filesToCopy ?? [])];
 
   let gammaContainerBuilder = new GenericContainer(
-    process.env.GAMMA_TEST_IMAGE ?? "gamma-app:test",
+    process.env["GAMMA_TEST_IMAGE"] ?? "gamma-app:test",
   )
     .withNetwork(env.network)
     .withNetworkAliases(`gamma-${instanceId}`)
@@ -208,9 +221,8 @@ export async function startGammaInstance(
         const logLine = String(line);
         console.log(`[GAMMA-${instanceId}] ${logLine}`);
 
-        const adminMatch = logLine.match(
-          /Admin user created -> cid:([^,]+),password:(\S+)/,
-        );
+        const adminMatch =
+          /Admin user created -> cid:([^,]+),password:(\S+)/.exec(logLine);
         if (adminMatch) {
           adminCid = adminMatch[1];
           adminPassword = adminMatch[2];
@@ -220,9 +232,10 @@ export async function startGammaInstance(
           );
         }
 
-        const apiKeyMatch = logLine.match(
-          /Api key of type ([A-Z_]+) has been generated with id: ([0-9a-fA-F-]+) and code: (\S+)/,
-        );
+        const apiKeyMatch =
+          /Api key of type ([A-Z_]+) has been generated with id: ([0-9a-fA-F-]+) and code: (\S+)/.exec(
+            logLine,
+          );
         if (apiKeyMatch) {
           const keyType = apiKeyMatch[1];
           const keyId = apiKeyMatch[2];
@@ -243,12 +256,12 @@ export async function startGammaInstance(
           }
         }
       });
-      stream.on("err", (line) =>
-        console.error(`[GAMMA-${instanceId}] ${line}`),
-      );
-      stream.on("end", () =>
-        console.log(`[GAMMA-${instanceId}] Log stream ended`),
-      );
+      stream.on("err", (line) => {
+        console.error(`[GAMMA-${instanceId}] ${line}`);
+      });
+      stream.on("end", () => {
+        console.log(`[GAMMA-${instanceId}] Log stream ended`);
+      });
     })
     .withWaitStrategy(
       Wait.forHttp("/login", 8080)
@@ -264,12 +277,7 @@ export async function startGammaInstance(
 
   if (options.waitForAdminCredentials ?? true) {
     const maxWaitTime = 30000;
-    const startTime = Date.now();
-    while (!credentialsFound && Date.now() - startTime < maxWaitTime) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-
-    if (!credentialsFound) {
+    if (!(await waitUntil(() => credentialsFound, maxWaitTime))) {
       throw new Error(
         `[GAMMA-${instanceId}] Admin credentials not found in logs after ${maxWaitTime}ms`,
       );
@@ -283,15 +291,9 @@ export async function startGammaInstance(
       "ALLOW_LIST",
     ];
     const maxWaitTime = 30000;
-    const startTime = Date.now();
-    while (
-      expectedApiKeyTypes.some((type) => apiKeys[type] === undefined) &&
-      Date.now() - startTime < maxWaitTime
-    ) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-
-    if (expectedApiKeyTypes.some((type) => apiKeys[type] === undefined)) {
+    const captured = () =>
+      expectedApiKeyTypes.every((type) => apiKeys[type] !== undefined);
+    if (!(await waitUntil(captured, maxWaitTime))) {
       throw new Error(
         `[GAMMA-${instanceId}] Bootstrap api key credentials not found in logs after ${maxWaitTime}ms`,
       );
@@ -316,6 +318,18 @@ export async function startGammaInstance(
   };
 }
 
+/** Waits until the logs have shown something, checking every 100 ms. */
+async function waitUntil(
+  condition: () => boolean,
+  timeoutMs: number,
+): Promise<boolean> {
+  const startTime = Date.now();
+  while (!condition() && Date.now() - startTime < timeoutMs) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return condition();
+}
+
 async function findFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
@@ -329,7 +343,9 @@ async function findFreePort(): Promise<number> {
         return;
       }
       const { port } = address;
-      server.close(() => resolve(port));
+      server.close(() => {
+        resolve(port);
+      });
     });
   });
 }
@@ -366,15 +382,12 @@ function isGammaBootstrapApiKeyType(
 }
 
 async function ensureLocalhostTlsFiles(): Promise<boolean> {
-  if (localhostTlsFilesPromise === undefined) {
-    localhostTlsFilesPromise = createOrReuseLocalhostTlsFiles().catch(
-      (error: unknown) => {
-        localhostTlsFilesPromise = undefined;
-        throw error;
-      },
-    );
-  }
-
+  localhostTlsFilesPromise ??= createOrReuseLocalhostTlsFiles().catch(
+    (error: unknown) => {
+      localhostTlsFilesPromise = undefined;
+      throw error;
+    },
+  );
   return localhostTlsFilesPromise;
 }
 

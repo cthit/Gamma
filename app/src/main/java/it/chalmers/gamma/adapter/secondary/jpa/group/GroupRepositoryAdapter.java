@@ -2,8 +2,10 @@ package it.chalmers.gamma.adapter.secondary.jpa.group;
 
 import it.chalmers.gamma.adapter.secondary.jpa.supergroup.SuperGroupJpaRepository;
 import it.chalmers.gamma.adapter.secondary.jpa.user.UserJpaRepository;
+import it.chalmers.gamma.adapter.secondary.jpa.util.MutableEntity;
 import it.chalmers.gamma.adapter.secondary.jpa.util.PersistenceErrorHelper;
 import it.chalmers.gamma.adapter.secondary.jpa.util.PersistenceErrorState;
+import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupId;
 import it.chalmers.gamma.app.group.domain.GroupRepository;
@@ -16,9 +18,14 @@ import it.chalmers.gamma.app.user.domain.Name;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserMembership;
 import jakarta.transaction.Transactional;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.UUID;
+import java.util.function.Consumer;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.stereotype.Service;
@@ -45,6 +52,7 @@ public class GroupRepositoryAdapter implements GroupRepository {
   private final SuperGroupJpaRepository superGroupJpaRepository;
   private final PostJpaRepository postJpaRepository;
   private final UserJpaRepository userJpaRepository;
+  private final GroupImagesJpaRepository groupImagesJpaRepository;
 
   public GroupRepositoryAdapter(
       GroupJpaRepository groupJpaRepository,
@@ -53,7 +61,8 @@ public class GroupRepositoryAdapter implements GroupRepository {
       PostEntityConverter postEntityConverter,
       SuperGroupJpaRepository superGroupJpaRepository,
       PostJpaRepository postJpaRepository,
-      UserJpaRepository userJpaRepository) {
+      UserJpaRepository userJpaRepository,
+      GroupImagesJpaRepository groupImagesJpaRepository) {
     this.groupJpaRepository = groupJpaRepository;
     this.groupEntityConverter = groupEntityConverter;
     this.membershipJpaRepository = membershipJpaRepository;
@@ -61,6 +70,7 @@ public class GroupRepositoryAdapter implements GroupRepository {
     this.superGroupJpaRepository = superGroupJpaRepository;
     this.postJpaRepository = postJpaRepository;
     this.userJpaRepository = userJpaRepository;
+    this.groupImagesJpaRepository = groupImagesJpaRepository;
   }
 
   @Override
@@ -94,22 +104,99 @@ public class GroupRepositoryAdapter implements GroupRepository {
   }
 
   @Override
-  public boolean changeUnofficialPostName(
-      GroupId groupId, PostId postId, UserId userId, UnofficialPostName unofficialPostName) {
-    GroupEntity group = this.groupJpaRepository.findById(groupId.value()).orElse(null);
-    if (group == null) {
-      return false;
+  public OptionalInt changeUnofficialPostNames(
+      GroupId groupId, UserId userId, List<UnofficialPostNameChange> changes)
+      throws GroupNotFoundException {
+    if (changes.isEmpty()) {
+      // Nothing that an admin editing the group would undo.
+      return OptionalInt.empty();
     }
-    int changed =
-        this.membershipJpaRepository.updateUnofficialPostName(
-            groupId.value(), postId.value(), userId.value(), unofficialPostName.value());
-    if (changed == 0) {
-      return false;
+    // First, as it also locks the group until the transaction ends: changes of its post names wait
+    // for each other. An admin editing the group meanwhile gets a stale edit instead of undoing
+    // these.
+    if (this.groupJpaRepository.increaseVersion(groupId.value(), Instant.now()) == 0) {
+      throw new GroupNotFoundException();
     }
-    // An admin editing the group at the same time gets a stale edit instead of undoing this.
-    group.increaseVersion(group.getVersion());
-    this.groupJpaRepository.saveAndFlush(group);
-    return true;
+    // The memberships are locked as they are written, in the order of their posts' ids whatever
+    // order the changes come in, like other rows that are locked several at a time.
+    List<UnofficialPostNameChange> byPost =
+        changes.stream()
+            .sorted(
+                Comparator.comparing((UnofficialPostNameChange change) -> change.postId().value()))
+            .toList();
+    for (UnofficialPostNameChange change : byPost) {
+      int changed =
+          this.membershipJpaRepository.updateUnofficialPostName(
+              groupId.value(),
+              change.postId().value(),
+              userId.value(),
+              change.from(),
+              change.to().value());
+      if (changed == 0) {
+        throw this.membershipJpaRepository.isMember(
+                groupId.value(), change.postId().value(), userId.value())
+            ? new StaleDomainObjectException()
+            : new PostNotFoundRuntimeException();
+      }
+    }
+    // The group stays locked, so this is the version these changes gave it.
+    return OptionalInt.of(
+        this.groupJpaRepository
+            .findVersion(groupId.value())
+            .orElseThrow(GroupNotFoundException::new));
+  }
+
+  @Override
+  public ImageChange setAvatarUri(
+      GroupId groupId, Optional<ImageUri> avatarUri, Consumer<Group> mayChange)
+      throws GroupNotFoundException {
+    return setImageUri(groupId, true, avatarUri, mayChange);
+  }
+
+  @Override
+  public ImageChange setBannerUri(
+      GroupId groupId, Optional<ImageUri> bannerUri, Consumer<Group> mayChange)
+      throws GroupNotFoundException {
+    return setImageUri(groupId, false, bannerUri, mayChange);
+  }
+
+  /** Writes only the group's version and the one image, never its members. */
+  private ImageChange setImageUri(
+      GroupId groupId, boolean avatar, Optional<ImageUri> uri, Consumer<Group> mayChange)
+      throws GroupNotFoundException {
+    UUID id = groupId.value();
+    // First, as it also locks the group until the transaction ends: changes of its images wait for
+    // each other, and an admin editing the group meanwhile gets a stale edit instead of undoing
+    // this.
+    if (this.groupJpaRepository.increaseVersion(id, Instant.now()) == 0) {
+      throw new GroupNotFoundException();
+    }
+    // Read once it is locked, so that it is the group as it is when the image is written: a member
+    // whom an admin removed after they started has to wait for that removal, which locks the group
+    // too, and is no longer a member here. Refused, the transaction rolls back the version too.
+    mayChange.accept(
+        this.groupJpaRepository
+            .findById(id)
+            .map(this.groupEntityConverter::toDomain)
+            .orElseThrow(GroupNotFoundException::new));
+    GroupImagesEntity images =
+        this.groupImagesJpaRepository
+            .findById(id)
+            .orElseGet(() -> new GroupImagesEntity(this.groupJpaRepository.getReferenceById(id)));
+    String replaced = avatar ? images.avatarUri : images.bannerUri;
+    String value = uri.map(ImageUri::value).orElse(null);
+    if (avatar) {
+      images.avatarUri = value;
+    } else {
+      images.bannerUri = value;
+    }
+    images.increaseVersion(images.getVersion());
+    this.groupImagesJpaRepository.save(images);
+    // The group stays locked, so this is the version this change gave it.
+    return new ImageChange(
+        Optional.ofNullable(replaced).map(ImageUri::new),
+        uri,
+        this.groupJpaRepository.findVersion(id).orElseThrow(GroupNotFoundException::new));
   }
 
   @Override
@@ -161,6 +248,11 @@ public class GroupRepositoryAdapter implements GroupRepository {
   }
 
   private GroupEntity toEntity(Group group) {
+    // Locked before the version is checked, so that nothing can change the group between the check
+    // and the write, which rewrites every membership: a member's new name for their post would
+    // otherwise be undone unseen.
+    MutableEntity.requireVersion(
+        this.groupJpaRepository.lockVersion(group.id().value()), group.version());
     GroupEntity entity =
         this.groupJpaRepository.findById(group.id().value()).orElse(new GroupEntity());
 

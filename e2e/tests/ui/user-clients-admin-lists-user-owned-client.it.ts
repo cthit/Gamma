@@ -42,7 +42,7 @@ test("given a user-owned client when admin opens user clients page then the clie
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes(`/users/${jhalpertUserId}`) &&
+        response.url().endsWith("/rpc/gamma.web.v1.PeopleService/UpdateUser") &&
         response.status() >= 200 &&
         response.status() < 400,
     ),
@@ -65,7 +65,7 @@ test("given a user-owned client when admin opens user clients page then the clie
 
   await Promise.all([
     page.waitForURL(`**/clients/${clientUid}`, { timeout: 15000 }),
-    row.getByRole("link", { name: "Details" }).click(),
+    row.getByRole("link", { name: prettyName, exact: true }).click(),
   ]);
 
   const clientDetails = articleByHeading(page, "Client details");

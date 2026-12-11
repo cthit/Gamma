@@ -6,12 +6,15 @@ import path from "node:path";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import { csrfTokenOf } from "../../helpers/a11y";
+import { rpc } from "../../helpers/rpc";
 import {
   authorizeClientWithPkce,
   createUserClientViaUi,
   exchangeCode,
 } from "../../helpers/oauth";
+import type { APIRequestContext, APIResponse } from "@playwright/test";
 import type { GammaEnvironment } from "../../gamma-setup";
+import { adminCredentials } from "../../helpers/gamma";
 
 const userId = "bc605869-9a4d-46ec-8a29-d00819d4c195";
 
@@ -34,13 +37,59 @@ async function csrf(page: import("@playwright/test").Page) {
   return csrfTokenOf(page.getByRole("button", { name: "Logout", exact: true }));
 }
 
+/** Retracts the approval of a client with the session's token, as the accepted clients page does. */
+function retractApproval(
+  page: import("@playwright/test").Page,
+  baseUrl: string,
+  clientUid: string,
+  token: string,
+) {
+  return rpc(
+    page,
+    baseUrl,
+    "AcceptedClientsService/RetractApproval",
+    { clientUid },
+    { csrf: false, headers: { "X-CSRF-TOKEN": token } },
+  );
+}
+
+/**
+ * An exchange that raced a withdrawal either failed, or gave a token that the
+ * withdrawal revoked.
+ */
+async function expectNoUsableToken(
+  request: APIRequestContext,
+  baseUrl: string,
+  exchange: APIResponse,
+): Promise<void> {
+  if (exchange.ok()) {
+    const racedToken = (await exchange.json()) as { access_token: string };
+    expect(
+      (
+        await request.get(`${baseUrl}/oauth2/userinfo`, {
+          headers: { Authorization: `Bearer ${racedToken.access_token}` },
+        })
+      ).status(),
+    ).toBe(401);
+  } else {
+    expect(((await exchange.json()) as { error: string }).error).toBe(
+      "invalid_grant",
+    );
+  }
+}
+
 test("withdrawal revokes issued tokens and pending codes, including after reapproval", async ({
   page,
   request,
   gamma,
   env,
 }) => {
-  await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!);
+  await login(
+    page,
+    gamma.url,
+    adminCredentials(gamma).cid,
+    adminCredentials(gamma).password,
+  );
   const client = await createUserClientViaUi(
     page,
     gamma.url,
@@ -79,12 +128,7 @@ test("withdrawal revokes issued tokens and pending codes, including after reappr
   await page.goto(`${gamma.url}/me/accepted-clients`);
   const token = await csrf(page);
   await Promise.all(
-    [1, 2].map(() =>
-      page.request.post(
-        `${gamma.url}/me/accepted-clients/${client.clientUid}`,
-        { form: { _csrf: token, _method: "delete" } },
-      ),
-    ),
+    [1, 2].map(() => retractApproval(page, gamma.url, client.clientUid, token)),
   );
   expect(await sql(env, "SELECT count(*) FROM g_data_deletion_request")).toBe(
     "1",
@@ -136,27 +180,11 @@ test("withdrawal revokes issued tokens and pending codes, including after reappr
     const withdrawalCsrf = await csrf(page);
     const [exchange, withdrawal] = await Promise.all([
       exchangeCode(request, gamma.url, client, racingGrant),
-      page.request.post(
-        `${gamma.url}/me/accepted-clients/${client.clientUid}`,
-        { form: { _csrf: withdrawalCsrf, _method: "delete" } },
-      ),
+      retractApproval(page, gamma.url, client.clientUid, withdrawalCsrf),
     ]);
     expect(withdrawal.status()).toBe(200);
     expect([200, 400]).toContain(exchange.status());
-    if (exchange.ok()) {
-      const racedToken = (await exchange.json()) as { access_token: string };
-      expect(
-        (
-          await request.get(`${gamma.url}/oauth2/userinfo`, {
-            headers: { Authorization: `Bearer ${racedToken.access_token}` },
-          })
-        ).status(),
-      ).toBe(401);
-    } else {
-      expect(((await exchange.json()) as { error: string }).error).toBe(
-        "invalid_grant",
-      );
-    }
+    await expectNoUsableToken(request, gamma.url, exchange);
     await authorizeClientWithPkce(
       page,
       gamma.url,
@@ -211,17 +239,14 @@ test("deleting a client owner requires acknowledgement on the server and cascade
     await expect(
       page.getByRole("listitem").filter({ hasText: "Owner deletion client" }),
     ).toBeVisible();
-    const rejected = await page.request.post(
-      `${gamma.url}/delete-your-account`,
-      {
-        form: {
-          _method: "delete",
-          _csrf: await csrf(page),
-          password: "password1337",
-        },
-        maxRedirects: 0,
-      },
+    // The page asks to confirm, but the server must refuse without it too.
+    const rejected = await rpc(
+      page,
+      gamma.url,
+      "AccountDeletionService/DeleteAccount",
+      { password: "password1337" },
     );
+    expect(rejected.ok()).toBe(false);
     expect(await rejected.text()).toContain(
       "Confirm that you have deleted the personal data",
     );

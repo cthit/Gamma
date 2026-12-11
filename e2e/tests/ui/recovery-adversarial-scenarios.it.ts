@@ -5,11 +5,12 @@ import {
   saveSetupRecoveryKey,
   startAdminRecovery,
 } from "../../helpers/admin-recovery";
-import { csrfTokenOf } from "../../helpers/a11y";
+import { csrfToken, rpc, rpcRedirect, rpcWith } from "../../helpers/rpc";
 import { saveRecoveryKey } from "../../helpers/recovery-key";
 import { waitForMailLink } from "../../helpers/mail";
-import type { GammaEnvironment } from "../../gamma-setup";
+import type { GammaEnvironment, GammaInstance } from "../../gamma-setup";
 import type { Page } from "@playwright/test";
+import { defined } from "../../helpers/defined";
 
 async function sql(env: GammaEnvironment, statement: string) {
   const result = await env.postgres.exec([
@@ -44,7 +45,29 @@ async function finishSetup(page: Page) {
   await expect(page).toHaveURL(/\/login\?sign-in-ready/);
 }
 
-for (const stage of ["setup page", "recovery key confirmation"] as const) {
+/** Goes on to confirming a new recovery key, and returns the key. */
+async function reachRecoveryKeyConfirmation(user: Page): Promise<string> {
+  await user.getByRole("button", { name: "Create a recovery key" }).click();
+  const key = (
+    await user.getByLabel("Your recovery key", { exact: true }).innerText()
+  ).trim();
+  await user.getByRole("link", { name: "I have saved it" }).click();
+  return key;
+}
+
+for (const { stage, reach, shown } of [
+  {
+    stage: "setup page",
+    reach: () => Promise.resolve(""),
+    shown: (user: Page) =>
+      user.getByRole("button", { name: "Create a recovery key" }),
+  },
+  {
+    stage: "recovery key confirmation",
+    reach: reachRecoveryKeyConfirmation,
+    shown: (user: Page) => user.getByLabel("Recovery key", { exact: true }),
+  },
+]) {
   test(`a second admin recovery revokes the unfinished ${stage} and cannot be overwritten by it`, async ({
     page,
     browser,
@@ -56,45 +79,32 @@ for (const stage of ["setup page", "recovery key confirmation"] as const) {
     try {
       const user = await context.newPage();
       await startAdminRecovery(user, firstLink);
-      let key = "";
-      if (stage === "recovery key confirmation") {
-        await user
-          .getByRole("button", { name: "Create a recovery key" })
-          .click();
-        key = (
-          await user
-            .getByLabel("Your recovery key", { exact: true })
-            .innerText()
-        ).trim();
-        await user.getByRole("link", { name: "I have saved it" }).click();
-      }
-      const csrf = await csrfTokenOf(
-        stage === "setup page"
-          ? user.getByRole("button", { name: "Create a recovery key" })
-          : user.getByLabel("Recovery key", { exact: true }),
-      );
+      const key = await reach(user);
+      await expect(shown(user)).toBeVisible();
+      // Taken while the setup is still allowed.
+      const csrf = await csrfToken(user.request, gamma.url);
       await logout(page);
       const newLink = await issueAdminRecoveryLink(page, gamma, "jhalpert");
       expect(newLink).not.toBe(firstLink);
-      for (const [endpoint, form] of [
+      for (const [method, body] of [
         [
-          "password",
+          "SetSignInSetupPassword",
           {
             newPassword: "Stale-password-1337",
             confirmPassword: "Stale-password-1337",
           },
         ],
-        ["recovery-key/confirm", { recoveryKey: key }],
-        ["finish", {}],
+        ["ConfirmSignInSetupRecoveryKey", { recoveryKey: key }],
+        ["FinishSignInSetup", {}],
       ] as const) {
-        const response = await user.request.post(
-          `${gamma.url}/sign-in-setup/${endpoint}`,
-          {
-            form: { ...form, _csrf: csrf },
-            maxRedirects: 0,
-          },
+        const response = await rpcWith(
+          user.request,
+          gamma.url,
+          `SignInSetupService/${method}`,
+          body,
+          { csrf: false, headers: { "X-CSRF-TOKEN": csrf } },
         );
-        expect([302, 403]).toContain(response.status());
+        expect(response.ok(), method).toBe(false);
       }
       expect(
         await sql(
@@ -109,6 +119,7 @@ for (const stage of ["setup page", "recovery key confirmation"] as const) {
         ),
       ).toBe("0");
       await user.goto(`${gamma.url}/login`);
+      await expect(user.getByRole("button", { name: "Login" })).toBeVisible();
       await startAdminRecovery(user, newLink);
       await finishSetup(user);
       await login(
@@ -135,9 +146,9 @@ test("opening or scanning an admin recovery link does not consume it and respons
   try {
     const user = await context.newPage();
     for (let i = 0; i < 3; i++) {
-      const response = await user.goto(link);
-      expect(response!.headers()["cache-control"]).toContain("no-store");
-      expect(response!.headers()["referrer-policy"]).toBe("no-referrer");
+      const response = defined(await user.goto(link), "the page's response");
+      expect(response.headers()["cache-control"]).toContain("no-store");
+      expect(response.headers()["referrer-policy"]).toBe("no-referrer");
       await expect(
         user.getByRole("button", { name: "Set up new sign-in credentials" }),
       ).toBeVisible();
@@ -191,9 +202,11 @@ test("recovery key rotation rejects the previous key and a second redemption rev
   await page.getByLabel("Recovery key", { exact: true }).fill(key);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page).toHaveURL(/\/sign-in-setup$/);
-  const csrf = await csrfTokenOf(
+  await expect(
     page.getByRole("button", { name: "Create a recovery key" }),
-  );
+  ).toBeVisible();
+  // Taken while the setup is still allowed.
+  const csrf = await csrfToken(page.request, gamma.url);
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const other = await context.newPage();
@@ -202,19 +215,17 @@ test("recovery key rotation rejects the previous key and a second redemption rev
     await other.getByLabel("Recovery key", { exact: true }).fill(key);
     await other.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(other).toHaveURL(/\/sign-in-setup$/);
-    const stale = await page.request.post(
-      `${gamma.url}/sign-in-setup/password`,
+    const stale = await rpcWith(
+      page.request,
+      gamma.url,
+      "SignInSetupService/SetSignInSetupPassword",
       {
-        form: {
-          _csrf: csrf,
-          newPassword: "Stale-password-1337",
-          confirmPassword: "Stale-password-1337",
-        },
-        maxRedirects: 0,
+        newPassword: "Stale-password-1337",
+        confirmPassword: "Stale-password-1337",
       },
+      { csrf: false, headers: { "X-CSRF-TOKEN": csrf } },
     );
-    expect(stale.status()).toBe(302);
-    expect(stale.headers().location).not.toContain("/sign-in-setup");
+    expect(await rpcRedirect(stale)).toBe("/login?sign-in-setup-expired");
     await finishSetup(other);
     await login(
       other,
@@ -234,11 +245,85 @@ test("recovery key rotation rejects the previous key and a second redemption rev
   }
 });
 
-for (const scenario of [
-  "another account",
-  "expired link",
-  "a second admin recovery",
-] as const) {
+interface EmailChangeScenario {
+  page: Page;
+  user: Page;
+  gamma: GammaInstance;
+  env: GammaEnvironment;
+  confirmation: string;
+}
+
+async function signInAsAnotherAccount({
+  user,
+  gamma,
+}: EmailChangeScenario): Promise<void> {
+  await logout(user);
+  await login(user, gamma.url, "pbeesly", "password1337", "Pam-Pam");
+}
+
+/** The account's own user can still confirm the change afterwards. */
+async function confirmAsTheUser({
+  user,
+  gamma,
+  confirmation,
+}: EmailChangeScenario): Promise<void> {
+  await logout(user);
+  await login(
+    user,
+    gamma.url,
+    "jhalpert",
+    "Recovered-password-1337",
+    "Big Tuna",
+  );
+  await user.goto(confirmation);
+  await user.getByRole("button", { name: "Confirm new email" }).click();
+  await expect(user.getByText("Your email has been changed")).toBeVisible();
+}
+
+async function expireTheLink({ env }: EmailChangeScenario): Promise<void> {
+  await sql(
+    env,
+    "UPDATE g_email_change SET created_at=now() - interval '61 minutes'",
+  );
+}
+
+async function recoverAgain({
+  page,
+  user,
+  gamma,
+}: EmailChangeScenario): Promise<void> {
+  await logout(page);
+  const freshLink = await issueAdminRecoveryLink(page, gamma, "jhalpert");
+  await user.goto(`${gamma.url}/login`);
+  await expect(user.getByRole("button", { name: "Login" })).toBeVisible();
+  await startAdminRecovery(user, freshLink);
+  await finishSetup(user);
+  await login(
+    user,
+    gamma.url,
+    "jhalpert",
+    "Recovered-password-1337",
+    "Big Tuna",
+  );
+}
+
+for (const { scenario, interfere, afterwards } of [
+  {
+    scenario: "another account",
+    interfere: signInAsAnotherAccount,
+    afterwards: confirmAsTheUser,
+  },
+  {
+    scenario: "expired link",
+    interfere: expireTheLink,
+    afterwards: () => Promise.resolve(),
+  },
+  {
+    scenario: "a second admin recovery",
+    interfere: recoverAgain,
+    afterwards: () => Promise.resolve(),
+  },
+]) {
   test(`an unverified recovered email stays protected against ${scenario}`, async ({
     page,
     browser,
@@ -274,63 +359,31 @@ for (const scenario of [
         newEmail,
         "/me/confirm-email",
       );
-      const token = new URL(confirmation).searchParams.get("token")!;
-      if (scenario === "another account") {
-        await logout(user);
-        await login(user, gamma.url, "pbeesly", "password1337", "Pam-Pam");
-      } else if (scenario === "expired link") {
-        await sql(
-          env,
-          "UPDATE g_email_change SET created_at=now() - interval '61 minutes'",
-        );
-      } else {
-        await logout(page);
-        const freshLink = await issueAdminRecoveryLink(page, gamma, "jhalpert");
-        await user.goto(`${gamma.url}/login`);
-        await startAdminRecovery(user, freshLink);
-        await finishSetup(user);
-        await login(
-          user,
-          gamma.url,
-          "jhalpert",
-          "Recovered-password-1337",
-          "Big Tuna",
-        );
-      }
+      const token = defined(
+        new URL(confirmation).searchParams.get("token"),
+        "the token of the link",
+      );
+      const steps = { page, user, gamma, env, confirmation };
+      await interfere(steps);
       await user.goto(confirmation);
       await expect(
         user.getByRole("button", { name: "Confirm new email" }),
       ).toHaveCount(0);
-      const csrf = await csrfTokenOf(
-        user.getByRole("button", { name: "Logout", exact: true }),
+      const forged = await rpc(
+        user,
+        gamma.url,
+        "MeService/ConfirmEmailChange",
+        { token },
       );
-      const forged = await user.request.post(`${gamma.url}/me/confirm-email`, {
-        form: { token, _csrf: csrf },
-        maxRedirects: 0,
-      });
       expect(forged.status()).toBeLessThan(500);
-      expect(await forged.text()).not.toContain("Your email has been changed");
+      expect(forged.ok()).toBe(false);
       expect(
         await sql(
           env,
           "SELECT email, email_recovery, email_recovery_requires_verification FROM g_user WHERE cid='jhalpert'",
         ),
       ).toBe("jhalpert@example.org|f|t");
-      if (scenario === "another account") {
-        await logout(user);
-        await login(
-          user,
-          gamma.url,
-          "jhalpert",
-          "Recovered-password-1337",
-          "Big Tuna",
-        );
-        await user.goto(confirmation);
-        await user.getByRole("button", { name: "Confirm new email" }).click();
-        await expect(
-          user.getByText("Your email has been changed"),
-        ).toBeVisible();
-      }
+      await afterwards(steps);
     } finally {
       await context.close();
     }

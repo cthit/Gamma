@@ -10,28 +10,28 @@ type MailPath = "/register" | "/forgot-password/finalize" | "/me/confirm-email";
 // \UNNNNNNNN escapes are valid too. Decode byte escapes before UTF-8 decoding.
 function unquoteGoString(quoted: string): string {
   const bytes: number[] = [];
-  const escapes: Record<string, number> = {
-    a: 7,
-    b: 8,
-    f: 12,
-    n: 10,
-    r: 13,
-    t: 9,
-    v: 11,
-    '"': 34,
-    "\\": 92,
-  };
+  const escapes = new Map([
+    ["a", 7],
+    ["b", 8],
+    ["f", 12],
+    ["n", 10],
+    ["r", 13],
+    ["t", 9],
+    ["v", 11],
+    ['"', 34],
+    ["\\", 92],
+  ]);
   for (let i = 1; i < quoted.length - 1; i++) {
-    const character = quoted[i]!;
-    if (character !== "\\") {
-      const codePoint = quoted.codePointAt(i)!;
+    const codePoint = quoted.codePointAt(i) ?? 0;
+    if (quoted.charAt(i) !== "\\") {
       bytes.push(...Buffer.from(String.fromCodePoint(codePoint)));
       if (codePoint > 0xffff) i++;
       continue;
     }
-    const escape = quoted[++i]!;
-    if (Object.hasOwn(escapes, escape)) {
-      bytes.push(escapes[escape]!);
+    const escape = quoted.charAt(++i);
+    const escaped = escapes.get(escape);
+    if (escaped !== undefined) {
+      bytes.push(escaped);
     } else if (escape === "x" || escape === "u" || escape === "U") {
       const length = escape === "x" ? 2 : escape === "u" ? 4 : 8;
       const digits = quoted.slice(i + 1, i + 1 + length);
@@ -56,7 +56,11 @@ function unquoteGoString(quoted: string): string {
   return Buffer.from(bytes).toString("utf8");
 }
 
-type MailRecord = { to?: string; subject?: string; body?: string };
+interface MailRecord {
+  to?: string;
+  subject?: string;
+  body?: string;
+}
 
 // Returns the complete Gotify mail records in the logs, or undefined when the
 // last record is still being written.
@@ -89,13 +93,12 @@ function mailRecords(logs: string): MailRecord[] | undefined {
     const fields: MailRecord = {};
     // Match every quoted field, consuming strings whole so field-like text in
     // a subject/body cannot be mistaken for the top-level recipient or body.
-    for (const field of record.matchAll(
+    for (const [, name, value = ""] of record.matchAll(
       /\b(\w+):\s*("(?:[^"\\]|\\[\s\S])*")/g,
     )) {
-      if (field[1] === "To") fields.to = unquoteGoString(field[2]!);
-      else if (field[1] === "Subject")
-        fields.subject = unquoteGoString(field[2]!);
-      else if (field[1] === "Body") fields.body = unquoteGoString(field[2]!);
+      if (name === "To") fields.to = unquoteGoString(value);
+      else if (name === "Subject") fields.subject = unquoteGoString(value);
+      else if (name === "Body") fields.body = unquoteGoString(value);
     }
     records.push(fields);
   }
@@ -161,7 +164,8 @@ async function waitForMailedCode(
   while (performance.now() < deadline) {
     const records = mailRecords(await gotifyLogs(mailboxOf(baseUrl), deadline));
     const codes = records ? mailedCodes(records, subject, recipient) : [];
-    if (codes.length > after) return codes.at(-1)!;
+    const latest = codes.at(-1);
+    if (codes.length > after && latest !== undefined) return latest;
     await delay(Math.max(0, Math.min(200, deadline - performance.now())));
   }
   throw new Error(

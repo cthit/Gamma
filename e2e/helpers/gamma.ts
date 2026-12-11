@@ -40,3 +40,15 @@ export async function startMockGamma(
     ],
   });
 }
+
+/** The admin that Gamma created when it started, which tests sign in as. */
+export function adminCredentials(gamma: GammaInstance): {
+  cid: string;
+  password: string;
+} {
+  const { adminCid, adminPassword } = gamma;
+  if (adminCid === undefined || adminPassword === undefined) {
+    throw new Error("Gamma was started without waiting for its admin");
+  }
+  return { cid: adminCid, password: adminPassword };
+}

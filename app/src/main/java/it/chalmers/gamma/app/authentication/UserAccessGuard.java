@@ -10,6 +10,7 @@ import it.chalmers.gamma.bootstrap.BootstrapAuthenticated;
 import it.chalmers.gamma.security.authentication.ApiAuthentication;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
+import it.chalmers.gamma.security.authentication.SigningInAuthentication;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,6 +50,12 @@ public class UserAccessGuard {
     if (AuthenticationExtractor.getAuthentication()
         instanceof UserAuthentication userAuthentication) {
       return userAuthentication.gammaUser().id().equals(userId);
+    }
+
+    // The sign-in steps read the account that is signing in, such as where to mail its code. Only
+    // that account: a session that is still signing in sees no one else.
+    if (AuthenticationExtractor.getAuthentication() instanceof SigningInAuthentication signingIn) {
+      return signingIn.gammaUser().id().equals(userId);
     }
 
     if (AuthenticationExtractor.getAuthentication()

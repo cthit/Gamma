@@ -1,8 +1,10 @@
 package it.chalmers.gamma.security;
 
+import it.chalmers.gamma.adapter.primary.rpc.RpcDispatcher;
 import it.chalmers.gamma.adapter.secondary.jpa.user.TrustedUserDetailsRepository;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.security.authentication.SigningInAuthentication;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import it.chalmers.gamma.security.signin.SignInAuthorizationManagers;
 import it.chalmers.gamma.security.signin.SignInSetupAuthenticationToken;
@@ -13,11 +15,15 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.UUID;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.authorization.AuthorizationResult;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 public class UpdateUserPrincipalFilter implements Filter {
+
+  /** The methods of the setup page, which belong to the setup like the page does. */
+  private static final String SETUP_RPC = RpcDispatcher.PATH + "gamma.web.v1.SignInSetupService/";
 
   private final TrustedUserDetailsRepository userDetailsRepository;
   private final AdminRepository adminRepository;
@@ -41,9 +47,15 @@ public class UpdateUserPrincipalFilter implements Filter {
       try {
         final GammaUser gammaUser =
             userDetailsRepository.getGammaUser(UUID.fromString(token.getName()), token);
-        final boolean isAdmin = adminRepository.isAdmin(gammaUser.id());
 
-        token.setDetails(new UserAuthentication(gammaUser, isAdmin));
+        // Only a session that has taken every sign-in step is signed in, and only then may it be
+        // an admin. One that has only given the password, say, is still signing in.
+        if (isSignedIn(token, request)) {
+          token.setDetails(
+              new UserAuthentication(gammaUser, adminRepository.isAdmin(gammaUser.id())));
+        } else {
+          token.setDetails(new SigningInAuthentication(gammaUser));
+        }
       } catch (UsernameNotFoundException | IllegalArgumentException ignored) {
         // Sign the user out for good, so that the session isn't usable again if the user is
         // unlocked or gets new credentials.
@@ -60,6 +72,12 @@ public class UpdateUserPrincipalFilter implements Filter {
     chain.doFilter(request, response);
   }
 
+  private boolean isSignedIn(Authentication authentication, ServletRequest request) {
+    AuthorizationResult result =
+        this.signInAuthorizationManagers.signedIn().authorize(() -> authentication, request);
+    return result != null && result.isGranted();
+  }
+
   private static boolean isSetupRequest(ServletRequest request) {
     if (!(request instanceof HttpServletRequest httpServletRequest)) {
       return false;
@@ -67,6 +85,7 @@ public class UpdateUserPrincipalFilter implements Filter {
     String path = httpServletRequest.getServletPath();
     return path.equals(SignInSetupSessions.SETUP_URL)
         || path.startsWith(SignInSetupSessions.SETUP_URL + "/")
+        || path.startsWith(SETUP_RPC)
         || path.equals("/webauthn/register")
         || path.startsWith("/webauthn/register/");
   }

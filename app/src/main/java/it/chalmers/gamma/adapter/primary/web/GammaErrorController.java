@@ -1,12 +1,12 @@
 package it.chalmers.gamma.adapter.primary.web;
 
 import it.chalmers.gamma.adapter.primary.api.ApiExceptionAdvice;
+import it.chalmers.gamma.adapter.primary.spa.SpaShell;
 import it.chalmers.gamma.app.oauth2.GammaAuthorizationService;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import org.slf4j.Logger;
@@ -17,13 +17,12 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.servlet.ModelAndView;
 
 /**
  * Renders errors for all request methods. Like Spring Boot's BasicErrorController, clients that
- * accept HTML get an error page while other clients (e.g. API clients) get a JSON body.
+ * accept HTML get the web interface, which shows the error, while other clients (e.g. API clients)
+ * get a JSON body.
  */
 @Controller
 @RequestMapping("/error")
@@ -31,81 +30,40 @@ public class GammaErrorController implements ErrorController {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(GammaErrorController.class);
 
+  private final SpaShell shell;
+
+  public GammaErrorController(SpaShell shell) {
+    this.shell = shell;
+  }
+
   @RequestMapping(produces = MediaType.TEXT_HTML_VALUE)
-  public ModelAndView handleErrorHtml(
-      @RequestHeader(value = "HX-Request", required = false) boolean htmxRequest,
-      HttpServletResponse response,
-      HttpServletRequest request) {
+  public ResponseEntity<String> handleErrorHtml(HttpServletRequest request) {
     HttpStatusCode status = getStatus(request);
     Exception exception = getException(request);
-
-    if (htmxRequest && status.value() == HttpStatus.CONTENT_TOO_LARGE.value()) {
-      return contentTooLargeAlert(response, exception);
-    }
 
     if (exception != null) {
       LOGGER.error("Caught error, rendering error page...", exception);
     }
 
-    String page = "pages/error";
-
+    SpaShell.ErrorKind kind = SpaShell.ErrorKind.ERROR;
     if (status.value() == HttpStatus.NOT_FOUND.value()) {
-      page = "pages/404";
+      kind = SpaShell.ErrorKind.NOT_FOUND;
     } else if (exception instanceof GammaAuthorizationService.UserNotAllowedRuntimeException) {
-      page = "pages/no-access-to-client";
+      kind = SpaShell.ErrorKind.NO_ACCESS_TO_CLIENT;
     }
 
-    ModelAndView mv = new ModelAndView();
-    mv.setStatus(status);
-    if (htmxRequest) {
-      response.addHeader("HX-Retarget", "body");
-      response.addHeader("HX-Reswap", "innerHTML");
-
-      mv.setViewName(page);
-    } else {
-      mv.setViewName("index");
-      mv.addObject("page", page);
-    }
-
-    mv.addObject("statusCode", status.value());
-    mv.addObject("statusReason", getReasonPhrase(status));
-
+    String adminMessage = null;
     if (isAdmin()) {
       if (exception != null) {
-        mv.addObject("exceptionMessage", exception.getMessage());
-
         StringWriter sw = new StringWriter();
-        PrintWriter pw = new PrintWriter(sw);
-        exception.printStackTrace(pw);
-        mv.addObject("exceptionStackTrace", sw.toString());
+        exception.printStackTrace(new PrintWriter(sw));
+        adminMessage = exception.getMessage() + "\n\n" + sw;
       } else {
-        String errorMessage = getErrorMessage(request);
-        if (errorMessage != null) {
-          mv.addObject("exceptionMessage", errorMessage);
-        }
+        adminMessage = getErrorMessage(request);
       }
     }
 
-    return mv;
-  }
-
-  /**
-   * An upload larger than the multipart limits is rejected while the body is parsed. That already
-   * happens in the servlet filters (e.g. when the CSRF token is read), before any controller or
-   * {@code @ExceptionHandler} runs, so it ends up here. Show an alert like other failed htmx
-   * requests do instead of replacing the whole page with an error page.
-   */
-  private ModelAndView contentTooLargeAlert(HttpServletResponse response, Exception exception) {
-    LOGGER.info(
-        "Rejected a request that was too large: {}",
-        exception != null ? exception.getMessage() : "no exception");
-
-    response.addHeader("HX-Retarget", "#alerts");
-    response.addHeader("HX-Reswap", "afterbegin");
-
-    ModelAndView mv = new ModelAndView("common/content-too-large");
-    mv.setStatus(HttpStatus.CONTENT_TOO_LARGE);
-    return mv;
+    return this.shell.error(status, getReasonPhrase(status), kind, adminMessage);
   }
 
   @RequestMapping

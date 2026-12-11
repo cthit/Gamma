@@ -45,7 +45,9 @@ public class AllowListFacade extends Facade {
     this.allowListRepository.allow(cid);
   }
 
-  public void removeFromAllowList(String cid) throws AllowListRepository.NotOnAllowListException {
+  public void removeFromAllowList(String cid)
+      throws AllowListRepository.NotOnAllowListException,
+          AllowListRepository.HasActivationCodeException {
     this.accessGuard.requireEither(isAdmin(), isApi(ApiKeyType.ALLOW_LIST));
 
     this.allowListRepository.remove(new Cid(cid));

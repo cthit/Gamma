@@ -100,7 +100,9 @@ async function createPostAuthority(
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes("/authority") &&
+        response
+          .url()
+          .endsWith("/rpc/gamma.web.v1.ClientsService/CreateClientAuthority") &&
         response.status() >= 200 &&
         response.status() < 400,
     ),

@@ -1,7 +1,8 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import { waitForMailLink } from "../../helpers/mail";
-import { csrfTokenOf } from "../../helpers/a11y";
+import { rpc, rpcErrorCode } from "../../helpers/rpc";
+import { defined } from "../../helpers/defined";
 
 test("public password recovery follows the email, replaces the password, and rejects link replay", async ({
   page,
@@ -43,20 +44,21 @@ test("public password recovery follows the email, replaces the password, and rej
   await expect(
     page.getByText(/invalid|expired|already|not valid/i),
   ).toBeVisible();
-  // A direct submission must not bypass the invalid-link screen.
-  await page.goto(`${gamma.url}/forgot-password`);
-  const csrf = await csrfTokenOf(
-    page.getByLabel("Cid or Email", { exact: true }),
-  );
-  await page.request.post(link, {
-    form: {
-      _csrf: csrf,
+  // A direct call must not bypass the invalid-link screen.
+  const replay = await rpc(
+    page,
+    gamma.url,
+    "PasswordResetService/FinishPasswordReset",
+    {
+      token: defined(
+        new URL(link).searchParams.get("token"),
+        "the token of the link",
+      ),
       password: "Replay-password-1337",
       confirmPassword: "Replay-password-1337",
-      token: new URL(link).searchParams.get("token")!,
     },
-    maxRedirects: 0,
-  });
+  );
+  expect(await rpcErrorCode(replay)).toBe("failed_precondition");
   await login(
     page,
     gamma.url,

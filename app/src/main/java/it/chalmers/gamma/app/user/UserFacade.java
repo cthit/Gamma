@@ -141,12 +141,6 @@ public class UserFacade extends Facade {
 
   public static class CannotLockYourselfException extends Exception {}
 
-  public Optional<UserExtendedWithGroupsDTO> getAsAdmin(UUID id) {
-    return getExtendedAsAdmin(id)
-        .map(userExtendedDTO ->
-            new UserExtendedWithGroupsDTO(userExtendedDTO, getUserGroups(new UserId(id))));
-  }
-
   public Optional<UserExtendedDTO> getExtendedAsAdmin(UUID id) {
     accessGuard.require(isAdmin());
 
@@ -254,8 +248,6 @@ public class UserFacade extends Facade {
           user.language().name());
     }
   }
-
-  public record UserExtendedWithGroupsDTO(UserExtendedDTO user, List<UserGroupDTO> groups) {}
 
   public record UpdateUser(
       UUID id,

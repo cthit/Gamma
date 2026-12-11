@@ -4,6 +4,7 @@ import { login } from "../../helpers/auth";
 import { createUserClientViaUi } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
 import { articleByHeading, pickUser } from "../../helpers/a11y";
+import { adminCredentials } from "../../helpers/gamma";
 
 const PBEESLY_ID = "ec8987d7-4087-461d-bed5-9365086b6e3b";
 
@@ -64,7 +65,12 @@ test("editing an authority as its owner keeps the locked users the owner can't s
   const adminContext = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const admin = await adminContext.newPage();
-    await login(admin, gamma.url, gamma.adminCid!, gamma.adminPassword!);
+    await login(
+      admin,
+      gamma.url,
+      adminCredentials(gamma).cid,
+      adminCredentials(gamma).password,
+    );
     await admin.goto(`${gamma.url}/clients/${client.clientUid}`);
 
     const adminAuthority = articleByHeading(admin, "kept");

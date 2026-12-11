@@ -69,9 +69,12 @@ test("adding a passkey replaces the password and authenticator app, and a recove
   ).toHaveCount(0);
 
   await page.goto(`${gamma.url}/me/security`);
-  page.once("dialog", (dialog) => dialog.accept());
   await passkeys
     .getByRole("row", { name: /Laptop/ })
+    .getByRole("button", { name: "Remove" })
+    .click();
+  await page
+    .getByRole("alertdialog")
     .getByRole("button", { name: "Remove" })
     .click();
   await expect(page).toHaveURL(/\/login\?security-changed/);

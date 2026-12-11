@@ -5,8 +5,9 @@ import {
   testWithEnvironment as test,
 } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
-import { csrfTokenOf } from "../../helpers/a11y";
+import { rpc } from "../../helpers/rpc";
 import { startGammaInstance, stopGammaInstance } from "../../gamma-setup";
+import { adminCredentials } from "../../helpers/gamma";
 
 test("a populated V11 database upgrades through deletion and authentication migrations without losing records", async ({
   page,
@@ -86,22 +87,20 @@ test("a populated V11 database upgrades through deletion and authentication migr
         "SELECT count(*) FROM g_data_deletion_request WHERE cid='legacyowner'",
       ),
     ).toBe("1");
-    const privacy = await page.request.get(`${gamma.url}/privacy`, {
-      maxRedirects: 0,
-    });
-    expect(privacy.status()).toBe(200);
-    expect(await privacy.text()).toContain("365 days");
-    await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!);
-    await page.goto(`${gamma.url}/users/${ownerId}`);
-    const token = await csrfTokenOf(
-      page.getByRole("button", { name: "Delete user", exact: true }),
+    const privacy = await page.goto(`${gamma.url}/privacy`);
+    expect(privacy?.status()).toBe(200);
+    await expect(page).toHaveURL(/\/privacy$/);
+    await expect(page.getByText(/365 days/)).toBeVisible();
+    await login(
+      page,
+      gamma.url,
+      adminCredentials(gamma).cid,
+      adminCredentials(gamma).password,
     );
-    const removed = await page.request.post(`${gamma.url}/users/${ownerId}`, {
-      headers: { "HX-Request": "true" },
-      form: { _csrf: token, _method: "delete" },
-      maxRedirects: 0,
+    const removed = await rpc(page, gamma.url, "PeopleService/DeleteUser", {
+      id: ownerId,
     });
-    expect(removed.status()).toBe(302);
+    expect(removed.status()).toBe(200);
     expect(
       await sql(`SELECT count(*) FROM g_user WHERE user_id='${ownerId}'`),
     ).toBe("0");

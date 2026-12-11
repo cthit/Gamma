@@ -1,6 +1,7 @@
 package it.chalmers.gamma.app.signin;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
+import static it.chalmers.gamma.app.authentication.AccessGuard.isAtSignInStep;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isNotSignedIn;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isSignedIn;
 
@@ -23,6 +24,7 @@ import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetToken;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
+import it.chalmers.gamma.security.authentication.SigningInAuthentication;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
@@ -88,6 +90,15 @@ public class SignInMethodsFacade extends Facade {
   public SignInMethodsDTO getMine() {
     this.accessGuard.require(isSignedIn());
     return get(me().id());
+  }
+
+  /**
+   * The sign-in methods of the user at a sign-in step, who may not have finished signing in yet.
+   * Only for deciding which step comes next and what it shows.
+   */
+  public SignInMethodsDTO getMineAtSignInStep() {
+    this.accessGuard.require(isAtSignInStep());
+    return get(meAtSignInStep().id());
   }
 
   public SignInMethodsDTO getForUser(UUID userId) {
@@ -405,6 +416,15 @@ public class SignInMethodsFacade extends Facade {
     if (userIsAdmin(userId) || !this.userRepository.hasPassword(userId)) {
       throw new TotpUnavailableException();
     }
+  }
+
+  private static GammaUser meAtSignInStep() {
+    return switch (AuthenticationExtractor.getAuthentication()) {
+      case UserAuthentication signedIn -> signedIn.gammaUser();
+      case SigningInAuthentication signingIn -> signingIn.gammaUser();
+      case null, default ->
+          throw new IllegalCallerException("Can only be called by sessions at a sign-in step");
+    };
   }
 
   private static GammaUser me() {

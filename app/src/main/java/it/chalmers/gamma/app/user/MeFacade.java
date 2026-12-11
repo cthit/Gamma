@@ -269,9 +269,9 @@ public class MeFacade extends Facade {
       if (!this.recentSignIn.isRecent()) {
         throw new AccessGuard.AccessDeniedException();
       }
+      // A current password that isn't even a valid password is just as wrong as any other.
       if (this.userRepository.hasPassword(me.id())
-          && this.userRepository.checkPassword(
-              me.id(), new UnencryptedPassword(updatePassword.oldPassword))) {
+          && isCurrentPassword(me, updatePassword.oldPassword)) {
         this.userRepository.setPassword(
             me.id(), new UnencryptedPassword(updatePassword.newPassword));
         this.userRepository.revokeSessions(me.id());
@@ -340,8 +340,13 @@ public class MeFacade extends Facade {
     return false;
   }
 
+  /**
+   * Sets the signed in user's avatar.
+   *
+   * @return the version of the avatar it set, see {@link ImageUri#version()}
+   */
   @Transactional
-  public void setAvatar(Image image) throws ImageService.ImageCouldNotBeSavedException {
+  public String setAvatar(Image image) throws ImageService.ImageCouldNotBeSavedException {
     GammaAuthentication authenticated = AuthenticationExtractor.getAuthentication();
     if (authenticated instanceof UserAuthentication userAuthentication) {
       GammaUser user = userAuthentication.gammaUser();
@@ -349,20 +354,27 @@ public class MeFacade extends Facade {
       ImageUri imageUri = this.imageService.saveImage(image);
       this.userRepository.save(user.withExtended(user.extended().withAvatarUri(imageUri)));
       LOGGER.info("Image was successfully uploaded with the id: " + imageUri.value());
+      return imageUri.version();
     } else {
       throw new ImageService.ImageCouldNotBeSavedException(
           "Could not find the authenticated user to upload the image");
     }
   }
 
+  /**
+   * Removes the signed in user's avatar.
+   *
+   * @return the version of the default avatar, which they have now
+   */
   @Transactional
-  public void deleteAvatar() throws ImageService.ImageCouldNotBeRemovedException {
+  public String deleteAvatar() throws ImageService.ImageCouldNotBeRemovedException {
     GammaAuthentication authenticated = AuthenticationExtractor.getAuthentication();
     if (authenticated instanceof UserAuthentication userAuthentication) {
       GammaUser user = userAuthentication.gammaUser();
       this.userRepository.save(user.withExtended(user.extended().withAvatarUri(null)));
       // Physical removal is queued transactionally by the avatar-row trigger.
     }
+    return ImageUri.defaultUserAvatar().version();
   }
 
   public static class ClientDataAcknowledgementRequiredException extends RuntimeException {}

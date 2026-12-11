@@ -7,13 +7,19 @@ import {
 } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
 import { rowWithText } from "../../helpers/a11y";
+import { adminCredentials } from "../../helpers/gamma";
 
 test("a restricted client admits a member of its super group and refuses a nonmember", async ({
   page,
   request,
   gamma,
 }) => {
-  await login(page, gamma.url, gamma.adminCid!, gamma.adminPassword!);
+  await login(
+    page,
+    gamma.url,
+    adminCredentials(gamma).cid,
+    adminCredentials(gamma).password,
+  );
   const client = await createUserClientViaUi(
     page,
     gamma.url,

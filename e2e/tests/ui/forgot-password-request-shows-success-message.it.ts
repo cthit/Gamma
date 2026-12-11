@@ -19,7 +19,8 @@ test("given a cid when requesting forgot password then reset instructions are sh
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes("/forgot-password") &&
+        new URL(response.url()).pathname ===
+          "/rpc/gamma.web.v1.PasswordResetService/RequestPasswordReset" &&
         response.status() >= 200 &&
         response.status() < 400,
     ),

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import {
@@ -6,7 +7,8 @@ import {
   exchangeCode,
 } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
-import { articleByHeading, csrfTokenOf } from "../../helpers/a11y";
+import { articleByHeading } from "../../helpers/a11y";
+import { rpc, rpcErrorCode } from "../../helpers/rpc";
 
 const PBEESLY_ID = "ec8987d7-4087-461d-bed5-9365086b6e3b";
 
@@ -38,61 +40,50 @@ test("another user cannot read, reset, delete, or change authorities on another 
     await expect(
       other.getByRole("link", { name: "Admins", exact: true }),
     ).toHaveCount(0);
-    await other.goto(`${gamma.url}/my-clients/create`);
-    const csrf = await csrfTokenOf(
-      other.getByLabel("Pretty name", { exact: true }),
-    );
-    // Use the attacker's valid CSRF token so denial must come from authorization.
-    // A forged owner header must not grant permission either.
-    const headers = { "HX-Request": "true", owner: "true" };
+    // The client's page shows nothing of it.
+    await other.goto(`${gamma.url}/clients/${client.clientUid}`);
+    await expect(other.getByText("403 - Unauthorized")).toBeVisible();
+    await expect(other.getByText("Client details")).toHaveCount(0);
+    await expect(other.getByText(client.clientId)).toHaveCount(0);
+
+    // Calls with the attacker's own session and CSRF token, so denial must come from
+    // authorization. A client id that doesn't exist is denied the same way, so guessing ids
+    // reveals nothing either.
+    const id = client.clientUid;
     const operations = [
-      { path: `/clients/${client.clientUid}`, method: "GET", form: {} },
-      { path: `/clients/${client.clientUid}/reset`, method: "POST", form: {} },
+      { method: "ClientsService/GetClient", body: { id } },
+      { method: "ClientsService/ResetClientSecret", body: { id } },
       {
-        path: `/clients/${client.clientUid}/authority`,
-        method: "POST",
-        form: { authority: "intruder" },
+        method: "ClientsService/CreateClientAuthority",
+        body: { client: id, name: "intruder" },
       },
       {
-        path: `/clients/${client.clientUid}/authority/${authorityName}/edit`,
-        method: "GET",
-        form: {},
+        method: "ClientsService/SetClientAuthorityMembers",
+        body: {
+          client: id,
+          name: authorityName,
+          members: { userIds: [PBEESLY_ID] },
+        },
       },
       {
-        path: `/clients/${client.clientUid}/authority/${authorityName}`,
-        method: "POST",
-        form: { _method: "put", "users[0]": PBEESLY_ID },
+        method: "ClientsService/DeleteClientAuthority",
+        body: { client: id, name: authorityName },
       },
-      {
-        path: `/clients/${client.clientUid}/authority/${authorityName}`,
-        method: "POST",
-        form: { _method: "delete" },
-      },
-      {
-        path: `/clients/${client.clientUid}`,
-        method: "POST",
-        form: { _method: "delete" },
-      },
+      { method: "ClientsService/DeleteClient", body: { id } },
+      { method: "ClientsService/GetClient", body: { id: randomUUID() } },
     ];
     for (const operation of operations) {
-      await test.step(`${operation.method} ${operation.path}`, async () => {
-        const response = await other.request.fetch(
-          `${gamma.url}${operation.path}`,
-          {
-            method: operation.method,
-            headers,
-            maxRedirects: 0,
-            ...(operation.method === "POST"
-              ? { form: { _csrf: csrf, ...operation.form } }
-              : {}),
-          },
+      await test.step(operation.method, async () => {
+        const response = await rpc(
+          other,
+          gamma.url,
+          operation.method,
+          operation.body,
         );
-        // Gamma currently renders its access-denied page with HTTP 200.
-        expect(response.status()).toBe(200);
+        expect(await rpcErrorCode(response)).toBe("permission_denied");
         const body = await response.text();
-        expect(body).toContain("403 - Unauthorized");
         expect(body).not.toContain(client.clientSecret);
-        expect(body).not.toContain("Reset client secret");
+        expect(body).not.toContain(client.clientId);
       });
     }
   } finally {

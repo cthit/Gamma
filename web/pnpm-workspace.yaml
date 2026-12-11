@@ -1,0 +1,6 @@
+# Only install versions that have been public for a week, so a compromised release is likely to be
+# found and pulled before it reaches Gamma.
+minimumReleaseAge: 10080
+allowBuilds:
+  "@bufbuild/buf": true
+  esbuild: false

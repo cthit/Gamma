@@ -4,7 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -71,5 +75,50 @@ class SessionStorageConfigTest {
     assertEquals(List.of(authority), List.copyOf(restored.getAuthorities()));
     assertNull(restored.getDetails());
     assertNotNull(token.getDetails());
+  }
+
+  /**
+   * Like spring-boot-devtools, which loads Gamma's classes again with a class loader of its own,
+   * while the libraries stay with the default one.
+   */
+  private static final class GammaClassesAgain extends URLClassLoader {
+
+    GammaClassesAgain() {
+      super(
+          new URL[] {
+            SessionStorageConfig.class.getProtectionDomain().getCodeSource().getLocation()
+          },
+          SessionStorageConfigTest.class.getClassLoader());
+    }
+
+    @Override
+    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+      synchronized (getClassLoadingLock(name)) {
+        if (!name.startsWith("it.chalmers.gamma.")) {
+          return super.loadClass(name, resolve);
+        }
+        Class<?> loaded = findLoadedClass(name);
+        return loaded != null ? loaded : findClass(name);
+      }
+    }
+  }
+
+  @Test
+  void readsGammasClassesBackWithTheClassLoaderThatLoadedGamma() throws Exception {
+    try (GammaClassesAgain gamma = new GammaClassesAgain()) {
+      Class<?> config = gamma.loadClass(SessionStorageConfig.class.getName());
+      Method bean = config.getDeclaredMethod("springSessionDefaultRedisSerializer");
+      // The bean method is package private, and this class is in another class loader's package.
+      bean.setAccessible(true);
+      @SuppressWarnings("unchecked")
+      RedisSerializer<Object> serializer =
+          (RedisSerializer<Object>) bean.invoke(config.getDeclaredConstructor().newInstance());
+      Class<?> pendingCode = gamma.loadClass("it.chalmers.gamma.security.signin.PendingEmailCode");
+      Object pending = pendingCode.getDeclaredConstructors()[0].newInstance("user-id", null);
+
+      Object restored = serializer.deserialize(serializer.serialize(pending));
+
+      assertSame(pendingCode, restored.getClass());
+    }
   }
 }

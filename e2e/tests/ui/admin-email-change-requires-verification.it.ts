@@ -4,6 +4,7 @@ import { waitForMail, waitForMailLink } from "../../helpers/mail";
 import { addPasskey, signInWithPasskey } from "../../helpers/passkeys";
 import { articleByHeading, personWithText } from "../../helpers/a11y";
 import type { Page } from "@playwright/test";
+import { adminCredentials } from "../../helpers/gamma";
 
 // The value of the last entry, "Email recovery", in the user's sign-in methods.
 function emailRecoveryValue(page: Page) {
@@ -41,8 +42,8 @@ test("an admin changing a user's email turns email recovery off until the user v
     await login(
       page,
       gamma.url,
-      gamma.adminCid!,
-      gamma.adminPassword!,
+      adminCredentials(gamma).cid,
+      adminCredentials(gamma).password,
       "admin",
     );
     await page.goto(`${gamma.url}/users`);

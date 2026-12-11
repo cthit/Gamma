@@ -40,6 +40,11 @@ public class GdprTrainedRepositoryAdapter implements GdprTrainedRepository {
   }
 
   @Override
+  public void lockChanges() {
+    this.gdprTrainedJpaRepository.lockChanges();
+  }
+
+  @Override
   public boolean getGdprTrainedStatus(UserId userId) {
     return this.gdprTrainedJpaRepository.existsById(userId.value());
   }

@@ -22,7 +22,7 @@ test("given a signed in user when editing profile info then home page shows upda
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        response.url().includes("/me") &&
+        response.url().endsWith("/rpc/gamma.web.v1.MeService/UpdateMe") &&
         response.status() >= 200 &&
         response.status() < 400,
     ),

@@ -38,13 +38,13 @@ export async function formValuesOf(
   control: Locator,
 ): Promise<Record<string, string>> {
   // Typed structurally, the e2e project does not include the DOM library.
-  type FormControl = {
+  interface FormControl {
     name: string;
     value: string;
     type: string;
     checked?: boolean;
     disabled?: boolean;
-  };
+  }
   return control.evaluate((element: unknown) => {
     const form = (
       element as { form: { elements: ArrayLike<FormControl> } | null }
