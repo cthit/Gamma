@@ -227,7 +227,8 @@ class MeRpcTest {
 
   private MeRpc rpc(MeFacade me, UserEmailChangeFacade emails, UserPasswords passwords) {
     ImageFacade images =
-        new ImageFacade(new AccessGuard(new AuthenticationExtractor(), null), null, null, null) {
+        new ImageFacade(
+            new AccessGuard(new AuthenticationExtractor(), null), null, null, null, null) {
           @Override
           public String getAvatarVersion(UUID userId) {
             return "read again";

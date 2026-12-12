@@ -7,6 +7,7 @@ import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupId;
 import it.chalmers.gamma.app.group.domain.GroupRepository;
+import it.chalmers.gamma.app.image.GroupImageQueries.Images;
 import it.chalmers.gamma.app.image.domain.Image;
 import it.chalmers.gamma.app.image.domain.ImageService;
 import it.chalmers.gamma.app.image.domain.ImageUri;
@@ -18,6 +19,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -30,16 +32,19 @@ public class ImageFacade {
   private final AccessGuard accessGuard;
   private final ImageService imageService;
   private final GroupRepository groupRepository;
+  private final GroupImageQueries groupImages;
   private final UserAvatarRepository userAvatarRepository;
 
   public ImageFacade(
       AccessGuard accessGuard,
       ImageService imageService,
       GroupRepository groupRepository,
-      UserAvatarRepository userAvatarRepository) {
+      UserAvatarRepository userAvatarRepository,
+      GroupImageQueries groupImages) {
     this.accessGuard = accessGuard;
     this.imageService = imageService;
     this.groupRepository = groupRepository;
+    this.groupImages = groupImages;
     this.userAvatarRepository = userAvatarRepository;
   }
 
@@ -54,12 +59,8 @@ public class ImageFacade {
   }
 
   public ImageDetails getGroupBanner(UUID groupId) {
-    return getImageDetails(groupBannerUri(groupId));
-  }
-
-  private ImageUri groupBannerUri(UUID groupId) {
-    Group group = this.groupRepository.get(new GroupId(groupId)).orElseThrow();
-    return group.bannerUri().orElse(ImageUri.defaultGroupBanner());
+    Images images = groupImages.imagesOf(new GroupId(groupId)).orElseThrow();
+    return getImageDetails(images.banner().orElse(ImageUri.defaultGroupBanner()));
   }
 
   /**
@@ -83,12 +84,8 @@ public class ImageFacade {
   }
 
   public ImageDetails getGroupAvatar(UUID groupId) {
-    return getImageDetails(groupAvatarUri(groupId));
-  }
-
-  private ImageUri groupAvatarUri(UUID groupId) {
-    Group group = this.groupRepository.get(new GroupId(groupId)).orElseThrow();
-    return group.avatarUri().orElse(ImageUri.defaultGroupAvatar());
+    Images images = groupImages.imagesOf(new GroupId(groupId)).orElseThrow();
+    return getImageDetails(images.avatar().orElse(ImageUri.defaultGroupAvatar()));
   }
 
   /**
@@ -229,41 +226,23 @@ public class ImageFacade {
   }
 
   public ImageDetails getSuperGroupAvatar(UUID superGroupId) {
-    List<ImageUri> groupAvatars =
-        this.groupRepository.getAllBySuperGroup(new SuperGroupId(superGroupId)).stream()
-            .map(Group::avatarUri)
-            .filter(Optional::isPresent)
-            .map(Optional::get)
-            .toList();
-
-    ImageUri randomAvatar = null;
-    if (!groupAvatars.isEmpty()) {
-      int randomIndex = ThreadLocalRandom.current().nextInt(groupAvatars.size());
-      randomAvatar = groupAvatars.get(randomIndex);
-    }
-
-    ImageUri image = randomAvatar != null ? randomAvatar : ImageUri.defaultGroupAvatar();
-
-    return getImageDetails(image);
+    return superGroupImage(superGroupId, Images::avatar, ImageUri.defaultGroupAvatar());
   }
 
   public ImageDetails getSuperGroupBanner(UUID superGroupId) {
-    List<ImageUri> groupBanners =
-        this.groupRepository.getAllBySuperGroup(new SuperGroupId(superGroupId)).stream()
-            .map(Group::bannerUri)
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+    return superGroupImage(superGroupId, Images::banner, ImageUri.defaultGroupBanner());
+  }
+
+  private ImageDetails superGroupImage(
+      UUID id, Function<Images, Optional<ImageUri>> select, ImageUri fallback) {
+    List<ImageUri> images =
+        groupImages.uploadsOf(new SuperGroupId(id)).stream()
+            .flatMap(pair -> select.apply(pair).stream())
             .toList();
-
-    ImageUri randomBanner = null;
-    if (!groupBanners.isEmpty()) {
-      int randomIndex = ThreadLocalRandom.current().nextInt(groupBanners.size());
-      randomBanner = groupBanners.get(randomIndex);
-    }
-
-    ImageUri image = randomBanner != null ? randomBanner : ImageUri.defaultGroupBanner();
-
-    return getImageDetails(image);
+    return getImageDetails(
+        images.isEmpty()
+            ? fallback
+            : images.get(ThreadLocalRandom.current().nextInt(images.size())));
   }
 
   private ImageDetails getImageDetails(ImageUri imageUri) {

@@ -17,6 +17,7 @@ import it.chalmers.gamma.app.apikey.domain.settings.*;
 import it.chalmers.gamma.app.common.*;
 import it.chalmers.gamma.app.group.domain.*;
 import it.chalmers.gamma.app.group.domain.GroupRepository.UnofficialPostNameChange;
+import it.chalmers.gamma.app.image.GroupImageQueries.Images;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
 import it.chalmers.gamma.app.post.domain.*;
@@ -286,6 +287,27 @@ class JdbcRepositoriesTest {
       assertTrue(outbox.next().isEmpty());
       assertEquals(1, outbox.expire());
     }
+  }
+
+  @Test
+  void groupImageQueriesDistinguishMissingGroupsDefaultsAndUploads() throws Exception {
+    var images = new JdbcGroupImages(db);
+    var parent = group.superGroup().id();
+    assertTrue(images.imagesOf(GroupId.generate()).isEmpty());
+    assertEquals(
+        new Images(Optional.empty(), Optional.empty()), images.imagesOf(group.id()).orElseThrow());
+    assertTrue(images.uploadsOf(parent).isEmpty());
+
+    var avatar = Optional.of(new ImageUri("portrait.png"));
+    var banner = Optional.of(new ImageUri("cover.jpg"));
+    groups.setAvatarUri(group.id(), avatar, g -> {});
+    groups.setBannerUri(group.id(), banner, g -> {});
+    assertEquals(new Images(avatar, banner), images.imagesOf(group.id()).orElseThrow());
+    assertEquals(List.of(new Images(avatar, banner)), images.uploadsOf(parent));
+    groups.setAvatarUri(group.id(), Optional.empty(), g -> {});
+    assertEquals(List.of(new Images(Optional.empty(), banner)), images.uploadsOf(parent));
+    groups.setBannerUri(group.id(), Optional.empty(), g -> {});
+    assertTrue(images.uploadsOf(parent).isEmpty());
   }
 
   @Test

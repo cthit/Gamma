@@ -293,7 +293,8 @@ class GroupImagesTest {
           }
         };
     ImageFacade imageFacade =
-        new ImageFacade(new AccessGuard(new AuthenticationExtractor(), null), images, groups, null);
+        new ImageFacade(
+            new AccessGuard(new AuthenticationExtractor(), null), images, groups, null, null);
     return new GroupsRpc(yearbook, groupFacade, null, null, imageFacade, DataSize.ofMegabytes(2));
   }
 
