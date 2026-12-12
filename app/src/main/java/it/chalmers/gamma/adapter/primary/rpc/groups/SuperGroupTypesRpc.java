@@ -30,7 +30,6 @@ public class SuperGroupTypesRpc implements SuperGroupTypesServiceRpc {
 
   @Override
   public ListSuperGroupTypesResponse listSuperGroupTypes(ListSuperGroupTypesRequest request) {
-    // Only admins manage types; the facade lets anyone signed in list them for the groups page.
     GroupsSupport.requireAdmin();
     return ListSuperGroupTypesResponse.newBuilder()
         .addAllTypes(SuperGroupsRpc.sortedTypes(this.superGroupFacade.getAllTypes()))
@@ -44,7 +43,6 @@ public class SuperGroupTypesRpc implements SuperGroupTypesServiceRpc {
     try {
       superGroups = this.superGroupFacade.getAllSuperGroupsByType(type);
     } catch (SuperGroupRepository.TypeNotFoundRuntimeException | IllegalArgumentException e) {
-      // IllegalArgumentException: not a valid type name, so no such type exists.
       throw RpcException.notFound("Super group type not found");
     }
     return GetSuperGroupTypeResponse.newBuilder()

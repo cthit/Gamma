@@ -6,10 +6,6 @@ import javax.crypto.KDF;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.HKDFParameterSpec;
 
-/**
- * Random secret that Gamma derives its encryption keys from. Each use derives its own key with
- * HKDF-SHA256 (RFC 5869) under a distinct purpose, so the keys are independent of each other.
- */
 public final class MasterSecret {
 
   public static final int BYTES = 32;
@@ -23,7 +19,6 @@ public final class MasterSecret {
     this.value = value.clone();
   }
 
-  /** Derives the AES-256 key for {@code purpose}, such as {@code "Gamma TOTP secret v1"}. */
   public SecretKey deriveAesKey(String purpose) {
     try {
       return KDF.getInstance("HKDF-SHA256")
@@ -33,9 +28,6 @@ public final class MasterSecret {
     }
   }
 
-  /**
-   * Derives the HMAC-SHA256 key for {@code purpose}, such as {@code "Gamma trusted browser v1"}.
-   */
   public SecretKey deriveHmacKey(String purpose) {
     try {
       return KDF.getInstance("HKDF-SHA256")
@@ -51,7 +43,6 @@ public final class MasterSecret {
   }
 
   private static HKDFParameterSpec spec(byte[] ikm, byte[] info, int length) {
-    // No salt: the input is already uniformly random, which RFC 5869 section 3.1 allows.
     return HKDFParameterSpec.ofExtract().addIKM(ikm).thenExpand(info, length);
   }
 

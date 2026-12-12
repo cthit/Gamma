@@ -7,10 +7,6 @@ import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import org.springframework.stereotype.Service;
 
-/**
- * Every setup starts without a password or passkey, so it is done once either exists. A done setup
- * changes nothing more, or a tab left open after it could replace what the user just set up.
- */
 @Service
 public class SignInSetupCompletion {
 

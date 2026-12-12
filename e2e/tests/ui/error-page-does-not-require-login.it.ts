@@ -17,7 +17,6 @@ test("given an anonymous user when an error occurs then the error is returned in
   );
   expect(htmlErrorResponse.status()).toBe(400);
   expect(htmlErrorResponse.headers()["location"]).toBeUndefined();
-  // The web interface shows the error that the page carries in its meta tags.
   const htmlErrorBody = await htmlErrorResponse.text();
   expect(htmlErrorBody).toContain(
     '<meta name="gamma-error-status" content="400">',

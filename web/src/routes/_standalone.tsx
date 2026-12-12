@@ -1,6 +1,5 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
-/** Pages without the navigation, such as signing in and registering. */
 export const Route = createFileRoute("/_standalone")({
   component: Standalone,
 });

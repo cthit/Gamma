@@ -44,8 +44,6 @@ export async function waitForLoginReady(
   timeoutMs = 30000,
 ): Promise<void> {
   const controller = new AbortController();
-  // Keep probe connections and TLS sessions scoped to this short-lived server.
-  // https.get speaks HTTP/1.1; browser requests still negotiate HTTP/2 normally.
   const agent = new Agent({
     rejectUnauthorized: false,
     keepAlive: false,
@@ -61,7 +59,6 @@ export async function waitForLoginReady(
     while (!controller.signal.aborted) {
       try {
         const html = await getContent(login, controller.signal, agent);
-        // The login form is rendered by the web interface's script, which is checked below.
         if (!/<div id=["']root["']/.test(html)) {
           throw new Error("/login did not serve the web interface");
         }
@@ -75,16 +72,14 @@ export async function waitForLoginReady(
         }
         if (assets.size === 0)
           throw new Error("/login did not include scripts or stylesheets");
-        // Use the assets the rendered page actually references, so the hashed
-        // file names of the build do not have to be duplicated in the test setup.
         for (const asset of assets)
           await getContent(new URL(asset), controller.signal, agent);
         return;
       } catch (error) {
         lastError = error;
-        await delay(100, undefined, { signal: controller.signal }).catch(() => {
-          // The time is up, which ends the loop.
-        });
+        await delay(100, undefined, { signal: controller.signal }).catch(
+          () => undefined,
+        );
       }
     }
     throw new Error(`Gamma login/assets were not ready within ${timeoutMs}ms`, {

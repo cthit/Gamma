@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MessageCard } from "@/components/signin/messages";
 
-/** After activating a cid. Whether the cid may register is never told. */
 export const Route = createFileRoute("/_standalone/email-sent")({
   component: EmailSent,
 });

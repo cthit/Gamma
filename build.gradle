@@ -28,7 +28,45 @@ subprojects {
     }
 }
 
-def applicationClasses = files(["application", "identity", "directory", "oauth-clients", "consent", "data-deletion"].collect {
+def contexts = [
+    identity: ["directory", "data-deletion"],
+    directory: [],
+    "oauth-clients": ["directory"],
+    consent: ["data-deletion"],
+    "data-deletion": []
+]
+
+def allowedDependencies = [core: [], application: ["core"], jdbc: ["core"]]
+contexts.each { name, peers ->
+    allowedDependencies[name] = ["core", "application", "jdbc"] + peers
+}
+
+def checkModules = tasks.register("checkModules") {
+    group = "verification"
+    def classpaths = allowedDependencies.keySet().collectEntries { name ->
+        def configurations = project(":$name").configurations
+        [name, [configurations.compileClasspath, configurations.runtimeClasspath]]
+    }
+    def runtime = project(":app").configurations.runtimeClasspath.incoming.resolutionResult
+    doLast {
+        classpaths.each { name, paths ->
+            paths.each { path ->
+                def peers = path.allDependencies.withType(ProjectDependency).collect { it.path.substring(1) }
+                def forbidden = peers - allowedDependencies[name]
+                if (forbidden) throw new GradleException("$name cannot depend on $forbidden")
+                if (name == "core" && !path.files.empty) throw new GradleException("core must depend only on the JDK")
+            }
+        }
+        def banned = ["org.hibernate.orm", "jakarta.persistence", "javax.persistence"]
+        def orm = runtime.allComponents.findAll {
+            it.moduleVersion?.group in banned || it.moduleVersion?.name in ["spring-data-jpa", "hibernate-core"]
+        }
+        if (orm) throw new GradleException("Unexpected ORM dependencies: $orm")
+    }
+}
+project(":app").tasks.named("check") { dependsOn checkModules }
+
+def applicationClasses = files((["application"] + contexts.keySet()).collect {
     project(":$it").sourceSets.main.output.classesDirs
 })
 project(":application").tasks.named("test", Test) {

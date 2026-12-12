@@ -75,7 +75,6 @@ class TotpAvailabilityTest {
                     throw new AssertionError(method.getName());
                   return admin;
                 });
-    // Any credential mutation would reach a null collaborator and fail the test.
     return new SignInMethodsFacade(
         new AccessGuard(new AuthenticationExtractor(), null),
         users,

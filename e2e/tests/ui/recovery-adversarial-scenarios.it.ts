@@ -45,7 +45,6 @@ async function finishSetup(page: Page) {
   await expect(page).toHaveURL(/\/login\?sign-in-ready/);
 }
 
-/** Goes on to confirming a new recovery key, and returns the key. */
 async function reachRecoveryKeyConfirmation(user: Page): Promise<string> {
   await user.getByRole("button", { name: "Create a recovery key" }).click();
   const key = (
@@ -81,7 +80,6 @@ for (const { stage, reach, shown } of [
       await startAdminRecovery(user, firstLink);
       const key = await reach(user);
       await expect(shown(user)).toBeVisible();
-      // Taken while the setup is still allowed.
       const csrf = await csrfToken(user.request, gamma.url);
       await logout(page);
       const newLink = await issueAdminRecoveryLink(page, gamma, "jhalpert");
@@ -205,7 +203,6 @@ test("recovery key rotation rejects the previous key and a second redemption rev
   await expect(
     page.getByRole("button", { name: "Create a recovery key" }),
   ).toBeVisible();
-  // Taken while the setup is still allowed.
   const csrf = await csrfToken(page.request, gamma.url);
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
@@ -261,7 +258,6 @@ async function signInAsAnotherAccount({
   await login(user, gamma.url, "pbeesly", "password1337", "Pam-Pam");
 }
 
-/** The account's own user can still confirm the change afterwards. */
 async function confirmAsTheUser({
   user,
   gamma,

@@ -18,7 +18,6 @@ import { toast } from "@/lib/toast";
 import { RouteError } from "@/components/route-error";
 
 export const Route = createFileRoute("/_app/users/$id/edit")({
-  // Not cached: editing a user needs a recent sign-in, which Gamma checks every time the form opens.
   loader: ({ params, ...load }) =>
     callFor(load, PeopleService.method.getUserForEdit, { id: params.id }),
   errorComponent: ({ error }) => <RouteError error={error} />,

@@ -38,7 +38,6 @@ export const Route = createFileRoute("/_app/types/$type")({
   errorComponent: TypeNotFound,
 });
 
-/** The super groups of a type. A type without any can be deleted. */
 function TypePage() {
   const { type } = Route.useParams();
   const { data } = useSuspenseQuery(superGroupTypeQuery(type));
@@ -49,7 +48,6 @@ function TypePage() {
   async function deleteType({ leadTo }: ActionContext) {
     await remove.mutateAsync({ type });
     await invalidateGroups(queryClient, "none");
-    // The page navigated to opens complete. An error is left for it to load again and show.
     await queryClient.query(superGroupTypesQuery()).catch(() => undefined);
     await leadTo(() => navigate({ to: "/types" }));
   }

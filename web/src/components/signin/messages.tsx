@@ -3,7 +3,6 @@ import { StepHeading } from "@/components/signin/parts";
 import { SignInCard } from "@/components/sign-in-card";
 import { Button } from "@/components/ui/button";
 
-/** A page that only tells something, such as that a link no longer works. */
 export function MessageCard({
   title,
   children,

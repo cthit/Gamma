@@ -17,10 +17,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
-/**
- * What the sign-in steps show. Who may call these is decided like for the steps' pages: only a
- * session that is at that step (see {@code RpcAccessRules}).
- */
 @Component
 public class SignInStepRpc implements SignInStepServiceRpc {
 
@@ -36,7 +32,6 @@ public class SignInStepRpc implements SignInStepServiceRpc {
   public GetEmailCodeStepResponse getEmailCodeStep(GetEmailCodeStepRequest request) {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     UserId userId = UserId.valueOf(authentication.getName());
-    // The page mailed the code when it was opened (see SignInPagesController).
     HttpSession session = RpcContext.request().getSession(false);
     Instant now = Instant.now();
     boolean sent =

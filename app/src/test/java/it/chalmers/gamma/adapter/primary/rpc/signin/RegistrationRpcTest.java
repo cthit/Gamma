@@ -166,7 +166,6 @@ class RegistrationRpcTest {
         .setAcceptUserAgreement(true);
   }
 
-  /** Registrations kept in memory, for one valid registration link. */
   private static final class Registrations extends UserCreationFacade {
 
     private final List<String> activated = new ArrayList<>();

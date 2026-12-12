@@ -22,16 +22,12 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.savedrequest.RequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
-/**
- * Checks the code mailed to accounts that sign in with a password and have no authenticator app.
- */
 public class EmailCodeAuthenticationFilter extends AbstractAuthenticationProcessingFilter {
 
   public static final String URL = "/login/email";
 
   public static final String RESEND_URL = URL + "/resend";
 
-  /** The checkbox that remembers the browser for {@link TrustedBrowsers#VALIDITY}. */
   public static final String REMEMBER_PARAMETER = "remember";
 
   private final SignInRequirements signInRequirements;
@@ -72,8 +68,6 @@ public class EmailCodeAuthenticationFilter extends AbstractAuthenticationProcess
     if (!SignInAuthorizationManagers.isUserSession(current)) {
       throw new BadCredentialsException("Sign in with a password first");
     }
-    // This filter runs before revoked sessions are signed out, and a password change resets the
-    // code limit, so a revoked session must not get to guess again.
     boolean revoked =
         this.signInRequirements
             .of(current.getName())
@@ -101,7 +95,6 @@ public class EmailCodeAuthenticationFilter extends AbstractAuthenticationProcess
       Authentication authResult)
       throws IOException, ServletException {
     LoginThrottlingFilter.uncount(request);
-    // A code works once.
     PendingEmailCode.clear(request.getSession(false));
     if (request.getParameter(REMEMBER_PARAMETER) != null) {
       authResult.getAuthorities().stream()

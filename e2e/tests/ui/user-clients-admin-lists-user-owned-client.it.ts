@@ -5,9 +5,6 @@ import { uniqueLabel } from "../../helpers/strings";
 import { articleByHeading, rowWithText } from "../../helpers/a11y";
 
 const jhalpertUserId = "bc605869-9a4d-46ec-8a29-d00819d4c195";
-// '#', '/' and '=' are valid in an email local part but must be
-// percent-encoded in a mailto: href (RFC 6068), otherwise the
-// recipient is cut short or misread.
 const ownerEmail = "jhalpert#e2e/x=y@example.org";
 const ownerMailto = "mailto:jhalpert%23e2e%2Fx%3Dy@example.org";
 

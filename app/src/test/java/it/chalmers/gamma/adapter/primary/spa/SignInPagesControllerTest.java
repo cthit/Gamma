@@ -15,7 +15,6 @@ class SignInPagesControllerTest {
               new SignInPagesController(null, null, null, null, null, null, null, new SpaShell()))
           .build();
 
-  /** The page tells that a recovery link without its token doesn't work, rather than a 400. */
   @Test
   void anAdminRecoveryLinkWithoutItsTokenIsAPage() throws Exception {
     for (String url : new String[] {"/admin-recovery", "/admin-recovery?token=abc"}) {

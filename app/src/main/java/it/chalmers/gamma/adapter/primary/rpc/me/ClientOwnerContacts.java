@@ -5,10 +5,6 @@ import it.chalmers.gamma.app.datadeletion.DeletionOverview;
 import it.chalmers.gamma.rpc.v1.ClientOwnerContact;
 import java.util.List;
 
-/**
- * The owners of clients made by other users that the signed in user has shared data with, and a
- * ready written email that asks them to delete it.
- */
 final class ClientOwnerContacts {
 
   private ClientOwnerContacts() {}

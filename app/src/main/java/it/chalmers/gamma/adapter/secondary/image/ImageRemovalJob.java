@@ -29,8 +29,6 @@ public class ImageRemovalJob {
   @Scheduled(fixedDelay = 10000, initialDelay = 1000)
   @Transactional
   public void removeQueuedImages() {
-    // Lock a bounded batch so multiple replicas safely share the queue. Missing files
-    // count as success, including a restart after unlink but before this transaction commits.
     for (String uri :
         jdbc.queryForList(
             "SELECT image_uri FROM g_image_removal WHERE retry_after <= CURRENT_TIMESTAMP ORDER BY retry_after LIMIT 100 FOR UPDATE SKIP LOCKED",
@@ -53,8 +51,6 @@ public class ImageRemovalJob {
 
   @Scheduled(fixedDelay = 3600000, initialDelay = 60000)
   public void queueLegacyOrphanImages() {
-    // Also discover files left by older releases or a failed upload transaction. A one-day
-    // grace period protects newly uploaded files whose database transaction is still pending.
     Instant before = Instant.now().minus(1, ChronoUnit.DAYS);
     try (var uploads = this.paths.uploadsBefore(before)) {
       uploads

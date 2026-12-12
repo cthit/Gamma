@@ -7,10 +7,6 @@ interface Passwords {
   confirmPassword: string;
 }
 
-/**
- * A new password and its confirmation. The account's cid goes along for password managers, to
- * save the password with.
- */
 export function NewPasswordFields({
   cid,
   values,

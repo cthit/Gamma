@@ -10,7 +10,6 @@ import { Field, FieldError, NativeForm } from "@/lib/forms";
 import { describePasskeyError, passkeysSupported, signInWithPasskey } from "@/lib/passkeys";
 import { loadNextPage } from "@/lib/rpc";
 
-/** Each message is a query parameter that Gamma redirects here with. */
 const messages = {
   error: {
     tone: "danger",
@@ -48,7 +47,6 @@ export const Route = createFileRoute("/_standalone/login/")({
 });
 
 function Login() {
-  // Gamma adds flags without values, such as ?error. Only their presence matters.
   const flags = useSearchFlags(flagNames);
   const [passkeyError, setPasskeyError] = useState<string>();
   const [signingIn, setSigningIn] = useState(false);
@@ -65,7 +63,6 @@ function Login() {
       setSigningIn(false);
       return;
     }
-    // Signed in: the sign-in stays done, whether the next page opens or not.
     await loadNextPage(next);
   }
 

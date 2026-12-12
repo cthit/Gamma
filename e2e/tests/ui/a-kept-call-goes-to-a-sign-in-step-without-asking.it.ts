@@ -6,15 +6,6 @@ import { articleByHeading, personWithText } from "../../helpers/a11y";
 import { adminCredentials } from "../../helpers/gamma";
 import { redirectAnswer } from "../../helpers/rpc";
 
-// While a call runs whose answer is shown once, such as resetting how a user signs in, the page
-// keeps the user on it, and asks before it is closed. But Gamma answers a call that needs a sign-in
-// step, such as confirming an old sign-in, or a new CSRF token, before it does anything: nothing was
-// made, and the page goes to the step without asking, and without being stuck should it stay.
-
-/**
- * The types of the dialogs that the page opens from now on. Confirms are accepted; anything else,
- * such as a beforeunload dialog that asks before leaving, is dismissed, as a user who stays would.
- */
 function dialogsOf(page: Page): string[] {
   const types: string[] = [];
   page.on("dialog", (dialog: Dialog) => {
@@ -42,8 +33,6 @@ test("resetting a user's sign-in with an old sign-in goes to the confirm step wi
   gamma,
 }) => {
   await openJimAsAdmin(page, gamma);
-  // Gamma answers as it does when the admin's sign-in is no longer recent: with the step that
-  // confirms it, before it resets anything.
   await page.route(
     "**/rpc/gamma.web.v1.PeopleService/ResetSignIn",
     (route) =>
@@ -66,8 +55,6 @@ test("resetting a user's sign-in with a token that is no longer the session's lo
 }) => {
   await openJimAsAdmin(page, gamma);
   const path = new URL(page.url()).pathname;
-  // The call sends a token that is not the session's: Gamma answers that the page must be loaded
-  // again for a new one, before it resets anything.
   await page.route(
     "**/rpc/gamma.web.v1.PeopleService/ResetSignIn",
     (route) =>
@@ -90,7 +77,6 @@ test("resetting a user's sign-in with a token that is no longer the session's lo
   );
   await expect(reset).toBeEnabled();
   expect(dialogs).toEqual([]);
-  // Nothing was reset, and the page works: links lead elsewhere.
   await expect(
     articleByHeading(page, "How the user signs in").getByRole("code"),
   ).toHaveCount(0);

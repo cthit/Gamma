@@ -70,7 +70,6 @@ class AdminRpcsTest {
   private final UUID other = UUID.randomUUID();
   private final List<String> calls = new ArrayList<>();
 
-  /** Answers of the fake repositories, by method name. Anything else fails the test. */
   private final Map<String, Answer> answers = new HashMap<>();
 
   @AfterEach
@@ -159,7 +158,6 @@ class AdminRpcsTest {
                 .addUserIds(this.me.toString())
                 .addUserIds(this.me.toString())
                 .addUserIds(third.toString())
-                // In any order, and more than once.
                 .addLoadedUserIds(this.other.toString())
                 .addLoadedUserIds(this.me.toString())
                 .addLoadedUserIds(this.other.toString())
@@ -172,7 +170,6 @@ class AdminRpcsTest {
   void savingAdminsThatSomeoneElseChangedMeanwhileChangesNothing() {
     signIn(true);
     UUID third = UUID.randomUUID();
-    // Someone else made other an admin after the page was loaded with only me.
     this.answers.put("getAll", args -> List.of(new UserId(this.me), new UserId(this.other)));
     this.answers.put("lockAdminChanges", args -> null);
     this.answers.put("countUsableAdmins", args -> 1L);
@@ -193,7 +190,6 @@ class AdminRpcsTest {
     assertEquals(RpcCode.ABORTED, error.code());
     assertEquals(AdminRpc.CHANGED_MEANWHILE, error.getMessage());
     assertEquals(false, this.calls.contains("setAdmin"));
-    // The admins are read once no other change of them can commit any more.
     assertTrue(this.calls.indexOf("lockAdminChanges") < this.calls.indexOf("getAll"));
   }
 
@@ -275,7 +271,6 @@ class AdminRpcsTest {
   @Test
   void savingGdprTrainedThatSomeoneElseChangedMeanwhileChangesNothing() {
     signIn(true);
-    // Someone else took other off after the page was loaded with both.
     this.answers.put("lockChanges", args -> null);
     this.answers.put("getAll", args -> List.of(new UserId(this.me)));
 

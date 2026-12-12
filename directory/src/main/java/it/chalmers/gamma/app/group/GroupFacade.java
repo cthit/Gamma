@@ -4,7 +4,6 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.PrettyName;
-import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.group.domain.*;
 import it.chalmers.gamma.app.post.domain.PostId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
@@ -72,19 +71,6 @@ public class GroupFacade {
     }
   }
 
-  /**
-   * Changes the unofficial names of a user's posts in a group, all or nothing. Each name is only
-   * changed while it is still the name it is changed from, the one the user started from: when
-   * someone else has changed it since, nothing is changed, so that their change isn't undone
-   * unseen. Only these memberships are written: the group as the signed in user sees it can leave
-   * out members, such as locked users, and saving it whole would remove them.
-   *
-   * @return the group's version after the change, or empty when there was nothing to change
-   * @throws GroupNotFoundRuntimeException when there is no such group
-   * @throws PostNotFoundRuntimeException when the user doesn't hold one of the posts in the group
-   * @throws StaleDomainObjectException when one of the names is no longer the name it is changed
-   *     from
-   */
   @Transactional
   public OptionalInt changeUnofficialPostNames(
       UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {
@@ -108,10 +94,6 @@ public class GroupFacade {
     }
   }
 
-  /**
-   * A new unofficial name for one of a user's posts, null for none, and the name it is changed
-   * from: empty for none.
-   */
   public record UnofficialPostNameChange(UUID postId, String from, String to) {}
 
   @Transactional

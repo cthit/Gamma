@@ -43,7 +43,6 @@ function PersonError({ error }: { error: unknown }) {
   return <RouteError error={error} />;
 }
 
-/** A group, at its place on its super group's page. */
 function groupLink(superGroupId: string, groupId: string) {
   return linkOptions({
     to: "/super-groups/$id",
@@ -83,9 +82,7 @@ function Person() {
     >
       {admin ? (
         <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2 has-[form]:grid-cols-1 xl:has-[form]:grid-cols-1">
-          {/* The account's details for admins, or the form that edits them. */}
           <Outlet />
-          {/* Keyed, so that one user's recovery link is never shown on another's page. */}
           <SignInMethodsCard key={person.id} userId={person.id} />
         </div>
       ) : (

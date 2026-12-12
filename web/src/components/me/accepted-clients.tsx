@@ -13,7 +13,6 @@ import { TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { AcceptedClientsService, type AcceptedClient } from "@/gen/gamma/web/v1/me_pb";
 import { acceptedClientsQuery, accountDeletionQuery } from "./queries";
 
-/** The clients you have agreed to share your data with, and retracting that. */
 export function AcceptedClients() {
   const { acceptedClients, withdrawnContacts, clientOwners } = useSuspenseQuery(
     AcceptedClientsService.method.getAcceptedClients,
@@ -106,7 +105,6 @@ export function AcceptedClients() {
   );
 }
 
-/** Approvals, reminders and what deleting the account involves all change together. */
 function useRefresh() {
   const queryClient = useQueryClient();
   return () =>

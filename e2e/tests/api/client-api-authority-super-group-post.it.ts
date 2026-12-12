@@ -8,9 +8,7 @@ import { articleByHeading } from "../../helpers/a11y";
 const PRIT_ID = "b3bcbbcc-0b93-4c41-a3c7-1792448c6fc1";
 const CHAIRMAN_ID = "7bb1db15-730d-4864-bfc3-99abe7c0ccf8";
 const TREASURER_ID = "844067b3-e95d-4a28-a586-7388f155b8fb";
-// Chairman of P.R.I.T., treasurer of styrIT.
 const JHALPERT_ID = "bc605869-9a4d-46ec-8a29-d00819d4c195";
-// Treasurer of P.R.I.T.
 const PBEESLY_ID = "ec8987d7-4087-461d-bed5-9365086b6e3b";
 
 test("an authority given to a post in a super group only applies to the members holding that post there", async ({

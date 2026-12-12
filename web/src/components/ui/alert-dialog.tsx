@@ -37,7 +37,6 @@ function AlertDialogOverlay({
   );
 }
 
-/** An alert dialog's content. While a form in it saves (see RpcForm), Escape doesn't close it. */
 function AlertDialogContent({
   className,
   size = "default",

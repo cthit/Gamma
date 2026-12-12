@@ -51,7 +51,6 @@ test("a session that has only given the password gets no passkey registration op
   });
   expect(confirm.status()).toBe(302);
   expect(confirm.headers()["location"]).toContain("/login/totp");
-  // Nor does the confirm step's data: the call is sent to the code step instead.
   const methods = await rpc(
     page,
     gamma.url,
@@ -59,13 +58,11 @@ test("a session that has only given the password gets no passkey registration op
   );
   expect(await rpcErrorCode(methods)).toBe("unauthenticated");
   expect(await methods.text()).not.toContain("hasPassword");
-  // Nor does it get the account from the session, which every page asks for.
   const session = await rpc(page, gamma.url, "SessionService/GetSession");
   expect(session.ok()).toBe(true);
   expect(await session.text()).not.toContain("jhalpert");
   expect(((await session.json()) as { user?: unknown }).user).toBeUndefined();
 
-  // Once the code is given, the same session gets registration options.
   await page
     .getByLabel("Six digit code", { exact: true })
     .fill(totpCode(secret, Math.max(setupStep, currentTimeStep()) + 1));

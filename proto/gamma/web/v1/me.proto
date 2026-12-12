@@ -5,23 +5,16 @@ package gamma.web.v1;
 option java_multiple_files = true;
 option java_package = "it.chalmers.gamma.rpc.v1";
 
-// Home: the signed in user's profile, groups and account, and confirming a new email.
 service MeService {
   rpc GetMe(GetMeRequest) returns (GetMeResponse);
   rpc UpdateMe(UpdateMeRequest) returns (UpdateMeResponse);
   rpc SetAvatar(SetAvatarRequest) returns (SetAvatarResponse);
   rpc RemoveAvatar(RemoveAvatarRequest) returns (RemoveAvatarResponse);
-  // Asks for the sign-in step that changing the password needs, before the form is shown.
   rpc PrepareChangePassword(PrepareChangePasswordRequest) returns (PrepareChangePasswordResponse);
-  // Ends the session when the password was changed. Sign in again with the new password.
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
-  // Asks for the sign-in step that changing the email needs, before the form is shown.
   rpc PrepareEmailChange(PrepareEmailChangeRequest) returns (PrepareEmailChangeResponse);
-  // Mails a confirmation link to the new email. The email changes once the link is opened.
   rpc RequestEmailChange(RequestEmailChangeRequest) returns (RequestEmailChangeResponse);
-  // The email that a confirmation link changes to, if the link is valid for the signed in user.
   rpc GetEmailChange(GetEmailChangeRequest) returns (GetEmailChangeResponse);
-  // Fails with failed_precondition and a message for the user when the email can't be changed.
   rpc ConfirmEmailChange(ConfirmEmailChangeRequest) returns (ConfirmEmailChangeResponse);
 }
 
@@ -35,21 +28,16 @@ message GetMeResponse {
   string cid = 5;
   string email = 6;
   int32 acceptance_year = 7;
-  // "SV" or "EN".
   string language = 8;
   bool admin = 9;
   bool gdpr_trained = 10;
-  // An admin recovered the account or changed its email, and the user hasn't verified it since.
   bool recovery_email_unverified = 11;
-  // Whether an avatar was uploaded, rather than the default one being shown.
   bool has_avatar = 12;
-  // Newest group first.
   repeated MyMembership memberships = 13;
 }
 
 message MyMembership {
   string group_id = 1;
-  // Such as "digIT 25".
   string group_name = 2;
   string super_group_id = 3;
   bool alumni = 4;
@@ -57,8 +45,6 @@ message MyMembership {
   string post_id = 6;
   string post_name = 7;
   string own_post_name = 8;
-  // The group's version (Group.version), so that a page can tell whether a change answered with the
-  // version it made is newer than the membership it shows.
   int32 group_version = 9;
 }
 
@@ -66,14 +52,12 @@ message UpdateMeRequest {
   string nick = 1;
   string first_name = 2;
   string last_name = 3;
-  // "SV" or "EN".
   string language = 4;
 }
 
 message UpdateMeResponse {}
 
 message SetAvatarRequest {
-  // A JPEG, PNG or GIF file. Its type is read from its content.
   bytes image = 1;
 }
 
@@ -105,7 +89,6 @@ message PrepareEmailChangeResponse {}
 
 message RequestEmailChangeRequest {
   string new_email = 1;
-  // Not needed for accounts without a password, which confirm the sign-in with a passkey instead.
   string current_password = 2 [debug_redact = true];
 }
 
@@ -128,8 +111,6 @@ message ConfirmEmailChangeResponse {
   string new_email = 1;
 }
 
-// The clients the signed in user has approved, and reminders to contact the owners of those they
-// have withdrawn approval of.
 service AcceptedClientsService {
   rpc GetAcceptedClients(GetAcceptedClientsRequest) returns (GetAcceptedClientsResponse);
   rpc RetractApproval(RetractApprovalRequest) returns (RetractApprovalResponse);
@@ -150,12 +131,10 @@ message AcceptedClient {
   string description = 3;
 }
 
-// The owner of clients made by other users, to ask to delete the user's data.
 message ClientOwnerContact {
   string name = 1;
   string email = 2;
   repeated string clients = 3;
-  // A mailto: link with a ready written request.
   string mailto = 4;
 }
 
@@ -171,10 +150,8 @@ message DismissContactReminderRequest {
 
 message DismissContactReminderResponse {}
 
-// Deleting the signed in user's account.
 service AccountDeletionService {
   rpc GetAccountDeletion(GetAccountDeletionRequest) returns (GetAccountDeletionResponse);
-  // Deletes the account and ends the session.
   rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
 }
 
@@ -188,9 +165,7 @@ message GetAccountDeletionResponse {
 }
 
 message DeleteAccountRequest {
-  // Not needed for accounts without a password, which confirm the sign-in with a passkey instead.
   string password = 1 [debug_redact = true];
-  // Required when the user owns clients.
   bool client_data_deleted = 2;
 }
 

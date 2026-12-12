@@ -45,8 +45,6 @@ public class SessionRpc implements SessionServiceRpc {
             .setImageUploadLimitBytes(this.maxImageSize.toBytes())
             .setImageUploadLimitText(this.maxImageSize.toMegabytes() + "MB");
 
-    // Set by Spring Security's CsrfFilter for every request. The token is masked differently each
-    // time, so that it can't be guessed from compressed responses (BREACH).
     if (RpcContext.request().getAttribute(CsrfToken.class.getName()) instanceof CsrfToken csrf) {
       session.setCsrfToken(csrf.getToken());
     }

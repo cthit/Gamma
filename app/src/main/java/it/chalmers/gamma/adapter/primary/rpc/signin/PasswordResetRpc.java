@@ -23,12 +23,6 @@ import java.util.Locale;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
-/**
- * Resetting a forgotten password with a link mailed to the account. Setting up a passkey with the
- * link instead starts a sign-in setup session, so the page posts that to Gamma itself (see {@code
- * SignInPagesController}). Only without signing in (see {@code RpcAccessRules}), and the facade
- * checks that too.
- */
 @Component
 public class PasswordResetRpc implements PasswordResetServiceRpc {
 
@@ -41,7 +35,6 @@ public class PasswordResetRpc implements PasswordResetServiceRpc {
     this.trustedBrowsers = trustedBrowsers;
   }
 
-  /** A cid or an email. */
   static final class IdentifierValidator implements Validator<String> {
 
     @Override
@@ -54,7 +47,6 @@ public class PasswordResetRpc implements PasswordResetServiceRpc {
     }
   }
 
-  /** Mails a link when the account exists, without telling whether it does. */
   @Override
   public RequestPasswordResetResponse requestPasswordReset(RequestPasswordResetRequest request) {
     String cidOrEmail = request.getCidOrEmail().toLowerCase(Locale.ROOT);
@@ -80,8 +72,6 @@ public class PasswordResetRpc implements PasswordResetServiceRpc {
       UserResetPasswordFacade.PasswordReset reset =
           this.userResetPasswordFacade.finishResetPasswordProcess(
               request.getToken(), request.getPassword(), request.getConfirmPassword());
-      // The link was mailed to the account, so this browser has just confirmed the email, like
-      // entering a sign-in code does.
       if (request.getRemember()) {
         this.trustedBrowsers.trust(
             RpcContext.request(), RpcContext.response(), reset.userId(), reset.emailConfirmedAt());

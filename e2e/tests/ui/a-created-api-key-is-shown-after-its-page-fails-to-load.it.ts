@@ -5,10 +5,6 @@ import { readApiKeyCredentials } from "../../helpers/api-keys";
 import { adminCredentials } from "../../helpers/gamma";
 import { uniqueLabel } from "../../helpers/strings";
 
-// A new api key's token is shown once, on the page of the key that creating it opens. Should that
-// page fail to load, such as when Gamma can't be reached for a moment, the key exists all the same:
-// its token is kept while the user stays, and the error offers to load the page again to show it.
-
 test("a new api key's token is shown once its page loads after failing", async ({
   page,
   gamma,
@@ -22,7 +18,6 @@ test("a new api key's token is shown once its page loads after failing", async (
   await page.getByLabel("Swedish description", { exact: true }).fill("E2E");
   await page.getByLabel("English description", { exact: true }).fill("E2E");
 
-  // The key's page fails to load once, right after the key is created.
   await page.route(
     "**/rpc/gamma.web.v1.ApiKeysService/GetApiKey",
     (route) =>
@@ -49,7 +44,6 @@ test("a new api key's token is shown once its page loads after failing", async (
   expect(apiKeyToken).not.toBe("");
   expect(page.url()).toContain(apiKeyId);
 
-  // Shown once: not once the page is left and opened again.
   await page
     .getByRole("link", { name: "Api keys", exact: true })
     .first()
@@ -76,7 +70,6 @@ test("a new api key's token is forgotten, and the admin told, when its page fail
   await page.getByLabel("Swedish description", { exact: true }).fill("E2E");
   await page.getByLabel("English description", { exact: true }).fill("E2E");
 
-  // The key's page is refused, right after the key is created: loading it again would be too.
   await page.route(
     "**/rpc/gamma.web.v1.ApiKeysService/GetApiKey",
     (route) =>
@@ -104,7 +97,6 @@ test("a new api key's token is forgotten, and the admin told, when its page fail
     }),
   ).toBeVisible();
 
-  // Forgotten: loading the page now shows the key without its token.
   await page.reload();
   await expect(page.getByText("Api key details")).toBeVisible();
   await expect(articleByHeading(page, "Credentials")).toHaveCount(0);
@@ -123,8 +115,6 @@ test("a new api key's token is forgotten, and the admin told, when its page is n
   await page.getByLabel("Swedish description", { exact: true }).fill("E2E");
   await page.getByLabel("English description", { exact: true }).fill("E2E");
 
-  // The new key is gone by the time its page loads, as when it was deleted meanwhile: the page of
-  // an api key shows "not found" itself, not with the error of a page.
   await page.route(
     "**/rpc/gamma.web.v1.ApiKeysService/GetApiKey",
     (route) =>
@@ -152,7 +142,6 @@ test("a new api key's token is forgotten, and the admin told, when its page is n
     }),
   ).toBeVisible();
 
-  // Forgotten: loading the page again shows the key without its token.
   await page.reload();
   await expect(page.getByText("Api key details")).toBeVisible();
   await expect(articleByHeading(page, "Credentials")).toHaveCount(0);

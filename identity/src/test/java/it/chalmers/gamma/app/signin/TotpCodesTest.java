@@ -12,7 +12,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class TotpCodesTest {
 
-  // RFC 6238 Appendix B's SHA-1 secret, with its codes truncated to Gamma's six digits.
   private static final TotpSecret SECRET = new TotpSecret("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
 
   @ParameterizedTest

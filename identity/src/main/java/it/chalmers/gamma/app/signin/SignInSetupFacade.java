@@ -77,11 +77,6 @@ public class SignInSetupFacade {
         needsRecoveryKey);
   }
 
-  /**
-   * Sets the password of the user setting up how they sign in.
-   *
-   * @return why they set up how they sign in, as the setup that set the password says
-   */
   @Transactional
   public Reason setPassword(String newPassword, String confirmPassword)
       throws PasswordsDontMatchException, SetupDoneException, RecoveryKeyFirstException {

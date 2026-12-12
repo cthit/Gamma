@@ -5,10 +5,8 @@ import type { GroupMember } from "@/gen/gamma/web/v1/groups_pb";
 import { groupAvatarUrl } from "@/lib/images";
 import { cn } from "@/lib/utils";
 
-/** Groups of the past (alumni) are shown faded. */
 export const fadedImage = "grayscale-[0.85] sepia-[0.3] contrast-[0.95]";
 
-/** A group's banner, as wide as its column. */
 export function GroupBanner({
   groupId,
   bannerVersion,
@@ -36,7 +34,6 @@ export function GroupBanner({
   );
 }
 
-/** A group's round avatar. `size` is in pixels. */
 export function GroupAvatar({
   groupId,
   avatarVersion,
@@ -72,7 +69,6 @@ export function GroupAvatar({
   );
 }
 
-/** The people of a group: their faces, nicks, names, posts and unofficial post names. */
 export function MemberGrid({
   members,
   labelledBy,

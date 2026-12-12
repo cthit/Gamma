@@ -77,10 +77,6 @@ class SessionStorageConfigTest {
     assertNotNull(token.getDetails());
   }
 
-  /**
-   * Like spring-boot-devtools, which loads Gamma's classes again with a class loader of its own,
-   * while the libraries stay with the default one.
-   */
   private static final class GammaClassesAgain extends URLClassLoader {
 
     GammaClassesAgain() {
@@ -113,7 +109,6 @@ class SessionStorageConfigTest {
     try (GammaClassesAgain gamma = new GammaClassesAgain()) {
       Class<?> config = gamma.loadClass(SessionStorageConfig.class.getName());
       Method bean = config.getDeclaredMethod("springSessionDefaultRedisSerializer");
-      // The bean method is package private, and this class is in another class loader's package.
       bean.setAccessible(true);
       @SuppressWarnings("unchecked")
       RedisSerializer<Object> serializer =

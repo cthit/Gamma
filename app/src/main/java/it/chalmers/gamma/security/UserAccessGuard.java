@@ -49,8 +49,6 @@ public class UserAccessGuard implements ProfileVisibility {
       return userAuthentication.gammaUser().id().equals(userId);
     }
 
-    // The sign-in steps read the account that is signing in, such as where to mail its code. Only
-    // that account: a session that is still signing in sees no one else.
     if (AuthenticationExtractor.getAuthentication() instanceof SigningInAuthentication signingIn) {
       return signingIn.gammaUser().id().equals(userId);
     }
@@ -93,26 +91,18 @@ public class UserAccessGuard implements ProfileVisibility {
       return false;
     }
 
-    // Always access to yourself
     if (isMe(userId)) {
       return true;
     }
 
-    /*
-     * If the user is locked then nothing should be returned
-     * unless if and only if the signed-in user is an admin,
-     * or if we are using an API with extended access.
-     */
     if (userLocked) {
       return isAdmin() || isApiKeyWithExtendedAccess();
     }
 
-    // If one user is trying to access another user, then approve
     if (isInternalAuthenticated()) {
       return true;
     }
 
-    // If a client is trying to access a user that have approved the client, then approve
     if (haveAcceptedClient(userId)) {
       return true;
     }
@@ -121,14 +111,12 @@ public class UserAccessGuard implements ProfileVisibility {
       return true;
     }
 
-    // If it's a local runner, then approve
     if (isLocalRunnerAuthenticated()) {
       return true;
     }
 
     LOGGER.debug("tried to access the user: {}; ", userId);
 
-    // Return false by default
     return false;
   }
 
@@ -140,7 +128,6 @@ public class UserAccessGuard implements ProfileVisibility {
     return SecurityContextHolder.getContext().getAuthentication() instanceof BootstrapAuthenticated;
   }
 
-  // If the client tries to access a user that have not accepted the client, then return null.
   private boolean haveAcceptedClient(UserId userId) {
     if (AuthenticationExtractor.getAuthentication()
         instanceof ApiAuthentication apiAuthenticationPrincipal) {
@@ -173,7 +160,6 @@ public class UserAccessGuard implements ProfileVisibility {
     return false;
   }
 
-  /** Api Key with type INFO or ACCOUNT_SCAFFOLD have access to user information. */
   private boolean isApiKeyWithAccess() {
     if (AuthenticationExtractor.getAuthentication()
         instanceof ApiAuthentication apiAuthenticationPrincipal) {

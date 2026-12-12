@@ -19,11 +19,6 @@ public record ImageUri(String value) implements Serializable {
     }
   }
 
-  /**
-   * A short token that identifies this image. Every upload is stored under a new uri, so the token
-   * changes whenever a new image is uploaded. It is used in image urls (as {@code ?v=}) and as the
-   * ETag of image responses so that browsers and caches never serve a stale image.
-   */
   public String version() {
     try {
       byte[] hash =

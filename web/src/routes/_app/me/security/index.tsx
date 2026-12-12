@@ -28,7 +28,6 @@ import {
 import { BusyScope } from "@/lib/busy-scope";
 import { loadNextPage } from "@/lib/rpc";
 
-/** Messages that the steps of this page come back with, as ?done=... and ?error=... */
 const doneMessages: Record<string, string> = {
   "passkey-added": "The passkey was added. You sign in with passkeys only.",
   "passkey-removed": "The passkey was removed.",
@@ -99,7 +98,6 @@ function Security() {
         </article>
       ) : null}
 
-      {/* Each card is a busy scope: its actions are done one at a time (see lib/busy.ts). */}
       <SettingsSections>
         <BusyScope>
           <Passkeys methods={methods} />
@@ -141,8 +139,6 @@ function Passkeys({ methods }: Methods) {
     : methods.hasPassword
       ? "Your password"
       : undefined;
-  // Adding a passkey can end this sign-in, which then asks for the new passkey before the page
-  // shows again. A full page load keeps the message through that.
   const adder = useAddPasskey(() => loadNextPage("/me/security?done=passkey-added"));
 
   return (
@@ -161,7 +157,6 @@ function Passkeys({ methods }: Methods) {
             <TableRow>
               <TableHead>Name</TableHead>
               <TableHead>Added</TableHead>
-              {/* On phones it is shown under the name, so that the row fits. */}
               <TableHead className="hidden sm:table-cell">Last used</TableHead>
               <TableHead>
                 <span className="sr-only">Actions</span>
@@ -225,7 +220,6 @@ function PasskeyRow({ passkey, only, admin }: { passkey: Passkey; only: boolean;
       </TableCell>
       <TableCell className="text-right">
         {only && !admin ? (
-          // Users who aren't admins choose a password to sign in with instead.
           <Button variant="destructive" size="sm" asChild>
             <Link to="/me/security/passkeys/replace-with-password">Remove</Link>
           </Button>
@@ -415,7 +409,6 @@ function RecoveryKey({ methods }: Methods) {
   );
 }
 
-/** Whether a way of signing in is on, under its title. */
 function Status({ on }: { on: boolean }) {
   return (
     <div>

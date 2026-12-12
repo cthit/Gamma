@@ -22,7 +22,6 @@ import { useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-/** Every group you have been in, newest first, with your own name for each post. */
 export function Memberships({ me }: { me: GetMeResponse }) {
   const list = useDirectoryList(me.memberships.length, "posts");
   return (
@@ -89,20 +88,11 @@ function Membership({ membership, hidden }: { membership: MyMembership; hidden: 
   );
 }
 
-/**
- * Your own name for a post reads as text until you point at it or edit it. Save sits inside the
- * field while you edit, and is hidden otherwise.
- */
 function OwnPostName({ membership }: { membership: MyMembership }) {
   const queryClient = useQueryClient();
   const userId = useMe().id;
   const { dataUpdatedAt } = useSuspenseQuery(meQuery());
-  // What the member typed, and the saved name they started from: the name they saw. Loading home
-  // again, such as when the window gets the focus back, changes neither, so a save never sends a
-  // name they didn't see as the one they changed. Without a draft the field shows the saved name.
   const [draft, setDraft] = useState<{ name: string; from: string }>();
-  // The name the last save made, shown until home shows it or something newer: home may not have
-  // taken the answer, such as when it holds the group from before another change.
   const lastSaves = useSavedChanges<string>({
     version: membership.groupVersion,
     dataUpdatedAt,
@@ -111,7 +101,6 @@ function OwnPostName({ membership }: { membership: MyMembership }) {
   const label = `Your own name for ${membership.postName} in ${membership.groupName}`;
   const errorId = `own-post-name-${membership.groupId}-${membership.postId}-error`;
 
-  // The same call as the group's page makes, for this one post.
   const save = useMutation(GroupsService.method.updateMyPostNames, {
     meta: fieldFailuresShownInPlace,
   });
@@ -119,28 +108,22 @@ function OwnPostName({ membership }: { membership: MyMembership }) {
     "posts[0].unofficialPostName"
   ];
 
-  /** Saves the name, and shows it here and on the group's page. */
   async function submit() {
     const sent = draft?.name ?? savedName;
     const from = draft?.from ?? savedName;
     const { unofficialPostNames, groupVersion } = await save.mutateAsync({
       groupId: membership.groupId,
-      // Gamma saves nothing when someone else changed it since.
       posts: [
         { postId: membership.postId, unofficialPostName: sent, loadedUnofficialPostName: from },
       ],
     });
-    // As saved, trimmed, which the next save changes from.
     const ownPostName = unofficialPostNames[0] ?? "";
-    // Shown at once, here and on the group's page, when they show the group the save changed.
     const { saved, loaded } = showSavedPostNames(queryClient, {
       groupId: membership.groupId,
       userId,
       names: new Map([[membership.postId, ownPostName]]),
       groupVersion,
     });
-    // The field shows the name just saved, and the next save changes from it, until home shows it
-    // or something newer, also when home doesn't load again.
     lastSaves.record(ownPostName, saved);
     setDraft(undefined);
     toast.success(`Saved your own name for ${membership.postName}`);
@@ -166,7 +149,6 @@ function OwnPostName({ membership }: { membership: MyMembership }) {
           value={draft?.name ?? savedName}
           onChange={(event) => {
             const name = event.currentTarget.value;
-            // The saved name when the member started typing.
             setDraft((current) => ({ name, from: current?.from ?? savedName }));
           }}
           aria-label={label}

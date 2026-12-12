@@ -68,7 +68,6 @@ test("client API exposes the super groups and approving users of the calling cli
 
   const authorityUrl = `${gamma.url}/api/client/v1/authorities/booking`;
 
-  // Like the users endpoint, only users who approved the client are visible.
   const beforeApproval = await request.get(authorityUrl, ownerOptions);
   expect(beforeApproval.status()).toBe(200);
   expect(await beforeApproval.json()).toEqual({
@@ -94,7 +93,6 @@ test("client API exposes the super groups and approving users of the calling cli
     users: [JHALPERT],
   });
 
-  // Unknown and invalid names, and another client's authority, are all not found.
   for (const [name, options] of [
     ["missing", ownerOptions],
     ["Not-Valid", ownerOptions],

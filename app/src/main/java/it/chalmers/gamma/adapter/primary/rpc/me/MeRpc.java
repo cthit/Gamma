@@ -54,17 +54,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 
-/**
- * Home: the signed in user's profile, groups and account. Who may call each method is decided in
- * {@code RpcAccessRules.me}, the same as the old pages: changing the password needs a recent
- * sign-in, and changing the email a recent one for accounts without a password.
- */
 @Component
 public class MeRpc implements MeServiceRpc {
 
   private static final String CONFIRM_SIGN_IN = "/login/confirm";
 
-  /** Newest group first, by the year it is for, then by when it was made. */
   private static final Comparator<Membership> NEWEST_FIRST =
       Comparator.comparingInt((Membership membership) ->
               GroupYears.yearOf(membership.group().yearStart(), membership.group().createdAt()))
@@ -172,7 +166,6 @@ public class MeRpc implements MeServiceRpc {
     } catch (ImageService.ImageCouldNotBeSavedException e) {
       throw avatarFailed();
     }
-    // The avatar the change set, never read again: another change may have come since.
     return SetAvatarResponse.newBuilder().setAvatarVersion(avatarVersion).build();
   }
 
@@ -197,7 +190,6 @@ public class MeRpc implements MeServiceRpc {
 
   @Override
   public PrepareChangePasswordResponse prepareChangePassword(PrepareChangePasswordRequest request) {
-    // The sign-in that this needs was checked by its access rule.
     return PrepareChangePasswordResponse.getDefaultInstance();
   }
 
@@ -225,14 +217,12 @@ public class MeRpc implements MeServiceRpc {
       throw RpcException.invalidField("currentPassword", "Passwords not correct");
     }
 
-    // Every session of the user was revoked, this one included.
     this.currentSignIn.end(RpcContext.request(), RpcContext.response());
     return ChangePasswordResponse.getDefaultInstance();
   }
 
   @Override
   public PrepareEmailChangeResponse prepareEmailChange(PrepareEmailChangeRequest request) {
-    // The sign-in that this needs was checked by its access rule.
     return PrepareEmailChangeResponse.getDefaultInstance();
   }
 
@@ -258,7 +248,6 @@ public class MeRpc implements MeServiceRpc {
     return RequestEmailChangeResponse.getDefaultInstance();
   }
 
-  /** Confirming the sign-in again, then back to the page that the call was made from. */
   static RpcException confirmSignIn() {
     return RpcException.redirect(PageRedirects.stepForRpc(RpcContext.request(), CONFIRM_SIGN_IN));
   }
@@ -289,7 +278,6 @@ public class MeRpc implements MeServiceRpc {
     }
   }
 
-  /** Only called by signed in users, as every method needs a sign-in (see RpcAccessRules). */
   static UUID signedInUserId() {
     if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn) {
       return signedIn.userId().value();

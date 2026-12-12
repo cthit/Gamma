@@ -25,7 +25,6 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-10 px-4 has-[>svg]:px-3.5",
-        // Small buttons are 40px high on touch screens too.
         xs: "h-10 gap-1 px-2.5 text-xs sm:h-7 sm:px-2 has-[>svg]:px-2 [&_svg:not([class*='size-'])]:size-3.5",
         sm: "h-10 gap-1.5 px-3 sm:h-8 has-[>svg]:px-2.5",
         lg: "h-11 px-6 has-[>svg]:px-4",
@@ -54,9 +53,6 @@ function Button({
     asChild?: boolean;
   }) {
   const Comp = asChild ? Slot.Root : "button";
-  // The fieldset of a busy scope (lib/busy-scope.tsx) disables its buttons while one of its
-  // actions runs, but not a link, such as one that cancels: that does nothing meanwhile, before the
-  // link itself handles the click.
   const busy = useBusy() && asChild;
 
   return (
@@ -64,7 +60,6 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      // Buttons only submit forms when they say so.
       type={asChild ? type : (type ?? "button")}
       className={cn(buttonVariants({ variant, size, className }), busy && "opacity-50")}
       {...props}

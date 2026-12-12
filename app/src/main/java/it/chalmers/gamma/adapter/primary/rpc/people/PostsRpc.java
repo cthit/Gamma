@@ -39,7 +39,6 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/** The posts people can hold in a group. Only admins change them, which the facade checks. */
 @Component
 public class PostsRpc implements PostServiceRpc {
 
@@ -82,7 +81,6 @@ public class PostsRpc implements PostServiceRpc {
             .setSvName(post.svName())
             .setEnName(post.enName())
             .setVersion(post.version());
-    // The post page only ever showed the email prefix to admins.
     if (isAdmin()) {
       response.setEmailPrefix(nullToEmpty(post.emailPrefix()));
     }

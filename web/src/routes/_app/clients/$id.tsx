@@ -22,7 +22,6 @@ export const Route = createFileRoute("/_app/clients/$id")({
 
 function Client() {
   const { id } = Route.useParams();
-  // A page of its own for each client, so nothing of one client is shown for another.
   return <ClientPage key={id} id={id} />;
 }
 

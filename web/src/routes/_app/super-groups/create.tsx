@@ -46,7 +46,6 @@ function CreateSuperGroupPage() {
   async function submit(_form: HTMLFormElement, { leadTo }: ActionContext) {
     const { id } = await create.mutateAsync({ superGroup: superGroupFields(state) });
     await invalidateGroups(queryClient, "none");
-    // Not once the admin has started to go elsewhere meanwhile.
     await leadTo(() => navigate({ to: "/super-groups/$id", params: { id } }));
   }
 

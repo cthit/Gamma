@@ -16,7 +16,6 @@ interface Session {
   dataDeletionActionRequired?: unknown;
 }
 
-/** The session, as every page of the web interface asks for it, without a CSRF token. */
 function session(page: Page, url: string): Promise<Session> {
   return rpcJson<Session>(page, url, "SessionService/GetSession");
 }
@@ -74,7 +73,6 @@ test("an admin who has only given the password is neither signed in nor an admin
   expect(signingIn.dataDeletionActionRequired).toBeUndefined();
   expect(JSON.stringify(signingIn)).not.toContain(admin.cid);
 
-  // Nor is it an admin to any page or call.
   await page.goto(`${gamma.url}/activation-codes`);
   await expect(page).toHaveURL(/\/login\/confirm/);
 

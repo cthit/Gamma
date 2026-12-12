@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, NativeForm } from "@/lib/forms";
 
-/** Signing in with a recovery key, which starts setting up a new way to sign in. */
 export const Route = createFileRoute("/_standalone/login/recovery")({
   component: Recovery,
 });

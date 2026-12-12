@@ -12,7 +12,6 @@ import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 
-/** Writes Connect protocol errors: a JSON body with the code, message and typed details. */
 public final class RpcErrors {
 
   private static final Base64.Encoder BASE64 = Base64.getEncoder().withoutPadding();

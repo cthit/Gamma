@@ -15,7 +15,6 @@ export function Backdrop() {
   );
 }
 
-/** Gamma's logo and name over a sign-in card, with the name as the page's level 1 heading. */
 export function Lockup({ title = "Gamma" }: { title?: string }) {
   return (
     <header className="flex flex-col items-center gap-3 px-6 pt-8 sm:px-8">
@@ -27,12 +26,6 @@ export function Lockup({ title = "Gamma" }: { title?: string }) {
   );
 }
 
-/**
- * The card of the sign-in pages: Gamma's logo and name, the page, and a footer with messages and
- * links. The card is a busy scope (see lib/busy.ts): its form and the actions of its footer, such
- * as cancelling, are done one at a time. In a scope already, such as the form of a step that saves
- * with the card (see StepCard), it joins that scope instead.
- */
 export function SignInCard({
   title = "Gamma",
   children,
@@ -100,7 +93,6 @@ export function SignInCard({
   );
 }
 
-/** A highlighted message in a page, such as an error or a confirmation. */
 export function Callout({
   tone = "neutral",
   children,

@@ -33,13 +33,6 @@ public class UserGdprTrainingFacade {
     return this.gdprTrainedRepository.getAll().stream().map(UserId::value).toList();
   }
 
-  /**
-   * Makes {@code trained} the users who are GDPR trained, changing only those whose training
-   * changed. {@code loaded} is who was GDPR trained when the change was started: when someone else
-   * has changed who is since, nothing is changed, so that their change isn't undone unseen.
-   *
-   * @throws StaleDomainObjectException when who is GDPR trained is no longer {@code loaded}
-   */
   @Transactional
   public void setGdprTrained(Collection<UUID> loaded, Collection<UUID> trained) {
     this.accessGuard.require(isAdmin());

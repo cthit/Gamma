@@ -6,7 +6,6 @@ import { allowClipboard, expectCopies } from "../../helpers/clipboard";
 const digitGroupId = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
 const digitSuperGroupId = "aed27030-ad90-4526-855c-1e909b1dcecb";
 
-// The value of the "Id" entry in the details card.
 function idDefinition(page: Page) {
   return page
     .getByRole("article")

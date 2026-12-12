@@ -12,7 +12,6 @@ public record MockData(
     List<MockClient> clients) {
 
   public MockData {
-    // Mock files written before clients were added to the mock data have no clients section
     if (clients == null) {
       clients = Collections.emptyList();
     }
@@ -53,10 +52,6 @@ public record MockData(
       int acceptanceYear,
       Boolean admin) {}
 
-  /**
-   * A client is official if ownerId is null, otherwise it is owned by the user with that id.
-   * clientSecret and apiKey.token are the raw values, they are encoded when the client is created.
-   */
   public record MockClient(
       UUID id,
       String clientId,

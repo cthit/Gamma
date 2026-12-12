@@ -38,10 +38,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/**
- * The facades check who may do what. These tests run them without any repositories, so a check that
- * is missing fails with a NullPointerException instead of the expected denial.
- */
 class PeopleRpcTest {
 
   private static final String OTHER = UUID.randomUUID().toString();

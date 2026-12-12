@@ -137,7 +137,6 @@ class UpdateUserPrincipalFilterTest {
     UserSignInMethods user = methods(false, true, false, true);
 
     assertSigningIn(user, SignInFactors.PASSWORD);
-    // The email code is not the step of an account with an authenticator app.
     assertSigningIn(user, SignInFactors.PASSWORD, SignInFactors.EMAIL);
     assertSignedIn(user, false, SignInFactors.PASSWORD, SignInFactors.TOTP);
   }
@@ -168,7 +167,6 @@ class UpdateUserPrincipalFilterTest {
     assertFalse(AccessGuard.isAdmin().validate(AuthenticationExtractor.getAuthentication(), null));
     assertTrue(
         AccessGuard.isAtSignInStep().validate(AuthenticationExtractor.getAuthentication(), null));
-    // Still not anonymous: registering and the like are for those who haven't started signing in.
     assertFalse(
         AccessGuard.isNotSignedIn().validate(AuthenticationExtractor.getAuthentication(), null));
     assertFalse(

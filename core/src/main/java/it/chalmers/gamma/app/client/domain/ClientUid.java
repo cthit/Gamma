@@ -4,7 +4,6 @@ import it.chalmers.gamma.app.common.Id;
 import java.util.Objects;
 import java.util.UUID;
 
-/** UUID value for Client. */
 public record ClientUid(UUID value) implements Id<String> {
 
   public ClientUid {

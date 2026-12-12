@@ -34,7 +34,6 @@ class PageRedirectsSupportTest {
     assertFalse(PageRedirectsSupport.isSamePath(null));
   }
 
-  /** The browser removes their dot segments, which leaves //evil.example: another site's url. */
   @Test
   void aPathThatTheBrowserMakesProtocolRelativeIsNot() {
     for (String path :

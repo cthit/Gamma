@@ -18,7 +18,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Who has been in which group, as the people, person and post pages show it. */
 @Service
 public class Yearbook {
 
@@ -106,10 +105,6 @@ public class Yearbook {
         .toList();
   }
 
-  /**
-   * The current group of every super group that isn't alumni, by the people in it. The groups of a
-   * person are ordered by the name of their super group.
-   */
   private static Map<UUID, List<SuperGroupSummary>> currentGroupsByUser(List<GroupRoster> groups) {
     Map<UUID, List<SuperGroupSummary>> current = new HashMap<>();
     groups.stream()
@@ -132,15 +127,12 @@ public class Yearbook {
     return current;
   }
 
-  /** A post someone held in a group. */
   public record Membership(GroupSummary group, RosterEntry member) {}
 
-  /** Someone who was in a group together with the person, and the newest such group. */
   public record Mate(PublicProfile user, GroupSummary group) {}
 
   public record History(List<Membership> memberships, List<Mate> mates) {}
 
-  /** Every group the person has been in, newest first, and everyone they were in them with. */
   public History history(UUID userId) {
     return history(userId, queries.history(userId, access.requireUser().isAdmin()));
   }
@@ -166,16 +158,11 @@ public class Yearbook {
     return new History(memberships, List.copyOf(mates.values()));
   }
 
-  /** Everyone who held a post in the groups of a super group. */
   public record HolderRow(
       SuperGroupSummary superGroup, GroupSummary latest, List<Holder> holders) {}
 
   public record Holder(PublicProfile user, GroupSummary group) {}
 
-  /**
-   * The people who held the post, by super group. The super group that had the post most recently
-   * comes first, and the newest holders first within it.
-   */
   public List<HolderRow> holders(UUID postId) {
     return holders(postId, queries.holders(postId, access.requireUser().isAdmin()));
   }

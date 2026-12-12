@@ -17,24 +17,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-/**
- * Codes mailed to the account's email, asked for after the password by accounts that have no
- * authenticator app. Also limits the wrong codes entered per day, like {@link TotpCodeLimit}.
- */
 @Service
 public class EmailSignInCodes extends WrongCodeLimit {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(EmailSignInCodes.class);
 
-  // A guess matches the one code mailed with odds of 1 in a million.
   public static final int MAX_WRONG_CODES_PER_DAY = 10;
 
-  /** Codes mailed per account and day, so that a password guesser can't flood the inbox. */
   public static final int MAX_CODES_PER_DAY = 10;
 
   public static final Duration VALIDITY = Duration.ofMinutes(10);
 
-  /** How long to wait before a new code can be asked for, unless the last one has expired. */
   public static final Duration RESEND_AFTER = Duration.ofSeconds(30);
 
   private final ThrottlingService throttling;
@@ -49,10 +42,6 @@ public class EmailSignInCodes extends WrongCodeLimit {
     this.mailService = mailService;
   }
 
-  /**
-   * Mails a new code to the account, or returns empty if too many codes have been mailed today or
-   * the account has no email to mail it to.
-   */
   public Optional<SentCode> send(UserId userId) {
     Optional<GammaUser> user = this.userRepository.get(userId);
     Optional<String> email = user.map(GammaUser::extended).map(e -> e.email().value());
@@ -84,7 +73,6 @@ public class EmailSignInCodes extends WrongCodeLimit {
     return Optional.of(sent);
   }
 
-  /** The account's email with most of it hidden, to show which inbox the code was sent to. */
   public Optional<String> maskedEmail(UserId userId) {
     return this.userRepository
         .get(userId)
@@ -93,11 +81,6 @@ public class EmailSignInCodes extends WrongCodeLimit {
         .map(email -> mask(email.value()));
   }
 
-  /**
-   * Shows the first and the last character before the @ and the whole domain, with a fixed number
-   * of stars in between so that the length isn't given away. Two characters or fewer show only the
-   * first one.
-   */
   public static String mask(String email) {
     int at = email.lastIndexOf('@');
     if (at <= 0) {
@@ -109,7 +92,6 @@ public class EmailSignInCodes extends WrongCodeLimit {
     return local.charAt(0) + "***" + last + domain;
   }
 
-  /** Also lets the owner be mailed new codes again. */
   @Override
   public void reset(UserId userId) {
     super.reset(userId);
@@ -128,7 +110,6 @@ public class EmailSignInCodes extends WrongCodeLimit {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    /** A new six digit code, sent now. */
     public static SentCode generate() {
       return new SentCode("%06d".formatted(RANDOM.nextInt(1_000_000)), Instant.now());
     }
@@ -141,7 +122,6 @@ public class EmailSignInCodes extends WrongCodeLimit {
       return isExpired(now) || !now.isBefore(this.sentAt.plus(RESEND_AFTER));
     }
 
-    /** Spaces are ignored, since some people type codes in groups of three. */
     public boolean matches(String input) {
       String typed = input == null ? "" : input.replace(" ", "");
       return MessageDigest.isEqual(

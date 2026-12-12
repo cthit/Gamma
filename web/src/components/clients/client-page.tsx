@@ -26,7 +26,6 @@ import { KeyValue, KeyValueList } from "./key-value";
 import { useKeepOnPage, useOneTimeCredentials } from "./one-time-credentials";
 import { forgetClientLists } from "./queries";
 
-/** A client with its credentials (once), details, api key, authorities and approvals. */
 export function ClientPage({ id }: { id: string }) {
   const { client } = useSuspenseQuery(ClientsService.method.getClient, { id }).data;
   const options = useSuspenseQuery(ClientsService.method.getClientFormOptions, {}).data;
@@ -49,8 +48,6 @@ export function ClientPage({ id }: { id: string }) {
       {credentials ? (
         <ClientCredentialsCard key={credentials.clientSecret} credentials={credentials} />
       ) : null}
-      {/* Resetting and deleting are done one at a time, until the new secret is shown or the
-      page has left. */}
       <BusyScope>
         <ClientDetailsCard client={client} onReset={setCredentials} />
       </BusyScope>
@@ -109,10 +106,8 @@ function ClientDetailsCard({
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  // The answer holds the new secret, which is shown once (see lib/secret-mutation.ts).
   const reset = useSecretMutation(ClientsService.method.resetClientSecret);
   const remove = useMutation(ClientsService.method.deleteClient);
-  // The old secret is revoked as the reset is made: the user stays until the new one is shown.
   const { keep, deliver } = useKeepOnPage();
 
   async function resetSecret({ shown }: ActionContext) {
@@ -207,10 +202,6 @@ function ClientDetailsCard({
   );
 }
 
-/**
- * Everyone the user picker can choose from: the people the user can see, and the people who
- * already have an authority, so that their rows show who they are.
- */
 function withAuthorityUsers(people: SearchPerson[], client: ClientDetails): SearchPerson[] {
   const known = new Set(people.map((person) => person.id));
   const extra: SearchPerson[] = [];

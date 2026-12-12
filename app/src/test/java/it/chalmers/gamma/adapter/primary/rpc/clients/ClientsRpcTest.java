@@ -39,7 +39,6 @@ class ClientsRpcTest {
 
   private final List<String> calls = new ArrayList<>();
 
-  /** A client facade that lets the signed in user see nothing, like for another user's client. */
   private final ClientFacade denyingClients =
       new ClientFacade(null, null, null, null, null) {
         @Override
@@ -55,7 +54,6 @@ class ClientsRpcTest {
         }
       };
 
-  /** A client facade with one client, which the signed in user may see. */
   private final ClientFacade allowingClients =
       new ClientFacade(null, null, null, null, null) {
         @Override
@@ -277,7 +275,6 @@ class ClientsRpcTest {
                 .setMembers(
                     ClientAuthorityMembers.newBuilder().addUserIds(UUID.randomUUID().toString()))
                 .build());
-    // The facade creates the authority with its members in one transaction.
     assertEquals(List.of("create authority members with 1 users"), this.calls);
   }
 

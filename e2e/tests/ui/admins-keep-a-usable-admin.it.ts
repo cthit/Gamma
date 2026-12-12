@@ -53,7 +53,6 @@ async function saveAdmins(
   adminIds: string[],
 ): Promise<void> {
   await page.goto(`${baseUrl}/admins`);
-  // The page renders once its data is loaded.
   await expect(page.getByRole("table", { name: "Admins" })).toBeVisible();
   const boxes = page.getByRole("checkbox");
   const n = await boxes.count();
@@ -71,7 +70,6 @@ async function saveAdmins(
     ),
     page.getByRole("button", { name: "Save" }).click(),
   ]);
-  // Saving is done once the page has loaded who is an admin again.
   await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
 }
 
@@ -80,7 +78,6 @@ test("an admin can't hand over to an admin who has no way to sign in", async ({
   gamma,
   env,
 }) => {
-  // Revoking dwight's sign-in methods leaves him with only the handover link.
   const link = await issueAdminRecoveryLink(page, gamma, "dschrute");
   const dwight = await userId(env, "dschrute");
   const me = await userId(env, adminCredentials(gamma).cid);
@@ -91,7 +88,6 @@ test("an admin can't hand over to an admin who has no way to sign in", async ({
   expect(await isAdmin(env, adminCredentials(gamma).cid)).toBe(true);
   expect(await isAdmin(env, "dschrute")).toBe(false);
 
-  // Promoting him while staying an admin is still fine.
   await saveAdmins(page, gamma.url, [me, dwight]);
   await expect(page).toHaveURL(/\/admins$/);
   await expect(page.getByText(refused)).toHaveCount(0);
@@ -112,7 +108,6 @@ test("the last admin who can sign in can't delete their own account", async ({
   await expect(page).toHaveURL(/\/admins$/);
   expect(await isAdmin(env, "dschrute")).toBe(true);
 
-  // Adding a passkey removed the admin's password, so no password is asked for.
   await page.goto(`${gamma.url}/delete-your-account`);
   await page.getByRole("button", { name: "Delete the account" }).click();
   await expect(page.getByText(refused)).toBeVisible();
@@ -135,7 +130,6 @@ test("the last admin who can sign in can't delete their own account", async ({
   expect(await isAdmin(env, adminCredentials(gamma).cid)).toBe(true);
   expect(await usableAdmins(env)).toBe(1);
 
-  // Nothing was revoked by the refused deletions.
   await page.goto(`${gamma.url}/users`);
   await expect(page.getByRole("link", { name: "Hey, admin!" })).toBeVisible();
 });
@@ -194,7 +188,6 @@ test("an admin locking the other admin while being demoted by them leaves one ad
         gamma.url,
         "AdminService/SetAdmins",
         { userIds: demoteAdmin },
-        // Fetched beforehand, so that both changes start together.
         { csrf: false, headers: { "X-CSRF-TOKEN": jimCsrf } },
       ),
     ]);

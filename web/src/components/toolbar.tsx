@@ -3,10 +3,6 @@ import type * as React from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-/**
- * The row under a page's header: search, filters or tabs on the left, secondary actions on the
- * right. On narrow screens the two sides stack.
- */
 export function Toolbar({
   children,
   actions,
@@ -31,7 +27,6 @@ export function Toolbar({
   );
 }
 
-/** A search box with a magnifying glass, for a toolbar. Give it an `aria-label`. */
 export function SearchInput({
   className,
   customClear,
@@ -57,10 +52,6 @@ export function SearchInput({
   );
 }
 
-/**
- * Links that pick one view of a page, such as the type of groups shown, styled as a segmented
- * control. The current one has `aria-current="page"`.
- */
 export function SegmentedNav({
   label,
   children,
@@ -71,13 +62,11 @@ export function SegmentedNav({
   className?: string;
 }) {
   return (
-    // One line that scrolls sideways inside itself on narrow screens, never the page.
     <nav aria-label={label} className={cn("max-w-full overflow-x-auto", className)}>
       <ul className="flex w-max gap-1 rounded-lg border bg-card p-1 shadow-card">{children}</ul>
     </nav>
   );
 }
 
-/** The classes of a link in a `SegmentedNav`. */
 export const segmentClass =
   "inline-flex min-h-8 max-w-full items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground aria-[current=page]:bg-primary-soft aria-[current=page]:text-primary-text wrap-anywhere max-sm:min-h-10";

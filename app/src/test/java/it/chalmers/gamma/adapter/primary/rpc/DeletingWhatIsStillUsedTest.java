@@ -49,16 +49,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-/**
- * Deleting something that is still used is refused with a message that says what uses it, both when
- * the delete checks first and when something starts using it meanwhile and the database refuses the
- * delete. Nothing is deleted then.
- */
 class DeletingWhatIsStillUsedTest {
 
   private static final UUID ID = UUID.randomUUID();
 
-  /** The methods of the repositories that were called, in order. */
   private final List<String> calls = new ArrayList<>();
 
   @BeforeEach
@@ -350,7 +344,6 @@ class DeletingWhatIsStillUsedTest {
     }
   }
 
-  /** What the database answers when a delete would leave rows referring to what was deleted. */
   private static DataIntegrityViolationException foreignKeyViolation(String constraint) {
     PSQLException cause =
         new PSQLException(

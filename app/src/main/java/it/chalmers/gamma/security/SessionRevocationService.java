@@ -23,8 +23,6 @@ public class SessionRevocationService implements SessionRevocations {
       FindByIndexNameSessionRepository<S> sessions, String principal) {
     for (var entry : sessions.findByPrincipalName(principal).entrySet()) {
       S session = entry.getValue();
-      // Indexed Redis sessions keep expired hashes briefly for lifecycle events.
-      // Remove the identity, security context and saved requests before expiring them.
       Set.copyOf(session.getAttributeNames()).forEach(session::removeAttribute);
       sessions.save(session);
       sessions.deleteById(entry.getKey());

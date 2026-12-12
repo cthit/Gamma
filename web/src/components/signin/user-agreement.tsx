@@ -3,7 +3,6 @@ import { SignInCard } from "@/components/sign-in-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSession } from "@/lib/session";
 
-/** The user agreement, shown on its own page and when creating an account. */
 export function UserAgreementText() {
   return (
     <div className="flex flex-col gap-3 [&_h3]:mt-3 [&_h3]:text-heading">
@@ -84,10 +83,6 @@ export function UserAgreementText() {
   );
 }
 
-/**
- * The user agreement page: inside the app for signed in users, and on its own before signing in,
- * such as while registering.
- */
 export function UserAgreementPage() {
   const { user } = useSession();
   if (user) {

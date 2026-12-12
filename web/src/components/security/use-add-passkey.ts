@@ -2,12 +2,6 @@ import { useId, useState } from "react";
 import { tellFailure } from "@/lib/failures";
 import { describePasskeyError, passkeysSupported, registerPasskey } from "@/lib/passkeys";
 
-/**
- * Adding a passkey to the signed in account, or to the account being set up. Gamma checks the
- * passkey ceremony and whether this session may add one, like before. Once it is added, adding
- * stays done, whatever `onAdded` does next, such as loading the page that tells it: a failure of
- * that is told, but is no failure of adding the passkey, and doesn't offer to add it again.
- */
 export function useAddPasskey(onAdded: () => Promise<unknown>) {
   const [label, setLabel] = useState("");
   const [error, setError] = useState<string>();

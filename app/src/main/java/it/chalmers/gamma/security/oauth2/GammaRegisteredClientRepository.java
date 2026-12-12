@@ -14,14 +14,9 @@ public class GammaRegisteredClientRepository implements RegisteredClientReposito
 
   public static final String IS_OFFICIAL = "_is_official";
 
-  /** The grant types every client gets. They are also advertised in the discovery documents. */
   public static final List<AuthorizationGrantType> GRANT_TYPES =
       List.of(AuthorizationGrantType.AUTHORIZATION_CODE);
 
-  /**
-   * The ways a client can authenticate with the token endpoint. They are also advertised in the
-   * discovery documents.
-   */
   public static final List<ClientAuthenticationMethod> CLIENT_AUTHENTICATION_METHODS =
       List.of(
           ClientAuthenticationMethod.CLIENT_SECRET_BASIC,

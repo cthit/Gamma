@@ -104,7 +104,6 @@ class PasswordlessConfirmationExpiryTest {
 
     var rpc = new MeRpc(null, null, facade, null, null, null, null);
     call();
-    // With the continuation that returns to the page the call was made from.
     assertTrue(
         redirectOf(() ->
                 rpc.requestEmailChange(
@@ -165,7 +164,6 @@ class PasswordlessConfirmationExpiryTest {
             .startsWith("/login/confirm?return-to="));
   }
 
-  /** A call from the home page, which is returned to once the sign-in is confirmed. */
   private static void call() {
     var request = new MockHttpServletRequest("POST", "/rpc/gamma.web.v1.MeService/Method");
     request.setServletPath("/rpc/gamma.web.v1.MeService/Method");

@@ -2,11 +2,6 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/**
- * Nothing to show, or a message in place of a page: a calm icon, a title, a line of text and an
- * action. `size="page"` centres it in the content area (errors, not found); `"inline"` fits it in a
- * card or list ("no clients yet").
- */
 export function EmptyState({
   icon: Icon,
   title,

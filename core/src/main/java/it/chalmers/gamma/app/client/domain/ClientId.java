@@ -4,7 +4,6 @@ import it.chalmers.gamma.app.Tokens;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
-/** Id for the client that is used in the OAuth2 flow. */
 public record ClientId(String value) {
 
   private static final Pattern clientIdPattern = Pattern.compile("^[A-Z0-9]{30}$");

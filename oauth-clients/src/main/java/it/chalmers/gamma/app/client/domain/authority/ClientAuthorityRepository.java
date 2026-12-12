@@ -16,7 +16,6 @@ public interface ClientAuthorityRepository {
   void save(Authority authority)
       throws ClientAuthorityNotFoundRuntimeException, NotCompleteClientAuthorityException;
 
-  /** Waits for other changes of who has an authority, until the transaction ends. */
   void lockChanges();
 
   List<Authority> getAllByClient(ClientUid clientUid);
@@ -35,9 +34,5 @@ public interface ClientAuthorityRepository {
 
   class ClientAuthorityNotFoundRuntimeException extends RuntimeException {}
 
-  /**
-   * Can be avoided if you check that supergroups and users actually exists. It happens when linking
-   * an authority level with one of the above, and it is not found in database.
-   */
   class NotCompleteClientAuthorityException extends RuntimeException {}
 }

@@ -32,7 +32,6 @@ export const Route = createFileRoute("/_app/api-keys/$id")({
 
 function ApiKey() {
   const { id } = Route.useParams();
-  // A page of its own for each api key, so nothing of one key is shown for another.
   return <ApiKeyPage key={id} id={id} />;
 }
 
@@ -45,10 +44,8 @@ function ApiKeyPage({ id }: { id: string }) {
   const [credentials, setCredentials] = useOneTimeCredentials<ApiKeyCredentials>(id);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  // The answer holds the new token, which is shown once (see lib/secret-mutation.ts).
   const reset = useSecretMutation(ApiKeysService.method.resetApiKeyToken);
   const remove = useMutation(ApiKeysService.method.deleteApiKey);
-  // The old token is revoked as the reset is made: the user stays until the new one is shown.
   const { keep, deliver } = useKeepOnPage();
 
   if (!apiKey) {
@@ -81,7 +78,6 @@ function ApiKeyPage({ id }: { id: string }) {
   }
 
   return (
-    // Only admins see the list of api keys; owners of a client's key come from the client.
     <Page
       title={apiKey.prettyName}
       back={admin ? { to: "/api-keys", label: "Api keys" } : undefined}
@@ -90,8 +86,6 @@ function ApiKeyPage({ id }: { id: string }) {
       {credentials ? (
         <ApiKeyCredentialsCard key={credentials.token} credentials={credentials} />
       ) : null}
-      {/* Resetting and deleting are done one at a time, until the new token is shown or the
-      page has left. */}
       <BusyScope>
         <ApiKeyDetailsCard
           apiKey={apiKey}
@@ -106,7 +100,6 @@ function ApiKeyPage({ id }: { id: string }) {
               >
                 Reset token
               </ConfirmButton>
-              {/* Deleting api keys is for admins only. */}
               {admin ? (
                 <ConfirmButton
                   title={<>Delete API key {apiKey.prettyName}?</>}

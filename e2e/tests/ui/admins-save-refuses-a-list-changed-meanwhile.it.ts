@@ -1,3 +1,4 @@
+import { signal } from "../../helpers/hold-calls";
 import type { Locator, Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
@@ -5,10 +6,6 @@ import { rowWithText } from "../../helpers/a11y";
 import { adminCredentials } from "../../helpers/gamma";
 import { callHeaders, csrfToken, rpcJson } from "../../helpers/rpc";
 import type { GammaEnvironment } from "../../gamma-setup";
-
-// The admins and GDPR pages save the whole list of who is checked. They open with the list as it is
-// when they are opened, and a list that someone else has changed since the page loaded it must not
-// be saved over their change.
 
 async function sql(env: GammaEnvironment, query: string): Promise<string> {
   const result = await env.postgres.exec([
@@ -44,7 +41,6 @@ interface Checklist {
   users: { id: string; checked?: boolean }[];
 }
 
-/** Another admin changes a list, as the admin of `page` but from somewhere else. */
 async function changeElsewhere(
   page: Page,
   baseUrl: string,
@@ -65,7 +61,6 @@ async function changeElsewhere(
   });
 }
 
-/** The answer to a call of the list, as Gamma gives it now, in the binary form that pages get. */
 async function answerNow(
   page: Page,
   baseUrl: string,
@@ -86,11 +81,6 @@ async function answerNow(
   return response.body();
 }
 
-/**
- * Points at the link of a page, then opens it, while any preload of the list is slow: a call of
- * `method` that a preload makes is answered with `stale`, an answer from before a change, and only
- * once the page has been opened. A page that showed a preload's list would show the stale one.
- */
 async function openWhilePreloadIsSlow(
   page: Page,
   link: Locator,
@@ -98,17 +88,11 @@ async function openWhilePreloadIsSlow(
   stale: Buffer,
   chunk: RegExp,
 ): Promise<void> {
-  let release = () => {
-    // Replaced below.
-  };
-  const opened = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: opened, resolve: release } = signal();
   const isList = (url: URL) => url.pathname.endsWith(`.${method}`);
   const answers: Promise<void>[] = [];
   await page.route(isList, (route) => {
     const answer = (async () => {
-      // A preload's calls tell Gamma no page.
       if (route.request().headers()["x-gamma-page"] !== undefined) {
         await route.continue();
         return;
@@ -119,7 +103,6 @@ async function openWhilePreloadIsSlow(
     answers.push(answer);
     return answer;
   });
-  // Pointing at the link loads the page's code, and would load its list in advance with it.
   await Promise.all([
     page.waitForResponse((response) =>
       chunk.test(new URL(response.url()).pathname),
@@ -132,7 +115,6 @@ async function openWhilePreloadIsSlow(
   await page.unroute(isList);
 }
 
-/** Checks `id` if it isn't checked, or unchecks it if it is. */
 function toggle(id: string): (checked: string[]) => string[] {
   return (checked) =>
     checked.includes(id)
@@ -159,13 +141,11 @@ test("the admins page opens with who is an admin now, and refuses to save over a
     "admin",
   );
 
-  // Big Tuna is an admin when the pointer rests on the link, which could load the list in advance.
   await changeElsewhere(page, gamma.url, "AdminService/", (ids) => [
     ...ids,
     tuna,
   ]);
   const stale = await answerNow(page, gamma.url, "AdminService/ListAdmins");
-  // Then someone else takes it back, before that list would be there and the page is opened.
   await changeElsewhere(page, gamma.url, "AdminService/", (ids) =>
     ids.filter((id) => id !== tuna),
   );
@@ -179,7 +159,6 @@ test("the admins page opens with who is an admin now, and refuses to save over a
   await expect(page.getByRole("table", { name: "Admins" })).toBeVisible();
   await expect(checkbox(page, "Big Tuna")).not.toBeChecked();
 
-  // While the page is open, someone else makes Pam-Pam an admin.
   await changeElsewhere(page, gamma.url, "AdminService/", (ids) => [
     ...ids,
     pam,
@@ -196,11 +175,9 @@ test("the admins page opens with who is an admin now, and refuses to save over a
     .getByRole("alert")
     .filter({ hasText: "Someone else changed who is an admin" });
   await expect(alert).toBeVisible();
-  // Nothing was saved: Pam-Pam stays an admin, and Big Tuna doesn't become one.
   expect(await isAdmin(env, "pbeesly")).toBe(true);
   expect(await isAdmin(env, "jhalpert")).toBe(false);
 
-  // Reloading shows the change, and saving from there works.
   await alert.getByRole("button", { name: "Reload" }).click();
   await expect(checkbox(page, "Pam-Pam")).toBeChecked();
   await checkbox(page, "Big Tuna").check();
@@ -344,13 +321,7 @@ test("a save refused after another page opened says so, but offers to reload nei
   await changeElsewhere(page, gamma.url, "GdprTrainingService/", toggle(pam));
   await checkbox(page, "Big Tuna").click();
 
-  // The save is answered only once the admin has gone home.
-  let release = () => {
-    // Replaced below.
-  };
-  const home = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: home, resolve: release } = signal();
   const isSave = (url: URL) =>
     url.pathname.endsWith(".GdprTrainingService/SetGdprTrained");
   await page.route(isSave, async (route) => {
@@ -367,8 +338,6 @@ test("a save refused after another page opened says so, but offers to reload nei
 
   const response = await refused;
   expect(response.status()).toBe(409);
-  // The admin learns that the save failed, but neither the page it was made from, which is gone,
-  // nor home is offered to reload.
   await expect(
     page
       .getByRole("alert")

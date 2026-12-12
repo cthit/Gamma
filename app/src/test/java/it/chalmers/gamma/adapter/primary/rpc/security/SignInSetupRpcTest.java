@@ -89,11 +89,6 @@ class SignInSetupRpcTest {
     assertNull(this.facade.password);
   }
 
-  /**
-   * A password that was saved is answered as saved, also when the setup is no longer allowed by
-   * then, such as for a user who was locked meanwhile: the answer comes from the change, and isn't
-   * read again after it.
-   */
   @Test
   void aSavedPasswordIsAnsweredFromTheChange() {
     setPassword("Long-enough-password", "Long-enough-password");
@@ -219,7 +214,6 @@ class SignInSetupRpcTest {
         .getLocation();
   }
 
-  /** The facade, which checks that the setup is still allowed, is tested on its own. */
   private static class FakeFacade extends SignInSetupFacade {
 
     boolean done;
@@ -235,7 +229,6 @@ class SignInSetupRpcTest {
     @Override
     public SignInSetupDTO getSetup() {
       if (this.password != null) {
-        // As for a user who was locked once the password was saved.
         throw new IllegalStateException("The setup is no longer allowed");
       }
       return new SignInSetupDTO(

@@ -32,10 +32,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-/**
- * A wrong current password is reported as such, whatever it is: one too short or empty to be a
- * valid password is no different, and must never be taken for a fault of the new password.
- */
 class ChangePasswordTest {
 
   private final UserId userId = new UserId(UUID.randomUUID());
@@ -80,7 +76,6 @@ class ChangePasswordTest {
             facade.updatePassword(
                 new UserPasswords.UpdatePassword(
                     currentPassword, "New-password-1337", "New-password-1337")));
-    // Nothing was changed.
     assertEquals(List.of(), this.calls.stream().filter(call -> !isCheck(call)).toList());
   }
 

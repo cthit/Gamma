@@ -24,7 +24,6 @@ import { toast } from "@/lib/toast";
 
 type Options = GetClientFormOptionsResponse;
 
-/** Refetches the client, so that its authorities are up to date. */
 function useRefreshClient(clientId: string) {
   const queryClient = useQueryClient();
   return () =>
@@ -37,7 +36,6 @@ function useRefreshClient(clientId: string) {
     });
 }
 
-/** An authority of a client and who has it, which can be edited in place. */
 export function AuthorityCard({
   clientId,
   authority,
@@ -74,7 +72,6 @@ export function AuthorityCard({
   }
 
   return (
-    // Deleting and editing are done one at a time, until the client has loaded again.
     <BusyScope>
       <Card>
         <CardHeader>
@@ -175,10 +172,6 @@ interface UserRow {
   userId: string | undefined;
 }
 
-/**
- * Creates an authority, or with `authority` changes who has it. Rows of super groups, posts in
- * super groups and users can be added and removed.
- */
 export function AuthorityForm({
   clientId,
   authority,
@@ -201,7 +194,6 @@ export function AuthorityForm({
   });
 
   const [name, setName] = useState("");
-  // Rows are keyed by their index at first, and by a counter past every index once added.
   const [superGroups, setSuperGroups] = useState<SuperGroupRow[]>(
     () => authority?.superGroups.map((s, key) => ({ key, superGroupId: s.id })) ?? [],
   );
@@ -216,8 +208,6 @@ export function AuthorityForm({
   const [users, setUsers] = useState<UserRow[]>(
     () => authority?.users.map((u, key) => ({ key, userId: u.id })) ?? [],
   );
-  // Who had the authority when the form opened. Gamma refuses to save when someone else has
-  // changed it since, rather than undo their change unseen.
   const [loadedMembers] = useState(() =>
     authority
       ? {
@@ -241,7 +231,6 @@ export function AuthorityForm({
     return nextKeyRef.current++;
   }
 
-  /** Empties the form once an authority is created, for the next one. */
   function reset() {
     setName("");
     setSuperGroups([]);
@@ -429,7 +418,6 @@ export function AuthorityForm({
   );
 }
 
-/** A part of the authority form, with a rule above it. */
 const subheadingClass =
   "mt-2 border-t pt-4 text-sm font-semibold first:mt-0 first:border-t-0 first:pt-0";
 

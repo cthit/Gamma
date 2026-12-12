@@ -109,7 +109,6 @@ export async function startDependencies(): Promise<GammaEnvironment> {
       "GOTIFY_PRE-SHARED-KEY": "123abc",
       "GOTIFY_MOCK-MODE": "true",
       "GOTIFY_DEBUG-MODE": "true",
-      // Gamma calls http://gotify:80; Gotify otherwise defaults to port 8080.
       GOTIFY_PORT: "80",
       "GOTIFY_MAX-MAIL-SIZE": "20000000",
     })
@@ -318,7 +317,6 @@ export async function startGammaInstance(
   };
 }
 
-/** Waits until the logs have shown something, checking every 100 ms. */
 async function waitUntil(
   condition: () => boolean,
   timeoutMs: number,

@@ -76,7 +76,6 @@ public class GammaAuthorizationConsentService implements OAuth2AuthorizationCons
 
   @Override
   public void remove(OAuth2AuthorizationConsent authorizationConsent) {
-    // Use instead ClientApprovals.deleteUserApproval
     throw new UnsupportedOperationException();
   }
 

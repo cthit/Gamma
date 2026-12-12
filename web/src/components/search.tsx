@@ -33,10 +33,8 @@ import { cn } from "@/lib/utils";
 
 const MOD = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl";
 
-/** Opens the search of people, groups, posts and pages. Ctrl K or ⌘ K opens it anywhere. */
 export function SearchButton() {
   const [open, setOpen] = useState(false);
-  // The index is fetched as soon as someone points at the button, so results are there at once.
   const [wanted, setWanted] = useState(false);
   const index = useSearchIndex(wanted || open);
   const userId = useMe().id;
@@ -104,7 +102,6 @@ export function SearchButton() {
   );
 }
 
-/** What is shown before anything is typed: recent choices and the main pages. */
 function startSections(items: SearchItem[], recent: string[]): Section[] {
   const byKey = new Map(items.map((item) => [item.key, item]));
   const pick = (keys: string[]) =>
@@ -137,16 +134,13 @@ function SearchResults({
 
   function type(text: string) {
     setQuery(text);
-    // The best match is chosen when Enter is pressed.
     setSelected(sectionsFor(text)[0]?.items[0]?.key ?? "");
   }
 
-  /** Pages of the web interface open in place; the others load from the server. */
   function choose(item: SearchItem) {
     rememberSearch(userId, item.key);
     close();
     const url = new URL(item.path, window.location.origin);
-    // A fuzzy match ("**") is a page the web interface doesn't have.
     const [, params, route] = router.getMatchedRoutes(url.pathname);
     if (!url.hash && route && !params["**"]) {
       void router.navigate({ href: item.path });
@@ -182,7 +176,6 @@ function SearchResults({
           <X className="size-4" aria-hidden />
         </button>
       </div>
-      {/* A fixed height, so the dialog doesn't change size as results come and go. */}
       <CommandList className="h-[min(26rem,60dvh)] max-h-none">
         {index.data ? (
           <>

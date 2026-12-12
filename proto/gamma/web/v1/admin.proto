@@ -5,9 +5,6 @@ package gamma.web.v1;
 option java_multiple_files = true;
 option java_package = "it.chalmers.gamma.rpc.v1";
 
-// The admin pages. Every method is for admins only.
-
-// Activation codes that have been sent to cids on the allow list (/activation-codes).
 service ActivationCodeService {
   rpc ListActivationCodes(ListActivationCodesRequest) returns (ListActivationCodesResponse);
   rpc DeleteActivationCode(DeleteActivationCodeRequest) returns (DeleteActivationCodeResponse);
@@ -21,7 +18,6 @@ message ListActivationCodesResponse {
 
 message ActivationCode {
   string cid = 1;
-  // When the code was created, as an ISO-8601 instant.
   string created_at = 2;
 }
 
@@ -31,7 +27,6 @@ message DeleteActivationCodeRequest {
 
 message DeleteActivationCodeResponse {}
 
-// Who is an admin (/admins). Needs a recent sign-in, like the page.
 service AdminService {
   rpc ListAdmins(ListAdminsRequest) returns (ListAdminsResponse);
   rpc SetAdmins(SetAdminsRequest) returns (SetAdminsResponse);
@@ -40,32 +35,25 @@ service AdminService {
 message ListAdminsRequest {}
 
 message ListAdminsResponse {
-  // Everyone, admins first, then by nick.
   repeated AdminPageUser users = 1;
 }
 
-// A person in the lists of the admins and GDPR pages.
 message AdminPageUser {
   string id = 1;
   string cid = 2;
   string nick = 3;
   string first_name = 4;
   string last_name = 5;
-  // Whether the user is an admin on the admins page, or GDPR trained on the GDPR page.
   bool checked = 6;
 }
 
 message SetAdminsRequest {
-  // Every user who should be an admin. Everyone else stops being one.
   repeated string user_ids = 1;
-  // The admins the form was loaded with. When someone else has changed who is an admin since,
-  // the call fails with aborted and changes nothing.
   repeated string loaded_user_ids = 2;
 }
 
 message SetAdminsResponse {}
 
-// Who has been trained in GDPR (/gdpr).
 service GdprTrainingService {
   rpc ListGdprTrained(ListGdprTrainedRequest) returns (ListGdprTrainedResponse);
   rpc SetGdprTrained(SetGdprTrainedRequest) returns (SetGdprTrainedResponse);
@@ -74,22 +62,16 @@ service GdprTrainingService {
 message ListGdprTrainedRequest {}
 
 message ListGdprTrainedResponse {
-  // Everyone, the GDPR trained first, then by nick.
   repeated AdminPageUser users = 1;
 }
 
 message SetGdprTrainedRequest {
-  // Every user who is GDPR trained. Everyone else is not.
   repeated string user_ids = 1;
-  // The GDPR trained the form was loaded with. When someone else has changed who is GDPR trained
-  // since, the call fails with aborted and changes nothing.
   repeated string loaded_user_ids = 2;
 }
 
 message SetGdprTrainedResponse {}
 
-// Requests to make official clients delete data about a user, and who is emailed about them
-// (/data-deletion).
 service DataDeletionService {
   rpc GetDataDeletion(GetDataDeletionRequest) returns (GetDataDeletionResponse);
   rpc ClearDataDeletionRequest(ClearDataDeletionRequestRequest) returns (ClearDataDeletionRequestResponse);
@@ -100,11 +82,8 @@ service DataDeletionService {
 message GetDataDeletionRequest {}
 
 message GetDataDeletionResponse {
-  // Oldest first.
   repeated OpenDataDeletionRequest open_requests = 1;
-  // Cleared in the last year, last cleared first.
   repeated ClearedDataDeletionRequest cleared_requests = 2;
-  // The addresses that get the daily email.
   repeated string recipients = 3;
 }
 
@@ -114,7 +93,6 @@ enum DataDeletionReason {
   DATA_DELETION_REASON_APPROVAL_RETRACTED = 2;
 }
 
-// Dates are ISO-8601 dates, such as "2026-12-07", in the zone of the deadlines.
 message OpenDataDeletionRequest {
   string id = 1;
   string user_id = 2;
@@ -125,21 +103,17 @@ message OpenDataDeletionRequest {
   string created_on = 7;
   string deadline = 8;
   bool overdue = 9;
-  // Negative when overdue.
   int32 days_left = 10;
-  // Set when the user approved the client again after the request was made.
   string re_approved_on = 11;
 }
 
 message ClearedDataDeletionRequest {
-  // A user can have several requests for the same client cleared on the same day.
   string id = 7;
   string user_id = 1;
   string client_uid = 2;
   DataDeletionReason reason = 3;
   string created_on = 4;
   string cleared_on = 5;
-  // Unset when the admin who cleared it has been deleted.
   optional string cleared_by_name = 6;
 }
 
@@ -161,7 +135,6 @@ message RemoveDataDeletionRecipientRequest {
 
 message RemoveDataDeletionRecipientResponse {}
 
-// The cids that may create an account (/allow-list).
 service AllowListService {
   rpc ListAllowedCids(ListAllowedCidsRequest) returns (ListAllowedCidsResponse);
   rpc AllowCid(AllowCidRequest) returns (AllowCidResponse);
@@ -171,7 +144,6 @@ service AllowListService {
 message ListAllowedCidsRequest {}
 
 message ListAllowedCidsResponse {
-  // By cid.
   repeated AllowedCid allowed_cids = 1;
 }
 
@@ -192,7 +164,6 @@ message RemoveAllowedCidRequest {
 
 message RemoveAllowedCidResponse {}
 
-// The counters that throttle signing in, password resets and the like (/throttling).
 service ThrottlingService {
   rpc ListThrottlingKeys(ListThrottlingKeysRequest) returns (ListThrottlingKeysResponse);
   rpc DeleteThrottlingKey(DeleteThrottlingKeyRequest) returns (DeleteThrottlingKeyResponse);

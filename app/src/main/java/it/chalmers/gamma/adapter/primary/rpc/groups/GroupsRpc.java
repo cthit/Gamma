@@ -270,7 +270,6 @@ public class GroupsRpc implements GroupsServiceRpc {
     return CreateGroupResponse.newBuilder().setId(id.toString()).build();
   }
 
-  /** The form, once its fields are valid and its name is not another group's. */
   private GroupForm checked(UUID id, GroupFields fields) {
     GroupForm form = GroupForm.of(fields);
     if (form.errors().isEmpty() && catalog.nameTaken(id, form.name())) {
@@ -335,7 +334,6 @@ public class GroupsRpc implements GroupsServiceRpc {
       throw RpcException.permissionDenied("You are not authorized to view this page.");
     }
 
-    // Every post and name is checked before any is saved, and the facade saves them all or none.
     FieldErrors errors = new FieldErrors();
     List<GroupFacade.UnofficialPostNameChange> changes = new ArrayList<>();
     Set<UUID> postIds = new HashSet<>();
@@ -350,14 +348,6 @@ public class GroupsRpc implements GroupsServiceRpc {
       }
       String name = GroupsSupport.trimToNull(post.getUnofficialPostName());
       errors.check("posts[" + i + "].unofficialPostName", new UnofficialPostNameValidator(), name);
-      // Every saved name is a valid one, so a name that isn't was never loaded: no saved name can
-      // still be it. It is never compared with the saved names, so whatever it is never reaches
-      // the database.
-      //
-      // Text that PostgreSQL can't store, such as a NUL character, is checked first, by the
-      // dispatcher, for every request (RpcDispatcher.isStorable): such a request is refused as
-      // invalid_argument before it gets here. The check of it here is kept so that this method
-      // never compares such a name with the saved ones whoever calls it, such as a test.
       String loaded = post.getLoadedUnofficialPostName();
       if (!loaded.isEmpty()
           && (!StorableText.isStorable(loaded)
@@ -373,8 +363,6 @@ public class GroupsRpc implements GroupsServiceRpc {
 
     OptionalInt groupVersion;
     try {
-      // The facade only lets you change your own posts (or admins anyone's), and only these
-      // memberships are written.
       groupVersion = this.groupFacade.changeUnofficialPostNames(groupId, me, changes);
     } catch (GroupFacade.GroupNotFoundRuntimeException e) {
       throw RpcException.notFound("Group not found");
@@ -425,7 +413,6 @@ public class GroupsRpc implements GroupsServiceRpc {
     } catch (ImageFacade.GroupNotFoundRuntimeException e) {
       throw RpcException.notFound("Group not found");
     }
-    // Both as the change left the group, never read again: another change may have come since.
     return SetGroupImageResponse.newBuilder()
         .setVersion(change.imageVersion())
         .setGroupVersion(change.groupVersion().orElseThrow())
@@ -436,8 +423,6 @@ public class GroupsRpc implements GroupsServiceRpc {
   public RemoveGroupImageResponse removeGroupImage(RemoveGroupImageRequest request) {
     UUID groupId = existingGroup(request.getGroupId());
     boolean avatar = isAvatar(request.getKind());
-    // The facade checks that you are an admin or a member first, also when the group has no image
-    // of its own to remove.
     ImageFacade.GroupImageChange change;
     try {
       change =

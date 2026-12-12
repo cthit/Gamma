@@ -16,7 +16,6 @@ import { RpcForm } from "@/lib/rpc-form";
 import { useSecretMutation } from "@/lib/secret-mutation";
 import { secretRoute } from "@/lib/secret-route";
 
-/** The link mailed to reset a password, or to set up a passkey instead. */
 export const Route = createFileRoute("/_standalone/forgot-password/finalize/")({
   ...secretRoute,
   loader: async ({ context, ...load }) => {
@@ -30,7 +29,6 @@ export const Route = createFileRoute("/_standalone/forgot-password/finalize/")({
 function FinalizeForgotPassword() {
   const token = useSearchParam("token");
   const reset = useSecretStep(PasswordResetService.method.getPasswordReset, { token });
-  // A new key empties the password fields after an error, like the page did when it was loaded again.
   const [attempt, setAttempt] = useState(0);
   const finish = useSecretMutation(PasswordResetService.method.finishPasswordReset, {
     onSuccess: () => loadPage("/login?password-reset"),

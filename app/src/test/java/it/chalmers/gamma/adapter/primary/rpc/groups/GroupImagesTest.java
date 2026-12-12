@@ -46,14 +46,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.util.unit.DataSize;
 
-/**
- * Admins and a group's members change its avatar and banner. Only the image is written: the group
- * as a member sees it leaves out the members they may not see, such as locked users, and saving it
- * whole would remove them.
- */
 class GroupImagesTest {
 
-  /** A 1x1 PNG. */
   private static final byte[] PNG =
       Base64.getDecoder()
           .decode(
@@ -63,10 +57,8 @@ class GroupImagesTest {
   private final UUID groupId = UUID.randomUUID();
   private final List<String> written = new ArrayList<>();
 
-  /** The group as the signed in user sees it. */
   private Group group;
 
-  /** The group as it is once it is locked to write an image: the same, unless changed meanwhile. */
   private Group locked;
 
   @BeforeEach
@@ -84,7 +76,6 @@ class GroupImagesTest {
 
   @Test
   void aMemberChangingTheImagesWritesOnlyTheImages() {
-    // A locked member isn't among the members that the signed in member sees.
     this.group = group(List.of(member(this.me)), Optional.of(new ImageUri("banner.png")));
 
     for (GroupImageKind kind :
@@ -119,17 +110,11 @@ class GroupImagesTest {
     assertEquals(
         4,
         rpc().removeGroupImage(remove(GroupImageKind.GROUP_IMAGE_KIND_BANNER)).getGroupVersion());
-    // Nothing changed, so there is no new version.
     this.group = group(List.of(member(this.me)), Optional.empty());
     assertFalse(
         rpc().removeGroupImage(remove(GroupImageKind.GROUP_IMAGE_KIND_BANNER)).hasGroupVersion());
   }
 
-  /**
-   * The image a change answers with is the one the change wrote, with the version it gave the
-   * group: the group read again after the change may have been changed again meanwhile, here back
-   * to its old images, or deleted.
-   */
   @Test
   void changingAnImageAnswersWithTheImageItWrote() {
     this.group = group(List.of(member(this.me)), Optional.of(new ImageUri("banner.png")));
@@ -150,18 +135,12 @@ class GroupImagesTest {
     assertEquals(
         ImageUri.defaultGroupBanner().version(),
         rpc().removeGroupImage(remove(GroupImageKind.GROUP_IMAGE_KIND_BANNER)).getVersion());
-    // Nothing to remove: the default image, as read to find that out.
     this.group = group(List.of(member(this.me)), Optional.empty());
     assertEquals(
         ImageUri.defaultGroupAvatar().version(),
         rpc().removeGroupImage(remove(GroupImageKind.GROUP_IMAGE_KIND_AVATAR)).getVersion());
   }
 
-  /**
-   * A member who starts uploading while an admin removes them from the group is refused once the
-   * group is locked to write the image: they are no longer a member then. Nothing is written, and
-   * the image they uploaded is deleted again.
-   */
   @Test
   void aMemberRemovedWhileUploadingIsRefusedAndTheirImageDeleted() {
     this.group = group(List.of(member(this.me)), Optional.of(new ImageUri("banner.png")));
@@ -184,7 +163,6 @@ class GroupImagesTest {
     assertEquals(List.of("removed new.png", "removed new.png"), this.written);
   }
 
-  /** The same goes for removing an image: the banner stays. */
   @Test
   void aMemberRemovedWhileRemovingAnImageIsRefused() {
     this.group = group(List.of(member(this.me)), Optional.of(new ImageUri("banner.png")));
@@ -197,10 +175,6 @@ class GroupImagesTest {
     assertEquals(List.of(), this.written);
   }
 
-  /**
-   * Whether you may change a group's images is checked first, also when it has no image of its own
-   * that you could remove: someone who isn't a member is told no either way.
-   */
   @Test
   void someoneWhoIsNotAMemberCanNotRemoveAnImageTheGroupDoesNotHave() {
     this.group = group(List.of(member(user("pbeesly"))), Optional.empty());
@@ -219,7 +193,6 @@ class GroupImagesTest {
 
     rpc().removeGroupImage(remove(GroupImageKind.GROUP_IMAGE_KIND_BANNER));
 
-    // Not even the group's version, which would make an admin's edit of it stale.
     assertEquals(List.of(), this.written);
   }
 
@@ -242,7 +215,6 @@ class GroupImagesTest {
                     Optional<ImageUri> uri = (Optional<ImageUri>) args[1];
                     @SuppressWarnings("unchecked")
                     Consumer<Group> mayChange = (Consumer<Group>) args[2];
-                    // As the repository does: checked with the group locked, before any write.
                     mayChange.accept(this.locked == null ? this.group : this.locked);
                     this.written.add(
                         (name.equals("setAvatarUri") ? "avatar " : "banner ")

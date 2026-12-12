@@ -62,10 +62,6 @@ public class UserFacade {
     }
   }
 
-  /**
-   * Locks or unlocks a user account. A locked user can't sign in, is signed out of their current
-   * sessions, can't authorize clients and is hidden from everyone but admins.
-   */
   @Transactional
   public void setLocked(UUID id, boolean locked) throws CannotLockYourselfException {
     accessGuard.require(isAdmin());
@@ -90,15 +86,12 @@ public class UserFacade {
     accessGuard.require(isAdmin());
 
     UserId userId = new UserId(updateUser.id);
-    // Serializes with recovery and credential changes, so the email can't change under them.
     this.userRepository.lockSignInMethods(userId);
     GammaUser oldUser = this.userRepository.get(userId).orElseThrow();
     Email previousEmail = oldUser.extended().email();
     Email newEmail = new Email(updateUser.email);
     boolean emailChanged = !newEmail.value().equalsIgnoreCase(previousEmail.value());
 
-    // A new email would let the forgot password flow mail a reset link to it, so it needs the same
-    // recent confirmation as admin recovery.
     if (emailChanged && !this.recentSignIn.isRecent()) {
       throw new AccessGuard.AccessDeniedException();
     }

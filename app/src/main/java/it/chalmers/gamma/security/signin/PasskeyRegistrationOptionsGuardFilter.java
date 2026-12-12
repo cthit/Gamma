@@ -18,12 +18,6 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/**
- * Spring Security serves passkey creation options before the authorization filter, checking only
- * that the session is authenticated. This applies the same rules as registering the passkey, so a
- * session that still has a sign-in step left, or whose confirmation has expired, is sent to that
- * step instead of getting a registration challenge.
- */
 public class PasskeyRegistrationOptionsGuardFilter extends OncePerRequestFilter {
 
   private static final AuthenticationTrustResolver TRUST_RESOLVER =
@@ -44,7 +38,6 @@ public class PasskeyRegistrationOptionsGuardFilter extends OncePerRequestFilter 
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-    // Sessions that are not signed in at all are rejected by Spring Security's own filter.
     if (this.matcher.matches(request) && TRUST_RESOLVER.isAuthenticated(authentication)) {
       AuthorizationResult result =
           this.signInAuthorizationManagers

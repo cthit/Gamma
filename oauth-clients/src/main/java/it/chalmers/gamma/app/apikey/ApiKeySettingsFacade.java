@@ -39,9 +39,6 @@ public class ApiKeySettingsFacade {
         infoSettings.superGroupTypes().stream().map(SuperGroupType::value).toList());
   }
 
-  /**
-   * @return the settings' new version
-   */
   public int setInfoSettings(UUID apiKeyId, ApiKeySettingsInfoDTO settings) {
     accessGuard.require(isAdmin());
 
@@ -71,9 +68,6 @@ public class ApiKeySettingsFacade {
             .toList());
   }
 
-  /**
-   * @return the settings' new version
-   */
   public int setAccountScaffoldSettings(UUID apiKeyId, ApiKeySettingsAccountScaffoldDTO settings) {
     accessGuard.require(isAdmin());
 

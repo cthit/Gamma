@@ -10,12 +10,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** The lists of everyone with a checkbox each, on the admins and GDPR pages. */
 final class AdminPageUsers {
 
   private AdminPageUsers() {}
 
-  /** Everyone, the checked first, then by nick. */
   static List<AdminPageUser> of(List<PublicProfile> users, Collection<UUID> checked) {
     Set<UUID> checkedIds = Set.copyOf(checked);
     return users.stream()
@@ -34,7 +32,6 @@ final class AdminPageUsers {
         .toList();
   }
 
-  /** The ids of the checked users of a request, from its field {@code field}. */
   static List<UUID> ids(String field, List<String> userIds) {
     Set<UUID> ids = new LinkedHashSet<>();
     for (String id : userIds) {

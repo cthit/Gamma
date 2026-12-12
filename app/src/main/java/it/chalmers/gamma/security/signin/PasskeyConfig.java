@@ -77,7 +77,6 @@ public class PasskeyConfig {
     return operations;
   }
 
-  /** The origin as a browser sends it, which leaves out a default port. */
   static String originOf(URI base) {
     String scheme = base.getScheme().toLowerCase(Locale.ROOT);
     String host = base.getHost().toLowerCase(Locale.ROOT);

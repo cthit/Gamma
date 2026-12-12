@@ -97,7 +97,6 @@ class PasswordResetRpcTest {
     return GetAdminRecoveryRequest.newBuilder().setToken(token).build();
   }
 
-  /** Password resets kept in memory, for one valid link. */
   private static final class Resets extends UserResetPasswordFacade {
 
     private final List<String> requested = new ArrayList<>();

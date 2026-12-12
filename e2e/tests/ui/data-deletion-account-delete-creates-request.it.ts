@@ -69,8 +69,6 @@ test("given a user that approved clients when deleting the account then the admi
           "mailto:mscott@example.org",
         );
 
-        // Anyone signed in can ask for the consent page of a client, but only a pending
-        // authorization of it, by its state, tells them the owner's email.
         const withoutAuthorization = await rpcJson<{
           consent?: { owner?: { name?: string; email?: string } };
         }>(consentPage, gamma.url, "ConsentService/GetConsent", {

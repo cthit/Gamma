@@ -37,7 +37,6 @@ async function csrf(page: import("@playwright/test").Page) {
   return csrfTokenOf(page.getByRole("button", { name: "Logout", exact: true }));
 }
 
-/** Retracts the approval of a client with the session's token, as the accepted clients page does. */
 function retractApproval(
   page: import("@playwright/test").Page,
   baseUrl: string,
@@ -53,10 +52,6 @@ function retractApproval(
   );
 }
 
-/**
- * An exchange that raced a withdrawal either failed, or gave a token that the
- * withdrawal revoked.
- */
 async function expectNoUsableToken(
   request: APIRequestContext,
   baseUrl: string,
@@ -166,8 +161,6 @@ test("withdrawal revokes issued tokens and pending codes, including after reappr
   ]);
   expect(oldKey.output.trim()).toBe("0");
 
-  // Compete at the shared user lock. Either exchange may win, but no token
-  // from it may remain usable after the withdrawal request completes.
   for (let attempt = 0; attempt < 3; attempt++) {
     const racingGrant = await authorizeClientWithPkce(
       page,
@@ -239,7 +232,6 @@ test("deleting a client owner requires acknowledgement on the server and cascade
     await expect(
       page.getByRole("listitem").filter({ hasText: "Owner deletion client" }),
     ).toBeVisible();
-    // The page asks to confirm, but the server must refuse without it too.
     const rejected = await rpc(
       page,
       gamma.url,

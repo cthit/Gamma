@@ -14,15 +14,9 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Repository;
 
-/**
- * Keeps each pending registration as a Redis hash of plain strings that Redis deletes at the
- * registration's expiry, so that an abandoned registration doesn't outlive it anywhere. The key is
- * a hash of the id, which only the session of the browser that registered holds.
- */
 @Repository
 public class PendingRegistrationRedisRepository implements PendingRegistrationRepository {
 
-  // Writes the fields and the expiry together, so that a key never exists without an expiry.
   private static final RedisScript<Long> SAVE =
       RedisScript.of(
           "redis.call('DEL', KEYS[1]) "
@@ -31,7 +25,6 @@ public class PendingRegistrationRedisRepository implements PendingRegistrationRe
               + "return 1",
           Long.class);
 
-  // HSET keeps the key's expiry, and a registration that is gone stays gone.
   private static final RedisScript<Long> UPDATE =
       RedisScript.of(
           "if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end "
@@ -71,7 +64,6 @@ public class PendingRegistrationRedisRepository implements PendingRegistrationRe
     }
     try {
       Instant expiresAt = Instant.ofEpochMilli(Long.parseLong(field(fields, "expiresAt")));
-      // Redis deletes it at that time, but don't depend on its clock.
       if (!Instant.now().isBefore(expiresAt)) {
         delete(id);
         return Optional.empty();

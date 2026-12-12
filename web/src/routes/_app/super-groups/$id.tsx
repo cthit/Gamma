@@ -50,7 +50,6 @@ export const Route = createFileRoute("/_app/super-groups/$id")({
   errorComponent: SuperGroupError,
 });
 
-/** A super group's yearbook: every group, newest first, with its people. */
 function SuperGroupPage() {
   const { id } = Route.useParams();
   const { data } = useSuspenseQuery(superGroupQuery(id));
@@ -264,7 +263,6 @@ function MemberCount({ group }: { group: YearbookGroup }) {
   );
 }
 
-/** The super group's details, which only admins see, and where they edit or delete it. */
 function AdminCard({ data }: { data: GetSuperGroupResponse }) {
   const [editing, setEditing] = useState(false);
   return editing ? (
@@ -294,13 +292,11 @@ function SuperGroupDetails({ data, onEdit }: { data: GetSuperGroupResponse; onEd
   async function deleteSuperGroup({ leadTo }: ActionContext) {
     await remove.mutateAsync({ id: superGroup.id });
     await invalidateGroups(queryClient, "none");
-    // The page navigated to opens complete. An error is left for it to load again and show.
     await queryClient.query(groupsOverviewQuery()).catch(() => undefined);
     await leadTo(() => navigate({ to: "/groups" }));
   }
 
   return (
-    // Delete and Edit are done one at a time, and are disabled until the page has left.
     <BusyScope>
       <Card>
         <CardHeader>
@@ -349,7 +345,6 @@ function EditSuperGroup({ data, onDone }: { data: GetSuperGroupResponse; onDone:
   const update = useMutation(SuperGroupsService.method.updateSuperGroup, {
     meta: fieldFailuresShownInPlace,
   });
-  // The version the form was loaded with: saving fails if someone else saved meanwhile.
   const [version] = useState(admin?.version ?? 0);
   const [state, setState] = useState<SuperGroupFormState>(() => ({
     name: admin?.name ?? "",

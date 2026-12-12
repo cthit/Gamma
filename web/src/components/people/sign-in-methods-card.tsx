@@ -18,24 +18,15 @@ import { shownPage } from "@/lib/toast";
 
 const yesNo = (value: boolean) => (value ? "Yes" : "No");
 
-/**
- * How a user signs in, and recovering their account for them: their credentials and sessions are
- * revoked, and the admin hands them a single-use recovery link. Key it on the user, so that the
- * link is never shown on another user's page.
- */
 export function SignInMethodsCard({ userId }: { userId: string }) {
   const account = useSuspenseQuery(PeopleService.method.getUserAccount, { id: userId }).data;
   const methods = account.signInMethods;
   const queryClient = useQueryClient();
 
-  // The recovery link is a secret, shown once: only the card holds it, and forgets it once it is
-  // gone (see the key in users/$id).
   const reset = useSecretMutation(PeopleService.method.resetSignIn, {
-    // Shown on the card while it is on the page; told in a message once the admin has left it.
     meta: everyFailureShownInPlace,
   });
   const [recoveryLink, setRecoveryLink] = useOneTimeCredentials<string>(`recovery-${userId}`);
-  // The old credentials are revoked as the reset is made: the admin stays until the link is shown.
   const { keep, deliver } = useKeepOnPage();
 
   async function resetSignIn({ shown }: ActionContext) {

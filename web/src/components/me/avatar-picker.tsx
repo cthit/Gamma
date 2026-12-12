@@ -37,10 +37,6 @@ import { refreshAvatar } from "./queries";
 
 const avatarSize = "size-16 sm:size-20";
 
-/**
- * Your avatar is the picker: choose a picture, look at it, then upload it. The menu on the badge
- * can also remove it.
- */
 export function AvatarPicker({ hasAvatar }: { hasAvatar: boolean }) {
   const user = useMe();
   const { imageUploadLimitBytes, imageUploadLimitText } = useSession();
@@ -51,8 +47,6 @@ export function AvatarPicker({ hasAvatar }: { hasAvatar: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [chosen, setChosen] = useState<{ data: Uint8Array; file: File }>();
   const [removing, setRemoving] = useState(false);
-  // The avatar the last change made, shown until you and the header have loaded again: their
-  // answer is never shown in them, as they have no versions (see reloadMe).
   const lastSaves = useSavedChanges<{ avatarVersion: string; hasAvatar: boolean }>({
     version: undefined,
     dataUpdatedAt: Math.min(sessionUpdatedAt, meUpdatedAt),
@@ -145,7 +139,6 @@ export function AvatarPicker({ hasAvatar }: { hasAvatar: boolean }) {
         }}
       >
         <DialogContent className="sm:max-w-sm">
-          {/* The upload can't be called back once sent, so the dialog stays until it is done. */}
           <RpcForm
             className="grid gap-4"
             onSave={uploadChosen}

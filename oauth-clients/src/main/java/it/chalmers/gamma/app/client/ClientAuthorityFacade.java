@@ -56,10 +56,6 @@ public class ClientAuthorityFacade {
     this.postRepository = postRepository;
   }
 
-  /**
-   * Creates an authority with who has it (see {@link #setMembers}), all or nothing: a member that
-   * no longer exists leaves no authority behind.
-   */
   @Transactional(rollbackFor = Exception.class)
   public void create(UUID clientUid, String name, AuthorityMembers members)
       throws ClientAuthorityRepository.ClientAuthorityAlreadyExistsException,
@@ -89,14 +85,6 @@ public class ClientAuthorityFacade {
     }
   }
 
-  /**
-   * Replaces who has the authority: the members of the super groups, the members of the super
-   * groups' groups who hold the given posts, and the users. {@code loaded} is who had it when the
-   * change was started: when someone else has changed who has it since, nothing is changed, so that
-   * their change isn't undone unseen.
-   *
-   * @throws StaleDomainObjectException when who has the authority is no longer {@code loaded}
-   */
   @Transactional(rollbackFor = Exception.class)
   public void setMembers(
       UUID clientUid, String name, AuthorityMembers loaded, AuthorityMembers members)
@@ -189,7 +177,6 @@ public class ClientAuthorityFacade {
     try {
       authorityName = new AuthorityName(name);
     } catch (IllegalArgumentException e) {
-      // A name that fails validation can never have been created.
       return Optional.empty();
     }
 
@@ -224,7 +211,6 @@ public class ClientAuthorityFacade {
     }
   }
 
-  /** The ids of who should have an authority, see {@link #setMembers}. */
   public record AuthorityMembers(
       List<UUID> superGroupIds, List<SuperGroupPostIds> superGroupPosts, List<UUID> userIds) {
 
@@ -234,7 +220,6 @@ public class ClientAuthorityFacade {
       userIds = userIds == null ? List.of() : userIds;
     }
 
-    /** Who has the authority, as far as the signed in user can see. */
     static AuthorityMembers of(Authority authority) {
       return new AuthorityMembers(
           authority.superGroups().stream().map(superGroup -> superGroup.id().value()).toList(),
@@ -246,7 +231,6 @@ public class ClientAuthorityFacade {
           authority.users().stream().map(user -> user.id().value()).toList());
     }
 
-    /** Whether both are the same members, whatever their order and however often they appear. */
     boolean sameAs(AuthorityMembers other) {
       return Set.copyOf(this.superGroupIds).equals(Set.copyOf(other.superGroupIds))
           && Set.copyOf(this.superGroupPosts).equals(Set.copyOf(other.superGroupPosts))
@@ -258,7 +242,6 @@ public class ClientAuthorityFacade {
 
   public static class ClientAuthorityNotFoundException extends Exception {}
 
-  /** A super group, post or user that should have an authority doesn't exist. */
   public abstract static sealed class MemberNotFoundException extends Exception
       permits SuperGroupNotFoundException, PostNotFoundException, UserNotFoundException {}
 

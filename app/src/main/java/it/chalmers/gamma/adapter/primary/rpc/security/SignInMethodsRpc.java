@@ -60,14 +60,6 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import org.springframework.stereotype.Component;
 
-/**
- * The sign in and security page. Its url, and so every method here, needs a recent sign-in (see
- * {@code RpcAccessRules}), and the facade checks what the signed in user may change.
- *
- * <p>A new authenticator app secret or recovery key is kept in the session, bound to the signed in
- * user, from when it is created until it is saved or cancelled. The client only ever gets to see it
- * and type it back, so it can't choose its own.
- */
 @Component
 public class SignInMethodsRpc implements SignInMethodsServiceRpc {
 
@@ -146,10 +138,6 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
       return ReplaceLastPasskeyResponse.newBuilder().setLocation(PAGE).build();
     }
 
-    // Signing in with the password asks for a code mailed to the stored email, which may be an
-    // address the user can't read anymore. They just signed in with their passkey, which proves
-    // more than such a code does, so this browser isn't asked and they can still change their
-    // email.
     this.trustedBrowsers.trust(
         RpcContext.request(), RpcContext.response(), user.userId(), changedAt);
     throw signedOutAfterChange();
@@ -351,7 +339,6 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
             }
             yield enableTotp(totp.get(), key, session);
           }
-          // Filtered out by pendingRecoveryKey.
           case SIGN_IN_SETUP -> PAGE;
         });
   }
@@ -377,9 +364,7 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
     return RECOVERY_KEY;
   }
 
-  /** Enables the app and returns where to go next, or signs out when it replaced another one. */
   private String enableTotp(PendingTotp totp, PendingRecoveryKey key, HttpSession session) {
-    // Taken before enabling, so a revocation committed after enabling also revokes this factor.
     Instant verifiedAt = Instant.now();
     boolean replaced;
     try {
@@ -404,7 +389,6 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
     return PAGE + "?done=totp-enabled";
   }
 
-  /** The recovery key pending on this page. One of setting up sign-in is not for this page. */
   private static Optional<PendingRecoveryKey> pendingRecoveryKey(HttpSession session) {
     return PendingRecoveryKey.get(session).filter(key -> key.purpose() != Purpose.SIGN_IN_SETUP);
   }
@@ -417,8 +401,6 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
     };
   }
 
-  // Sign-in methods can change in another tab while a setup is pending, so the stale setup is
-  // dropped.
   private static String unavailable(HttpSession session, Purpose purpose) {
     if (purpose == Purpose.ENABLE_TOTP) {
       return totpUnavailable(session);
@@ -437,9 +419,6 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
     return TOTP_UNAVAILABLE;
   }
 
-  /**
-   * Ends the session after a change that revoked the user's sessions, and sends them to sign in.
-   */
   private RpcException signedOutAfterChange() {
     this.currentSignIn.end(RpcContext.request(), RpcContext.response());
     return RpcException.sessionEnded(SIGNED_OUT);

@@ -1,9 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-// Helpers for finding things the way assistive technology does. Tests only use
-// accessible queries (roles, accessible names and labels), see eslint.config.mjs.
-
-/** The card (`<article>`) whose level 2 heading is exactly `heading`. */
 export function articleByHeading(
   page: Page,
   heading: string | RegExp,
@@ -13,10 +9,6 @@ export function articleByHeading(
   });
 }
 
-/**
- * The person on the people page (/users) whose entry contains `text`: their
- * name, nick or cid. Their name is the entry's first link.
- */
 export function personWithText(page: Page, text: string): Locator {
   return page
     .getByRole("list", { name: "People", exact: true })
@@ -24,20 +16,13 @@ export function personWithText(page: Page, text: string): Locator {
     .filter({ hasText: text });
 }
 
-/** The table row that contains `text`. */
 export function rowWithText(scope: Page | Locator, text: string): Locator {
   return scope.getByRole("row").filter({ hasText: text });
 }
 
-/**
- * The values the form that `control` belongs to would submit, hidden fields
- * such as the CSRF token and the optimistic locking version included. Find the
- * control with an accessible query (e.g. getByLabel) first.
- */
 export async function formValuesOf(
   control: Locator,
 ): Promise<Record<string, string>> {
-  // Typed structurally, the e2e project does not include the DOM library.
   interface FormControl {
     name: string;
     value: string;
@@ -70,7 +55,6 @@ export async function formValuesOf(
   });
 }
 
-/** The CSRF token of the form that `control` belongs to. */
 export async function csrfTokenOf(control: Locator): Promise<string> {
   const token = (await formValuesOf(control))["_csrf"];
   if (!token) {
@@ -79,10 +63,6 @@ export async function csrfTokenOf(control: Locator): Promise<string> {
   return token;
 }
 
-/**
- * Picks a person in a user picker (user-picker.js): types `nick` into the
- * search box and chooses the match whose nick it is.
- */
 export async function pickUser(combobox: Locator, nick: string) {
   await combobox.fill(nick);
   const page = combobox.page();

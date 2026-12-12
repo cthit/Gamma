@@ -6,11 +6,6 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Limits the wrong codes entered for an account per day, for a sign-in step that comes after the
- * password. Correct codes don't count, so someone who only knows the password can't lock the owner
- * out by using up the limit.
- */
 public abstract class WrongCodeLimit {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(WrongCodeLimit.class);
@@ -25,11 +20,6 @@ public abstract class WrongCodeLimit {
     this.maxWrongCodesPerDay = maxWrongCodesPerDay;
   }
 
-  /**
-   * Starts checking a code, or returns empty if too many wrong codes have been entered. The attempt
-   * is counted up front, so concurrent guesses can't get past the limit, and is taken back when
-   * closed unless it was marked {@link Attempt#wrong()}.
-   */
   public Optional<Attempt> start(UserId userId) {
     long number = this.throttling.count(key(userId));
     if (number > this.maxWrongCodesPerDay) {
@@ -39,7 +29,6 @@ public abstract class WrongCodeLimit {
     return Optional.of(new Attempt(userId, number));
   }
 
-  /** Called when the password changes or the account is recovered, which locks out the guesser. */
   public void reset(UserId userId) {
     try {
       this.throttling.reset(key(userId));
@@ -48,7 +37,6 @@ public abstract class WrongCodeLimit {
     }
   }
 
-  /** Called once, when the wrong code that reaches the limit is entered. */
   protected void limitReached(UserId userId) {}
 
   private String key(UserId userId) {
@@ -66,7 +54,6 @@ public abstract class WrongCodeLimit {
       this.number = number;
     }
 
-    /** A wrong or already used code. */
     public void wrong() {
       this.wrong = true;
     }

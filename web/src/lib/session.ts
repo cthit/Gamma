@@ -12,10 +12,6 @@ export const sessionQueryKey = createConnectQueryKey({
   cardinality: "finite",
 });
 
-/**
- * Keeps what depends on the session up to date with the latest session: the CSRF token of rpc.ts,
- * and the recent searches, which are forgotten once the session is no longer their user's.
- */
 export function trackSession(queryClient: QueryClient) {
   return queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== "updated" || event.query.queryHash !== hashKey(sessionQueryKey)) {
@@ -29,7 +25,6 @@ export function trackSession(queryClient: QueryClient) {
   });
 }
 
-/** Loads the session. It loads before every page, so pages can rely on it and its CSRF token. */
 export async function loadSession(queryClient: QueryClient, load: Load) {
   const session = await ensureQuery(queryClient, load, SessionService.method.getSession, {});
   setCsrfToken(session.csrfToken);
@@ -40,20 +35,14 @@ export function useSession() {
   return useSessionQuery().data;
 }
 
-/** When the session was loaded last. */
 export function useSessionUpdatedAt(): number {
   return useSessionQuery().dataUpdatedAt;
 }
 
-/**
- * The session's query. Only this file names the method: its answer holds the CSRF token, which lint
- * keeps out of any other query (see eslint.config.js).
- */
 function useSessionQuery() {
   return useSuspenseQuery(SessionService.method.getSession, {});
 }
 
-/** The signed in user. Only use it on pages that require signing in. */
 export function useMe() {
   const user = useSession().user;
   if (!user) {

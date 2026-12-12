@@ -69,10 +69,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/**
- * The official clients, the clients of users and their authorities. The facades decide who may see
- * and change a client: admins, and the owner of a user's client.
- */
 @Component
 public class ClientsRpc implements ClientsServiceRpc {
 
@@ -163,7 +159,6 @@ public class ClientsRpc implements ClientsServiceRpc {
       if (owner.id().equals(currentUserId())) {
         details.setOwnedByMe(true);
       } else {
-        // Only admins can see someone else's client, and only they may see the owner's email.
         String email = emailOf(owner.id());
         details.setOwner(
             ClientOwner.newBuilder()
@@ -344,16 +339,11 @@ public class ClientsRpc implements ClientsServiceRpc {
     return DeleteClientAuthorityResponse.getDefaultInstance();
   }
 
-  /**
-   * The client, once the facade has checked that the signed in user may see it. Whether a client
-   * exists is only revealed to those who may see it.
-   */
   private ClientFacade.ClientDTO requireClient(String id) {
     UUID uid = Ids.parse(id).orElseThrow(() -> RpcException.notFound(CLIENT_NOT_FOUND));
     return this.clientFacade.get(uid).orElseThrow(() -> RpcException.notFound(CLIENT_NOT_FOUND));
   }
 
-  /** A name that is not valid can never have been created. */
   private static String requireAuthorityName(String name) {
     if (!(new AuthorityNameValidator().validate(name) instanceof SuccessfulValidation)) {
       throw RpcException.notFound(AUTHORITY_NOT_FOUND);
@@ -405,7 +395,6 @@ public class ClientsRpc implements ClientsServiceRpc {
         .anyMatch(superGroup -> superGroup.id().equals(id));
   }
 
-  /** The email of a user, for admins. Empty when they have none. */
   private String emailOf(UUID userId) {
     return this.profiles
         .getExtendedAsAdmin(userId)

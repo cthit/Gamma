@@ -41,7 +41,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-/** Who has an authority is only replaced from what the form was loaded with. */
 class ClientAuthorityFacadeTest {
 
   private final UUID clientUid = UUID.randomUUID();
@@ -89,13 +88,11 @@ class ClientAuthorityFacadeTest {
             members(this.pam.id().value(), this.dwight.id().value()));
 
     assertEquals("saved [pam, dwight]", this.calls.getLast());
-    // Who has it is read once no other change of it can commit any more.
     assertEquals(List.of("lockChanges", "get"), this.calls.subList(0, 2));
   }
 
   @Test
   void membersThatSomeoneElseChangedMeanwhileAreLeftAsTheyAre() {
-    // The form was loaded before Pam got the authority.
     assertThrows(
         StaleDomainObjectException.class,
         () ->

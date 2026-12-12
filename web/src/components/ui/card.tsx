@@ -2,7 +2,6 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-/** A white panel. Gamma's cards are articles with a header, a body and a footer of actions. */
 function Card({ className, ...props }: React.ComponentProps<"article">) {
   return (
     <article

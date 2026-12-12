@@ -30,7 +30,6 @@ function UserClients() {
                   client,
                   cells: (
                     <TableCell>
-                      {/* Above the link that covers the row. */}
                       <span className="relative z-10 flex flex-col items-start">
                         <Link className="link" to="/users/$id" params={{ id: ownerId }}>
                           {ownerFullName}

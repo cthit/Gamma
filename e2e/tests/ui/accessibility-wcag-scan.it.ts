@@ -3,7 +3,6 @@ import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 
-// WCAG 2.2 level A and AA, the level Gamma aims for.
 const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const jhalpertUserId = "bc605869-9a4d-46ec-8a29-d00819d4c195";

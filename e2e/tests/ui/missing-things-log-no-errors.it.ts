@@ -3,7 +3,6 @@ import { login, logout } from "../../helpers/auth";
 import { collectConsoleErrors } from "../../helpers/console-errors";
 import { rpcJson } from "../../helpers/rpc";
 
-// kkapoor of the mock data, who is deleted below.
 const DELETED_USER = "4fcf6566-45d8-4d5d-b7d4-4f6f52bb0ac2";
 const UNKNOWN = "5c3a7a43-9d0f-4c43-bb3c-2f0d7c1b3e57";
 
@@ -56,10 +55,7 @@ test("pages of missing or forbidden things say so and log no errors", async ({
       `/api-keys/${UNKNOWN}`,
       `Api key with the id: [${UNKNOWN}] was not found.`,
     ],
-    // An id that can't be one.
     ["/users/not-an-id", "User with the id: [not-an-id] was not found."],
-    // Also with characters that a header can't carry as they are, such as the page's path that
-    // every call sends.
     ["/users/%E6%97%A5%E6%9C%AC", "User with the id: [日本] was not found."],
   ];
   for (const [path, message] of pages) {

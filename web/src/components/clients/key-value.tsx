@@ -1,9 +1,5 @@
 import type { ReactNode } from "react";
 
-/**
- * Facts as names and values, one per row with a rule between: side by side on wide screens, the
- * name above the value on phones.
- */
 export function KeyValueList({ children }: { children: ReactNode }) {
   return (
     <dl className="grid grid-cols-1 divide-y sm:grid-cols-[11rem_minmax(0,1fr)] sm:divide-y-0 [&>div:last-child>*]:border-b-0">

@@ -12,7 +12,6 @@ import { formValues } from "@/lib/form-submit";
 import { errorMessage, fieldErrors } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 
-/** Asks for a link to reset the password. Whether the account exists is never told. */
 export const Route = createFileRoute("/_standalone/forgot-password/")({
   component: ForgotPassword,
 });

@@ -4,7 +4,6 @@ import type { FieldErrors } from "@/lib/rpc";
 
 const FIRST_YEAR = 2001;
 
-/** Every year someone can have started at IT, newest first. */
 function years() {
   const now = new Date().getFullYear();
   return Array.from({ length: now - FIRST_YEAR + 1 }, (_, i) => now - i);

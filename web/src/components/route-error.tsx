@@ -17,16 +17,12 @@ import {
   reloadForNewToken,
 } from "@/lib/rpc";
 
-/** Errors of a page's data: missing things are "not found", forbidden ones "unauthorized". */
 export function RouteError({ error }: { error: unknown }) {
-  // Kept only for an error that loading the page again may help (see openWithCredentials).
   const kept = useKeptCredentials();
   if (isSignInStep(error)) {
     const reload = error instanceof ConnectError && error.findDetails(RedirectSchema)[0]?.reload;
     return <LoadForReal forNewToken={reload ?? false} />;
   }
-  // The page joined a call for the same data that an earlier navigation made, which needed a step
-  // once the user had gone elsewhere: this page needs it as well.
   if (isAbandonedSignInStep(error)) {
     return <LoadForReal forNewToken={false} />;
   }
@@ -34,7 +30,6 @@ export function RouteError({ error }: { error: unknown }) {
     return <LoadAgainForCredentials what={kept.what} error={error} />;
   }
   if (isMissingFile(error)) {
-    // The router has loaded the page again already, once for each file that failed.
     return <ErrorPage description="This page could not be loaded. Reload the page to try again." />;
   }
   if (isRenewFailed(error)) {
@@ -52,11 +47,6 @@ export function RouteError({ error }: { error: unknown }) {
   return <ErrorPage />;
 }
 
-/**
- * The error of a page that was opened to show something made for it once, such as a new api key
- * token, but failed to load: it is kept while the user stays (see openWithCredentials), and shown
- * once the page loads.
- */
 function LoadAgainForCredentials({ what, error }: { what: string; error: unknown }) {
   const router = useRouter();
   return (
@@ -83,16 +73,6 @@ function LoadAgainForCredentials({ what, error }: { what: string; error: unknown
   );
 }
 
-/**
- * Loads the page again, for real, when its data needs a sign-in step that a preload ran into, or a
- * call of an earlier navigation that the page shared. A page that is opened while its preload is
- * still loading shares the preload's calls, which never leave for a step, and TanStack Query joins
- * a call for the same data that is still under way, whichever navigation made it. Loading the page
- * anew makes calls of its own, which go to the step and make Gamma return to this page afterwards.
- *
- * When the step is loading the page again for a new CSRF token, it is loaded only once, like any
- * other call that Gamma tells so: should the new token fail as well, the page says so instead.
- */
 function LoadForReal({ forNewToken }: { forNewToken: boolean }) {
   const href = useLocation({ select: (location) => location.href });
   const [failed, setFailed] = useState<string>();
@@ -106,10 +86,6 @@ function LoadForReal({ forNewToken }: { forNewToken: boolean }) {
   return failed ? <ErrorPage description={failed} /> : null;
 }
 
-/**
- * Whether a page's own file failed to load: after a deploy, the files of the version that the
- * browser loaded are gone. Browsers word this differently.
- */
 function isMissingFile(error: unknown): boolean {
   return (
     error instanceof TypeError &&

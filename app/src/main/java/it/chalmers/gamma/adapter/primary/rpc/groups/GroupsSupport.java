@@ -11,12 +11,10 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.util.unit.DataSize;
 
-/** What the services of groups, super groups and types share. */
 final class GroupsSupport {
 
   private GroupsSupport() {}
 
-  /** An id from a request. One that is not a uuid can't name anything, so it is not found. */
   static Optional<UUID> parseId(String id) {
     try {
       return Optional.of(UUID.fromString(id));
@@ -30,17 +28,12 @@ final class GroupsSupport {
         && user.isAdmin();
   }
 
-  /**
-   * For admin methods whose facade doesn't check it itself. The access rules already only let
-   * admins call them; this keeps them admin only if a rule changes.
-   */
   static void requireAdmin() {
     if (!isAdmin()) {
       throw RpcException.permissionDenied("You are not authorized to view this page.");
     }
   }
 
-  /** The signed in user, or null for other sessions. */
   static UUID signedInUserId() {
     return AuthenticationExtractor.getAuthentication() instanceof UserAuthentication user
         ? user.userId().value()
@@ -72,13 +65,11 @@ final class GroupsSupport {
     return value == null ? "" : value;
   }
 
-  /** Forms send empty fields as empty strings; Gamma stores them as nothing, like before. */
   static String trimToNull(String value) {
     String trimmed = value.strip();
     return trimmed.isEmpty() ? null : trimmed;
   }
 
-  /** Such as "2MB", as the old pages wrote the upload limit. */
   static String sizeText(DataSize size) {
     return size.toMegabytes() + "MB";
   }

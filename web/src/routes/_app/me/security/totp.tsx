@@ -30,7 +30,6 @@ export const Route = createFileRoute("/_app/me/security/totp")({
 function TotpSetup() {
   const setup = useSecretStep(SignInMethodsService.method.getTotpSetup, {});
   const confirm = useChange(SignInMethodsService.method.confirmTotp);
-  // Gamma forgets the pending key, and the page goes back to the security page.
   const cancel = useChange(SignInMethodsService.method.cancelTotpSetup);
   const [code, setCode] = useState("");
   const secretLabelId = useId();

@@ -37,10 +37,6 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/**
- * Api keys and their settings. The facades decide who may do what: admins manage api keys, and the
- * owner of a client may see and reset the api key of their client.
- */
 @Component
 public class ApiKeysRpc implements ApiKeysServiceRpc {
 
@@ -177,7 +173,6 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
   public SetApiKeyAccountScaffoldSettingsResponse setApiKeyAccountScaffoldSettings(
       SetApiKeyAccountScaffoldSettingsRequest request) {
     UUID id = requireApiKeyOfType(request.getId(), ACCOUNT_SCAFFOLD);
-    // A type chosen twice counts once, as it was first chosen.
     Map<String, Boolean> types = new LinkedHashMap<>();
     for (ApiKeyAccountScaffoldType type : request.getSuperGroupTypesList()) {
       types.putIfAbsent(type.getType(), type.getRequiresManaged());
@@ -205,10 +200,6 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
     return SetApiKeyAccountScaffoldSettingsResponse.newBuilder().setSettings(saved).build();
   }
 
-  /**
-   * The api key, once the facade has checked that the signed in user may see it. Whether a key
-   * exists is only revealed to those who may see it.
-   */
   private ApiKeyFacade.ApiKeyDTO requireApiKey(String id) {
     UUID uuid = Ids.parse(id).orElseThrow(() -> RpcException.notFound(API_KEY_NOT_FOUND));
     return this.apiKeyFacade

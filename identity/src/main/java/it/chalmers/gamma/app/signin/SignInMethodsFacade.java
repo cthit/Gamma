@@ -92,10 +92,6 @@ public class SignInMethodsFacade {
     return get(me().id());
   }
 
-  /**
-   * The sign-in methods of the user at a sign-in step, who may not have finished signing in yet.
-   * Only for deciding which step comes next and what it shows.
-   */
   public SignInMethodsDTO getMineAtSignInStep() {
     this.accessGuard.require(isAtSignInStep());
     return get(meAtSignInStep().id());
@@ -170,11 +166,6 @@ public class SignInMethodsFacade {
     LOGGER.info("User {} removed their authenticator app", me.value());
   }
 
-  /**
-   * Removes one of the user's passkeys. A user who isn't an admin replaces their last passkey with
-   * a password instead, see {@link #replaceLastPasskeyWithPassword}. An admin may remove their last
-   * passkey while another usable admin remains, and then needs another admin to recover them.
-   */
   @Transactional
   public void removePasskey(String credentialId) throws LastSignInMethodException {
     this.accessGuard.require(isSignedIn());
@@ -198,11 +189,6 @@ public class SignInMethodsFacade {
     }
   }
 
-  /**
-   * Removes the last passkey of a user who isn't an admin, and sets a password to sign in with
-   * instead in the same change. Returns a time after the sessions were revoked, which this browser
-   * can be trusted for email codes from.
-   */
   @Transactional
   public Instant replaceLastPasskeyWithPassword(String credentialId, String newPassword)
       throws NotLastPasskeyException, PasswordUnavailableException {
@@ -458,10 +444,8 @@ public class SignInMethodsFacade {
 
   public static final class LastSignInMethodException extends Exception {}
 
-  /** The passkey is gone, or the user has other passkeys and can simply remove it. */
   public static final class NotLastPasskeyException extends Exception {}
 
-  /** Admins sign in with passkeys only. */
   public static final class PasswordUnavailableException extends Exception {}
 
   public static final class AdminRecoveryRequiresDemotionException extends Exception {}
@@ -472,9 +456,7 @@ public class SignInMethodsFacade {
 
   public static final class RecoveryKeyRequiredException extends Exception {}
 
-  /** An authenticator app is only used together with a password, and never by admins. */
   public static final class TotpUnavailableException extends Exception {}
 
-  /** Admins sign in with passkeys only and have no recovery key. */
   public static final class RecoveryKeyUnavailableException extends Exception {}
 }

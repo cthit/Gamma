@@ -9,7 +9,6 @@ public interface GdprTrainedRepository {
 
   List<UserId> getAll();
 
-  /** Waits for other changes of who is GDPR trained, until the transaction ends. */
   void lockChanges();
 
   boolean getGdprTrainedStatus(UserId userId);

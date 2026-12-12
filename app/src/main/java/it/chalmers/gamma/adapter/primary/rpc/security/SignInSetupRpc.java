@@ -40,20 +40,12 @@ import java.util.Set;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
-/**
- * Setting up how to sign in, for sessions that registered or recovered an account (see {@code
- * RpcAccessRules}). The facade checks that the setup is still allowed and what it may still change.
- */
 @Component
 public class SignInSetupRpc implements SignInSetupServiceRpc {
 
   static final String PAGE = SignInSetupSessions.SETUP_URL;
   static final String RECOVERY_KEY = PAGE + "/recovery-key";
 
-  /**
-   * Setups that prove who the user is without their email: an admin checked their identity, or they
-   * used their recovery key. Their stored email may be one they can't read anymore.
-   */
   private static final Set<Reason> PROVEN_WITHOUT_EMAIL =
       Set.of(Reason.ADMIN_RECOVERY, Reason.RECOVERY_KEY);
 
@@ -101,12 +93,6 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
       throw RpcException.failedPrecondition("Save a new recovery key first.");
     }
 
-    // Signing in with the new password asks for a code mailed to the stored email, which may be
-    // the address that no longer works. This setup proved more than such a code does, so this
-    // browser isn't asked, and the user can sign in here and change their email. The setup
-    // started after the account's sessions were last revoked, so now is after that too. The reason
-    // is the one of the setup that set the password: reading the setup again once the password is
-    // saved could fail, such as for a user locked meanwhile, and tell them it wasn't.
     if (PROVEN_WITHOUT_EMAIL.contains(reason)) {
       this.trustedBrowsers.trust(
           RpcContext.request(),
@@ -167,7 +153,6 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
     try {
       this.signInSetupFacade.saveRecoveryKey(pending.get().key());
     } catch (RecoveryKeyNotNeededException e) {
-      // Saved from another tab meanwhile, or the setup is done. The setup page shows which.
     }
     return ConfirmSignInSetupRecoveryKeyResponse.newBuilder().setLocation(PAGE).build();
   }

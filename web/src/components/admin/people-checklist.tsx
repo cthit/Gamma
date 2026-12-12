@@ -15,12 +15,6 @@ function checkedIds(users: AdminPageUser[]) {
   return new Set(users.filter((user) => user.checked).map((user) => user.id));
 }
 
-/**
- * Everyone in Gamma with a checkbox each, such as who is an admin, saved all at once. `save` saves
- * the checked users, with the users who were checked when the form was loaded so that Gamma can
- * turn the save away when someone else changed them meanwhile, and returns everyone as they are
- * now, or nothing when they could not be loaded again. It throws when saving failed.
- */
 export function PeopleChecklist({
   title,
   column,
@@ -28,15 +22,12 @@ export function PeopleChecklist({
   save,
 }: {
   title: string;
-  /** The header of the column of checkboxes, and the start of each checkbox's label. */
   column: string;
   users: AdminPageUser[];
   save: (userIds: string[], loadedUserIds: string[]) => Promise<AdminPageUser[] | undefined>;
 }) {
   const titleId = useId();
   const bodyId = useId();
-  // Who was checked when the form was loaded or last saved. Refetches of `users` leave it, and the
-  // boxes, as they are: saving them must not undo a change that the form never showed.
   const [loaded, setLoaded] = useState(() => checkedIds(users));
   const [checked, setChecked] = useState(() => checkedIds(users));
   const [query, setQuery] = useState("");
@@ -114,7 +105,6 @@ export function PeopleChecklist({
                 setQuery(event.target.value);
               }}
               onKeyDown={(event) => {
-                // Enter in the filter would save the form.
                 if (event.key === "Enter") {
                   event.preventDefault();
                 }
@@ -154,7 +144,6 @@ export function PeopleChecklist({
                 data-state={changed(user.id) ? "selected" : undefined}
               >
                 <TableCell className="py-0">
-                  {/* The whole cell toggles the checkbox, a target as big as a finger. */}
                   <label className="-ml-3 grid size-10 cursor-pointer place-items-center">
                     <input
                       type="checkbox"

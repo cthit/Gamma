@@ -15,12 +15,6 @@ import { uniqueCid } from "../../helpers/strings";
 import { defined } from "../../helpers/defined";
 import { articleByHeading } from "../../helpers/a11y";
 
-// TanStack Router keeps what the loader of a page returned: once the page is left, for minutes, and
-// for the page shown, as long as the document lives, also once it is left for another one. So a
-// page whose loader loads a secret, such as the token of the link that confirms a new email, or the
-// registration link that the code page offers to change the email with, returns none of it from its
-// loader: the page reads it from TanStack Query, which forgets it, and from its url.
-
 test("the token of an email change is not kept by the router once its page is left", async ({
   page,
   env,
@@ -52,12 +46,10 @@ test("the token of an email change is not kept by the router once its page is le
   await expect(page.getByText("Confirm your new email")).toBeVisible({
     timeout: 10000,
   });
-  // Not even the page shown has it from its loader: only its url has it.
   expect(
     (await routerMatchStrings(page)).filter((string) => string.includes(token)),
   ).toEqual([]);
 
-  // Left within the app, for another page.
   await page.getByRole("link", { name: "Cancel", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/");
   await expect(articleByHeading(page, "Your information")).toBeVisible();
@@ -77,7 +69,6 @@ test("the registration link is nowhere in the router once the document of its co
     new URL(link).searchParams.get("token"),
     "the token of the registration link",
   );
-  // The code page offers to change the email with the registration link, which Gamma gives it.
   await giveRegistrationEmail(page, `${uniqueCid("left")}@example.org`);
   const changeEmail = await page
     .getByRole("link", { name: "Use a different email" })

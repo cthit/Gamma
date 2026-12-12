@@ -22,10 +22,6 @@ import {
 } from "@/lib/passkeys";
 import { loadNextPage } from "@/lib/rpc";
 
-/**
- * Confirming who you are: signing in again before something sensitive, and admins, who sign in
- * with a passkey. A session that must take another step first is sent there by Gamma.
- */
 export const Route = createFileRoute("/_standalone/login/confirm")({
   loader: ({ context, ...load }) =>
     loadStep(context.queryClient, load, SignInStepService.method.getConfirmStep, {}),
@@ -68,7 +64,6 @@ function Confirm() {
   );
 }
 
-/** Confirming with the password, after the passkey or instead of one. */
 function ConfirmWithPassword({
   cid,
   afterPasskey,
@@ -104,7 +99,6 @@ function ConfirmWithPassword({
   );
 }
 
-/** An admin without a passkey adds one, which replaces the password, and then signs in with it. */
 function AddPasskey({ removesTotp }: { removesTotp: boolean }) {
   const [label, setLabel] = useState("");
   const [error, setError] = useState<string>();
@@ -121,7 +115,6 @@ function AddPasskey({ removesTotp }: { removesTotp: boolean }) {
       setAdding(false);
       return;
     }
-    // Added, and the password removed: adding stays done, whether the next page opens or not.
     await loadNextPage("/login/confirm?passkey-added");
   }
 
@@ -199,7 +192,6 @@ function PasskeySignIn({
       setSigningIn(false);
       return;
     }
-    // Signed in: the sign-in stays done, whether the next page opens or not.
     await loadNextPage(next);
   }
 

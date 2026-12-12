@@ -4,10 +4,6 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-/**
- * Copies a value to the clipboard. Its name says what it copies ("Copy client id"); its label
- * briefly reads "Copied", which screen readers announce.
- */
 export function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
 
@@ -40,7 +36,6 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
       }}
     >
       <Copy aria-hidden />
-      {/* As wide as "Copied", so the button keeps its size. */}
       <span aria-live="polite" className="inline-block min-w-[6ch] text-left">
         {copied ? "Copied" : "Copy"}
       </span>
@@ -48,7 +43,6 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-/** A value in JetBrains Mono with a button that copies it. */
 export function Copyable({
   value,
   label,
@@ -59,7 +53,6 @@ export function Copyable({
   className?: string;
 }) {
   return (
-    // Above the link that covers a clickable table row, so the button stays usable.
     <span className={cn("relative z-10 flex flex-wrap items-center gap-2", className)}>
       <code className="max-w-full rounded-md border bg-muted px-2 py-0.5 font-mono text-[0.8125rem] leading-6 break-all">
         {value}

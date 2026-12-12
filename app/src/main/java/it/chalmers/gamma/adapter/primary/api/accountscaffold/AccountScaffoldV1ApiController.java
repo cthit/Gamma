@@ -7,10 +7,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Used by, for example, <a href="https://github.com/cthit/goldapps">cthit/goldapps</a> to sync
- * Google accounts for the student division.
- */
 @RestController
 @RequestMapping(AccountScaffoldV1ApiController.URI)
 public class AccountScaffoldV1ApiController {

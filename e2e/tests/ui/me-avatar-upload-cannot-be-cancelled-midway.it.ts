@@ -2,9 +2,6 @@ import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { personWithText } from "../../helpers/a11y";
 import { login } from "../../helpers/auth";
 
-// An upload can't be called back once it is sent, so the dialog stays until it is done, instead
-// of closing as if the avatar had not changed.
-
 test("the new avatar dialog can't be cancelled while it uploads", async ({
   page,
   gamma,

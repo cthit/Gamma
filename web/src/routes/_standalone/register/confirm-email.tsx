@@ -22,7 +22,6 @@ import { RpcForm } from "@/lib/rpc-form";
 import { useSecretMutation } from "@/lib/secret-mutation";
 import { secretRoute } from "@/lib/secret-route";
 
-/** The code mailed to the email of a registration. Only the browser that gave the email sees it. */
 export const Route = createFileRoute("/_standalone/register/confirm-email")({
   ...secretRoute,
   loader: async ({ context, ...load }) => {
@@ -48,7 +47,6 @@ function ConfirmEmail() {
   const [message, setMessage] = useState<Message>();
   const [wrongCode, setWrongCode] = useState(false);
   const [ended, setEnded] = useState<"stopped" | "bad-link">();
-  // A new key empties the code field, like the page did when it was loaded again.
   const [attempt, setAttempt] = useState(0);
 
   const confirm = useSecretMutation(RegistrationService.method.confirmRegistrationEmail, {
@@ -163,10 +161,6 @@ function ConfirmEmail() {
   );
 }
 
-/**
- * Mails a new code. It is an action of the step's card (see SignInCard): the code can't be resent
- * while the step saves, nor the step saved while it is.
- */
 function ResendCode({ onResent }: { onResent: (message: Message) => void }) {
   const navigate = useNavigate();
   const resend = useMutation(RegistrationService.method.resendRegistrationCode, {

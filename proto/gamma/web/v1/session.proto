@@ -5,7 +5,6 @@ package gamma.web.v1;
 option java_multiple_files = true;
 option java_package = "it.chalmers.gamma.rpc.v1";
 
-// What every page needs to know about who is signed in. Works without signing in.
 service SessionService {
   rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
 }
@@ -13,15 +12,10 @@ service SessionService {
 message GetSessionRequest {}
 
 message GetSessionResponse {
-  // Unset when no user is signed in, or while signing in is not finished.
   optional SessionUser user = 1;
-  // The largest image that can be uploaded, in bytes, and as text such as "2MB".
   int64 image_upload_limit_bytes = 2;
   string image_upload_limit_text = 3;
-  // Only for admins, when the data deletion requests need attention.
   optional DataDeletionActionRequired data_deletion_action_required = 4;
-  // The session's CSRF token. Calls that change something send it in the X-CSRF-TOKEN header, and
-  // forms that post to Gamma's sign-in endpoints send it as the _csrf field.
   string csrf_token = 5 [debug_redact = true];
   string default_user_avatar_version = 6;
   string default_group_banner_version = 7;
@@ -33,7 +27,6 @@ message SessionUser {
   string cid = 3;
   bool admin = 4;
   bool has_password = 5;
-  // Version of the avatar, used in /images/user/avatar/{id}?v={version}.
   string avatar_version = 6;
 }
 

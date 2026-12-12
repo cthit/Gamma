@@ -100,7 +100,6 @@ class UsableAdminGuardTest {
     assertThrows(AccessGuard.AccessDeniedException.class, this.guard::lockAsAdmin);
   }
 
-  // The session still says admin, as it does for a request that started before the demotion.
   private void signInAsAdmin() {
     GammaUser user =
         new GammaUser(

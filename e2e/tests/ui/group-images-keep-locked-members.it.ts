@@ -5,7 +5,6 @@ import { login } from "../../helpers/auth";
 const DIGIT_2025_ID = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
 const PBEESLY_ID = "ec8987d7-4087-461d-bed5-9365086b6e3b";
 
-// A valid 1x1 PNG.
 const onePixelPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
@@ -16,7 +15,6 @@ test("a member changing the group's banner and avatar keeps the group's locked m
   env,
   gamma,
 }) => {
-  // Pam-Pam is in digIT 25 with Big Tuna. There is no UI to lock a user.
   await sql(
     env.postgres,
     `UPDATE g_user SET locked = true WHERE user_id = '${PBEESLY_ID}'`,
@@ -49,8 +47,6 @@ test("a member changing the group's banner and avatar keeps the group's locked m
     expect(uploaded.ok()).toBe(true);
   }
 
-  // Big Tuna can't see Pam-Pam, but changing the group's images must not
-  // remove her from the group.
   expect(await pamIsMember()).toBe(true);
 });
 

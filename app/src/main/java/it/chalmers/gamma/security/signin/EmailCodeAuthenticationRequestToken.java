@@ -14,9 +14,6 @@ public final class EmailCodeAuthenticationRequestToken extends AbstractAuthentic
   private final String code;
   private final @Nullable SentCode sent;
 
-  /**
-   * @param sent the code that was mailed in this session, or null if none was
-   */
   public EmailCodeAuthenticationRequestToken(String name, String code, @Nullable SentCode sent) {
     super(List.of());
     this.name = name;

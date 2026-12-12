@@ -7,7 +7,6 @@ public interface AllowListRepository {
 
   void allow(Cid cid) throws AlreadyAllowedException;
 
-  /** Removes a cid from the allow list, unless it has an activation code. */
   void remove(Cid cid) throws NotOnAllowListException, HasActivationCodeException;
 
   boolean isAllowed(Cid cid);
@@ -22,6 +21,5 @@ public interface AllowListRepository {
 
   class NotOnAllowListException extends RuntimeException {}
 
-  /** The cid has an activation code, which needs the cid to stay allowed. */
   class HasActivationCodeException extends Exception {}
 }

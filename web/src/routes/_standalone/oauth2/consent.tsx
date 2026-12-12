@@ -3,10 +3,6 @@ import { ConsentPage, ConsentIssuePage } from "@/components/signin/consent";
 import { loadStep, rawSearch } from "@/components/signin/search";
 import { ConsentService } from "@/gen/gamma/web/v1/signin_pb";
 
-/**
- * Authorizing a client to use your account. Gamma's authorization endpoint sends the browser here,
- * and the decision is posted back to it.
- */
 export const Route = createFileRoute("/_standalone/oauth2/consent")({
   loader: async ({ context, ...load }) => {
     const search = rawSearch(load.location);

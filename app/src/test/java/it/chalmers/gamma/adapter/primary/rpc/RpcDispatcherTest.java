@@ -37,7 +37,6 @@ class RpcDispatcherTest {
   private static final String UPLOAD = RpcDispatcher.PATH + SERVICE + "/SetAvatar";
   private static final String NAMES = RpcDispatcher.PATH + SERVICE + "/UpdateMyPostNames";
 
-  /** The requests that reached a method. */
   private final List<Object> invoked = new ArrayList<>();
 
   private RuntimeException failure;
@@ -164,7 +163,6 @@ class RpcDispatcherTest {
     }
   }
 
-  /** {@link RpcOriginFilter} turns these away before, but the dispatcher never serves them. */
   @Test
   void neverServesACallWhoseUrlIsEncoded() throws Exception {
     for (String uri :
@@ -178,12 +176,10 @@ class RpcDispatcherTest {
     }
   }
 
-  /** Anyone can call some methods, so what a call may send is kept small. */
   @Test
   void aCallMaySendNoMoreThanAForm() throws Exception {
     int limit = (int) RpcDispatcher.MAX_REQUEST_BYTES;
 
-    // Unknown fields of the request, which are read and ignored.
     byte[] atLimit = unknownField(limit - 4);
     assertEquals(limit, atLimit.length);
     assertEquals(200, call(CALL, atLimit).getStatus());
@@ -216,11 +212,6 @@ class RpcDispatcherTest {
     assertError(call(UPLOAD, tooLarge), 413, "resource_exhausted");
   }
 
-  /**
-   * PostgreSQL can't store or compare a NUL character or a lone surrogate, so a query with one
-   * fails. No method gets a request with one, wherever in it: such as in the name a change was made
-   * from, which is only compared.
-   */
   @Test
   void textThatCantBeStoredIsInvalid() throws Exception {
     for (String text : List.of("a\0b", "\0", "a\uD800b", "\uDC00", "a\uD800")) {
@@ -237,7 +228,6 @@ class RpcDispatcherTest {
       List<MockHttpServletResponse> responses = new ArrayList<>();
       responses.add(
           call(request(NAMES, "application/json", json.getBytes(StandardCharsets.UTF_8))));
-      // Binary protobuf sends text as UTF-8, which has no lone surrogates.
       if (text.indexOf('\0') >= 0) {
         responses.add(call(NAMES, proto));
       }
@@ -247,7 +237,6 @@ class RpcDispatcherTest {
     }
     assertEquals(List.of(), this.invoked);
 
-    // Any other text, a pair of surrogates too, reaches the method.
     byte[] fine =
         UpdateMyPostNamesRequest.newBuilder()
             .addPosts(
@@ -260,7 +249,6 @@ class RpcDispatcherTest {
     assertEquals(1, this.invoked.size());
   }
 
-  /** A request of {@code size} bytes or a little more, all of an unknown bytes field. */
   private static byte[] unknownField(int size) {
     return SetAvatarRequest.newBuilder()
         .setImage(ByteString.copyFrom(new byte[size]))

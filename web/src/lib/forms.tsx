@@ -7,20 +7,11 @@ import { forgetRecentSearches } from "@/lib/recent-searches";
 import { CSRF_PARAMETER } from "@/lib/rpc";
 import { cn } from "@/lib/utils";
 
-/** The CSRF token as a hidden field, for forms that are posted by the browser itself. */
 export function CsrfField() {
   const { csrfToken } = useSession();
   return <input type="hidden" name={CSRF_PARAMETER} value={csrfToken} />;
 }
 
-/**
- * A form that the browser posts to one of Gamma's own endpoints, such as signing in or out. The
- * browser follows Gamma's redirect, which is how the sign-in steps move from page to page.
- *
- * The page posts one of its forms, once: a second post while the browser leaves the page, with a
- * double click, a second Enter or another of its forms, would reach Gamma as well, such as an email
- * code that the first post used up, or a denial after an authorization.
- */
 export function NativeForm({ children, onSubmit, ...props }: React.ComponentProps<"form">) {
   const busy = useNativeFormPosted();
   return (
@@ -46,10 +37,6 @@ export function NativeForm({ children, onSubmit, ...props }: React.ComponentProp
   );
 }
 
-/**
- * A search that filters what the page shows as the user types: a form only so that it is a search
- * landmark, which saves nothing. Enter in it does nothing.
- */
 export function SearchForm(props: Omit<React.ComponentProps<"form">, "onSubmit" | "role">) {
   return (
     <form
@@ -62,10 +49,6 @@ export function SearchForm(props: Omit<React.ComponentProps<"form">, "onSubmit" 
   );
 }
 
-/**
- * Signs out. What this browser keeps for the user, their recent searches, is forgotten as the form
- * is submitted, before the next person can use the browser.
- */
 export function LogoutForm({ children }: { children: React.ReactNode }) {
   return (
     <NativeForm action="/logout" onSubmit={forgetRecentSearches}>
@@ -74,10 +57,6 @@ export function LogoutForm({ children }: { children: React.ReactNode }) {
   );
 }
 
-/**
- * A labelled form control with its error. The control gets its id, aria-invalid and
- * aria-describedby from the render function, so that the label and error belong to it.
- */
 export function Field({
   label,
   aside,

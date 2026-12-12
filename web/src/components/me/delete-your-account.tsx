@@ -16,17 +16,11 @@ import { RpcForm } from "@/lib/rpc-form";
 import { useMe } from "@/lib/session";
 import { useSecretMutation } from "@/lib/secret-mutation";
 
-/** Deleting your account, and what happens to the data that clients have about you. */
 export function DeleteYourAccount() {
   const deletion = useSuspenseQuery(AccountDeletionService.method.getAccountDeletion, {}).data;
 
   const remove = useSecretMutation(AccountDeletionService.method.deleteAccount, {
-    // The account is gone, and so is the session: the page leaves for signing in, also once the
-    // form is gone, and the form stays disabled, also should the page not open (see
-    // loadNextPage).
     onSuccess: () => loadNextPage("/login?deleted"),
-    // A failure about a field is shown at it while the form is on the page; any other, or any
-    // once the user has left, is told in a message once (see failures.ts).
     meta: fieldFailuresShownInPlace,
   });
   const errors = fieldErrors<keyof DeletionErrors>(remove.error);
@@ -61,7 +55,6 @@ export function DeleteYourAccount() {
   );
 }
 
-/** What happens to the data that each kind of client has about you. */
 function ClientSections({ deletion }: { deletion: GetAccountDeletionResponse }) {
   const { ownedClients, officialClients, hasClearedDeletionRecords, clientOwners } = deletion;
   return (
@@ -140,7 +133,6 @@ function ClientSections({ deletion }: { deletion: GetAccountDeletionResponse }) 
 
 type DeletionErrors = FieldErrors<"clientDataDeleted" | "password">;
 
-/** The card of deleting the account: what it means, the confirmations it needs, and its button. */
 function DeleteAccountForm({
   ownsClients,
   errors,
@@ -149,9 +141,7 @@ function DeleteAccountForm({
 }: {
   ownsClients: boolean;
   errors: DeletionErrors;
-  /** Deletes the account, and settles once that has failed. */
   onSave: (request: { password: string; clientDataDeleted: boolean }) => Promise<unknown>;
-  /** What deleting the account means. */
   children: ReactNode;
 }) {
   const { hasPassword } = useMe();
@@ -198,7 +188,6 @@ function DeleteAccountForm({
   );
 }
 
-/** Owners of clients confirm that they deleted what their clients collected. */
 function ClientDataConfirmation({
   checked,
   onCheckedChange,

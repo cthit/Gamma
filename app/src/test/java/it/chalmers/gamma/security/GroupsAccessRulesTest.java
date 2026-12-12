@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 
 class GroupsAccessRulesTest {
 
-  /** Methods that change groups, super groups or types, or only serve the forms that do. */
   private static final Set<String> ADMIN_ONLY =
       Set.of(
           "GroupsService/GetGroupFormOptions",

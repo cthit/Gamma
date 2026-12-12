@@ -10,8 +10,6 @@ on:
   merge_group:
 
 jobs:
-  # Runs the pull request's code, so it must never get a write token or secrets.
-  # For pull requests from forks GitHub only grants a read-only token anyway.
   build:
     runs-on: ubuntu-24.04
     permissions:
@@ -33,7 +31,6 @@ jobs:
         uses: gradle/actions/wrapper-validation@v6
         timeout-minutes: 20
 
-      # The web interface is built with pnpm, as part of the Gradle build.
       - uses: actions/setup-node@v7
         timeout-minutes: 20
         with:
@@ -73,8 +70,6 @@ jobs:
           name: gamma-image
           path: gamma-image.tar.gz
           if-no-files-found: error
-          # Long enough for "Re-run failed jobs" after a weekend, which reuses
-          # this artifact instead of rebuilding.
           retention-days: 5
           compression-level: 0
           overwrite: true
@@ -150,8 +145,6 @@ jobs:
 
       - name: Run E2E tests
         run: make test-e2e E2E_ARGS="--shard=${{ matrix.shard }}/4"
-        # Keep one worker per runner: Docker interface churn interrupts Chromium on Linux.
-        # Sharding across 4 runners keeps each shard (~45 isolated tests) well under the timeout.
         timeout-minutes: 35
 
       - name: Upload Playwright report
@@ -184,9 +177,6 @@ jobs:
         if: needs.e2e-shard.result != 'success'
         run: exit 1
 
-  # Publishes the image that was built and tested above. It never checks out or
-  # runs repository code, and it is skipped for pull requests from forks, where
-  # GITHUB_TOKEN cannot write packages.
   publish:
     needs: [build, e2e-tests]
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
@@ -206,9 +196,6 @@ jobs:
         shell: bash
         timeout-minutes: 20
 
-      # Publishing waits for e2e, so an older run (or a re-run of one) can finish
-      # after a newer commit has already published. Only move `edge` if this
-      # commit is still the tip of main.
       - name: Check whether this commit is still the tip of main
         id: tip
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}

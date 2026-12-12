@@ -41,7 +41,6 @@ export async function startMockGamma(
   });
 }
 
-/** The admin that Gamma created when it started, which tests sign in as. */
 export function adminCredentials(gamma: GammaInstance): {
   cid: string;
   password: string;

@@ -11,7 +11,6 @@ interface Gamma {
   adminPassword?: string;
 }
 
-/** Allows a new cid, activates it and opens the registration link mailed to it. */
 export async function openRegistrationLink(
   page: Page,
   gamma: Gamma,
@@ -28,7 +27,6 @@ export async function openRegistrationLink(
   await page.goto(`${gamma.url}/allow-list`, { timeout: 30000 });
   await page.getByLabel("Cid", { exact: true }).fill(cid);
   await Promise.all([
-    // The form updates this same URL; wait for persistence before logging out.
     expect(rowWithText(page, cid)).toBeVisible({ timeout: 15000 }),
     page.getByRole("button", { name: "Active", exact: true }).click(),
   ]);
@@ -54,7 +52,6 @@ export async function openRegistrationLink(
   return { cid, link };
 }
 
-/** Gives the email on the registration's first page, and waits for the code page. */
 export async function giveRegistrationEmail(
   page: Page,
   email: string,
@@ -70,7 +67,6 @@ export async function giveRegistrationEmail(
   await expect(page.getByText(email, { exact: true })).toBeVisible();
 }
 
-/** Enters the code mailed to the email, and waits for the rest of the registration form. */
 export async function confirmRegistrationEmail(
   page: Page,
   baseUrl: string,

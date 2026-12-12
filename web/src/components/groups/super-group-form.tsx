@@ -22,7 +22,6 @@ const textFields = [
   { field: "enDescription", label: "English description" },
 ] as const;
 
-/** The fields of the create and edit forms of a super group. */
 export function SuperGroupFormFields({
   state,
   onChange,

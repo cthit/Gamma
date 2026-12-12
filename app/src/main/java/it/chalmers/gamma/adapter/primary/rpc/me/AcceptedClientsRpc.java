@@ -12,7 +12,6 @@ import it.chalmers.gamma.rpc.v1.RetractApprovalRequest;
 import it.chalmers.gamma.rpc.v1.RetractApprovalResponse;
 import org.springframework.stereotype.Component;
 
-/** The clients the signed in user has approved. Every method only concerns their own approvals. */
 @Component
 public class AcceptedClientsRpc implements AcceptedClientsServiceRpc {
 

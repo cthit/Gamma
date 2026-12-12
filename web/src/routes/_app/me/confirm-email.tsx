@@ -15,12 +15,8 @@ import { RpcForm } from "@/lib/rpc-form";
 import { useSecretMutation } from "@/lib/secret-mutation";
 import { secretRoute } from "@/lib/secret-route";
 
-/** The page that the link mailed to a new email opens. */
 export const Route = createFileRoute("/_app/me/confirm-email")({
   ...secretRoute,
-  // The token as the link has it: parsing the search as JSON could change it. It is a secret, so
-  // the page reads it from the url, and what Gamma answers for it is forgotten with the page (see
-  // useSecretStep): only the url has it, and the page while shown.
   loader: async ({ context, ...load }) => {
     await loadSecretStep(context.queryClient, load, MeService.method.getEmailChange, {
       token: rawSearch(load.location).get("token") ?? "",
@@ -36,11 +32,9 @@ function ConfirmEmail() {
   const token = useSearchParam("token");
   const change = useSecretStep(MeService.method.getEmailChange, { token });
   const queryClient = useQueryClient();
-  // The email it was changed to, once it is.
   const [changedTo, setChangedTo] = useState<string>();
   const confirm = useSecretMutation(MeService.method.confirmEmailChange, {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: meQuery().queryKey }),
-    // A link that can't be used is shown on the page; anything else is told in a message.
     meta: { shownInPlace: (error) => hasCode(error, Code.FailedPrecondition) },
   });
 
@@ -104,7 +98,6 @@ function GoHome() {
   );
 }
 
-/** A step of changing your email: a page with a card of text and its actions. */
 function MessageCard({
   title,
   children,

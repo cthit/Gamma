@@ -36,7 +36,6 @@ const userId = (env: GammaEnvironment, cid: string) =>
 
 async function promote(page: Page, baseUrl: string, id: string) {
   await page.goto(`${baseUrl}/admins`);
-  // The page renders once its data is loaded.
   await expect(page.getByRole("table", { name: "Admins" })).toBeVisible();
   const boxes = page.getByRole("checkbox");
   const n = await boxes.count();
@@ -52,7 +51,6 @@ async function promote(page: Page, baseUrl: string, id: string) {
     ),
     page.getByRole("button", { name: "Save" }).click(),
   ]);
-  // Saving is done once the page has loaded who is an admin again.
   await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
 }
 
@@ -111,7 +109,6 @@ test("a user who removes their only passkey chooses a password to sign in with i
   await expect(page).toHaveURL(/\/login\?security-changed/);
   expect(await passkeyCount(env, "pbeesly")).toBe(0);
 
-  // The browser the password was chosen in isn't asked for an email code.
   await submitPassword(page, "pbeesly", "Brand-new-password-1");
   await expect(page.getByText("Hey, Pam-Pam!")).toBeVisible();
   await page.goto(`${gamma.url}/me/security`);
@@ -167,7 +164,6 @@ test("an admin can remove their only passkey while another admin can still sign 
     await expect(page).toHaveURL(/\/login\?security-changed/);
     expect(await passkeyCount(env, adminCredentials(gamma).cid)).toBe(0);
 
-    // Jim is now the only admin who can sign in, so he keeps his passkey.
     await jim.goto(gamma.url);
     await logout(jim);
     await signInWithPasskey(jim);

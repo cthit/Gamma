@@ -1,16 +1,9 @@
 import type { Page } from "@playwright/test";
 
-/**
- * What TanStack Query's mutation cache holds on the page: the status of each mutation it keeps,
- * and every string in their requests (variables), answers, errors and contexts, however deep. The
- * page's QueryClient is found the way React DevTools finds components, from the React root's
- * fibers, so no test hook ships in the build.
- */
 export async function mutationCache(
   page: Page,
 ): Promise<{ statuses: string[]; strings: string[] }> {
   return page.evaluate(() => {
-    // Typed structurally, the e2e project does not include the DOM library.
     interface Fiber {
       child: Fiber | null;
       sibling: Fiber | null;
@@ -39,7 +32,6 @@ export async function mutationCache(
     if (rootFiber === undefined) {
       throw new Error("The page has no React root");
     }
-    // The fiber the container holds may be the alternate; its root holds the current one.
     const current = (rootFiber.stateNode as { current: Fiber }).current;
     let client: Client | undefined;
     const fibers: Fiber[] = [current];
@@ -96,11 +88,6 @@ export async function mutationCache(
   });
 }
 
-/**
- * Every string that TanStack Router keeps of what the loaders of pages returned, however deep: in
- * its cache of pages that were left or preloaded (`_cache`), in the preloads under way, and in the
- * pages shown. The router is found like the QueryClient above, as the `router` of RouterProvider.
- */
 export async function routerMatchStrings(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     interface Fiber {
@@ -172,8 +159,6 @@ export async function routerMatchStrings(page: Page): Promise<string[]> {
         visit(entry);
       }
     };
-    // What the loaders of the pages returned, and their errors. Not their location, which the
-    // page shown has in its url anyway, nor their context, which holds the QueryClient.
     const visitMatch = (match: unknown) => {
       if (typeof match !== "object" || match === null) {
         return;
@@ -191,13 +176,8 @@ export async function routerMatchStrings(page: Page): Promise<string[]> {
   });
 }
 
-/** Where holdQueryClient keeps the page's QueryClient: set by the test, never by the app. */
 const HELD = "__e2eHeldQueryClient";
 
-/**
- * Keeps the page's QueryClient where the test can still read it once the app is gone from the page,
- * such as after the document is left (see heldQueryClient). Found like in mutationCache above.
- */
 export async function holdQueryClient(page: Page): Promise<void> {
   await page.evaluate((held) => {
     interface Fiber {
@@ -242,10 +222,6 @@ export async function holdQueryClient(page: Page): Promise<void> {
   }, HELD);
 }
 
-/**
- * What the QueryClient that holdQueryClient kept holds: how many queries and mutations, and every
- * string in their state, however deep.
- */
 export async function heldQueryClient(
   page: Page,
 ): Promise<{ queries: number; mutations: number; strings: string[] }> {
@@ -293,13 +269,8 @@ export async function heldQueryClient(
   }, HELD);
 }
 
-/** Where holdRouter keeps the page's router: set by the test, never by the app. */
 const HELD_ROUTER = "__e2eHeldRouter";
 
-/**
- * Keeps the page's router where the test can still read it once the app is gone from the page, such
- * as after the document is left (see heldRouterStrings). Found like in routerMatchStrings above.
- */
 export async function holdRouter(page: Page): Promise<void> {
   await page.evaluate((held) => {
     interface Fiber {
@@ -344,13 +315,6 @@ export async function holdRouter(page: Page): Promise<void> {
   }, HELD_ROUTER);
 }
 
-/**
- * Every string in the state of the router that holdRouter kept, however deep: its matches, those
- * of the page shown included, with what their loaders returned, their context and errors, its
- * cache of pages that were left or preloaded, and the preloads under way. All but the url of the
- * page shown and the search of its matches, which only hold what the url does: `location`,
- * `resolvedLocation`, `search` and `_strictSearch`.
- */
 export async function heldRouterStrings(page: Page): Promise<string[]> {
   return page.evaluate((held) => {
     interface Router {

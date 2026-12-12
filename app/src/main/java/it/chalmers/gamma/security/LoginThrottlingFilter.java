@@ -25,10 +25,6 @@ public class LoginThrottlingFilter extends OncePerRequestFilter {
 
   private static final String UNCOUNT = LoginThrottlingFilter.class.getName() + ".UNCOUNT";
 
-  // Matched like the sign-in filters match, on the decoded path, so that an encoded path such as
-  // /log%69n is counted too. Steps taken while already signed in (confirmation, TOTP, email code,
-  // recovery key) show throttling on their own page, since /login redirects signed-in sessions to
-  // /.
   private static final List<SignInStep> SIGN_IN_STEPS =
       List.of(
           new SignInStep(
@@ -100,10 +96,6 @@ public class LoginThrottlingFilter extends OncePerRequestFilter {
     }
   }
 
-  /**
-   * Takes back the attempt of a sign-in step that succeeded, for a step whose wrong attempts are
-   * what needs limiting, so that signing in with a password and a code counts once.
-   */
   public static void uncount(HttpServletRequest request) {
     request.setAttribute(UNCOUNT, true);
   }

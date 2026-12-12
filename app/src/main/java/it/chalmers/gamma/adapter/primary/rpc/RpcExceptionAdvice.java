@@ -51,7 +51,6 @@ class RpcExceptionAdvice {
   void unexpected(RuntimeException error, HttpServletRequest request, HttpServletResponse response)
       throws IOException {
     if (error instanceof AccessDeniedException || error instanceof AuthenticationException) {
-      // Spring Security's ExceptionTranslationFilter answers these, like for any other request.
       throw error;
     }
     LOGGER.error("{} failed", RpcDispatcher.pathOf(request), error);

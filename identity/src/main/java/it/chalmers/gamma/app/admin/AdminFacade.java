@@ -34,13 +34,6 @@ public class AdminFacade {
     this.usableAdminGuard = usableAdminGuard;
   }
 
-  /**
-   * Makes {@code admins} the admins, changing only those who were or weren't one. {@code loaded} is
-   * who the admins were when the change was started: when someone else has changed who is an admin
-   * since, nothing is changed, so that their change isn't undone unseen.
-   *
-   * @throws StaleDomainObjectException when the admins are no longer {@code loaded}
-   */
   @Transactional
   public void setAdmins(Collection<UUID> loaded, Collection<UUID> admins) {
     accessGuard.require(isAdmin());
@@ -54,7 +47,6 @@ public class AdminFacade {
       throw new IllegalArgumentException("There must be at least one admin");
     }
 
-    // Read after taking the lock, so that it sees every change committed before.
     Set<UUID> before =
         this.adminRepository.getAll().stream().map(UserId::value).collect(Collectors.toSet());
     if (!before.equals(Set.copyOf(loaded))) {

@@ -63,14 +63,11 @@ for (const { scenario, clearPassword, password, prepare } of [
     await expect(
       page.getByRole("button", { name: "Delete the account", exact: true }),
     ).toBeVisible();
-    // Read before recovery holds the user's row, so that only the deletion waits for it.
     const { csrfToken } = await rpcJson<{ csrfToken: string }>(
       page,
       gamma.url,
       "SessionService/GetSession",
     );
-    // Keep recovery's credential/session changes uncommitted while deletion
-    // passes request authorization. It must check again after obtaining the lock.
     const recovery = sql(`
       SET application_name = 'gamma-recovery-race';
       BEGIN;
@@ -105,7 +102,6 @@ for (const { scenario, clearPassword, password, prepare } of [
     await recovery;
     const response = await deletion;
     expect(response.status()).toBeLessThan(500);
-    // A deleted account is the only successful answer.
     expect(response.ok()).toBe(false);
     expect(await sql("SELECT count(*) FROM g_user WHERE cid='jhalpert'")).toBe(
       "1",

@@ -20,7 +20,6 @@ import {
 
 const execFileAsync = promisify(execFile);
 
-/** Notes the scripts, stylesheets and images that the page couldn't load. */
 function assetFailureRecorder(failures: string[]) {
   return (response: Response) => {
     if (
@@ -34,11 +33,6 @@ function assetFailureRecorder(failures: string[]) {
   };
 }
 
-/**
- * Attaches the server's state, while the container and browser are still
- * alive: its thread dump and answers to new requests when requests stalled,
- * and its logs.
- */
 async function attachServerState(
   testInfo: TestInfo,
   gamma: GammaInstance | undefined,
@@ -150,8 +144,6 @@ test("a cold Gamma serves the login page and its assets", async ({
     expect(pending.size).toBe(0);
     expect(failures).toEqual([]);
   } finally {
-    // Capture requests and server state while the container and browser are
-    // still alive; connection errors from teardown must not obscure a stall.
     try {
       await testInfo.attach("network-before-teardown", {
         body: JSON.stringify({

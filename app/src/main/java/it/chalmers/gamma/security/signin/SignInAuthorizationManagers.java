@@ -154,10 +154,6 @@ public class SignInAuthorizationManagers {
     };
   }
 
-  /**
-   * The code step for accounts that sign in with a password and have no authenticator app. Admins
-   * sign in with passkeys, and an admin adding a first passkey only confirms the password.
-   */
   public AuthorizationManager<RequestAuthorizationContext> signingInWithEmail() {
     return (authentication, object) -> {
       Authentication current = authentication.get();
@@ -246,9 +242,6 @@ public class SignInAuthorizationManagers {
       options.add(passkey);
     }
     options.add(password);
-    // A session that signed in with an authenticator app that was removed since doesn't need to
-    // give an email code as well. Listed after the email option, so that a session missing both is
-    // sent to the email step.
     if (needsEmailCode(user) && hasFactor(current, SignInFactors.TOTP)) {
       options.add(require(validity, SignInFactors.PASSWORD, SignInFactors.TOTP));
     }

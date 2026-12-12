@@ -196,10 +196,6 @@ public class ClientFacade {
     return this.clientRepository.isUserOwnerLocked(client.clientUid());
   }
 
-  /**
-   * The email of the user that owns the client. Only for showing to a user that is authorizing the
-   * client, so that they can ask the owner to erase their data.
-   */
   public Optional<String> getClientOwnerEmail(String clientId) {
     accessGuard.require(isSignedIn());
 

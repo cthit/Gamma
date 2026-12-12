@@ -12,11 +12,6 @@ import it.chalmers.gamma.rpc.v1.GetAccountDeletionResponse;
 import it.chalmers.gamma.security.signin.CurrentSignIn;
 import org.springframework.stereotype.Component;
 
-/**
- * Deleting the signed in user's account. Accounts without a password must have confirmed their
- * sign-in recently instead (see {@code RpcAccessRules.me}), which {@link DeleteAccount#deleteMe}
- * checks again under the lock that recovery and credential changes take.
- */
 @Component
 public class AccountDeletionRpc implements AccountDeletionServiceRpc {
 
@@ -56,7 +51,6 @@ public class AccountDeletionRpc implements AccountDeletionServiceRpc {
       throw RpcException.invalidField("password", "Incorrect password");
     }
 
-    // The account's sessions were revoked with it. End this one right away as well.
     this.currentSignIn.end(RpcContext.request(), RpcContext.response());
     return DeleteAccountResponse.getDefaultInstance();
   }

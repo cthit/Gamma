@@ -3,13 +3,6 @@ import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/**
- * A page in the signed in layout: its header, an optional toolbar and the content, in one column
- * that starts at the same left edge as the title.
- *
- * - `width="full"` for lists, tables and overviews; `"narrow"` for forms, settings and details.
- * - `toolbar` is a row under the header for search, filters and tabs (see `Toolbar`).
- */
 export function Page({
   title,
   titleId,
@@ -56,16 +49,11 @@ export function Page({
 }
 
 export interface BackLink {
-  /** A path of the app, such as "/groups". */
   to: string;
   label: string;
   search?: Record<string, string> | undefined;
 }
 
-/**
- * The title row of a page: an optional link back up, the title with its description, and actions
- * on the right on the same baseline. On narrow screens the actions wrap under the title.
- */
 export function PageHeader({
   title,
   titleId,

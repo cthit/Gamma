@@ -24,13 +24,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
-/**
- * Browsers where the email sign-in code was entered recently, which aren't asked for one again for
- * {@link #VALIDITY}. The cookie holds, for each account, the time the email was last confirmed in
- * the browser and a MAC of it and the account. It holds no account id, and only works together with
- * the account's password. A confirmation made before the account's sessions were revoked, such as
- * by a password change or reset, no longer counts.
- */
 @Component
 public class TrustedBrowsers {
 
@@ -38,7 +31,6 @@ public class TrustedBrowsers {
 
   public static final Duration VALIDITY = Duration.ofDays(30);
 
-  /** Accounts remembered per browser, for computers that several people sign in on. */
   static final int MAX_ACCOUNTS = 5;
 
   private static final String PURPOSE = "Gamma trusted browser v1";
@@ -59,7 +51,6 @@ public class TrustedBrowsers {
     this.clock = clock;
   }
 
-  /** Remembers that the account's email was confirmed in this browser at {@code confirmedAt}. */
   public void trust(
       HttpServletRequest request,
       HttpServletResponse response,
@@ -72,7 +63,6 @@ public class TrustedBrowsers {
       if (entries.size() >= MAX_ACCOUNTS) {
         break;
       }
-      // Drops this account's older confirmations and the ones that can't be used anymore.
       if (!existing.isFor(userId) && !existing.isExpired(now)) {
         entries.add(existing.value());
       }
@@ -89,7 +79,6 @@ public class TrustedBrowsers {
     response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
   }
 
-  /** Whether the account's email was confirmed in this browser recently enough to skip the code. */
   public boolean isTrusted(HttpServletRequest request, UserId userId) {
     Instant now = this.clock.instant();
     Optional<Instant> confirmedAt =
@@ -180,7 +169,6 @@ public class TrustedBrowsers {
           this.mac, TrustedBrowsers.this.mac(userId, this.confirmedAtMillis));
     }
 
-    /** Also treats confirmations from the future as expired, which a clock change could cause. */
     boolean isExpired(Instant now) {
       Instant confirmedAt = confirmedAt();
       return !now.isBefore(confirmedAt.plus(VALIDITY))

@@ -34,26 +34,12 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.web.util.WebUtils;
 
-/**
- * Sends the browser to a sign-in step, and remembers the page to return to afterwards.
- *
- * <p>Page loads get a plain redirect, and the page is saved as the session's request to return to
- * as the browser is sent to the step. Calls of the web interface ({@code /rpc/}) can't be
- * redirected, so they get a Connect error with a {@link Redirect} detail, and the web interface
- * loads that page, unless the user has gone elsewhere meanwhile. So the page the call was made
- * from, which the web interface sends in the {@value #PAGE_HEADER} header, is not saved as the call
- * is answered: the step's location carries a continuation (the {@value #CONTINUATION} parameter), a
- * random id that the session maps to the page, and only loading that location saves it (see {@link
- * #followContinuation}). A redirect that the browser doesn't follow changes nothing.
- */
 public final class PageRedirects {
 
   public static final String PAGE_HEADER = "X-Gamma-Page";
 
-  /** The parameter of a sign-in step's location that says where it returns to. */
   public static final String CONTINUATION = "return-to";
 
-  /** The sign-in steps that a call is sent to, which follow a continuation as they are loaded. */
   public static final Set<String> STEPS =
       Set.of(
           "/login",
@@ -61,10 +47,8 @@ public final class PageRedirects {
           TotpAuthenticationFilter.URL,
           EmailCodeAuthenticationFilter.URL);
 
-  /** How many continuations a session keeps: those of its latest calls that needed a step. */
   static final int CONTINUATIONS_KEPT = 5;
 
-  /** How long a continuation can be followed: the web interface follows it right away. */
   static final Duration CONTINUATION_VALIDITY = Duration.ofMinutes(5);
 
   private static final String CONTINUATIONS = PageRedirects.class.getName() + ".CONTINUATIONS";
@@ -90,10 +74,6 @@ public final class PageRedirects {
     }
   }
 
-  /**
-   * Tells the web interface to load {@code page} again, for a new CSRF token, when the session
-   * behind its token has ended or changed.
-   */
   public static void reloadForNewToken(HttpServletResponse response, String page)
       throws IOException {
     RpcErrors.write(
@@ -103,10 +83,6 @@ public final class PageRedirects {
         Redirect.newBuilder().setLocation(page).setReload(true).build());
   }
 
-  /**
-   * Browsers fetch icons on their own, and those requests are denied like any page while signing
-   * in. Saving one would send the user to the icon once signed in, so only documents are saved.
-   */
   private static boolean isPageLoad(HttpServletRequest request) {
     if (!"GET".equals(request.getMethod()) || isRpc(request)) {
       return false;
@@ -135,10 +111,6 @@ public final class PageRedirects {
     return requestCache;
   }
 
-  /**
-   * The page that a call of the web interface was made from, as the browser loads it: a page of
-   * Gamma itself, never another site nor a call. Empty when the call names none that is.
-   */
   static Optional<URI> pageOfRpc(HttpServletRequest request) {
     if (!isRpc(request)) {
       return Optional.empty();
@@ -146,7 +118,6 @@ public final class PageRedirects {
     return page(request.getHeader(PAGE_HEADER));
   }
 
-  /** {@code page} as the browser loads it, if it is a page of Gamma itself and not a call. */
   private static Optional<URI> page(String page) {
     if (!PageRedirectsSupport.isSamePath(page)) {
       return Optional.empty();
@@ -157,8 +128,6 @@ public final class PageRedirects {
     } catch (URISyntaxException e) {
       return Optional.empty();
     }
-    // Decoded and normalised, the way the page would be matched when it is loaded again, so that
-    // neither /%72pc/ nor /me/%2e%2e/rpc/ is saved as a page.
     String path = uri.getPath();
     if (path == null
         || StringUtils.cleanPath(path.replaceAll("/{2,}", "/")).startsWith(RpcDispatcher.PATH)) {
@@ -167,17 +136,9 @@ public final class PageRedirects {
     return Optional.of(uri);
   }
 
-  /** A page to return to after a sign-in step, or home if it is empty, until {@code expiresAt}. */
   private record Continuation(String page, Instant expiresAt) implements Serializable {}
 
-  /**
-   * The location of the sign-in step {@code step} for a call of the web interface: it carries a
-   * continuation to the page the call was made from, or home when the call names no page of Gamma,
-   * that loading it follows (see {@link #followContinuation}). Nothing else is saved: a redirect
-   * that the browser doesn't follow changes nothing.
-   */
   public static String stepForRpc(HttpServletRequest request, String step) {
-    // None returns home, like a continuation that the session doesn't know.
     String page = pageOfRpc(request).map(URI::toString).orElse("");
     byte[] bytes = new byte[18];
     RANDOM.nextBytes(bytes);
@@ -197,7 +158,6 @@ public final class PageRedirects {
         .toUriString();
   }
 
-  /** The continuations of a session that can still be followed, oldest first: a copy. */
   @SuppressWarnings("unchecked")
   private static LinkedHashMap<String, Continuation> continuations(HttpSession session) {
     LinkedHashMap<String, Continuation> continuations = new LinkedHashMap<>();
@@ -209,15 +169,6 @@ public final class PageRedirects {
     return continuations;
   }
 
-  /**
-   * Follows the continuation of a sign-in step's location as the browser loads it (see {@link
-   * #stepForRpc}): its page becomes the session's request to return to after the step, once. A
-   * continuation that the session doesn't know, such as a forged one, an old one or one of another
-   * session, returns home instead. The browser is then sent to the step's location without it, so
-   * that loading the step again, or going back to it, doesn't follow it again.
-   *
-   * @return whether the request was a step's location with a continuation, which is answered
-   */
   public static boolean followContinuation(
       HttpServletRequest request, HttpServletResponse response, RequestCache requestCache)
       throws IOException {
@@ -249,7 +200,6 @@ public final class PageRedirects {
     } else {
       requestCache.removeRequest(request, response);
     }
-    // The step's own parameters, such as ?error, stay as they were written.
     String query =
         Optional.ofNullable(request.getQueryString()).stream()
             .flatMap(string -> Arrays.stream(string.split("&")))
@@ -259,7 +209,6 @@ public final class PageRedirects {
     return true;
   }
 
-  /** The name of a parameter of a query, decoded as the request's parameters are. */
   private static String parameterName(String parameter) {
     int equals = parameter.indexOf('=');
     String name = equals < 0 ? parameter : parameter.substring(0, equals);
@@ -270,10 +219,6 @@ public final class PageRedirects {
     }
   }
 
-  /**
-   * A request without its fetch metadata. Replayed with a saved request, {@code Sec-Fetch-Dest:
-   * empty} of a call would stop it from being saved again at the next sign-in step.
-   */
   private static class WithoutFetchMetadata extends HttpServletRequestWrapper {
 
     private WithoutFetchMetadata(HttpServletRequest request) {
@@ -306,7 +251,6 @@ public final class PageRedirects {
     }
   }
 
-  /** A page load of {@code uri}, made from a call that came from that page. */
   private static final class PageLoad extends WithoutFetchMetadata {
 
     private final URI uri;

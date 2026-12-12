@@ -39,7 +39,6 @@ test("given an admin user when creating and deleting a super group type then the
     page.getByRole("button", { name: "Save" }).click(),
   ]);
 
-  // The type's name in the list links to its page.
   const detailsLink = rowWithText(page, typeName).getByRole("link", {
     name: typeName,
     exact: true,

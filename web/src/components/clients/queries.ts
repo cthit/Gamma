@@ -5,11 +5,6 @@ import { ApiKeysService, ClientsService } from "@/gen/gamma/web/v1/clients_pb";
 import type { Load } from "@/lib/query";
 import { loadSession } from "@/lib/session";
 
-/**
- * Shows "unauthorized" in place of a page that only admins can use, such as a form whose calls
- * Gamma only accepts from admins. Gamma checks every call itself; this only spares others a form
- * they can't submit.
- */
 export async function requireAdminPage(queryClient: QueryClient, load: Load) {
   const session = await loadSession(queryClient, load);
   if (!session.user?.admin) {
@@ -17,10 +12,6 @@ export async function requireAdminPage(queryClient: QueryClient, load: Load) {
   }
 }
 
-/**
- * Forgets the lists of clients, so that the next page that shows one loads it again instead of
- * showing a client that was just created or deleted a moment late.
- */
 export function forgetClientLists(queryClient: QueryClient) {
   for (const queryKey of [
     createConnectQueryKey({

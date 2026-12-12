@@ -1,4 +1,3 @@
-/// <reference lib="dom" />
 import type { Browser, Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import type { GammaEnvironment } from "../../gamma-setup";
@@ -9,10 +8,6 @@ import {
 import { finishAdminSignIn } from "../../helpers/passkeys";
 import { saveRecoveryKey } from "../../helpers/recovery-key";
 import { currentTimeStep, totpCode } from "../../helpers/totp";
-
-// A call of the web interface that needs a further sign-in step gets a Redirect to that step, and
-// Gamma saves the page the call was made from (the X-Gamma-Page header). After the step the
-// browser must load that page as a full page of the web interface, which then works.
 
 async function signInWithPassword(page: Page, baseUrl: string) {
   await page.goto(`${baseUrl}/login`);
@@ -50,7 +45,6 @@ async function turnOnTotpInAnotherSession(browser: Browser, baseUrl: string) {
 
 async function enterTotp(page: Page, secret: string) {
   await expect(page).toHaveURL(/\/login\/totp$/);
-  // The code used to turn the app on can't be used again.
   await page
     .getByLabel("Six digit code", { exact: true })
     .fill(totpCode(secret, currentTimeStep() + 1));
@@ -73,7 +67,6 @@ async function promoteToAdmin(env: GammaEnvironment) {
 async function expectFullPage(page: Page, path: string) {
   await expect(page).toHaveURL((url) => url.pathname === path);
   await page.waitForLoadState("load");
-  // The web interface itself, with its styles, rendered the page: not the answer to a call.
   expect(
     await page.evaluate(() => document.styleSheets.length),
   ).toBeGreaterThan(0);

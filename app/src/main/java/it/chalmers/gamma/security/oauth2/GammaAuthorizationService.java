@@ -54,8 +54,6 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
   @Transactional
   public void save(OAuth2Authorization authorization) {
     UserId userId = UserId.valueOf(authorization.getPrincipalName());
-    // Serialize issuance with withdrawal and account deletion. A code exchange that was
-    // already in flight cannot recreate a grant after it has been revoked.
     try {
       this.userRepository.lockSignInMethods(userId);
     } catch (UserRepository.UserNotFoundException e) {

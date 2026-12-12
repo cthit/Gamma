@@ -5,11 +5,6 @@ import { articleByHeading, personWithText } from "../../helpers/a11y";
 import { adminCredentials } from "../../helpers/gamma";
 import { holdCalls } from "../../helpers/hold-calls";
 
-// While a call runs whose answer is shown once, such as resetting how a user signs in, the page
-// keeps the user on it. An action of another card that would lead elsewhere meanwhile, such as
-// going to the list after deleting the user, stays on the page instead, and is done all the same:
-// its card isn't left busy for good.
-
 test("deleting a user while their sign-in is reset ends, on the page", async ({
   page,
   gamma,
@@ -33,8 +28,6 @@ test("deleting a user while their sign-in is reset ends, on the page", async ({
   );
   await confirmAction(page, remove, "Delete user");
   expect((await deleted).ok()).toBe(true);
-  // The page keeps the admin, and the card is done with deleting: it can be used again, or the
-  // page has found that the user is gone.
   await expect(
     details
       .getByRole("button", {

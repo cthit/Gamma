@@ -9,7 +9,6 @@ import { uniqueLabel } from "../../helpers/strings";
 import { articleByHeading } from "../../helpers/a11y";
 import { rpc, rpcErrorCode } from "../../helpers/rpc";
 
-// jhalpert and pbeesly are non-admin users in the mock data.
 const OWNER = { cid: "jhalpert", nick: "Big Tuna" };
 const OTHER = { cid: "pbeesly", nick: "Pam-Pam" };
 
@@ -49,7 +48,6 @@ test("a non-admin owner can reset the secret of a client that has an api key", a
     confirmReset(page, "Reset client secret"),
   ]);
   expect(resetResponse.status()).toBe(200);
-  // The response holds the new secret, so no cache may keep it.
   expect(resetResponse.headers()["cache-control"]).toBe("no-store");
 
   const secret = articleByHeading(page, "Credentials")
@@ -85,7 +83,6 @@ test("a non-admin owner can reset the secret of a client that has an api key", a
   );
   expect(newResponse.status()).toBe(200);
 
-  // Resetting the client secret must leave the client's api key untouched.
   expect(
     await clientApiStatus(
       request,
@@ -123,7 +120,6 @@ test("a non-admin owner can open and reset the api key of their client", async (
   ]);
   await expect(page.getByText("Api key details")).toBeVisible();
   await expect(page.getByText("403 - Unauthorized")).toHaveCount(0);
-  // Deleting api keys stays admin only, so the owner is not offered it.
   await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
 
   const [resetResponse] = await Promise.all([
@@ -137,7 +133,6 @@ test("a non-admin owner can open and reset the api key of their client", async (
     confirmReset(page, "Reset token"),
   ]);
   expect(resetResponse.status()).toBe(200);
-  // The response holds the new secret, so no cache may keep it.
   expect(resetResponse.headers()["cache-control"]).toBe("no-store");
   await expect(
     articleByHeading(page, "Credentials").getByRole("code").first(),
@@ -187,8 +182,6 @@ test("another non-admin user cannot open or reset the api key of someone else's 
     await expect(other.getByText("403 - Unauthorized")).toBeVisible();
     await expect(other.getByText("Api key details")).toHaveCount(0);
 
-    // Calls with the other user's own session and CSRF token, so denial must come from
-    // authorization.
     for (const method of [
       "ApiKeysService/GetApiKey",
       "ApiKeysService/ResetApiKeyToken",
@@ -203,7 +196,6 @@ test("another non-admin user cannot open or reset the api key of someone else's 
     await otherContext.close();
   }
 
-  // The denied reset must not have rotated the owner's token.
   expect(
     await clientApiStatus(
       request,

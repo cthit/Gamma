@@ -34,10 +34,6 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/**
- * A group is changed together with its members, in one transaction: a member whose post no longer
- * exists rolls the change of the group back as well, rather than leaving half of it.
- */
 class GroupChangesWithMembersTest {
 
   private static final List<String> EVENTS = new ArrayList<>();
@@ -84,7 +80,6 @@ class GroupChangesWithMembersTest {
                 List.of(
                     new GroupFacade.ShallowMember(UUID.randomUUID(), UUID.randomUUID(), null))));
 
-    // The group was saved in the same transaction as the members, which was rolled back.
     assertEquals(List.of("begin", "save in transaction", "rollback"), EVENTS);
   }
 

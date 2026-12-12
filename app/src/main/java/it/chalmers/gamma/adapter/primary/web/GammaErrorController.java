@@ -19,11 +19,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 
-/**
- * Renders errors for all request methods. Like Spring Boot's BasicErrorController, clients that
- * accept HTML get the web interface, which shows the error, while other clients (e.g. API clients)
- * get a JSON body.
- */
 @Controller
 @RequestMapping("/error")
 public class GammaErrorController implements ErrorController {

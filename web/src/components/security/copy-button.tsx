@@ -2,7 +2,6 @@ import { Copy } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
-/** Copies a secret, such as a recovery key. Its label says "Copied" for a moment afterwards. */
 export function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
 
@@ -24,7 +23,6 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
       }}
     >
       <Copy aria-hidden />
-      {/* As wide as its longest text, so the button keeps its size. */}
       <span aria-live="polite" className="min-w-[6ch] text-left">
         {copied ? "Copied" : "Copy"}
       </span>

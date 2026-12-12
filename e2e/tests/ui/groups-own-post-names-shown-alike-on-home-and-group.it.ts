@@ -1,14 +1,10 @@
+import { signal } from "../../helpers/hold-calls";
 import type { Page, Route } from "@playwright/test";
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { articleByHeading } from "../../helpers/a11y";
 import { adminCredentials } from "../../helpers/gamma";
-
-// A member names their own posts on home and on the group's page. Each page sends the name it shows
-// as the one the member changed, and Gamma refuses a change from a name that is no longer the
-// saved one. So a name saved on one page must be the one the other shows, also when that page was
-// loaded before and is opened again from what the browser has kept.
 
 const DIGIT_2025_ID = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
 const CHAIRMAN_ID = "7bb1db15-730d-4864-bfc3-99abe7c0ccf8";
@@ -21,7 +17,6 @@ test("a post name saved on home is shown on the group's page opened again", asyn
   gamma,
 }) => {
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
-  // The group's page is loaded first, then home.
   await page.goto(`${gamma.url}/groups/${DIGIT_2025_ID}`);
   const onGroup = articleByHeading(
     page,
@@ -36,11 +31,9 @@ test("a post name saved on home is shown on the group's page opened again", asyn
   await onHome.fill("Big boss");
   expect((await saveWith(page, onHome.press("Enter"))).ok()).toBe(true);
 
-  // Back on the group's page, while what was loaded of it is still fresh.
   await page.goBack();
   await expect(onGroup).toHaveValue("Big boss");
 
-  // A change from there is a change from the name saved, which Gamma has.
   await onGroup.fill("Bigger boss");
   expect((await saveOnGroup(page)).ok()).toBe(true);
   expect(await ownName(env.postgres, "jhalpert", CHAIRMAN_ID)).toBe(
@@ -60,7 +53,6 @@ test("a post name saved on the group's page is shown on home opened again", asyn
     "Your unofficial post names",
   ).getByLabel("Chairman", { exact: true });
   await expect(onGroup).toBeVisible();
-  // Home is loaded, then the group's page is opened again.
   await page.getByRole("link", { name: "Home", exact: true }).click();
   const onHome = page.getByLabel("Your own name for Chairman in digIT 25", {
     exact: true,
@@ -71,7 +63,6 @@ test("a post name saved on the group's page is shown on home opened again", asyn
   await onGroup.fill("Big boss");
   expect((await saveOnGroup(page)).ok()).toBe(true);
 
-  // Home again, while what was loaded of it is still fresh.
   await page.goForward();
   await expect(onHome).toHaveValue("Big boss");
 
@@ -87,30 +78,17 @@ test("home loading again from before a save doesn't show the name from before it
   env,
   gamma,
 }) => {
-  // Home's data is loaded again once it is 30 seconds old and the window gets the focus back.
   await page.clock.install();
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
   const onHome = page.getByLabel("Your own name for Chairman in digIT 25", {
     exact: true,
   });
-  // Gamma has another name for it now.
   await expect(onHome).not.toHaveValue("Big boss");
   await onHome.fill("Big boss");
 
-  // Home starts loading again: Gamma reads the name now, before the save, and the answer only
-  // arrives once the name is saved.
-  let release = () => {
-    // Replaced below.
-  };
-  const saved = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let gammaRead: (ok: boolean) => void = () => {
-    // Replaced below.
-  };
-  const read = new Promise<boolean>((resolve) => {
-    gammaRead = resolve;
-  });
+  const { promise: saved, resolve: release } = signal();
+  const { promise: read, resolve: gammaRead } =
+    Promise.withResolvers<boolean>();
   let answered: Promise<void> | undefined;
   await page.route(
     "**/rpc/gamma.web.v1.MeService/GetMe",
@@ -127,10 +105,8 @@ test("home loading again from before a save doesn't show the name from before it
     ),
     page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
   ]);
-  // Gamma answered as it is now, with the name from before the save.
   expect(await read).toBe(true);
 
-  // Home loads again once after the save, from a call made after it.
   const loadsAfterSave: string[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith(".MeService/GetMe")) {
@@ -143,12 +119,10 @@ test("home loading again from before a save doesn't show the name from before it
   ).toBeVisible();
   release();
   await answered;
-  // The page has had the time to show that answer, had it kept it.
   await page.evaluate(
     () => new Promise((resolve) => window.setTimeout(resolve, 1000)),
   );
 
-  // The answer read before the save doesn't bring back the name from before it.
   await expect(onHome).toHaveValue("Big boss");
   expect(loadsAfterSave).toHaveLength(1);
   await onHome.fill("Bigger boss");
@@ -164,7 +138,6 @@ test("an admin's edit of a group opened again after naming their own post on hom
   gamma,
 }) => {
   const { cid, password } = adminCredentials(gamma);
-  // The admin is vice-chairman of digIT 25.
   await sql(
     env.postgres,
     `INSERT INTO g_membership (created_at, user_id, group_id, post_id, unofficial_post_name)
@@ -187,13 +160,7 @@ test("an admin's edit of a group opened again after naming their own post on hom
   await onHome.fill("Deputy boss");
   expect((await saveWith(page, onHome.press("Enter"))).ok()).toBe(true);
 
-  // The group's page is opened again from what was loaded of it, and loading it again takes long.
-  let release = () => {
-    // Replaced below.
-  };
-  const done = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: done, resolve: release } = signal();
   await page.route(
     "**/rpc/gamma.web.v1.GroupsService/GetGroup",
     async (route) => {
@@ -209,7 +176,6 @@ test("an admin's edit of a group opened again after naming their own post on hom
     ),
   ).toHaveValue("Deputy boss");
 
-  // The admin's edit starts from the group as it is now, the name just saved included.
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const [edited] = await Promise.all([
     page.waitForResponse((response) =>
@@ -226,18 +192,12 @@ test("an admin's edit of a group opened again after naming their own post on hom
   release();
 });
 
-/**
- * Answers a call with what Gamma answers now, once `later` has happened. `read` is called once
- * Gamma has answered, with whether it answered with success.
- */
 async function answerLater(
   route: Route,
   baseUrl: string,
   later: Promise<void>,
   read: (ok: boolean) => void,
 ): Promise<void> {
-  // Made from here rather than the browser, so it says it comes from Gamma's own pages as the
-  // browser would.
   const response = await route.fetch({
     headers: {
       ...route.request().headers(),
@@ -247,14 +207,9 @@ async function answerLater(
   });
   read(response.ok());
   await later;
-  try {
-    await route.fulfill({ response });
-  } catch {
-    // The page gave up on the call meanwhile.
-  }
+  await route.fulfill({ response }).catch(() => undefined);
 }
 
-/** Saves the names of the group's page. */
 function saveOnGroup(page: Page) {
   return saveWith(
     page,

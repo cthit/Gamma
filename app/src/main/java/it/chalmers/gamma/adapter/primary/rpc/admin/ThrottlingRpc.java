@@ -30,7 +30,6 @@ public class ThrottlingRpc implements ThrottlingServiceRpc {
                 .map(keyValue ->
                     ThrottlingKey.newBuilder()
                         .setKey(keyValue.key())
-                        // A key can expire between listing and reading it.
                         .setValue(Objects.requireNonNullElse(keyValue.value(), ""))
                         .build())
                 .toList())

@@ -22,16 +22,13 @@ export type Thumb =
   | { kind: "page"; icon: LucideIcon };
 
 export interface SearchItem {
-  /** Unique, and kept in the recent searches. */
   key: string;
   type: ItemType;
   path: string;
   title: string;
   sub: string;
-  /** What the item is found by. */
   keys: string[];
   thumb: Thumb;
-  /** A single group of a super group with several, which only wins when years are typed. */
   group?: boolean;
 }
 
@@ -50,13 +47,11 @@ const ADMIN: [string, string, string[]][] = [
   ["New api key", "/api-keys/create", ["token", "create api key"]],
 ];
 
-/** The pages shown before anything is typed. */
 export const QUICK = ["page:/", "page:/users", "page:/groups", "page:/me/security"];
 
 const enc = encodeURIComponent;
 const yy = (year: number) => String(year % 100).padStart(2, "0");
 
-/** A group is found by its name and its years however they are typed: "2023", "23", "23/24". */
 function groupKeys(group: SearchGroup): string[] {
   const keys = [group.name, group.baseName];
   for (const year of [group.yearStart, group.yearEnd]) {
@@ -78,7 +73,6 @@ export function buildItems(index: SearchIndex): SearchItem[] {
   const lineup = (group: SearchGroup) =>
     [...new Set(group.members.map((m) => people.get(m.userId)?.nick).filter(Boolean))].join(", ");
 
-  // What people do now: their posts in the newest group of each super group that isn't alumni.
   const now = new Map<string, string[]>();
   for (const superGroup of index.superGroups) {
     const latest = superGroup.groups[0];
@@ -112,7 +106,6 @@ export function buildItems(index: SearchIndex): SearchItem[] {
       path: `/super-groups/${enc(superGroup.id)}`,
       title: superGroup.name,
       sub: latest ? lineup(latest) : superGroup.typeLabel,
-      // A super group with one group stands in for it, so that group's names and members find it.
       keys: [
         superGroup.name,
         superGroup.typeLabel,
@@ -218,10 +211,6 @@ function page(
 
 const WORD_START = /[\s\-_.'’@(/]/;
 
-/**
- * How well a typed word matches a text: best at the start of a word, then inside one, and (from
- * three letters) as letters in order close together. Null when it doesn't match.
- */
 function matchToken(token: string, text: string): number | null {
   const t = fold(text);
   const at = t.indexOf(token);
@@ -252,7 +241,6 @@ function matchToken(token: string, text: string): number | null {
   return 3 - (span - token.length) / token.length;
 }
 
-/** Every typed word must match one of the keys. A negative score means no match. */
 function score(query: string, item: SearchItem): number {
   const tokens = fold(query).split(/\s+/).filter(Boolean);
   let total = 0;
@@ -265,7 +253,6 @@ function score(query: string, item: SearchItem): number {
     if (best === null) return -1;
     total += best;
   }
-  // Several words that appear together, as in a full name, count extra.
   const phrase = tokens.join(" ");
   if (
     tokens.length > 1 &&
@@ -276,7 +263,6 @@ function score(query: string, item: SearchItem): number {
   ) {
     total += 6;
   }
-  // A name without years prefers the super group to each of its groups.
   if (item.group && !/\d/.test(query)) total -= 2;
   return total;
 }
@@ -287,7 +273,6 @@ export interface Section {
   items: SearchItem[];
 }
 
-/** The best matches of each type, the type with the best match first. */
 export function search(items: SearchItem[], query: string, perSection = 5): Section[] {
   const scored = items
     .map((item) => ({ item, score: score(query, item) }))

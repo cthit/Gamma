@@ -33,7 +33,6 @@ test("editing an authority as its owner keeps the locked users the owner can't s
   const authority = articleByHeading(page, "kept");
   await expect(authority.getByRole("listitem")).toHaveText(["Pam-Pam"]);
 
-  // There is no UI to lock a user, accounts are locked by migrations.
   await sql(
     env.postgres,
     `UPDATE g_user SET locked = true WHERE user_id = '${PBEESLY_ID}'`,
@@ -46,7 +45,6 @@ test("editing an authority as its owner keeps the locked users the owner can't s
          AND user_id = '${PBEESLY_ID}'`,
     )) === "1";
 
-  // The owner can't see the locked user, so the edit form doesn't list them.
   await page.reload();
   await expect(authority.getByText("No users", { exact: true })).toBeVisible();
   await authority.getByRole("button", { name: "Edit", exact: true }).click();
@@ -61,7 +59,6 @@ test("editing an authority as its owner keeps the locked users the owner can't s
 
   expect(await isMember()).toBe(true);
 
-  // An admin sees the locked user and can remove them.
   const adminContext = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const admin = await adminContext.newPage();

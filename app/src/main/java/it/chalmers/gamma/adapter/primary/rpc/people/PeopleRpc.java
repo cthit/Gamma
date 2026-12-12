@@ -55,10 +55,6 @@ import java.util.Arrays;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/**
- * The people page, a person's page and what admins do with accounts. Admin access is checked by the
- * facades, like before.
- */
 @Component
 public class PeopleRpc implements PeopleServiceRpc {
 
@@ -117,10 +113,6 @@ public class PeopleRpc implements PeopleServiceRpc {
     return response.build();
   }
 
-  /**
-   * What everyone signed in can see of a person. Admins also find locked users, who are hidden from
-   * everyone else.
-   */
   @Override
   public GetPersonResponse getPerson(GetPersonRequest request) {
     UUID id = userId(request.getId());
@@ -291,7 +283,6 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Override
   public ResetSignInResponse resetSignIn(ResetSignInRequest request) {
     UUID id = userId(request.getId());
-    // The answer is a bearer link: never cache it, and never send it on as a referrer.
     HttpServletResponse response = RpcContext.response();
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Referrer-Policy", "no-referrer");

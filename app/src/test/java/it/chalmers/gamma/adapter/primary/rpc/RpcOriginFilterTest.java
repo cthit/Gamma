@@ -43,10 +43,6 @@ class RpcOriginFilterTest {
     assertDenied(request, 403);
   }
 
-  /**
-   * Tomcat's filter mapping, Spring Security and Spring MVC all match the decoded path, so these
-   * are calls of the API as much as {@code /rpc/} is.
-   */
   @Test
   void checksCallsWithAnEncodedPath() throws Exception {
     for (String encoded :
@@ -64,7 +60,6 @@ class RpcOriginFilterTest {
       MockHttpServletResponse denied = assertDenied(crossSite, 403);
       assertEquals("same-origin", denied.getHeader("Cross-Origin-Resource-Policy"));
 
-      // Gamma's own pages never encode the path, so even from Gamma itself it is not a call.
       MockHttpServletRequest sameOrigin = sameOrigin();
       sameOrigin.setRequestURI(encoded);
       assertDenied(sameOrigin, 404);
@@ -74,7 +69,6 @@ class RpcOriginFilterTest {
   @Test
   void checksCallsWithPathParameters() throws Exception {
     MockHttpServletRequest request = sameOrigin();
-    // Tomcat leaves path parameters out of the servlet path.
     request.setRequestURI("/rpc;x=y/gamma.web.v1.SessionService/GetSession");
     assertDenied(request, 404);
   }
@@ -175,7 +169,6 @@ class RpcOriginFilterTest {
   private static MockHttpServletRequest sameOrigin() {
     MockHttpServletRequest request = new MockHttpServletRequest("POST", CALL);
     request.setRequestURI(CALL);
-    // As Tomcat decodes and normalises it, and DispatcherServlet is mapped to "/".
     request.setServletPath(CALL);
     request.addHeader("Origin", "https://auth.chalmers.it");
     request.addHeader("Sec-Fetch-Site", "same-origin");

@@ -338,7 +338,6 @@ test("another admin can be demoted, recovered without email, and restored after 
     await confirmReset(page, "Reset sign-in");
     await expect(article.getByRole("code")).toBeVisible();
     const link = (await article.getByRole("code").innerText()).trim();
-    // The old user session was revoked by recovery.
     await user.goto(gamma.url);
     await expect(user).toHaveURL(/\/login/);
     await startAdminRecovery(user, link);

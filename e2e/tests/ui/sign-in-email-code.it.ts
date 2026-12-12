@@ -13,10 +13,6 @@ import {
   startAdminRecovery,
 } from "../../helpers/admin-recovery";
 
-// Accounts without an authenticator app give a code mailed to them after their password, unless
-// the browser entered one for the account in the last 30 days.
-
-/** A six digit code that isn't `code`. */
 function otherCode(code: string): string {
   return code === "000000" ? "111111" : "000000";
 }
@@ -42,7 +38,6 @@ test("a password alone doesn't sign in an account without an authenticator app",
   await expect(
     page.getByRole("heading", { name: "Check your email" }),
   ).toBeVisible();
-  // Only the first and last character before the @ are shown, with a fixed number of stars.
   await expect(page.getByText("j***t@example.org")).toBeVisible();
   await expect(page.getByText("jhalpert@example.org")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "IT support" })).toHaveAttribute(
@@ -55,7 +50,6 @@ test("a password alone doesn't sign in an account without an authenticator app",
     "jhalpert@example.org",
   );
 
-  // The session can't be used until the code is given.
   for (const path of ["/", "/me/security", "/login/confirm"]) {
     const response = await page.request.get(`${gamma.url}${path}`, {
       maxRedirects: 0,
@@ -64,7 +58,6 @@ test("a password alone doesn't sign in an account without an authenticator app",
     expect(response.headers()["location"], path).toContain("/login/email");
   }
 
-  // Reloading doesn't mail another code.
   await page.reload();
   await expect(page.getByText("j***t@example.org")).toBeVisible();
   expect(await signInCodeCount(gamma.url, "jhalpert@example.org")).toBe(
@@ -81,7 +74,6 @@ test("a password alone doesn't sign in an account without an authenticator app",
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByText("Hey, Big Tuna!")).toBeVisible();
 
-  // A code works once.
   const csrf = await csrfTokenOf(page.getByRole("button", { name: "Logout" }));
   const reused = await page.request.post(`${gamma.url}/login/email`, {
     form: { code, _csrf: csrf },
@@ -105,7 +97,6 @@ test("a browser that entered the code is only remembered when it chooses to be",
   await expect(page.getByText("Hey, Pam-Pam!")).toBeVisible();
   expect(await signInCodeCount(gamma.url)).toBe(before + 1);
 
-  // Another browser is asked, and isn't remembered unless it chooses to be.
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const other = await context.newPage();
@@ -247,7 +238,6 @@ test("a password set up through admin recovery signs in on that browser without 
     await user.getByRole("button", { name: "Continue to signing in" }).click();
     await expect(user).toHaveURL(/\/login\?sign-in-ready/);
 
-    // The stored email may be one the user can't read, so no code is asked for here.
     const before = await signInCodeCount(gamma.url);
     await user.getByLabel("Cid or email", { exact: true }).fill("jhalpert");
     await user
@@ -257,7 +247,6 @@ test("a password set up through admin recovery signs in on that browser without 
     await expect(user.getByText("Hey, Big Tuna!")).toBeVisible();
     expect(await signInCodeCount(gamma.url)).toBe(before);
 
-    // Another browser still needs the code.
     const other = await elsewhere.newPage();
     await other.goto(`${gamma.url}/login`);
     await other.getByLabel("Cid or email", { exact: true }).fill("jhalpert");

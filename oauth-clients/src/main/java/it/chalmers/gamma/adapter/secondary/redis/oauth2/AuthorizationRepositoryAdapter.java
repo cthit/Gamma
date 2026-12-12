@@ -92,15 +92,13 @@ public class AuthorizationRepositoryAdapter implements GammaAuthorizationReposit
   }
 
   private void revoke(String principalName, String registeredClientId) {
-    // Include live grants from older releases that have no principal/client indexes.
-    // SCAN is incremental and does not load the historical repository membership set.
     String prefix = "gamma-authorization:";
     try (var keys =
         this.redis.scan(ScanOptions.scanOptions().match(prefix + "*").count(1000).build())) {
       while (keys.hasNext()) {
         String id = keys.next().substring(prefix.length());
         if (id.contains(":")) {
-          continue; // Exclude expiry shadow copies and repository index keys.
+          continue;
         }
         this.findById(id)
             .filter(authorization ->

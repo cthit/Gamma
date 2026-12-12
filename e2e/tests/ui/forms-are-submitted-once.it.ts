@@ -1,12 +1,9 @@
+import { signal } from "../../helpers/hold-calls";
 import type { Locator } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { uniqueLabel } from "../../helpers/strings";
 
-// A form is sent once, however often it is submitted while it is being sent: with a double click
-// or a second Enter, a second request would save twice, or use up what the first one used.
-
-/** Submits the form of `field` twice in a row, like a double click does. */
 async function submitTwice(field: Locator): Promise<void> {
   await field.evaluate((input: HTMLInputElement) => {
     const form = input.form;
@@ -53,14 +50,8 @@ test("the sign-in form is posted once while the browser leaves the page", async 
   await page.getByLabel("Cid or email", { exact: true }).fill("jhalpert");
   await page.getByLabel("Password", { exact: true }).fill("password1337");
 
-  // Gamma's answer to the first post takes until the form has been submitted again.
   const posts: string[] = [];
-  let answer = () => {
-    // Replaced below.
-  };
-  const answered = new Promise<void>((resolve) => {
-    answer = resolve;
-  });
+  const { promise: answered, resolve: answer } = signal();
   await page.route(
     (url) => url.pathname === "/login",
     async (route) => {
@@ -70,12 +61,9 @@ test("the sign-in form is posted once while the browser leaves the page", async 
       }
       posts.push(route.request().url());
       await answered;
-      await route.continue().catch(() => {
-        // The browser gave up on a post that a second one replaced.
-      });
+      await route.continue().catch(() => undefined);
     },
   );
-  // Enter in the password field submits the form, twice, as their own tasks.
   await page.getByLabel("Password", { exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect.poll(() => posts.length).toBe(1);

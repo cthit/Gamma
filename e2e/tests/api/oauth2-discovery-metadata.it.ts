@@ -3,7 +3,6 @@ import {
   testWithDefaultGamma as test,
 } from "../../helpers/test-fixtures";
 
-// Every field shared by both discovery documents, describing only what Gamma supports.
 function sharedMetadata(issuer: string) {
   return {
     issuer,

@@ -18,10 +18,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Lets a signed in user change their email. The user must give their current password, and the
- * email is only changed once they open the confirmation link that is mailed to the new address.
- */
 @Service
 public class UserEmailChangeFacade {
 
@@ -54,7 +50,6 @@ public class UserEmailChangeFacade {
     this.baseUrl = baseUrl;
   }
 
-  /** Mails a confirmation link to the new email. The email is not changed yet. */
   @Transactional
   public void requestEmailChange(String newEmailString, String currentPassword)
       throws ConfirmationExpiredException,
@@ -69,8 +64,6 @@ public class UserEmailChangeFacade {
       throw new ConfirmationExpiredException();
     }
 
-    // Counts every attempt, so a stolen session can't be used to guess the password or to probe
-    // which emails are registered.
     if (!this.throttlingService.canProceed(
         me.id().value() + "-email-change-attempt", MAX_ATTEMPTS_PER_DAY)) {
       LOGGER.info("Throttling email change attempts for user {}", me.id().value());
@@ -103,7 +96,6 @@ public class UserEmailChangeFacade {
     sendConfirmationMail(newEmail, token);
   }
 
-  /** The email a valid link would change to, if the link belongs to the signed in user. */
   public Optional<String> getPendingEmail(String token) {
     GammaUser me = signedInUser();
 
@@ -112,14 +104,10 @@ public class UserEmailChangeFacade {
         .map(change -> change.newEmail().value());
   }
 
-  /** Changes the email of the signed in user and returns the new email. */
   @Transactional
   public String confirmEmailChange(String token)
       throws InvalidTokenException, EmailAlreadyInUseException {
     GammaUser me = lockSignedInUser();
-    // Read under the lock. Changing the email deletes the pending change (see
-    // V16__EMAIL_CHANGE_REVOKES_LINKS), and setEmail below only applies while the email is still
-    // this one, so a link asked for from an older email can't undo a change made since.
     Email oldEmail = this.userRepository.get(me.id()).orElseThrow().extended().email();
 
     EmailChange change =
@@ -127,8 +115,6 @@ public class UserEmailChangeFacade {
             .use(new EmailChangeToken(token), me.id())
             .orElseThrow(InvalidTokenException::new);
 
-    // Another account may have taken the email since the link was sent. The database only
-    // enforces exact uniqueness, while emails are looked up ignoring case.
     if (this.userRepository
         .get(change.newEmail())
         .filter(user -> !user.id().equals(me.id()))
@@ -142,7 +128,6 @@ public class UserEmailChangeFacade {
     } catch (UserRepository.EmailAlreadyInUseException e) {
       throw new EmailAlreadyInUseException();
     } catch (UserRepository.EmailChangedException e) {
-      // Someone else, such as an admin, changed the email while this link was being used.
       throw new InvalidTokenException();
     }
 

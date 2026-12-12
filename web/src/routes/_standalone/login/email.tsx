@@ -14,10 +14,6 @@ import { Button } from "@/components/ui/button";
 import { SignInStepService } from "@/gen/gamma/web/v1/signin_pb";
 import { NativeForm } from "@/lib/forms";
 
-/**
- * The email code step, after the password of an account without an authenticator app. Gamma
- * mails the code when the page is opened, and the code is posted to its email code filter.
- */
 export const Route = createFileRoute("/_standalone/login/email")({
   loader: ({ context, ...load }) =>
     loadStep(context.queryClient, load, SignInStepService.method.getEmailCodeStep, {}),

@@ -26,15 +26,12 @@ export const Route = createFileRoute("/_app/posts/")({
   component: Posts,
 });
 
-/** The saves of the order of the posts, one after the other. */
 const postOrder = { id: "post-order" };
 
 function Posts() {
   const queryClient = useQueryClient();
   const isPostOrder = (mutation: { options: { scope?: { id: string } | undefined } }) =>
     mutation.options.scope?.id === postOrder.id;
-  // While moves are saved, the page shows the order they make: loading it again meanwhile, such as
-  // when the window gets the focus back, would show an order from before some of them.
   const moving = useIsMutating({ predicate: isPostOrder }) > 0;
   const { posts } = useSuspenseQuery(
     PostService.method.listPosts,
@@ -44,16 +41,13 @@ function Posts() {
   const admin = useSession().user?.admin ?? false;
 
   const setOrder = useMutation(PostService.method.setPostOrder, {
-    // One after the other, so that the last move is the order that is saved.
     scope: postOrder,
-    // Once the last move is saved, or one fails, the posts load again: the order as saved.
     onSettled: (_data, error) =>
       error !== null || queryClient.isMutating({ predicate: isPostOrder }) <= 1
         ? refreshPeople(queryClient)
         : undefined,
   });
 
-  /** Moves a post one step, at once on the page, and saves the new order. */
   function move(index: number, by: -1 | 1) {
     const to = index + by;
     const post = posts[index];
@@ -62,16 +56,11 @@ function Posts() {
     }
     const reordered = posts.filter((other) => other.id !== post.id);
     reordered.splice(to, 0, post);
-    // Gamma numbers the posts in the order they are given.
     const numbered = reordered.map((post, order) => ({ ...post, order }));
     showUnsavedChange<ListPostsResponse>(queryClient, listQuery.queryKey, (old) => ({
       ...old,
       posts: numbered,
     }));
-    // Moves don't wait for one another, so that the buttons keep the focus while a post is moved
-    // again and again: each is shown at once, and saved after the ones before it (its scope).
-    // Nothing follows a move but loading the order again once the last is saved, and the
-    // MutationCache tells a failure.
     void setOrder.mutateAsync({ ids: reordered.map((post) => post.id) }).catch(() => undefined);
   }
 
@@ -131,10 +120,6 @@ function Posts() {
   );
 }
 
-/**
- * Moves a post up or down in the list. At either end the button stays, but does nothing, so it
- * keeps the keyboard focus while a post is moved again and again.
- */
 function MoveButtons({
   post,
   first,

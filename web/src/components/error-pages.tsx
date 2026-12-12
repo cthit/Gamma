@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 
-/** A message in place of a page, such as "not found", centred in the content area. */
 export function MessagePage({
   title,
   children,
@@ -58,7 +57,6 @@ export function ErrorPage({
   status?: number | undefined;
   reason?: string | undefined;
   message?: string | undefined;
-  /** What went wrong and what to do, for the user to read, in place of the error's details. */
   description?: string | undefined;
 }) {
   if (description) {

@@ -42,7 +42,6 @@ export const Route = createFileRoute("/_app/data-deletion")({
   component: DataDeletion,
 });
 
-/** After a change, the page and the "action required" banner of the app shell. */
 function useRefresh() {
   const queryClient = useQueryClient();
   return () =>
@@ -184,7 +183,6 @@ function DataDeletion() {
   );
 }
 
-/** Ids under a name in a cell: small, muted and in JetBrains Mono. */
 const idClass = "font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]";
 
 function Day({ date }: { date: string }) {

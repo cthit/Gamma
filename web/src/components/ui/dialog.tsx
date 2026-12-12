@@ -40,10 +40,6 @@ function DialogOverlay({
   );
 }
 
-/**
- * A dialog's content. While a form in it saves (see RpcForm), it can't be closed: not with its
- * close button, Escape or a click outside it.
- */
 function DialogContent({
   className,
   children,

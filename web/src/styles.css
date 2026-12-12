@@ -1,17 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/*
- * Gamma's look: Inter for the interface and JetBrains Mono for the wordmark and anything code-like
- * (ids, cids, tokens), a soft green-grey page with white cards and a green primary colour. Every
- * text/background pair meets WCAG 2.2 AA (4.5:1) and borders of form controls and focus indicators
- * meet 3:1, in both colour schemes.
- *
- * Both fonts are under the SIL Open Font License 1.1 (see assets/fonts/OFL-*.txt) and served by
- * Gamma itself, since the Content Security Policy allows no other hosts. Each has a fallback with
- * the same metrics, so the page does not move when the font arrives.
- */
-
 @font-face {
   font-family: "Inter";
   font-style: normal;
@@ -139,7 +128,6 @@
     U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* Arial scaled to Inter's width, height and line height (the numbers Next.js computes). */
 @font-face {
   font-family: "Inter Fallback";
   src: local("Arial"), local("ArialMT"), local("Helvetica"), local("Liberation Sans");
@@ -148,7 +136,6 @@
   descent-override: 22.52%;
   line-gap-override: 0%;
 }
-/* Menlo and Courier New have JetBrains Mono's advance of 0.6em. */
 @font-face {
   font-family: "JetBrains Mono Fallback";
   src: local("Menlo"), local("Courier New"), local("Liberation Mono");
@@ -244,10 +231,6 @@
     "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, Consolas,
     monospace;
 
-  /*
-   * The type scale. Page titles, section and card titles, body text, small text such as hints and
-   * meta data, and labels above columns and groups (eyebrows).
-   */
   --text-title: clamp(1.625rem, 1.375rem + 0.7vw, 2rem);
   --text-title--line-height: 1.22;
   --text-title--letter-spacing: -0.034em;
@@ -314,7 +297,6 @@
 
   --spacing-header: 3.75rem;
   --spacing-nav: 14.5rem;
-  /* The two widths of a page: lists and tables use the content width, forms and details narrow. */
   --container-content: 88rem;
   --container-narrow: 64rem;
   --container-card: 44rem;
@@ -325,13 +307,11 @@
     @apply border-border outline-ring/50;
   }
   html {
-    /* The scrollbar always takes its space, so pages never shift sideways when they get longer. */
     scrollbar-gutter: stable;
     scroll-padding-top: calc(var(--spacing-header) + 1rem);
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
-  /* A dialog, menu or popover is open (see lib/remove-scroll.tsx). */
   html[data-scroll-locked] {
     overflow: hidden;
   }
@@ -389,11 +369,9 @@
 }
 
 @layer components {
-  /* Links in running text. */
   .link {
     @apply rounded-xs text-primary-text underline decoration-primary-text/40 decoration-1 underline-offset-[0.2em] transition-colors hover:decoration-primary-text;
   }
-  /* Code-like text in running text: ids, cids, tokens. */
   .mono {
     @apply font-mono text-[0.9em] tracking-normal;
   }

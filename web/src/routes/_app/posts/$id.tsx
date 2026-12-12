@@ -88,7 +88,6 @@ function PostDetailsCard({ post, onEdit }: { post: GetPostResponse; onEdit: () =
 
   async function deletePost({ leadTo }: ActionContext) {
     await remove.mutateAsync({ id: post.id });
-    // The posts page loads the posts again, without this one, before it shows.
     queryClient.removeQueries({ queryKey: queryKey(PostService.method.listPosts) });
     await leadTo(() => navigate({ to: "/posts" }));
     queryClient.removeQueries({
@@ -98,7 +97,6 @@ function PostDetailsCard({ post, onEdit }: { post: GetPostResponse; onEdit: () =
   }
 
   return (
-    // Delete and Edit are done one at a time, and are disabled until the page has left.
     <BusyScope>
       <Card>
         <CardHeader>
@@ -133,12 +131,8 @@ function PostDetailsCard({ post, onEdit }: { post: GetPostResponse; onEdit: () =
 
 function EditPostCard({ post, onDone }: { post: GetPostResponse; onDone: () => void }) {
   const queryClient = useQueryClient();
-  // The version the form was loaded with, like its fields: saving fails if someone else saved
-  // meanwhile, also when a refetch has shown their change in the page around the form.
   const [version] = useState(post.version);
 
-  // A save refused for someone else's change is told in a message wherever the admin is when Gamma
-  // answers, with Reload while this page is shown. Other errors are shown in the form.
   const update = useMutation(PostService.method.updatePost, {
     meta: failuresShownInPlaceButStale,
   });

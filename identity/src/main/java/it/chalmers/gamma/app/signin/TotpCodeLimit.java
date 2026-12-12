@@ -7,13 +7,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
-/** Limits the wrong authenticator app codes entered for an account per day. */
 @Service
 public class TotpCodeLimit extends WrongCodeLimit {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(TotpCodeLimit.class);
 
-  // A guess matches one of the three codes accepted at a time with odds of 3 in a million.
   public static final int MAX_WRONG_CODES_PER_DAY = 10;
 
   private final ApplicationEventPublisher events;

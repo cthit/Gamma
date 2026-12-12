@@ -14,12 +14,10 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/** A browser making calls, and checks of the errors they get. */
 final class RpcTestSupport {
 
   private RpcTestSupport() {}
 
-  /** Serves the next calls as requests of the browser with this session. */
   static MockHttpServletRequest callFrom(MockHttpServletRequest browser) {
     MockHttpServletRequest request = new MockHttpServletRequest();
     request.setSession(browser.getSession());
@@ -32,7 +30,6 @@ final class RpcTestSupport {
     RequestContextHolder.resetRequestAttributes();
   }
 
-  /** The names of the invalid fields of the call. */
   static List<String> invalidFields(Executable call) {
     RpcException error = assertThrows(RpcException.class, call);
     assertEquals(RpcCode.INVALID_ARGUMENT, error.code());

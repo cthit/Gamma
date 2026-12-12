@@ -39,7 +39,6 @@ function CreateUser() {
   const otherError =
     create.error && Object.keys(errors).length === 0 ? errorMessage(create.error) : undefined;
 
-  // Only admins create users, which Gamma checks.
   if (!user?.admin) {
     return <UnauthorizedPage />;
   }
@@ -60,7 +59,6 @@ function CreateUser() {
       acceptanceYear: Number(values.acceptanceYear),
     });
     await refreshPeople(queryClient);
-    // Not once the admin has started to go elsewhere meanwhile.
     await leadTo(() => navigate({ to: "/users/$id", params: { id } }));
   }
 

@@ -37,6 +37,5 @@ test("an admin issues a recovery link while revoking old credentials and leaving
   ]);
   expect(stored.exitCode).toBe(0);
   expect(stored.stdout.trim()).toMatch(/\|t$/);
-  // Inspecting the stored hash also proves the bearer link is not persisted in plaintext.
   expect(stored.stdout).not.toContain(token);
 });

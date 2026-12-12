@@ -59,7 +59,6 @@ public class SearchRpc implements SearchServiceRpc {
               .setCid(user.cid()));
     }
 
-    // Only admins see the email prefix of a post, as on the post's page.
     boolean showEmailPrefix = result.admin();
     data.posts().stream()
         .sorted(Comparator.comparingInt(PostSummary::order))

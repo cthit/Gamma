@@ -37,7 +37,6 @@ test("changing email needs the current password and only applies once the link m
     timeout: 10000,
   });
 
-  // Shorter than any valid password, so it can't even be checked.
   await requestEmailChange(page, newEmail, "wrong");
   await expect(page.getByText("Password is not correct")).toBeVisible();
 
@@ -53,7 +52,6 @@ test("changing email needs the current password and only applies once the link m
   await expect(
     page.getByText("We sent a confirmation link to your new email."),
   ).toBeVisible({ timeout: 10000 });
-  // Nothing changes until the link is opened.
   await expect(articleByHeading(page, "Your information")).toContainText(
     oldEmail,
   );
@@ -65,7 +63,6 @@ test("changing email needs the current password and only applies once the link m
     "/me/confirm-email",
   );
 
-  // Opening the link while signed out asks to sign in first and then continues.
   await logout(page);
   await page.goto(link);
   await signInWithPassword(page, gamma.url, "dschrute", "password1337");
@@ -82,7 +79,6 @@ test("changing email needs the current password and only applies once the link m
   const notification = await waitForMail(env.gotify, oldEmail, /was changed/);
   expect(notification).toContain(newEmail);
 
-  // The link only works once.
   await page.goto(link);
   await expect(page.getByText("Could not change your email")).toBeVisible();
 

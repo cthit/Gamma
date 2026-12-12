@@ -6,7 +6,6 @@ import { articleByHeading, personWithText } from "../../helpers/a11y";
 import type { Page } from "@playwright/test";
 import { adminCredentials } from "../../helpers/gamma";
 
-// The value of the last entry, "Email recovery", in the user's sign-in methods.
 function emailRecoveryValue(page: Page) {
   return articleByHeading(page, "How the user signs in")
     .getByRole("definition")
@@ -63,7 +62,6 @@ test("an admin changing a user's email turns email recovery off until the user v
     await page.goto(detailsUrl);
     await expect(emailRecoveryValue(page)).toHaveText("No");
 
-    // Both the previous and the new address are told, without any link.
     for (const address of [previousEmail, newEmail]) {
       const notification = await waitForMail(
         env.gotify,
@@ -75,7 +73,6 @@ test("an admin changing a user's email turns email recovery off until the user v
       expect(notification).not.toMatch(/token=|https?:\/\//);
     }
 
-    // The new address can't be used to take over the account.
     const anonymous = await anonymousContext.newPage();
     await requestPasswordReset(anonymous, gamma.url);
     for (const address of [newEmail, previousEmail]) {
@@ -90,7 +87,6 @@ test("an admin changing a user's email turns email recovery off until the user v
       ).rejects.toThrow();
     }
 
-    // The user's passkey still works, and verifying the address restores email recovery.
     await logout(user);
     await signInWithPasskey(user);
     await expect(user.getByText("Hey, Big Tuna!")).toBeVisible();

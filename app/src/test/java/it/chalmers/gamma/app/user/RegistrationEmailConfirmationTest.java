@@ -30,10 +30,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/**
- * A registration first confirms its email with a mailed code, and only then takes the rest of the
- * account's details and creates it.
- */
 class RegistrationEmailConfirmationTest {
 
   private static final String TOKEN = "registration-token";
@@ -178,7 +174,6 @@ class RegistrationEmailConfirmationTest {
     assertFalse(pending.emailConfirmed());
     assertFalse(pending.toString().contains(EMAIL));
     assertFalse(pending.toString().contains(mailedCode()));
-    // The id handed to the browser's session is not a key to anything else.
     assertNotEquals(TOKEN, id);
     assertTrue(id.length() >= 64);
   }
@@ -340,7 +335,6 @@ class RegistrationEmailConfirmationTest {
     assertThrows(
         UserCreationFacade.TooManyRegistrationCodesException.class,
         () -> this.facade.resendRegistrationCode(id));
-    // Giving another email on the same link doesn't get past the limit.
     assertThrows(
         UserCreationFacade.TooManyRegistrationCodesException.class,
         () -> this.facade.startRegistration(TOKEN, "other@example.org"));

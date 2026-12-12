@@ -1,11 +1,8 @@
+import { signal } from "../../helpers/hold-calls";
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 
-// The search remembers what was chosen in it, in the browser. On a shared computer, the next
-// person to sign in must not see whom the previous one looked up, however their session ended.
-
-/** Looks Dwight up with the search and opens his page, which the search then shows as recent. */
 async function lookUpDwight(page: Page): Promise<void> {
   await page.keyboard.press("ControlOrMeta+k");
   await page
@@ -26,12 +23,10 @@ async function lookUpDwight(page: Page): Promise<void> {
   await page.keyboard.press("Escape");
 }
 
-/** The recent searches as this browser stores them, or null when it stores none. */
 async function storedRecent(page: Page): Promise<string | null> {
   return page.evaluate(() => localStorage.getItem("gamma-search-recent"));
 }
 
-/** Opens the search before anything is typed, and checks that it shows nothing as recent. */
 async function expectNoRecent(page: Page): Promise<void> {
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByRole("group", { name: "Pages" })).toBeVisible();
@@ -49,14 +44,7 @@ test("the next person to sign in doesn't see what was looked up before logging o
   await lookUpDwight(page);
   expect(await storedRecent(page)).not.toBeNull();
 
-  // The page after the logout runs no script until it is let through: the logout form itself
-  // forgot the searches, not the next page finding that no one is signed in.
-  let letThrough = () => {
-    // Replaced below.
-  };
-  const through = new Promise<void>((resolve) => {
-    letThrough = resolve;
-  });
+  const { promise: through, resolve: letThrough } = signal();
   const isLoginPage = (url: string) => new URL(url).pathname === "/login";
   await page.route("**/assets/**", async (route) => {
     const sent = route.request();
@@ -73,7 +61,6 @@ test("the next person to sign in doesn't see what was looked up before logging o
   });
   expect(await storedRecent(page)).toBeNull();
   letThrough();
-  // Waits for the held scripts to be let through, so that none is handled twice.
   await page.unrouteAll({ behavior: "wait" });
   await expect(page.getByLabel("Cid or email", { exact: true })).toBeVisible();
 
@@ -87,7 +74,6 @@ test("the next person to sign in doesn't see what was looked up in a session tha
 }) => {
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
   await lookUpDwight(page);
-  // The session ends without the logout form, such as when it expires.
   await page.context().clearCookies();
 
   await login(page, gamma.url, "pbeesly", "password1337", "Pam-Pam");

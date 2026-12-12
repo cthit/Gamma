@@ -9,10 +9,6 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 import it.chalmers.gamma.rpc.v1.QrCode;
 import java.util.Map;
 
-/**
- * Draws QR codes on the server, so that secrets in them never go to another service. The web
- * interface draws the modules as an SVG path, which needs no inline script or style.
- */
 final class QrCodes {
 
   private QrCodes() {}

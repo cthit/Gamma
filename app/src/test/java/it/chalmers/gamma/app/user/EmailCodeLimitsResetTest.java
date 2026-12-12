@@ -38,10 +38,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-/**
- * Someone who knows the password can use up the email code limits. Every way of getting a new
- * password must lift them, or the owner is locked out after doing what the code mail tells them.
- */
 class EmailCodeLimitsResetTest {
 
   private final UserId userId = new UserId(UUID.randomUUID());

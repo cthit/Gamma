@@ -52,8 +52,6 @@ test("given a user with an approved client when an admin locks the user then the
       timeout: 10000,
     });
 
-    // The client is already approved, so without the lock this would redirect
-    // straight back to the client with a code.
     const authorizeUrl = new URL("/oauth2/authorize", gamma.url);
     authorizeUrl.search = new URLSearchParams({
       response_type: "code",

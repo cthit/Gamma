@@ -15,7 +15,6 @@ import { Badge } from "@/components/ui/badge";
 import { Contact, Pencil } from "lucide-react";
 import { toast } from "@/lib/toast";
 
-/** An account as admins see it, and what they can do with it. */
 export function UserDetailsCard({ userId }: { userId: string }) {
   const account = useSuspenseQuery(PeopleService.method.getUserAccount, { id: userId }).data;
   const queryClient = useQueryClient();
@@ -32,7 +31,6 @@ export function UserDetailsCard({ userId }: { userId: string }) {
 
   async function deleteUser({ leadTo }: ActionContext) {
     await remove.mutateAsync({ id: userId });
-    // The people page loads everyone again, without the deleted user, before it shows.
     queryClient.removeQueries({ queryKey: queryKey(PeopleService.method.listPeople) });
     await leadTo(() => navigate({ to: "/users" }));
     queryClient.removeQueries({
@@ -45,7 +43,6 @@ export function UserDetailsCard({ userId }: { userId: string }) {
   }
 
   return (
-    // Locking, unlocking and deleting are done one at a time, until what follows them is done.
     <BusyScope>
       <Card>
         <CardHeader>

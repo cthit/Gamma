@@ -20,7 +20,6 @@ const purposes: Record<RecoveryKeyPurpose, string> = {
     "Save this recovery key. It is how you get back in if you can't sign in, since email recovery is off.",
 };
 
-/** Where the steps of saving a recovery key are, on the security page and while setting up sign-in. */
 const steps = {
   security: {
     key: "/me/security/recovery-key",
@@ -34,10 +33,6 @@ const steps = {
 
 type Steps = keyof typeof steps;
 
-/**
- * Shows a new recovery key, which is pending in the session until the user types it back. It is
- * only shown during these steps, and never again once saved.
- */
 export function SaveRecoveryKey({
   recoveryKey,
   purpose,
@@ -47,7 +42,6 @@ export function SaveRecoveryKey({
   recoveryKey: string;
   purpose: RecoveryKeyPurpose;
   steps: Steps;
-  /** Cancels saving the key, an action of the step (see lib/busy.ts). */
   cancel: () => Promise<unknown>;
 }) {
   return (
@@ -83,14 +77,12 @@ export function SaveRecoveryKey({
   );
 }
 
-/** Asks for the recovery key just shown, to make sure the user saved it. */
 export function ConfirmRecoveryKey({
   steps: at,
   onSave,
   error,
 }: {
   steps: Steps;
-  /** Saves the key, and settles once that is done or has failed. */
   onSave: (recoveryKey: string) => Promise<unknown>;
   error?: string | undefined;
 }) {

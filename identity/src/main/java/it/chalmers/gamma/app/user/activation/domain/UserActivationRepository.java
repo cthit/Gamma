@@ -13,7 +13,6 @@ public interface UserActivationRepository {
 
   boolean isTokenValid(UserActivationToken token);
 
-  /** When a token that hasn't been used stops working, or empty if there is no such token. */
   Optional<Instant> expiresAt(UserActivationToken token);
 
   Cid useToken(UserActivationToken token);

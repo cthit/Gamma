@@ -41,8 +41,6 @@ public class LocalImageService implements ImageService {
 
     ImageFile.Type type = this.checkIfValidImageContent(file);
 
-    // The name is random and the extension follows the checked type, so nothing the uploader
-    // chose ends up in the path.
     ImageUri uri = new ImageUri(UUID.randomUUID() + "/file." + type.extension());
     Path filePath;
     try {
@@ -72,12 +70,10 @@ public class LocalImageService implements ImageService {
     try {
       Path file = this.paths.resolve(imageUri.value());
       Files.deleteIfExists(file);
-      // The UUID directory is private to this upload. Keep it if it is not empty.
       if (!file.getParent().equals(this.paths.directory())) {
         try {
           Files.deleteIfExists(file.getParent());
         } catch (DirectoryNotEmptyException ignored) {
-          // Another file still uses this directory.
         }
       }
     } catch (IOException e) {

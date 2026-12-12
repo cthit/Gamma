@@ -29,8 +29,6 @@ test("given a user-owned client when the owner opens my clients page then the cl
   await expect(copyButton).toBeVisible();
   await copyButton.click();
 
-  // The button keeps its accessible name; its visible label (announced
-  // through a live region) briefly changes to "Copied".
   await expect(copyButton).toHaveText("Copied", {
     timeout: 5000,
   });

@@ -44,8 +44,6 @@ public class DeleteAccount {
     }
     GammaUser me = signedIn.gammaUser();
     UsableAdminGuard.Check usableAdmin = this.usableAdminGuard.lock();
-    // Recovery may finish while this request waits. Refresh and check credentials only
-    // after acquiring the same lock used by recovery and credential changes.
     this.userRepository.lockSignInMethods(me.id());
     if (!this.recentSignIn.isCurrent()) {
       throw new AccessGuard.AccessDeniedException();

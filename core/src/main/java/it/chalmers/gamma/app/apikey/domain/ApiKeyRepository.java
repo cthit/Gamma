@@ -17,9 +17,5 @@ public interface ApiKeyRepository {
 
   class ApiKeyNotFoundException extends Exception {}
 
-  /**
-   * Either the api key id or rawToken already exists. Runtime exception since id and rawToken is
-   * generated.
-   */
   class ApiKeyAlreadyExistRuntimeException extends RuntimeException {}
 }

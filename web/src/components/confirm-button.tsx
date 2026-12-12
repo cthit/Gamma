@@ -14,10 +14,6 @@ import { Button } from "@/components/ui/button";
 import { useBusyScope, type ActionContext } from "@/lib/busy";
 import { BusyScope } from "@/lib/busy-scope";
 
-/**
- * A button that asks before it does something that can't be undone, such as signing out. What it
- * does is an action of the busy scope the button is in (see lib/busy.ts), such as its card's.
- */
 export function ConfirmButton({
   children,
   title,

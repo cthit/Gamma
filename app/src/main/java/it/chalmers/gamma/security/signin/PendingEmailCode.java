@@ -6,10 +6,6 @@ import java.io.Serializable;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * The code mailed to the account that is signing in in this session. Keeping it in the session
- * means that it only works in the browser that gave the password.
- */
 public record PendingEmailCode(String owner, SentCode sent) implements Serializable {
 
   private static final String ATTRIBUTE = PendingEmailCode.class.getName();

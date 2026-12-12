@@ -97,8 +97,6 @@ class MeRpcTest {
 
     byte[] png = new byte[16];
     System.arraycopy(tooLarge, 0, png, 0, 8);
-    // The avatar that the change set, not one read again after it: another change may have come
-    // in between.
     assertEquals(
         "saved",
         rpc.setAvatar(SetAvatarRequest.newBuilder().setImage(ByteString.copyFrom(png)).build())
@@ -237,7 +235,6 @@ class MeRpcTest {
     return new MeRpc(me, passwords, emails, null, images, this.signIn, DataSize.ofKilobytes(2));
   }
 
-  /** Records the changes it is asked to make. */
   private class StubMeFacade extends MeFacade {
 
     StubMeFacade() {

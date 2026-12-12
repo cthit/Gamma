@@ -7,10 +7,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * Loads the master secret from the database, generating it on first start. Keeping it in the
- * database means it survives restarts and moves with database backups.
- */
 @Configuration
 public class MasterSecretConfig {
 

@@ -2,8 +2,6 @@ import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { rpc } from "../../helpers/rpc";
 
-// A post's email prefix is only for admins, on the post's page and in search alike.
-
 test("the search index gives no email prefixes to someone who isn't an admin", async ({
   page,
   gamma,
@@ -24,7 +22,6 @@ test("the search index gives no email prefixes to someone who isn't an admin", a
   const index = await rpc(page, gamma.url, "SearchService/GetSearchIndex");
   expect(index.ok()).toBe(true);
   const body = await index.text();
-  // The post is there, without its prefix.
   expect(body).toContain("7bb1db15-730d-4864-bfc3-99abe7c0ccf8");
   expect(body).not.toContain("hiddenprefix");
   expect(body).not.toContain("emailPrefix");

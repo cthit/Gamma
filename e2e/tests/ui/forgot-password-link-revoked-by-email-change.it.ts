@@ -57,7 +57,6 @@ test("a reset link mailed to the old email stays revoked after an admin changes 
 
   await expectResetLinkRejected(page, link);
 
-  // Verifying the new address turns email recovery back on, but not for the old link.
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
   await page.getByRole("button", { name: "Change email" }).click();
   await page.getByLabel("New email", { exact: true }).fill(newEmail);
@@ -79,7 +78,6 @@ test("a reset link mailed to the old email stays revoked after an admin changes 
 
   await expectResetLinkRejected(page, link);
 
-  // The verified address can recover the account.
   await requestPasswordReset(page, gamma.url, newEmail);
   const newLink = await waitForMailLink(
     env.gotify,

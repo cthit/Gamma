@@ -54,7 +54,6 @@ test("an admin recovery can't set up a password or passkey before a recovery key
   try {
     const user = await ctx.newPage();
     await startAdminRecovery(user, link);
-    // Rendered, so the page has its CSRF token before the calls below.
     await expect(
       user.getByRole("heading", { name: "First, save a new recovery key" }),
     ).toBeVisible();
@@ -145,7 +144,6 @@ test("a recovery key setup keeps the new recovery key and takes only one passwor
   let firstHash = "";
   for (const password of ["First-password-1337", "Second-password-1337"]) {
     const set = await postPassword(page, gamma.url, password);
-    // The first password finishes the setup, which then takes no other.
     expect(await rpcErrorCode(set)).toBe(
       password === "First-password-1337" ? undefined : "failed_precondition",
     );

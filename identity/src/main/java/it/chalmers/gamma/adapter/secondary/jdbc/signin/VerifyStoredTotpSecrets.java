@@ -6,11 +6,6 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/**
- * Refuses to start if a stored authenticator app secret can't be decrypted, which happens when the
- * master secret in g_application_secret was lost or changed. Otherwise the affected users would
- * only find out when they fail to sign in.
- */
 @Component
 public class VerifyStoredTotpSecrets {
 

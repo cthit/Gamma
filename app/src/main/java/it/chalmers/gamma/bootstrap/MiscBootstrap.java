@@ -41,7 +41,6 @@ public class MiscBootstrap {
       }
       LOGGER.info("Creating missing default image {}", targetFile);
       Files.createDirectories(targetFile.getParent());
-      // Read through the stream: getFile() fails when the resource is inside a packaged jar.
       try (InputStream in = resource.getInputStream()) {
         Files.copy(in, targetFile);
       }

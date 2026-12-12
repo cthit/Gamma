@@ -5,36 +5,26 @@ package gamma.web.v1;
 option java_multiple_files = true;
 option java_package = "it.chalmers.gamma.rpc.v1";
 
-// The groups page, a group's page and changing groups: their details and members (admins), your own
-// unofficial post names, and the avatar and banner (admins and the group's members).
 service GroupsService {
-  // Every super group with its newest group, for the groups page.
   rpc GetGroupsOverview(GetGroupsOverviewRequest) returns (GetGroupsOverviewResponse);
   rpc GetGroup(GetGroupRequest) returns (GetGroupResponse);
-  // Admins only: what the create and edit forms choose from.
   rpc GetGroupFormOptions(GetGroupFormOptionsRequest) returns (GetGroupFormOptionsResponse);
-  // Admins only: the next group of a super group, such as "digIT 26" after "digIT 25".
   rpc SuggestNextGroup(SuggestNextGroupRequest) returns (SuggestNextGroupResponse);
   rpc CreateGroup(CreateGroupRequest) returns (CreateGroupResponse);
   rpc UpdateGroup(UpdateGroupRequest) returns (UpdateGroupResponse);
   rpc DeleteGroup(DeleteGroupRequest) returns (DeleteGroupResponse);
-  // The signed in user's own unofficial post names in a group.
   rpc UpdateMyPostNames(UpdateMyPostNamesRequest) returns (UpdateMyPostNamesResponse);
-  // Images: admins and the group's members.
   rpc SetGroupImage(SetGroupImageRequest) returns (SetGroupImageResponse);
   rpc RemoveGroupImage(RemoveGroupImageRequest) returns (RemoveGroupImageResponse);
 }
 
-// Super groups and their yearbook of groups.
 service SuperGroupsService {
   rpc GetSuperGroup(GetSuperGroupRequest) returns (GetSuperGroupResponse);
-  // Admins only, like the rest below.
   rpc CreateSuperGroup(CreateSuperGroupRequest) returns (CreateSuperGroupResponse);
   rpc UpdateSuperGroup(UpdateSuperGroupRequest) returns (UpdateSuperGroupResponse);
   rpc DeleteSuperGroup(DeleteSuperGroupRequest) returns (DeleteSuperGroupResponse);
 }
 
-// The types of super groups, such as "committee". Admins only.
 service SuperGroupTypesService {
   rpc ListSuperGroupTypes(ListSuperGroupTypesRequest) returns (ListSuperGroupTypesResponse);
   rpc GetSuperGroupType(GetSuperGroupTypeRequest) returns (GetSuperGroupTypeResponse);
@@ -45,15 +35,12 @@ service SuperGroupTypesService {
 message GetGroupsOverviewRequest {}
 
 message GetGroupsOverviewResponse {
-  // Board first and alumni last, then by name.
   repeated OverviewSuperGroup super_groups = 1;
-  // Every type, board first and alumni last.
   repeated OverviewType types = 2;
 }
 
 message OverviewType {
   string type = 1;
-  // Plural, such as "Committees".
   string label = 2;
 }
 
@@ -61,7 +48,6 @@ message OverviewSuperGroup {
   string id = 1;
   string pretty_name = 2;
   string type = 3;
-  // The newest group, unset when the super group has no groups yet.
   optional OverviewGroup latest = 4;
 }
 
@@ -69,7 +55,6 @@ message OverviewGroup {
   string id = 1;
   string avatar_version = 2;
   string banner_version = 3;
-  // Everyone in the group, once each, in the order of their posts.
   repeated PersonRef people = 4;
 }
 
@@ -84,29 +69,21 @@ message GetGroupRequest {
 
 message GetGroupResponse {
   Group group = 1;
-  // Whether the signed in user may change the avatar and banner: admins and the group's members.
   bool can_edit_images = 2;
-  // The signed in user's own posts in the group, whose unofficial names they may change.
   repeated GroupMember my_posts = 3;
-  // Only for admins.
   optional GroupAdminDetails admin = 4;
 }
 
 message Group {
   string id = 1;
-  // The name people see, with the years, such as "digIT 25".
   string pretty_name = 2;
-  // Only the years ("25", "24/25"), or the name without them when the group has no years.
   string years_or_name = 3;
   SuperGroupRef super_group = 4;
   repeated GroupMember members = 5;
   string avatar_version = 6;
   string banner_version = 7;
-  // Whether the group has an avatar or banner of its own, rather than the default one.
   bool has_avatar = 8;
   bool has_banner = 9;
-  // Grows with every change of the group, so that a page can tell whether a change answered with
-  // the version it made is newer than the group it shows. The same as GroupAdminDetails.version.
   int32 version = 10;
 }
 
@@ -127,12 +104,9 @@ message GroupMember {
   string avatar_version = 8;
 }
 
-// What only admins see of a group, and what they edit it from.
 message GroupAdminDetails {
   int32 version = 1;
-  // The short name, such as "digit25".
   string name = 2;
-  // The name without the years, such as "digIT".
   string base_name = 3;
   YearKind year_kind = 4;
   optional int32 year_start = 5;
@@ -148,9 +122,7 @@ enum YearKind {
 message GetGroupFormOptionsRequest {}
 
 message GetGroupFormOptionsResponse {
-  // By name.
   repeated SuperGroupRef super_groups = 1;
-  // By name.
   repeated PostRef posts = 2;
 }
 
@@ -164,14 +136,12 @@ message SuggestNextGroupRequest {
 }
 
 message SuggestNextGroupResponse {
-  // Empty when there is nothing to suggest.
   string name = 1;
   string pretty_name = 2;
   YearKind year_kind = 3;
   optional int32 year_start = 4;
 }
 
-// The fields of the create and edit forms.
 message GroupFields {
   string name = 1;
   string pretty_name = 2;
@@ -197,7 +167,6 @@ message CreateGroupResponse {
 
 message UpdateGroupRequest {
   string id = 1;
-  // The version the form was loaded with; someone else's change meanwhile fails the call.
   int32 version = 2;
   GroupFields group = 3;
 }
@@ -210,7 +179,6 @@ message DeleteGroupRequest {
 
 message DeleteGroupResponse {}
 
-// Saves the names of the posts that the member changed, all of them or none.
 message UpdateMyPostNamesRequest {
   string group_id = 1;
   repeated MyPostName posts = 2;
@@ -218,18 +186,12 @@ message UpdateMyPostNamesRequest {
 
 message MyPostName {
   string post_id = 1;
-  // Empty removes it.
   string unofficial_post_name = 2;
-  // The name the member started from, as Gamma showed it: empty for none. When the name is no
-  // longer this, someone else changed it meanwhile, and the call fails with ABORTED.
   string loaded_unofficial_post_name = 3;
 }
 
 message UpdateMyPostNamesResponse {
-  // The names as saved, in the order of the request's posts: empty for none.
   repeated string unofficial_post_names = 1;
-  // The group's version after the change (GroupAdminDetails.version), unset when nothing was
-  // changed. A group loaded at the version right before it differs only in these names.
   optional int32 group_version = 2;
 }
 
@@ -242,15 +204,11 @@ enum GroupImageKind {
 message SetGroupImageRequest {
   string group_id = 1;
   GroupImageKind kind = 2;
-  // A JPEG, PNG or GIF file. Gamma reads the type from the bytes themselves.
   bytes image = 3;
 }
 
 message SetGroupImageResponse {
-  // Version of the new image, for /images/group/{avatar,banner}/{id}?v={version}.
   string version = 1;
-  // The group's version after the change (Group.version). A group loaded at the version right
-  // before it differs only in this image.
   int32 group_version = 2;
 }
 
@@ -260,11 +218,7 @@ message RemoveGroupImageRequest {
 }
 
 message RemoveGroupImageResponse {
-  // Version of the default image that takes its place.
   string version = 1;
-  // The group's version after the change (Group.version), unset when the group had no image of its
-  // own and nothing was changed. A group loaded at the version right before it differs only in
-  // this image.
   optional int32 group_version = 2;
 }
 
@@ -274,9 +228,7 @@ message GetSuperGroupRequest {
 
 message GetSuperGroupResponse {
   SuperGroup super_group = 1;
-  // Newest first.
   repeated YearbookGroup groups = 2;
-  // Only for admins.
   optional SuperGroupAdminDetails admin = 3;
   optional SuperGroupRef alumni_of = 4;
   repeated AlumniYearbook alumni = 5;
@@ -298,7 +250,6 @@ message SuperGroupAdminDetails {
   int32 version = 1;
   string name = 2;
   string sv_description = 3;
-  // Every type, for the edit form.
   repeated string types = 4;
 }
 
@@ -313,7 +264,6 @@ message YearbookGroup {
   optional int32 year_end = 8;
 }
 
-// The fields of the create and edit forms.
 message SuperGroupFields {
   string name = 1;
   string pretty_name = 2;
@@ -333,7 +283,6 @@ message CreateSuperGroupResponse {
 
 message UpdateSuperGroupRequest {
   string id = 1;
-  // The version the form was loaded with; someone else's change meanwhile fails the call.
   int32 version = 2;
   SuperGroupFields super_group = 3;
 }
@@ -349,7 +298,6 @@ message DeleteSuperGroupResponse {}
 message ListSuperGroupTypesRequest {}
 
 message ListSuperGroupTypesResponse {
-  // By name.
   repeated string types = 1;
 }
 
@@ -359,7 +307,6 @@ message GetSuperGroupTypeRequest {
 
 message GetSuperGroupTypeResponse {
   string type = 1;
-  // The super groups of the type.
   repeated SuperGroupRef super_groups = 2;
 }
 

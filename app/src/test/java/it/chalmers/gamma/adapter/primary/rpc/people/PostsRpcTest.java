@@ -115,7 +115,6 @@ class PostsRpcTest {
     return GetPostRequest.newBuilder().setId(POST_ID.toString()).build();
   }
 
-  /** Posts that only know of one post, used by no group. Saving anything fails the test. */
   private static PostsRpc rpc() {
     PostRepository posts =
         (PostRepository)

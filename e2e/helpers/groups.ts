@@ -1,11 +1,5 @@
 import { expect, type Page } from "@playwright/test";
 
-/**
- * Opens the new group form without a year. The form fills in the next name
- * and year for the super group it starts with; this waits for that suggestion
- * and then picks no year, so tests that type a name of their own get exactly
- * that name.
- */
 export async function openCreateGroupForm(page: Page, baseUrl: string) {
   await Promise.all([
     page.waitForResponse(

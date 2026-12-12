@@ -13,7 +13,6 @@ export interface RouterContext {
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
-  // Before any page's loader, since every call needs the session's CSRF token.
   beforeLoad: ({ context, ...load }) => loadSession(context.queryClient, load),
   component: Root,
   notFoundComponent: NotFoundPage,

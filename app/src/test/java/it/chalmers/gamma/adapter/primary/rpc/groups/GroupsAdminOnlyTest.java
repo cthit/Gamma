@@ -29,13 +29,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.util.unit.DataSize;
 
-/**
- * Methods whose facades let any signed in user through, or that would act before the facade checks,
- * turn away users who are not admins themselves.
- */
 class GroupsAdminOnlyTest {
 
-  // No facades: a call that gets past the admin check fails on them instead.
   private final GroupsRpc groups =
       new GroupsRpc(null, null, null, null, null, null, DataSize.ofMegabytes(2));
   private final SuperGroupTypesRpc types = new SuperGroupTypesRpc(null);
@@ -67,7 +62,6 @@ class GroupsAdminOnlyTest {
   void adminsGetPastTheCheck() {
     signIn(true);
     assertTrue(GroupsSupport.isAdmin());
-    // Past the check, the missing facade is what fails.
     assertThrows(
         NullPointerException.class,
         () -> types.listSuperGroupTypes(ListSuperGroupTypesRequest.getDefaultInstance()));

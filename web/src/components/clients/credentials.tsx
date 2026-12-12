@@ -8,7 +8,6 @@ import { KeyValue, KeyValueList } from "./key-value";
 
 function CredentialsCard({ notice, children }: { notice: string; children: ReactNode }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  // The card appears at the top of the page after creating or resetting, so bring it into view.
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
     headingRef.current?.scrollIntoView({ block: "center" });

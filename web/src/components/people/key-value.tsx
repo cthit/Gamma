@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** Facts as a list of names and values, one per row. */
 export function KeyValue({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <dl

@@ -7,7 +7,6 @@ import java.util.Optional;
 
 public interface UserRepository {
 
-  /** Authentication-state check without loading a profile or applying profile read permissions. */
   boolean isActive(UserId userId);
 
   void create(GammaUser user, UnencryptedPassword password)
@@ -59,28 +58,18 @@ public interface UserRepository {
 
   void acceptUserAgreement(UserId userId) throws UserNotFoundException;
 
-  /**
-   * Locking also revokes the user's current sessions, so that they stay signed out after being
-   * unlocked.
-   */
   void setLocked(UserId userId, boolean locked) throws UserNotFoundException;
 
-  /**
-   * Changes the email, but only if it is still the given current email. This way a change that was
-   * decided on from an older email can't overwrite one made since.
-   */
   void setEmail(UserId userId, Email currentEmail, Email newEmail)
       throws UserNotFoundException, EmailAlreadyInUseException, EmailChangedException;
 
   class UserNotFoundException extends RuntimeException {}
 
-  /** A user with the given id already exists. Use save instead. */
   class UserAlreadyExistsException extends RuntimeException {}
 
   class CidAlreadyInUseException extends Exception {}
 
   class EmailAlreadyInUseException extends Exception {}
 
-  /** The email is no longer the one that was expected. */
   class EmailChangedException extends Exception {}
 }

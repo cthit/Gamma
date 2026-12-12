@@ -45,7 +45,6 @@ class ConsentRpcTest {
   private final RegisteredClient otherOwned =
       client("other-owned-uid", "other-owned-client", false);
 
-  /** The authorizations, by their state, as Gamma's redis store finds them. */
   private final Map<String, OAuth2Authorization> authorizations = new HashMap<>();
 
   private final ConsentRpc rpc =
@@ -188,8 +187,6 @@ class ConsentRpcTest {
   void theOwnerEmailIsLeftOutOnceTheUserHasAnswered() {
     signIn(USER);
     OAuth2Authorization pending = pending("answered", owned, USER);
-    // Gamma's store still finds the authorization by the state it had, after consent has removed
-    // it.
     Instant now = Instant.now();
     this.authorizations.put(
         "answered",
@@ -208,7 +205,6 @@ class ConsentRpcTest {
     assertNoEmail(owner(request("owned-client", "pending")));
   }
 
-  /** As Spring Authorization Server saves an authorization before asking for consent. */
   private OAuth2Authorization pending(String state, RegisteredClient client, String user) {
     Authentication principal = authenticated(user);
     OAuth2Authorization authorization =

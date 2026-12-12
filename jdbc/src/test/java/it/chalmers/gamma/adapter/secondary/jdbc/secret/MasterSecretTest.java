@@ -10,7 +10,6 @@ class MasterSecretTest {
 
   @Test
   void matchesTheRfc5869TestVectorWithoutSalt() throws Exception {
-    // RFC 5869, appendix A.3: SHA-256 with no salt and no info.
     byte[] ikm = new byte[22];
     Arrays.fill(ikm, (byte) 0x0b);
     assertEquals(

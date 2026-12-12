@@ -67,7 +67,6 @@ public class SignInChangeNotifications {
               If you did not ask for this, contact ita@chalmers.it immediately.
               """
                   .formatted(user.cid());
-          // The previous address is told as well, since it may be the one the user still reads.
           notifyEmailChange(previous, message);
           if (!user.email().equalsIgnoreCase(previous)) {
             notifyEmailChange(user.email(), message);

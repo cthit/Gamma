@@ -120,7 +120,6 @@ public record Group(
         createdAt);
   }
 
-  /** The name people see, such as "digIT 25", "RevisIT 24/25" or "Kandidatmiddagen". */
   public String displayName() {
     return GroupYears.displayName(prettyName.value(), years);
   }

@@ -21,11 +21,6 @@ import { RpcForm } from "@/lib/rpc-form";
 import { errorMessage, fieldErrors, loadNextPage } from "@/lib/rpc";
 import { useSecretMutation } from "@/lib/secret-mutation";
 
-/**
- * Deletes what was entered and ends the registration link, for example on a shared computer. It is
- * an action of the step's card (see SignInCard), so it can't end the registration while the step
- * saves, such as while the account is created with the link.
- */
 export function CancelRegistration({ text }: { text: string }) {
   const navigate = useNavigate();
   const cancel = useMutation(RegistrationService.method.cancelRegistration, {
@@ -49,7 +44,6 @@ export function CancelRegistration({ text }: { text: string }) {
   );
 }
 
-/** The first step of the registration link: the email that the account should use. */
 export function EmailStep({
   token,
   email,
@@ -57,7 +51,6 @@ export function EmailStep({
 }: {
   token: string;
   email: string;
-  /** Why the email has to be given again. */
   error?: string | undefined;
 }) {
   const navigate = useNavigate();
@@ -117,7 +110,6 @@ export function EmailStep({
   );
 }
 
-/** The rest of the account, once its email is confirmed. */
 export function DetailsStep({
   token,
   details,
@@ -136,8 +128,6 @@ export function DetailsStep({
     onSuccess: async (response, { leadTo }) => {
       switch (response.result.case) {
         case "location":
-          // Creating the account may start a new session, so the next page is loaded in full. The
-          // account is made, so the form stays done, also should the page not open.
           await loadNextPage(response.result.value);
           break;
         case "badLink":

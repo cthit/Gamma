@@ -87,7 +87,6 @@ class AdminRecoveryAuthorizationTest {
                     throw new AssertionError(method.getName());
                   return actorId.equals(args[0]) || targetAdmin;
                 });
-    // Any credential mutation or token creation would reach a null collaborator and fail the test.
     return new SignInMethodsFacade(
         new AccessGuard(new AuthenticationExtractor(), null),
         users,

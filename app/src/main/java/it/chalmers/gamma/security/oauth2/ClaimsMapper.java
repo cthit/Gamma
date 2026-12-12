@@ -15,13 +15,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class ClaimsMapper {
 
-  /** Non-standard claim with the user's cid. */
   public static final String CID = "cid";
 
-  /**
-   * Every user claim that {@link #generateClaims} can return. They are advertised as {@code
-   * claims_supported} in the OpenID provider configuration.
-   */
   public static final List<String> USER_CLAIMS =
       List.of(
           StandardClaimNames.NAME,
@@ -56,7 +51,6 @@ public class ClaimsMapper {
 
     for (String scope : scopes) {
       if (scope.equals(PROFILE_SCOPE)) {
-        // https://openid.net/specs/openid-connect-core-1_0.html#StandardClaims
         claims.put(
             StandardClaimNames.NAME,
             me.firstName().value() + " '" + me.nick().value() + "' " + me.lastName().value());
@@ -66,7 +60,6 @@ public class ClaimsMapper {
         claims.put(StandardClaimNames.LOCALE, me.language().toString().toLowerCase());
         claims.put(StandardClaimNames.PICTURE, pictureUrl(me));
 
-        // Non-standard claims.
         claims.put(CID, me.cid().value());
       } else if (scope.equals(EMAIL_SCOPE)) {
         claims.put(StandardClaimNames.EMAIL, me.extended().email().value());
@@ -76,10 +69,6 @@ public class ClaimsMapper {
     return claims;
   }
 
-  /**
-   * The url includes the avatar version so that clients caching the picture pick up a new avatar,
-   * see {@link ImageUri#version()}.
-   */
   private String pictureUrl(GammaUser user) {
     String version =
         this.userAvatarRepository

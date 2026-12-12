@@ -11,13 +11,7 @@ public interface ApiKeySettingsRepository {
 
   ApiKeyInfoSettings getInfoSettings(ApiKeyId apiKeyId);
 
-  /**
-   * Saves the settings, if they are still at the version they were changed from.
-   *
-   * @return their new version
-   */
   int setAccountScaffoldSettings(ApiKeyId apiKeyId, ApiKeyAccountScaffoldSettings settings);
 
-  /** Like {@link #setAccountScaffoldSettings}. */
   int setInfoSettings(ApiKeyId apiKeyId, ApiKeyInfoSettings settings);
 }

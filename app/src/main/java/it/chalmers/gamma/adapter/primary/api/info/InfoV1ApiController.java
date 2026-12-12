@@ -15,10 +15,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Going to be used by chalmers.it to display groups and their members. A separate API since user
- * info are going to be returned, and that should be used with caution.
- */
 @RestController
 @RequestMapping(InfoV1ApiController.URI)
 public class InfoV1ApiController {

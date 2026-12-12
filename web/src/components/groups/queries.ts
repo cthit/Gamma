@@ -34,16 +34,10 @@ export const superGroupTypesQuery = () =>
 export const superGroupTypeQuery = (type: string) =>
   createQueryOptions(SuperGroupTypesService.method.getSuperGroupType, { type }, { transport });
 
-/** Everyone, for the member pickers of the group forms. Loads in the background. */
 export function prefetchPeople(queryClient: QueryClient, load: Load) {
   void prefetchQuery(queryClient, load, SearchService.method.getSearchIndex, {});
 }
 
-/**
- * After a change to groups: everything that shows groups loads again. That is the search, home
- * (your groups, with your own names for your posts) and people's pages and the people page too.
- * After deleting, use `refetch: "none"`, so the page of what is gone isn't asked for again.
- */
 export async function invalidateGroups(
   queryClient: QueryClient,
   refetch: "active" | "none" = "active",
@@ -61,10 +55,6 @@ export async function invalidateGroups(
   );
 }
 
-/**
- * For pages only admins can use. Gamma turns others away too; this shows them "unauthorized"
- * instead of asking Gamma, also when a link to the page is only hovered.
- */
 export async function requireAdmin(queryClient: QueryClient, load: Load) {
   const session = await loadSession(queryClient, load);
   if (!session.user?.admin) {
@@ -72,7 +62,6 @@ export async function requireAdmin(queryClient: QueryClient, load: Load) {
   }
 }
 
-/** A message field that Gamma always sets, which protobuf can't say. */
 export function present<T>(value: T | undefined): T {
   if (value === undefined) {
     throw new Error("Gamma left out a field that it always sends");

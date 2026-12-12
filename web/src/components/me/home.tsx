@@ -8,7 +8,6 @@ import { Memberships } from "./memberships";
 import { AvatarPicker } from "./avatar-picker";
 import { YourInformation } from "./your-information";
 
-/** Home: you, your groups and your account, as settings sections under your name. */
 export function Home() {
   const me = useSuspenseQuery(MeService.method.getMe, {}).data;
   return (

@@ -53,8 +53,6 @@ public class GotifyMailService implements MailService {
   }
 
   private static String clientIp() {
-    // Read the address from the request rather than the authentication details, since signed in
-    // users get their details replaced with a UserAuthentication by UpdateUserPrincipalFilter.
     return RequestContextHolder.getRequestAttributes()
             instanceof ServletRequestAttributes attributes
         ? attributes.getRequest().getRemoteAddr()

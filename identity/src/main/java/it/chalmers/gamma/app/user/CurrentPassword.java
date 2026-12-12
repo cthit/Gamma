@@ -12,7 +12,6 @@ public final class CurrentPassword {
     try {
       password = new UnencryptedPassword(candidate);
     } catch (IllegalArgumentException e) {
-      // Too short or empty to be a valid password, so it can't be the current one.
       return false;
     }
 

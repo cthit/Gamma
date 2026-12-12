@@ -1,3 +1,4 @@
+import { signal } from "../../helpers/hold-calls";
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
@@ -6,15 +7,11 @@ import { adminCredentials } from "../../helpers/gamma";
 import { rpcJson } from "../../helpers/rpc";
 import { uniqueLabel } from "../../helpers/strings";
 
-// An info api key's settings are saved from its page as a whole list, with the version of the
-// settings the page started from: a list that someone else saved since is never saved over.
-
 interface InfoSettings {
   version?: number;
   superGroupTypes?: string[];
 }
 
-/** A new info api key, and the super group types its settings can choose from. */
 async function infoKey(
   page: Page,
   baseUrl: string,
@@ -55,7 +52,6 @@ async function savedSettings(
   return infoSettings;
 }
 
-/** Adds a type to the settings, and chooses `type` for it. */
 async function addType(page: Page, type: string): Promise<void> {
   const card = articleByHeading(page, "Info settings");
   await card.getByRole("button", { name: "Add type", exact: true }).click();
@@ -86,12 +82,10 @@ test("an info key's settings keep what the admin chose when the page loads the k
   const { id, types } = await infoKey(page, gamma.url);
   const [theirs, mine] = types;
 
-  // The page loads what it shows again when the window gets the focus back a while later.
   await page.clock.install();
   await page.goto(`${gamma.url}/api-keys/${id}`);
   await addType(page, mine ?? "");
 
-  // Someone else saves the settings meanwhile, and the page loads them.
   await rpcJson(page, gamma.url, "ApiKeysService/SetApiKeyInfoSettings", {
     id,
     version: 0,
@@ -105,7 +99,6 @@ test("an info key's settings keep what the admin chose when the page loads the k
     page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
   ]);
 
-  // What the admin chose is still there.
   const chosen = articleByHeading(page, "Info settings").getByRole("combobox", {
     name: "Super group type",
     exact: true,
@@ -113,7 +106,6 @@ test("an info key's settings keep what the admin chose when the page loads the k
   await expect(chosen).toHaveCount(1);
   await expect(chosen).toHaveValue(mine ?? "");
 
-  // Saving it would undo their change, which the admin hasn't seen.
   expect((await save(page)).status()).toBe(409);
   const alert = page
     .getByRole("alert")
@@ -135,7 +127,6 @@ test("after saving an info key's settings, the next save is a change from them, 
   await page.goto(`${gamma.url}/api-keys/${id}`);
   await expect(articleByHeading(page, "Info settings")).toBeVisible();
 
-  // From now on, loading the key fails.
   await page.route("**/rpc/gamma.web.v1.ApiKeysService/GetApiKey", (route) =>
     route.fulfill({
       status: 503,
@@ -150,7 +141,6 @@ test("after saving an info key's settings, the next save is a change from them, 
 
   await addType(page, second ?? "");
   expect((await save(page)).ok()).toBe(true);
-  // Gamma keeps them in an order of its own.
   const saved = (await savedSettings(page, gamma.url, id)).superGroupTypes;
   expect([...(saved ?? [])].sort()).toEqual([first, second].sort());
 });
@@ -174,8 +164,6 @@ test("an info key's settings that the admin hasn't changed follow the settings a
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(`${gamma.url}/`);
 
-  // Someone else saves the settings meanwhile. The admin opens the key's page again a while
-  // later, from what was loaded of it then, and the page loads it again.
   await rpcJson(page, gamma.url, "ApiKeysService/SetApiKeyInfoSettings", {
     id,
     version: 0,
@@ -189,7 +177,6 @@ test("an info key's settings that the admin hasn't changed follow the settings a
     page.goBack(),
   ]);
 
-  // The card shows their change, and a change from it is saved.
   await expect(chosen).toHaveCount(1);
   await expect(chosen).toHaveValue(theirs ?? "");
   await addType(page, mine ?? "");
@@ -208,13 +195,7 @@ test("an info key's settings can't be changed while they are saved", async ({
   await page.goto(`${gamma.url}/api-keys/${id}`);
   await addType(page, types[0] ?? "");
 
-  // Gamma's answer takes until the card has been looked at.
-  let release = () => {
-    // Replaced below.
-  };
-  const later = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: later, resolve: release } = signal();
   await page.route(
     "**/rpc/gamma.web.v1.ApiKeysService/SetApiKeyInfoSettings",
     async (route) => {
@@ -235,7 +216,6 @@ test("an info key's settings can't be changed while they are saved", async ({
   const saveButton = card.getByRole("button", { name: "Save", exact: true });
   const answered = save(page);
 
-  // A change made now would be dropped once the save is done.
   for (const control of [
     type,
     card.getByRole("button", { name: "Remove new type", exact: true }),
@@ -249,7 +229,6 @@ test("an info key's settings can't be changed while they are saved", async ({
   await expect(page.getByText("Info settings saved")).toBeVisible();
   for (const control of [
     type,
-    // The type is saved now.
     card.getByRole("button", { name: `Remove ${types[0] ?? ""}`, exact: true }),
     addTypeButton,
     saveButton,
@@ -271,24 +250,12 @@ test("a late answer to a save of an info key's settings doesn't show them over n
   await page.goto(`${gamma.url}/api-keys/${id}`);
   await addType(page, mine ?? "");
 
-  // Gamma saves the admin's settings, but its answer arrives late.
-  let release = () => {
-    // Replaced below.
-  };
-  const later = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let gammaSaved: (ok: boolean) => void = () => {
-    // Replaced below.
-  };
-  const savedByGamma = new Promise<boolean>((resolve) => {
-    gammaSaved = resolve;
-  });
+  const { promise: later, resolve: release } = signal();
+  const { promise: savedByGamma, resolve: gammaSaved } =
+    Promise.withResolvers<boolean>();
   await page.route(
     "**/rpc/gamma.web.v1.ApiKeysService/SetApiKeyInfoSettings",
     async (route) => {
-      // Made from here rather than the browser, so it says it comes from Gamma's own pages as
-      // the browser would.
       const response = await route.fetch({
         headers: {
           ...route.request().headers(),
@@ -305,7 +272,6 @@ test("a late answer to a save of an info key's settings doesn't show them over n
   const answered = save(page);
   expect(await savedByGamma).toBe(true);
 
-  // Someone else saves the settings after that, and the page loads them.
   await rpcJson(page, gamma.url, "ApiKeysService/SetApiKeyInfoSettings", {
     id,
     version: 1,
@@ -320,7 +286,6 @@ test("a late answer to a save of an info key's settings doesn't show them over n
     page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
   ]);
 
-  // From now on, loading the key fails: the page shows what it holds.
   await page.route("**/rpc/gamma.web.v1.ApiKeysService/GetApiKey", (route) =>
     route.fulfill({
       status: 503,
@@ -332,8 +297,6 @@ test("a late answer to a save of an info key's settings doesn't show them over n
   expect((await answered).ok()).toBe(true);
   await expect(page.getByText("Info settings saved")).toBeVisible();
 
-  // The card shows their newer settings, not the admin's older ones, and a change from them is
-  // saved.
   const chosen = articleByHeading(page, "Info settings").getByRole("combobox", {
     name: "Super group type",
     exact: true,

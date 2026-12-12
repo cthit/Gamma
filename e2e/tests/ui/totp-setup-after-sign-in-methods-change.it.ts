@@ -31,7 +31,6 @@ async function replacePasswordWithPasskey(page: Page, url: string) {
   ).toBeVisible();
 }
 
-/** Calls a method of the security page, and returns where it sends the user. */
 async function call(
   page: Page,
   url: string,

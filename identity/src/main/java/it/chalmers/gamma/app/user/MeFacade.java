@@ -65,11 +65,6 @@ public class MeFacade {
     }
   }
 
-  /**
-   * Sets the signed in user's avatar.
-   *
-   * @return the version of the avatar it set, see {@link ImageUri#version()}
-   */
   @Transactional
   public String setAvatar(Image image) throws ImageService.ImageCouldNotBeSavedException {
     if (accessGuard.actor() instanceof Actor.SignedIn userAuthentication) {
@@ -85,17 +80,11 @@ public class MeFacade {
     }
   }
 
-  /**
-   * Removes the signed in user's avatar.
-   *
-   * @return the version of the default avatar, which they have now
-   */
   @Transactional
   public String deleteAvatar() throws ImageService.ImageCouldNotBeRemovedException {
     if (accessGuard.actor() instanceof Actor.SignedIn userAuthentication) {
       GammaUser user = userAuthentication.gammaUser();
       this.userRepository.save(user.withAvatarUri(null));
-      // Physical removal is queued transactionally by the avatar-row trigger.
     }
     return ImageUri.defaultUserAvatar().version();
   }

@@ -83,7 +83,6 @@ test("given a group edited in another tab when saving a stale edit then a confli
   expect(page.url()).toBe(groupUrl);
   await expect(page.getByText("Internal Server Error")).toHaveCount(0);
 
-  // Gamma itself refuses the version the form was loaded with, whatever sends it.
   const formValues = await formValuesOf(
     page.getByLabel("Name", { exact: true }),
   );

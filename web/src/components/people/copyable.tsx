@@ -2,7 +2,6 @@ import { Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
-/** A value to copy, such as an id or a link, with a button that copies it. */
 export function Copyable({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
 
@@ -21,7 +20,7 @@ export function Copyable({ value, label }: { value: string; label: string }) {
       await navigator.clipboard.writeText(value);
       setCopied(true);
     } catch {
-      // The value is on the page to be copied by hand.
+      setCopied(false);
     }
   }
 
@@ -40,7 +39,6 @@ export function Copyable({ value, label }: { value: string; label: string }) {
         }}
       >
         <Copy aria-hidden />
-        {/* Fixed width, so the button keeps its size when the label changes. */}
         <span aria-live="polite" className="inline-block w-[6ch] text-left">
           {copied ? "Copied" : "Copy"}
         </span>

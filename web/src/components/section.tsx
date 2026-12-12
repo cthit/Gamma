@@ -1,10 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/**
- * A titled part of a page, such as the alumni on the groups page: a heading with an optional
- * description and actions, and its content under it.
- */
 export function Section({
   title,
   titleId,
@@ -39,12 +35,6 @@ export function Section({
   );
 }
 
-/**
- * A settings section, like GitHub's or Vercel's: on wide screens the title and description in a
- * column on the left and the card on the right; stacked on narrow ones. It is an `<article>` with
- * a level 2 heading, like a `Card`, so it is found the same way. Put `CardContent` and
- * `CardFooter` in it.
- */
 export function SettingsSection({
   title,
   titleId,
@@ -56,7 +46,6 @@ export function SettingsSection({
   title: ReactNode;
   titleId?: string | undefined;
   description?: ReactNode;
-  /** More under the description, such as a status badge. */
   aside?: ReactNode;
   className?: string;
   children: ReactNode;
@@ -90,7 +79,6 @@ export function SettingsSection({
   );
 }
 
-/** Sections of a settings page, separated by rules on wide screens. */
 export function SettingsSections({ children }: { children: ReactNode }) {
   return (
     <div className="flex flex-col gap-5 md:gap-0 md:divide-y md:[&>*]:py-5 md:[&>*:first-child]:pt-0 md:[&>*:last-child]:pb-0">

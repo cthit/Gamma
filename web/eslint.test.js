@@ -4,9 +4,6 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { restrictedBut } from "./eslint.config.js";
 
-// The rules that only lint holds, run on code that breaks them, so that a rule that stops seeing
-// what it is for fails here rather than lets it through.
-
 const linter = new Linter();
 const config = [
   {
@@ -16,7 +13,6 @@ const config = [
   },
 ];
 
-/** What lint refuses in `code`, in a file of the app. */
 function refused(code) {
   return linter
     .verify(code, config, { filename: "src/routes/example.tsx" })
@@ -30,8 +26,6 @@ test("a method that holds a secret is refused outside the secret helpers", () =>
   assert.match(refused("useMutation(ClientsService.method.resetClientSecret);").join(), secret);
   assert.deepEqual(refused("useSecretMutation(ClientsService.method.resetClientSecret);"), []);
   assert.deepEqual(refused("useMutation(ClientsService.method.deleteClient);"), []);
-  // loadStep keeps nothing, so a page would get what it loaded from its loader, which the router
-  // keeps: a page that loads a secret loads it with loadSecretStep.
   assert.match(
     refused("loadStep(q, load, RegistrationService.method.getEmailConfirmation, {});").join(),
     secret,

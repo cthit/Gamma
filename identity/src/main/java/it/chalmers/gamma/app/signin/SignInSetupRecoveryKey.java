@@ -9,12 +9,6 @@ import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.time.Instant;
 import org.springframework.stereotype.Service;
 
-/**
- * A user who needs a recovery key saves it before they set up a new way to sign in, so that no
- * setup can leave them with credentials but no way to recover. The key used to start a recovery key
- * setup does not count, since it was handed in to get here, and it stops working once a new way to
- * sign in is in place.
- */
 @Service
 public class SignInSetupRecoveryKey {
 

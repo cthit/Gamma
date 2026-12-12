@@ -29,8 +29,6 @@ public class EmailCodeAuthenticationProvider implements AuthenticationProvider {
 
   @Override
   public Authentication authenticate(Authentication authentication) throws AuthenticationException {
-    // Issued at the time verification starts, like the other factors, so that a revocation
-    // committed while checking also revokes the factor.
     Instant checkedAt = Instant.now();
     EmailCodeAuthenticationRequestToken request =
         (EmailCodeAuthenticationRequestToken) authentication;

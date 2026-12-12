@@ -29,12 +29,9 @@ const languages: Record<string, string> = { SV: "Swedish", EN: "English" };
 
 type Profile = Pick<GetMeResponse, "nick" | "firstName" | "lastName" | "language">;
 
-/** Your information, and the forms that change it in its place. */
 export function YourInformation({ me }: { me: GetMeResponse }) {
   const [mode, setMode] = useState<Mode>("view");
   const { dataUpdatedAt } = useSuspenseQuery(MeService.method.getMe, {});
-  // What the last edit saved, shown until you have loaded again: the answer is never shown in
-  // what you load, which has no versions (see reloadMe).
   const lastSaves = useSavedChanges<Profile>({ version: undefined, dataUpdatedAt });
   const shown = lastSaves.shown ? { ...me, ...lastSaves.shown } : me;
   const close = () => {
@@ -55,13 +52,10 @@ export function YourInformation({ me }: { me: GetMeResponse }) {
 
 function Information({ me, onEdit }: { me: GetMeResponse; onEdit: (mode: Mode) => void }) {
   const { hasPassword } = useMe();
-  // These ask for the sign-in step they need, such as confirming the sign-in, before the form
-  // is shown, so that nothing typed is lost to it.
   const preparePassword = useMutation(MeService.method.prepareChangePassword);
   const prepareEmail = useMutation(MeService.method.prepareEmailChange);
 
   return (
-    // Its buttons are done one at a time.
     <BusyScope>
       <SettingsSection
         title="Your information"
@@ -146,10 +140,6 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-/**
- * A form in place of the information card, with Cancel and the submit button at the bottom. It
- * opens on a button press, so its first field takes the focus.
- */
 function FormCard<const Name extends string>({
   title,
   description,
@@ -164,11 +154,8 @@ function FormCard<const Name extends string>({
   description?: ReactNode;
   columns?: 1 | 2;
   submit: string;
-  /** The fields that `onSave` reads. */
   fields: readonly Name[];
-  /** Saves the values, and settles once that is done or has failed. */
   onSave: (values: Record<Name, string>) => Promise<unknown>;
-  /** Closes the form, also once it is saved. */
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -206,7 +193,6 @@ function EditForm({
   onClose,
 }: {
   me: GetMeResponse;
-  /** Told what was saved, to show until you have loaded again. */
   onSaved: (profile: Profile, saved: Saved) => void;
   onClose: () => void;
 }) {
@@ -268,12 +254,8 @@ function EditForm({
 }
 
 function PasswordForm({ onClose }: { onClose: () => void }) {
-  // The passwords are never kept (see lib/secret-mutation.ts).
   const change = useSecretMutation(MeService.method.changePassword, {
     meta: fieldFailuresShownInPlace,
-    // Every session was signed out, this one included: the page leaves for signing in, also once
-    // the form is gone, and the form stays disabled, also should the page not open (see
-    // loadNextPage).
     onSuccess: () => loadNextPage("/login?security-changed"),
   });
   const errors = fieldErrors<"currentPassword" | "newPassword" | "confirmNewPassword">(
@@ -308,7 +290,6 @@ function PasswordForm({ onClose }: { onClose: () => void }) {
 
 function EmailForm({ onClose }: { onClose: () => void }) {
   const { hasPassword } = useMe();
-  // The password is never kept (see lib/secret-mutation.ts).
   const request = useSecretMutation(MeService.method.requestEmailChange, {
     meta: fieldFailuresShownInPlace,
   });
@@ -331,7 +312,6 @@ function EmailForm({ onClose }: { onClose: () => void }) {
       submit="Send confirmation link"
       fields={["newEmail", "currentPassword"]}
       onClose={onClose}
-      // Without a password, the form has no such field, and Gamma gets "".
       onSave={save}
     >
       <Field label="New email" error={errors.newEmail}>

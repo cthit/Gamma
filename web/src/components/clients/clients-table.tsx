@@ -13,11 +13,6 @@ import { Copyable } from "./copyable";
 
 const noColumns: string[] = [];
 
-/**
- * A table of clients: the name links to the client's page, which the whole row opens, and the
- * client id can be copied. `extraColumns` and each row's `cells` add columns, such as who owns
- * the client.
- */
 export function ClientsTable({
   labelledBy,
   rows,

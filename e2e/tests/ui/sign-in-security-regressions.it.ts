@@ -1,4 +1,3 @@
-/// <reference lib="dom" />
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import {
@@ -199,7 +198,6 @@ test("a restart reuses the master secret and accepts existing TOTP secrets", asy
   const before = await sql(masterSecretQuery);
   expect(before).toMatch(/^[0-9a-f]{64}$/);
 
-  // A new start on the same database checks the stored secret and must reuse the existing key.
   const second = await startMockGamma(env, {
     waitForAdminCredentials: false,
     waitForBootstrapApiKeys: false,
@@ -236,7 +234,6 @@ test("startup is refused when the master secret no longer decrypts TOTP secrets"
     }),
   ).rejects.toThrow();
 
-  // Gamma stored a new master secret before refusing, so restoring the old one is an update.
   const generated = await sql(masterSecretQuery);
   expect(generated).toMatch(/^[0-9a-f]{64}$/);
   expect(generated).not.toBe(before);
@@ -711,9 +708,7 @@ for (const { wrongOrigin, scenario, checkFlags } of [
   {
     wrongOrigin: true,
     scenario: "with wrong origin",
-    checkFlags: () => {
-      // The user was verified; the origin is what is wrong.
-    },
+    checkFlags: () => undefined,
   },
 ])
   test(`the server rejects WebAuthn registration ${scenario}`, async ({

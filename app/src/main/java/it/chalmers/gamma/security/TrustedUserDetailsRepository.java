@@ -28,18 +28,12 @@ public class TrustedUserDetailsRepository implements UserDetailsService {
             .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
     if (account.locked() || isRevoked(authentication, account.revokedAt())) {
-      // Ends the sessions of a user that was locked after signing in
       throw new UsernameNotFoundException("Session is no longer valid");
     }
 
     return account.profile(true);
   }
 
-  /**
-   * Whether the session has a factor, such as a password or passkey, that was checked at or before
-   * {@code revokedAt}. A session without one is from before that was recorded, so it is treated as
-   * revoked as well.
-   */
   private static boolean isRevoked(Authentication authentication, @Nullable Instant revokedAt) {
     return SignInFactors.isRevoked(authentication, revokedAt);
   }
@@ -52,7 +46,6 @@ public class TrustedUserDetailsRepository implements UserDetailsService {
             .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
     if (account.password() == null) {
-      // Same error to masquerade the account being locked
       throw new UsernameNotFoundException("User credentials needs to be created");
     }
 

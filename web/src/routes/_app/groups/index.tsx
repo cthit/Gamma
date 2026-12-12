@@ -160,7 +160,6 @@ function TypeTab({ type, label, active }: { type?: string; label: string; active
       <Link
         to="/groups"
         search={groupFilters({ type, q })}
-        // The tab of the type shown is the current page; TanStack Router marks it the same way.
         activeOptions={{ exact: true, includeSearch: true }}
         aria-current={active ? "page" : undefined}
         className={segmentClass}

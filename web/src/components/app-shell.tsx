@@ -10,10 +10,8 @@ import { LogoutForm } from "@/lib/forms";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-/** The signed in layout: a fixed header, the navigation beside the page, and the page. */
 export function AppShell({ children }: { children: ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
-  // The navigation is in the page beside it on wide screens, and in the menu on narrow ones.
   const menuNavId = useId();
 
   return (
@@ -86,7 +84,6 @@ function Header({
 }: {
   onOpenNav: () => void;
   navOpen: boolean;
-  /** The id of the navigation in the menu that the button opens. */
   menuNavId: string;
 }) {
   const { user } = useSession();
@@ -247,7 +244,6 @@ function NavLink({
   );
 }
 
-/** Tells admins when data deletion requests need attention. */
 function ActionRequired() {
   const required = useSession().dataDeletionActionRequired;
   if (!required) {
@@ -300,7 +296,6 @@ function ActionRequired() {
   );
 }
 
-/** A thin bar at the top while a page takes long to load. It never moves the page. */
 function NavigationProgress() {
   const loading = useRouterState({ select: (state) => state.status === "pending" });
   return (

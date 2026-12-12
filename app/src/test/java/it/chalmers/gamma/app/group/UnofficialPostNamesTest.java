@@ -38,11 +38,6 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/**
- * A member's unofficial post names are changed all or nothing, in one transaction: a name that
- * someone else changed meanwhile, or a post the member no longer holds, rolls back the names
- * changed before it as well.
- */
 class UnofficialPostNamesTest {
 
   private static final List<String> EVENTS = new ArrayList<>();
@@ -51,7 +46,6 @@ class UnofficialPostNamesTest {
   private static final UUID CHAIRMAN = UUID.randomUUID();
   private static final UUID TREASURER = UUID.randomUUID();
 
-  /** What the repository does when it is asked to change the names. */
   private static Supplier<RuntimeException> failure = () -> null;
 
   private static final List<Object> CHANGED = new ArrayList<>();

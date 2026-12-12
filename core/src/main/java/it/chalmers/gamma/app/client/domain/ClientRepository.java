@@ -32,7 +32,6 @@ public interface ClientRepository {
 
   boolean isUserOwnerLocked(ClientUid clientUid);
 
-  /** Holds a shared row lock until issuance commits, excluding concurrent client deletion. */
   boolean lockForAuthorization(ClientUid clientUid);
 
   Optional<Client> getByApiKey(ApiKeyToken apiKeyToken);

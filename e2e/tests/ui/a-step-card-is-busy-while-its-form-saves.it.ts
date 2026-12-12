@@ -5,10 +5,6 @@ import {
 } from "../../helpers/admin-recovery";
 import { clickWithTheMouse, holdCalls } from "../../helpers/hold-calls";
 
-// A step of setting up sign-in is a card whose form saves with it: while it saves, everything on
-// the card does nothing, the links of its footer too, such as going back to the recovery key while
-// it is being confirmed.
-
 test("the recovery key can't be shown again while it is being confirmed", async ({
   page,
   browser,
@@ -39,7 +35,6 @@ test("the recovery key can't be shown again while it is being confirmed", async 
     ).toBeDisabled();
     const showAgain = user.getByRole("link", { name: "Show the key again" });
     await expect(showAgain).toHaveAttribute("aria-disabled", "true");
-    // A click on it does nothing meanwhile.
     const url = user.url();
     await clickWithTheMouse(user, showAgain);
     await user.evaluate(

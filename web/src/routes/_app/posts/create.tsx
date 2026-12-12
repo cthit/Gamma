@@ -32,7 +32,6 @@ function CreatePost() {
   const otherError =
     create.error && Object.keys(errors).length === 0 ? errorMessage(create.error) : undefined;
 
-  // Only admins create posts, which Gamma checks.
   if (!user?.admin) {
     return <UnauthorizedPage />;
   }
@@ -40,7 +39,6 @@ function CreatePost() {
   async function submit(form: HTMLFormElement, { leadTo }: ActionContext) {
     const { id } = await create.mutateAsync(postValues(form));
     await refreshPeople(queryClient);
-    // Not once the admin has started to go elsewhere meanwhile.
     await leadTo(() => navigate({ to: "/posts/$id", params: { id } }));
   }
 

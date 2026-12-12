@@ -1,12 +1,9 @@
+import { signal } from "../../helpers/hold-calls";
 import type { Page } from "@playwright/test";
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { articleByHeading } from "../../helpers/a11y";
-
-// A member names their own posts from the group's page or from home. A save sends only the names
-// the member changed, each with the name it was changed from, and Gamma saves all of them or none:
-// a name that someone else changed since the page loaded is never saved over.
 
 const DIGIT_2025_ID = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
 const CHAIRMAN_ID = "7bb1db15-730d-4864-bfc3-99abe7c0ccf8";
@@ -21,7 +18,6 @@ test("saving one of your post names keeps an admin's change of another made mean
   await openGroup(page, gamma.url, env.postgres);
   const card = articleByHeading(page, "Your unofficial post names");
 
-  // Before the page loads the group again, an admin gives the chairman another name.
   await renameChairman(env.postgres, "Head honcho");
   await card.getByLabel("Vice-chairman", { exact: true }).fill("Deputy boss");
   expect((await save(page)).ok()).toBe(true);
@@ -52,7 +48,6 @@ test("a post name that an admin changed meanwhile is not saved over, and the pag
   const alert = page.getByRole("alert").filter({ hasText: CHANGED_MEANWHILE });
   await expect(alert).toBeVisible();
 
-  // Neither name was saved.
   expect(await ownName(env.postgres, CHAIRMAN_ID)).toBe("Head honcho");
   expect(await ownName(env.postgres, VICE_CHAIRMAN_ID)).toBe(
     "Second in command",
@@ -73,7 +68,6 @@ test("a save of several post names that fails for one of them saves none", async
   await card.getByLabel("Chairman", { exact: true }).fill("Big boss");
   await card.getByLabel("Vice-chairman", { exact: true }).fill("Deputy boss");
 
-  // Meanwhile Big Tuna is no longer vice-chairman.
   await sql(
     env.postgres,
     `DELETE FROM g_membership m USING g_user u
@@ -87,7 +81,6 @@ test("a save of several post names that fails for one of them saves none", async
       .filter({ hasText: "You don't have that post in the group" }),
   ).toBeVisible();
 
-  // The chairman's name, saved before the vice-chairman's turned out to be gone, was rolled back.
   expect(await ownName(env.postgres, CHAIRMAN_ID)).toBe(before);
 });
 
@@ -124,7 +117,6 @@ test("your own name for a post on home is not saved over a change that home load
   env,
   gamma,
 }) => {
-  // Home's data is loaded again once it is 30 seconds old and the window gets the focus back.
   await page.clock.install();
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
   const ownPostName = page.getByLabel(
@@ -133,7 +125,6 @@ test("your own name for a post on home is not saved over a change that home load
   );
   await ownPostName.fill("Big boss");
 
-  // An admin renames it, and home loads it while the member still has "Big boss" typed.
   await renameChairman(env.postgres, "Head honcho");
   await page.clock.fastForward(31_000);
   await Promise.all([
@@ -145,7 +136,6 @@ test("your own name for a post on home is not saved over a change that home load
   ]);
   await expect(ownPostName).toHaveValue("Big boss");
 
-  // The member never saw "Head honcho", so the save is not made over it.
   const [response] = await Promise.all([
     page.waitForResponse((response) =>
       response.url().endsWith(".GroupsService/UpdateMyPostNames"),
@@ -169,7 +159,6 @@ test("a saved post name stays shown when loading the group again fails", async (
     "Your unofficial post names",
   ).getByLabel("Chairman", { exact: true });
 
-  // From now on, loading the group fails.
   await page.route("**/rpc/gamma.web.v1.GroupsService/GetGroup", (route) =>
     route.fulfill({
       status: 503,
@@ -188,7 +177,6 @@ test("a saved post name stays shown when loading the group again fails", async (
   ).toBeVisible();
   await expect(chairman).toHaveValue("Big boss");
 
-  // The next change is one from the name saved, which Gamma has.
   await chairman.fill("Bigger boss");
   expect((await save(page)).ok()).toBe(true);
   expect(await ownName(env.postgres, CHAIRMAN_ID)).toBe("Bigger boss");
@@ -206,7 +194,6 @@ test("a post name that Gamma saved trimmed is shown so and not sent again", asyn
   expect((await save(page)).ok()).toBe(true);
   await expect(chairman).toHaveValue("Big boss");
 
-  // The next save sends only the name changed since.
   await card.getByLabel("Vice-chairman", { exact: true }).fill("Deputy boss");
   const [request] = await Promise.all([
     page.waitForRequest((request) =>
@@ -231,13 +218,7 @@ test("a save that is refused once you have left the page still says so", async (
   await card.getByLabel("Chairman", { exact: true }).fill("Big boss");
   await renameChairman(env.postgres, "Head honcho");
 
-  // Gamma answers once the member has gone to another page.
-  let release = () => {
-    // Replaced below.
-  };
-  const left = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: left, resolve: release } = signal();
   await page.route(
     "**/rpc/gamma.web.v1.GroupsService/UpdateMyPostNames",
     async (route) => {
@@ -254,7 +235,6 @@ test("a save that is refused once you have left the page still says so", async (
   release();
   expect((await answered).status()).toBe(409);
 
-  // The page it offered to reload is gone, so it only says what happened.
   const alert = page.getByRole("alert").filter({ hasText: CHANGED_MEANWHILE });
   await expect(alert).toBeVisible();
   await expect(alert.getByRole("button", { name: "Reload" })).toHaveCount(0);
@@ -272,13 +252,7 @@ test("your own name for a post on home that is refused once you have left home s
     .fill("Big boss");
   await renameChairman(env.postgres, "Head honcho");
 
-  // Gamma answers once the member has gone to another page.
-  let release = () => {
-    // Replaced below.
-  };
-  const left = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: left, resolve: release } = signal();
   await page.route(
     "**/rpc/gamma.web.v1.GroupsService/UpdateMyPostNames",
     async (route) => {
@@ -294,21 +268,18 @@ test("your own name for a post on home that is refused once you have left home s
     .press("Enter");
   await page.getByRole("link", { name: "Groups", exact: true }).first().click();
   await expect(page).toHaveURL(`${gamma.url}/groups`);
-  // Home is no longer shown.
   await expect(
     page.getByLabel("Your own name for Chairman in digIT 25", { exact: true }),
   ).toHaveCount(0);
   release();
   expect((await answered).status()).toBe(409);
 
-  // Home, which it offered to reload, is gone, so it only says what happened.
   const alert = page.getByRole("alert").filter({ hasText: CHANGED_MEANWHILE });
   await expect(alert).toBeVisible();
   await expect(alert.getByRole("button", { name: "Reload" })).toHaveCount(0);
   expect(await ownName(env.postgres, CHAIRMAN_ID)).toBe("Head honcho");
 });
 
-/** Big Tuna, chairman of digIT 25, becomes vice-chairman as well, and opens the group. */
 async function openGroup(
   page: Page,
   baseUrl: string,
@@ -342,7 +313,6 @@ async function save(page: Page) {
   return response;
 }
 
-/** An admin gives Big Tuna's chairman post another name, as editing the group does. */
 async function renameChairman(
   postgres: StartedPostgreSqlContainer,
   name: string,

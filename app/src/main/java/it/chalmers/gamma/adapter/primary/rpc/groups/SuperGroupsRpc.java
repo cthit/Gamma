@@ -195,7 +195,6 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
     return new AlumniEdit.Link(new SuperGroupId(id));
   }
 
-  /** The fields, trimmed, once they are valid. */
   static SuperGroupFields checked(SuperGroupFields fields) {
     SuperGroupFields trimmed =
         fields.toBuilder()

@@ -96,8 +96,6 @@ public class UserResetPasswordFacade {
             "Not mailing a password reset link to {}, who can't recover by email", userId.value());
         return;
       }
-      // Checked before a new link replaces the previous one, which would otherwise stop
-      // working without a new one being mailed.
       if (!this.throttlingService.canProceed(userId.value() + "-password-reset", 3)) {
         LOGGER.info("Throttling password reset process triggered.");
         return;
@@ -119,10 +117,6 @@ public class UserResetPasswordFacade {
     }
   }
 
-  /**
-   * Sets the new password. Returns the account and a time after its sessions were revoked, which
-   * counts as the time its email was confirmed, since the link was mailed to it.
-   */
   @Transactional
   public PasswordReset finishResetPasswordProcess(
       String inputToken, String newPassword, String confirmPassword) {

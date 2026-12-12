@@ -10,10 +10,6 @@ import { cn } from "@/lib/utils";
 export const THROTTLED =
   "Too many sign-in attempts have been made from your network. Try again later.";
 
-/**
- * The field for a six digit code, from an email or an authenticator app. Entering it is all the
- * step is for, so it takes the focus, also when it is shown again after a wrong code.
- */
 export function CodeField({
   error,
   defaultValue,
@@ -46,7 +42,6 @@ export function CodeField({
   );
 }
 
-/** A checkbox with its label beside it. */
 export function CheckboxChoice({
   name,
   label,
@@ -81,7 +76,6 @@ export function CheckboxChoice({
   );
 }
 
-/** An error about the whole form rather than one field. */
 export function FormError({ children }: { children?: ReactNode }) {
   if (!children) {
     return null;
@@ -97,7 +91,6 @@ export function FormError({ children }: { children?: ReactNode }) {
   );
 }
 
-/** Messages from query flags, each shown when its flag is there. */
 export function FlagMessages<Flag extends string>({
   flags,
   messages,
@@ -125,7 +118,6 @@ export function FlagMessages<Flag extends string>({
   );
 }
 
-/** Ends a sign-in that has started, such as after the password. */
 export function CancelAndSignOut() {
   return (
     <LogoutForm>
@@ -136,7 +128,6 @@ export function CancelAndSignOut() {
   );
 }
 
-/** A line with text in the middle, between two ways of doing something. */
 export function Divider({ children }: { children: ReactNode }) {
   return (
     <p className="flex items-center gap-3 text-meta text-muted-foreground before:h-px before:grow before:bg-border after:h-px after:grow after:bg-border">
@@ -145,7 +136,6 @@ export function Divider({ children }: { children: ReactNode }) {
   );
 }
 
-/** The links of the footer of a sign-in page. */
 export function FooterLinks({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <nav
@@ -160,12 +150,10 @@ export function FooterLinks({ children, className }: { children: ReactNode; clas
   );
 }
 
-/** The heading of a sign-in step, below Gamma's name. */
 export function StepHeading({ children }: { children: ReactNode }) {
   return <h2 className="text-heading">{children}</h2>;
 }
 
-/** A part of a sign-in step under its heading, such as one of the ways to sign in. */
 export function SubHeading({ children }: { children: ReactNode }) {
   return <h3 className="mt-1 text-body font-semibold">{children}</h3>;
 }

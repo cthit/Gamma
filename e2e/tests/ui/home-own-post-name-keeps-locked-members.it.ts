@@ -10,7 +10,6 @@ test("naming your own post on home keeps the group's locked members", async ({
   env,
   gamma,
 }) => {
-  // Pam-Pam is in digIT 25 with Big Tuna. There is no UI to lock a user.
   await sql(
     env.postgres,
     `UPDATE g_user SET locked = true WHERE user_id = '${PBEESLY_ID}'`,
@@ -45,8 +44,6 @@ test("naming your own post on home keeps the group's locked members", async ({
     }),
   ).toHaveValue("Locked-safe boss");
 
-  // Big Tuna can't see Pam-Pam, but saving their own post name must not
-  // remove her from the group.
   expect(await pamIsMember()).toBe(true);
 });
 

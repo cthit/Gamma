@@ -29,10 +29,6 @@ class UserAccessGuardTest {
     SecurityContextHolder.clearContext();
   }
 
-  /**
-   * The sign-in steps read the account that is signing in, such as where to mail its code, but such
-   * a session sees no one else, and is no admin.
-   */
   @Test
   void aSessionThatIsSigningInSeesOnlyItsOwnAccount() {
     var token =
