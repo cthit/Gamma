@@ -12,7 +12,7 @@ export function onDocumentLeft(teardown: () => void): void {
   teardowns.push(teardown);
 }
 
-window.addEventListener("pagehide", () => {
+export function leaveDocument() {
   if (departed) {
     return;
   }
@@ -25,7 +25,9 @@ window.addEventListener("pagehide", () => {
       reportError(error);
     }
   }
-});
+}
+
+window.addEventListener("pagehide", leaveDocument);
 
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) {
