@@ -114,6 +114,7 @@ class AlumniMigrationTest {
       var connect = review(didit, digit, Decision.CONNECT);
       reviews.review(connect);
       assertEquals(digit, link(db, didit));
+      assertEquals(2, version(db, digit));
       assertEquals(2, version(db, didit));
       assertInstanceOf(AlumniLinks.Linked.class, entry(reviews, didit).status());
       assertThrows(StaleDomainObjectException.class, () -> reviews.review(connect));
@@ -121,6 +122,7 @@ class AlumniMigrationTest {
       reviews.review(review(sprit, prit, Decision.CONNECT));
       reviews.review(review(drag, draw, Decision.KEEP_SEPARATE));
       assertNull(link(db, drag));
+      assertEquals(1, version(db, draw));
       assertTrue(assertInstanceOf(Suggestion.class, entry(reviews, drag).status()).dismissed());
       assertThrows(
           StaleDomainObjectException.class,
@@ -140,6 +142,7 @@ class AlumniMigrationTest {
       assertThrows(DataIntegrityViolationException.class, () -> link(db, didit, emeritus));
       assertThrows(DataIntegrityViolationException.class, () -> link(db, didit, UUID.randomUUID()));
       link(db, didit, null);
+      assertEquals(3, version(db, digit));
       assertEquals(0, flyway.migrate().migrationsExecuted);
       assertEquals(board, link(db, emeritus));
       assertNull(link(db, drag));

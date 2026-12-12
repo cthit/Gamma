@@ -5,7 +5,6 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.app.common.PrettyName.PrettyNameValidator;
 import it.chalmers.gamma.app.common.TextValue.TextValueValidator;
-import it.chalmers.gamma.app.directory.GroupRoster;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.supergroup.AlumniLinks;
@@ -151,10 +150,12 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
     return response.build();
   }
 
-  private static YearbookGroup term(GroupRoster roster) {
+  private static YearbookGroup term(Yearbook.Term term) {
+    var roster = term.roster();
     var group = roster.group();
     var entry =
         YearbookGroup.newBuilder()
+            .setPosition(term.position())
             .setId(group.id().toString())
             .setPrettyName(group.prettyName())
             .setYearsOrName(group.yearsOrName())

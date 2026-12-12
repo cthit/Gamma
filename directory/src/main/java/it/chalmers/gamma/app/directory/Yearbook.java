@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,14 +56,16 @@ public class Yearbook {
     return queries.superGroups();
   }
 
-  public record Archive(SuperGroupSummary owner, List<GroupRoster> groups) {
+  public record Term(int position, GroupRoster roster) {}
+
+  public record Archive(SuperGroupSummary owner, List<Term> groups) {
     public Archive {
       groups = List.copyOf(groups);
     }
   }
 
   public record Edition(
-      List<GroupRoster> groups, Optional<SuperGroupSummary> alumniOf, List<Archive> alumni) {
+      List<Term> groups, Optional<SuperGroupSummary> alumniOf, List<Archive> alumni) {
     public Edition {
       groups = List.copyOf(groups);
       alumni = List.copyOf(alumni);
@@ -72,10 +75,11 @@ public class Yearbook {
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Edition edition(UUID id) {
     boolean admin = access.requireUser().isAdmin();
+    var history = queries.yearbook(id, admin).stream().sorted(NEWEST_LAST.reversed()).toList();
     var byOwner =
-        queries.yearbook(id, admin).stream()
-            .sorted(NEWEST_LAST.reversed())
-            .collect(Collectors.groupingBy(group -> group.group().superGroup().id()));
+        IntStream.range(0, history.size())
+            .mapToObj(index -> new Term(index, history.get(index)))
+            .collect(Collectors.groupingBy(term -> term.roster().group().superGroup().id()));
     var linked = queries.related(id);
     var parent = linked.stream().filter(group -> !isAlumni(group.type())).findFirst();
     var alumni =

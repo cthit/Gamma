@@ -83,6 +83,33 @@ test("a student can explore people by group, return to their results and browse 
   ).toHaveAttribute("aria-current", "page");
 });
 
+test("Back and Forward restore both group filters and their search results", async ({
+  page,
+  gamma,
+}) => {
+  await login(page, gamma.url, "dschrute", "password1337", "Assistant Manager");
+  await page.goto(gamma.url + "/groups?q=digit");
+  const main = page.getByRole("main");
+  const search = main.getByRole("searchbox");
+  const digit = main.getByRole("link", { name: "digIT", exact: true });
+  await expect(digit).toBeVisible();
+  await main.getByRole("link", { name: "Committees", exact: true }).click();
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("type") === "committee",
+  );
+  await search.fill("missing group");
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("q") === "missing group",
+  );
+  await expect(digit).toHaveCount(0);
+  await page.goBack();
+  await expect(search).toHaveValue("digit");
+  await expect(digit).toBeVisible();
+  await page.goForward();
+  await expect(search).toHaveValue("missing group");
+  await expect(digit).toHaveCount(0);
+});
+
 test("cancel returns focus without deleting, and admins can review and undo a hidden change", async ({
   page,
   gamma,

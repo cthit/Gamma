@@ -309,6 +309,7 @@ message YearbookGroup {
   repeated GroupMember members = 6;
   optional int32 year_start = 7;
   optional int32 year_end = 8;
+  int32 position = 9;
 }
 
 message SuperGroupFields {

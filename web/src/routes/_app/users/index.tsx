@@ -1,11 +1,11 @@
 import { DirectoryPreview } from "@/components/directory-preview";
-import { peopleFilters, type PeopleFilters } from "@/lib/directory";
+import { peopleFilters, useDirectoryQuery, type PeopleFilters } from "@/lib/directory";
 import { PersonAvatar } from "@/components/directory-images";
 import { useSuspenseQuery } from "@connectrpc/connect-query";
 import { ensureQuery } from "@/lib/query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Plus, SearchX, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { EmptyState } from "@/components/empty-state";
 import { Page } from "@/components/page";
@@ -28,7 +28,7 @@ function People() {
   const { user } = useSession();
   const navigate = Route.useNavigate();
   const filters = Route.useSearch();
-  const [query, setQuery] = useState(filters.q ?? "");
+  const [query, setQuery] = useDirectoryQuery(filters.q);
   const inputRef = useRef<HTMLInputElement>(null);
   const groups = useMemo(() => {
     const names = new Map<string, string>();

@@ -136,7 +136,14 @@ test("admins can correct alumni links and existing clients can omit the link fie
   const admin = adminCredentials(gamma);
   await login(page, gamma.url, admin.cid, admin.password, "admin");
   const url = gamma.url;
+  const prior = await edition(page, url, current);
   await approve(page, url);
+  const retype = await rpc(page, url, update, {
+    id: current,
+    version: prior.admin?.version,
+    superGroup: { name: "digit", prettyName: "digIT", type: "alumni" },
+  });
+  expect(await rpcErrorCode(retype)).toBe("aborted");
   const before = await edition(page, url, alumni);
   const saved = {
     id: alumni,
@@ -203,11 +210,13 @@ test("long yearbooks offer distinct, shareable jumps that focus the selected ros
     env.postgres,
     `
     UPDATE g_super_group SET alumni_of='${current}' WHERE super_group_id='${alumni}';
+    UPDATE g_group SET year_start=NULL,year_end=NULL,created_at='2026-09-01'
+    WHERE super_group_id='${current}';
     INSERT INTO g_group(group_id,e_name,pretty_name,super_group_id,created_at,updated_at,version,year_start)
     SELECT md5('history'||n)::uuid,'history'||n,
       CASE n WHEN 2009 THEN 'Spring' WHEN 2010 THEN 'Autumn' ELSE 'digIT' END,
-      '${alumni}',now(),now(),1,greatest(n,2010)
-    FROM generate_series(2009,2020) AS n
+      '${alumni}',make_date(n,9,1),now(),1,greatest(n,2010)
+    FROM generate_series(2009,2020) AS n;
   `,
   );
   await page.setViewportSize({ width: 320, height: 640 });
@@ -216,8 +225,18 @@ test("long yearbooks offer distinct, shareable jumps that focus the selected ros
   const picker = page.getByRole("combobox", { name: "Choose a year" });
   const choices = picker.getByRole("option");
   await expect(choices).toHaveCount(15);
+  await expect(choices.nth(1)).toHaveText("digIT");
+  await expect(choices.nth(13)).toContainText("Autumn");
+  await expect(choices.last()).toContainText("Spring");
   await expect(choices.filter({ hasText: /2010.*Spring/ })).toHaveCount(1);
   await expect(choices.filter({ hasText: /2010.*Autumn/ })).toHaveCount(1);
+  const firstYear = await choices.nth(2).innerText();
+  await picker.press("2");
+  await expect(
+    page.getByRole("region").filter({
+      has: page.getByRole("heading", { name: firstYear, exact: true }),
+    }),
+  ).toBeFocused();
   const [id] = await picker.selectOption({ label: "2013" });
   const section = page
     .getByRole("region")

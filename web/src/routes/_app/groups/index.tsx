@@ -1,12 +1,11 @@
 import { GroupName } from "@/components/groups/group-name";
 import { DirectoryPreview } from "@/components/directory-preview";
-import { groupFilters } from "@/lib/directory";
+import { groupFilters, useDirectoryQuery } from "@/lib/directory";
 import { GroupAvatar, GroupCover } from "@/components/directory-images";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { GroupsService } from "@/gen/gamma/web/v1/groups_pb";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Link2, Plus, SearchX } from "lucide-react";
-import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { alumniLinksQuery, groupsOverviewQuery } from "@/components/groups/queries";
 import { hasPendingSuggestion, isAlumni } from "@/components/groups/alumni";
@@ -38,7 +37,7 @@ function GroupsPage() {
     select: ({ links }) => links.filter(hasPendingSuggestion).length,
   });
   const suggestions = count === 1 ? "1 suggested link" : `${count} suggested links`;
-  const [query, setQuery] = useState(q ?? "");
+  const [query, setQuery] = useDirectoryQuery(q);
   function search(value: string) {
     setQuery(value);
     void navigate({ search: groupFilters({ q: value, type }), replace: true, resetScroll: false });

@@ -232,9 +232,7 @@ function yearbookTerms(data: GetSuperGroupResponse) {
     entry.groups.map((group) => ({ group, archive: present(entry.superGroup) })),
   );
   const terms = [...own, ...linked];
-  if (linked.length) {
-    terms.sort((a, b) => (b.group.yearStart ?? 0) - (a.group.yearStart ?? 0));
-  }
+  terms.sort((a, b) => a.group.position - b.group.position);
   const years = new Set<string>();
   const repeated = new Set<string>();
   for (const { group } of terms) {
