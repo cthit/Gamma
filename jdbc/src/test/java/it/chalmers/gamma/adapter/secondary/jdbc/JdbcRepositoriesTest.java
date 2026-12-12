@@ -1,0 +1,448 @@
+package it.chalmers.gamma.adapter.secondary.jdbc;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import it.chalmers.gamma.adapter.secondary.jdbc.apikey.ApiKeyRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.apikey.settings.ApiKeySettingsRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.group.*;
+import it.chalmers.gamma.adapter.secondary.jdbc.signin.UserRecoveryKeyRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.supergroup.SuperGroupRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.user.*;
+import it.chalmers.gamma.adapter.secondary.jdbc.user.admin.AdminRepositoryAdapter;
+import it.chalmers.gamma.app.apikey.domain.*;
+import it.chalmers.gamma.app.apikey.domain.settings.*;
+import it.chalmers.gamma.app.common.*;
+import it.chalmers.gamma.app.group.domain.*;
+import it.chalmers.gamma.app.group.domain.GroupRepository.UnofficialPostNameChange;
+import it.chalmers.gamma.app.image.domain.ImageUri;
+import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
+import it.chalmers.gamma.app.post.domain.*;
+import it.chalmers.gamma.app.post.domain.Order;
+import it.chalmers.gamma.app.supergroup.domain.*;
+import it.chalmers.gamma.app.user.ProfileVisibility;
+import it.chalmers.gamma.app.user.SessionRevocations;
+import it.chalmers.gamma.app.user.domain.*;
+import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
+import java.util.*;
+import java.util.concurrent.*;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.*;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class JdbcRepositoriesTest {
+  @EnableTransactionManagement
+  static class Transactions {}
+
+  private final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16");
+  private final AnnotationConfigApplicationContext context =
+      new AnnotationConfigApplicationContext();
+  private JdbcTemplate db;
+  private GroupRepository groups;
+  private PostRepository posts;
+  private UserRepository users;
+  private SuperGroupRepository parents;
+  private ApiKeyRepository keys;
+  private ApiKeySettingsRepository settings;
+  private PasswordResetRepository resets;
+  private final SuperGroupType type = new SuperGroupType("committee");
+  private final UserId user = UserId.generate();
+  private final UserId hidden = UserId.generate();
+  private boolean admin;
+  private Group group;
+  private Post post;
+
+  @BeforeAll
+  void start() {
+    postgres.start();
+    var source =
+        new DriverManagerDataSource(
+            postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+    Flyway.configure().dataSource(source).load().migrate();
+    db = new JdbcTemplate(source);
+    context.registerBean(JdbcTemplate.class, () -> db);
+    context.registerBean(JdbcTransactionManager.class, () -> new JdbcTransactionManager(source));
+    context.registerBean(BCryptPasswordEncoder.class, () -> new BCryptPasswordEncoder(4));
+    context.registerBean(SessionRevocations.class, () -> id -> {});
+    context.registerBean(
+        AuthorizationRevocations.class,
+        () ->
+            new AuthorizationRevocations() {
+              public void revokeForUser(String name, String id) {}
+
+              public void revokeForClient(String id) {}
+            });
+    context.registerBean(
+        ProfileVisibility.class,
+        () ->
+            new ProfileVisibility() {
+              public boolean haveAccessToUser(UserId id, boolean locked) {
+                return admin || !locked;
+              }
+
+              public boolean accessToExtended(UserId id) {
+                return admin || id.equals(user);
+              }
+            });
+    context.register(
+        Transactions.class,
+        AccountQueries.class,
+        UserRepositoryAdapter.class,
+        GroupRepositoryAdapter.class,
+        PostRepositoryAdapter.class,
+        SuperGroupRepositoryAdapter.class,
+        ApiKeyRepositoryAdapter.class,
+        ApiKeySettingsRepositoryAdapter.class,
+        AdminRepositoryAdapter.class,
+        UserRecoveryKeyRepositoryAdapter.class,
+        UserPasswordResetRepositoryAdapter.class);
+    context.refresh();
+    users = context.getBean(UserRepository.class);
+    posts = context.getBean(PostRepository.class);
+    groups = context.getBean(GroupRepository.class);
+    parents = context.getBean(SuperGroupRepository.class);
+    keys = context.getBean(ApiKeyRepository.class);
+    settings = context.getBean(ApiKeySettingsRepository.class);
+    resets = context.getBean(PasswordResetRepository.class);
+  }
+
+  @AfterAll
+  void close() {
+    context.close();
+    postgres.stop();
+  }
+
+  @BeforeEach
+  void seed() throws Exception {
+    admin = true;
+    db.execute("TRUNCATE g_text, g_user, g_super_group_type CASCADE");
+    db.update(
+        "INSERT INTO g_super_group_type(super_group_type_name,created_at) VALUES(?,now())",
+        type.value());
+    users.create(account(user, "alice", false), null);
+    users.create(account(hidden, "bruno", true), null);
+    parents.save(
+        new SuperGroup(
+            SuperGroupId.generate(),
+            0,
+            new Name("digit"),
+            new PrettyName("digIT"),
+            type,
+            new Text()));
+    post = addPost(1);
+    var root =
+        Group.create(
+            new Name("digit-25"),
+            new PrettyName("digIT"),
+            Optional.empty(),
+            parents.getAll().getFirst());
+    groups.save(root.withGroupMembers(List.of(member(user, post), member(hidden, post))));
+    group = groups.get(root.id()).orElseThrow();
+  }
+
+  private GammaUser account(UserId id, String cid, boolean locked) {
+    return new GammaUser(
+        id,
+        new Cid(cid),
+        new Nick(cid),
+        new FirstName("Test"),
+        new LastName("Person"),
+        new AcceptanceYear(2020),
+        Language.EN,
+        new UserExtended(new Email(cid + "@example.org"), 0, locked, null));
+  }
+
+  private Post addPost(int order) {
+    var id = PostId.generate();
+    posts.save(new Post(id, 0, new Text("Post", "Position"), EmailPrefix.none(), new Order(order)));
+    return posts.get(id).orElseThrow();
+  }
+
+  private GroupMember member(UserId id, Post position) {
+    return new GroupMember(position, UnofficialPostName.none(), users.get(id).orElseThrow());
+  }
+
+  private Group reload() {
+    return groups.get(group.id()).orElseThrow();
+  }
+
+  private UnofficialPostNameChange rename(Post position, String from) {
+    return new UnofficialPostNameChange(position.id(), from, new UnofficialPostName("Captain"));
+  }
+
+  @Test
+  void newGroupStartsAtFirstVersion() {
+    assertEquals(1, group.version());
+    assertEquals(2, group.groupMembers().size());
+  }
+
+  @Test
+  void byMemberReturnsTheEntireVisibleRoster() {
+    assertEquals(2, groups.getAllByMember(user).getFirst().groupMembers().size());
+    admin = false;
+    assertEquals(1, groups.getAllByMember(user).getFirst().groupMembers().size());
+  }
+
+  @Test
+  void byPostReturnsOneGroupEvenWithTwoHolders() {
+    assertEquals(1, groups.getAllByPost(post.id()).size());
+    assertEquals(2, groups.getAllByPost(post.id()).getFirst().groupMembers().size());
+  }
+
+  @Test
+  void aStaleGroupCannotOverwriteAnotherEdit() {
+    groups.save(group.withGroupMembers(List.of()));
+    assertThrows(StaleDomainObjectException.class, () -> groups.save(group));
+    assertTrue(reload().groupMembers().isEmpty());
+  }
+
+  @Test
+  void aDeletedGroupCannotBeRecreatedByAnEdit() throws Exception {
+    groups.delete(group.id());
+    assertThrows(StaleDomainObjectException.class, () -> groups.save(group));
+  }
+
+  @Test
+  void concurrentSavesAcceptOnlyOneWriter() throws Exception {
+    var start = new CyclicBarrier(2);
+    Callable<Boolean> save =
+        () -> {
+          start.await(5, TimeUnit.SECONDS);
+          try {
+            groups.save(group);
+            return true;
+          } catch (StaleDomainObjectException stale) {
+            return false;
+          }
+        };
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var first = pool.submit(save);
+      var second = pool.submit(save);
+      assertNotEquals(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+    }
+    assertEquals(group.version() + 1, reload().version());
+  }
+
+  @Test
+  void replacingMembersOnlyChangesRequestedAssignments() {
+    var other = addPost(0);
+    groups.save(group.withGroupMembers(List.of(member(user, post), member(user, other))));
+    assertEquals(
+        List.of(other, post), reload().groupMembers().stream().map(GroupMember::post).toList());
+    assertEquals(2, groups.getAllByUser(user).size());
+    assertTrue(groups.getAllByUser(hidden).isEmpty());
+  }
+
+  @Test
+  void missingPostRollsBackGroupAndRosterChanges() throws Exception {
+    var removed = addPost(2);
+    posts.delete(removed.id());
+    var edited = group.withGroupMembers(List.of(member(user, removed)));
+    assertThrows(GroupRepository.PostNotFoundRuntimeException.class, () -> groups.save(edited));
+    assertEquals(2, reload().groupMembers().size());
+    assertEquals(group.version(), reload().version());
+  }
+
+  @Test
+  void renamingOnAPartialRosterKeepsLockedMembers() throws Exception {
+    admin = false;
+    assertEquals(
+        group.version() + 1,
+        groups
+            .changeUnofficialPostNames(group.id(), user, List.of(rename(post, "")))
+            .orElseThrow());
+    assertEquals("Captain", reload().groupMembers().getFirst().unofficialPostName().value());
+    admin = true;
+    assertEquals(2, reload().groupMembers().size());
+    assertEquals(
+        UnofficialPostName.none(), groups.getAllByUser(hidden).getFirst().unofficialPostName());
+  }
+
+  @Test
+  void emptyRenameDoesNotAdvanceTheVersion() throws Exception {
+    assertTrue(groups.changeUnofficialPostNames(group.id(), user, List.of()).isEmpty());
+    assertEquals(group.version(), reload().version());
+  }
+
+  @Test
+  void conflictingNameRollsBackTheWholeBatch() {
+    var second = addPost(2);
+    groups.save(group.withGroupMembers(List.of(member(user, post), member(user, second))));
+    var before = reload();
+    var ordered = new ArrayList<>(List.of(post, second));
+    ordered.sort(Comparator.comparing(p -> p.id().value()));
+    assertThrows(
+        StaleDomainObjectException.class,
+        () ->
+            groups.changeUnofficialPostNames(
+                group.id(),
+                user,
+                List.of(rename(ordered.getLast(), "Changed"), rename(ordered.getFirst(), ""))));
+    assertEquals(before, reload());
+  }
+
+  @Test
+  void aMissingAssignmentIsDifferentFromAConflict() {
+    var other = addPost(2);
+    assertThrows(
+        GroupRepository.PostNotFoundRuntimeException.class,
+        () -> groups.changeUnofficialPostNames(group.id(), user, List.of(rename(other, ""))));
+    assertEquals(group.version(), reload().version());
+  }
+
+  @Test
+  void renamingInAMissingGroupFails() {
+    assertThrows(
+        GroupRepository.GroupNotFoundException.class,
+        () ->
+            groups.changeUnofficialPostNames(GroupId.generate(), user, List.of(rename(post, ""))));
+  }
+
+  @Test
+  void aRefusedImageChangeRollsBackTheVersion() {
+    assertThrows(
+        SecurityException.class,
+        () ->
+            groups.setBannerUri(
+                group.id(),
+                Optional.of(new ImageUri("banner.png")),
+                locked -> {
+                  assertEquals(group.id(), locked.id());
+                  throw new SecurityException();
+                }));
+    assertEquals(group, reload());
+  }
+
+  @Test
+  void replacingAnImageReportsItsPreviousValueAndRetainsOtherImages() throws Exception {
+    var avatar = Optional.of(new ImageUri("avatar.png"));
+    var banner = Optional.of(new ImageUri("banner.png"));
+    admin = false;
+    groups.setAvatarUri(group.id(), avatar, g -> {});
+    groups.setBannerUri(group.id(), banner, g -> {});
+    var result = groups.setAvatarUri(group.id(), Optional.empty(), g -> {});
+    assertEquals(avatar, result.replaced());
+    assertEquals(banner, reload().bannerUri());
+    assertEquals(result.groupVersion(), reload().version());
+    admin = true;
+    assertEquals(2, reload().groupMembers().size());
+  }
+
+  @Test
+  void postChangesRejectStaleCopies() {
+    posts.save(post.withOrder(new Order(4)));
+    assertThrows(StaleDomainObjectException.class, () -> posts.save(post));
+    assertEquals(4, posts.get(post.id()).orElseThrow().order().value());
+  }
+
+  @Test
+  void deletingAnUnusedPostAlsoRemovesItsTranslation() throws Exception {
+    var unused = addPost(2);
+    int before = db.queryForObject("SELECT count(*) FROM g_text", Integer.class);
+    posts.delete(unused.id());
+    assertEquals(before - 1, db.queryForObject("SELECT count(*) FROM g_text", Integer.class));
+    assertThrows(StaleDomainObjectException.class, () -> posts.save(unused));
+  }
+
+  @Test
+  void aUsedPostCannotBeDeleted() {
+    assertThrows(PostRepository.PostIsUsedException.class, () -> posts.delete(post.id()));
+    assertEquals(2, reload().groupMembers().size());
+  }
+
+  @Test
+  void reorderingRollsBackWhenTheLastPostIsStale() {
+    var other = addPost(2);
+    var sorted = new ArrayList<>(List.of(post, other));
+    sorted.sort(Comparator.comparing(p -> p.id().value()));
+    posts.save(sorted.getLast());
+    assertThrows(StaleDomainObjectException.class, () -> posts.saveAll(sorted.reversed()));
+    assertEquals(sorted.getFirst(), posts.get(sorted.getFirst().id()).orElseThrow());
+  }
+
+  @Test
+  void aDeletedProfileCannotBeSaved() throws Exception {
+    var current = users.get(user).orElseThrow();
+    users.delete(user);
+    assertThrows(StaleDomainObjectException.class, () -> users.save(current));
+    assertTrue(users.get(user).isEmpty());
+  }
+
+  @Test
+  void aProfileEditCannotOverwriteANewerAvatar() {
+    var current = users.get(user).orElseThrow();
+    var avatar = new ImageUri("alice.jpg");
+    users.save(current.withAvatarUri(avatar));
+    assertThrows(StaleDomainObjectException.class, () -> users.save(current));
+    assertEquals(avatar, users.get(user).orElseThrow().extended().avatarUri());
+  }
+
+  @Test
+  void aPasswordlessAccountNeverMatchesAPassword() {
+    assertFalse(users.checkPassword(user, new UnencryptedPassword("testing a password")));
+  }
+
+  @Test
+  void aRecoveryTokenMustFollowSessionRevocation() throws Exception {
+    db.update(
+        "UPDATE g_user SET sessions_revoked_at=now()+interval '1 minute' WHERE user_id=?",
+        user.value());
+    var token = resets.createAdminRecoveryToken(user).token();
+    assertEquals(Optional.of(user), resets.getUserOfValidAdminRecoveryToken(token));
+    assertTrue(resets.getUserOfValidToken(token).isEmpty());
+    assertEquals(user, resets.useAdminRecoveryToken(token));
+    assertThrows(
+        PasswordResetRepository.TokenNotFoundRuntimeException.class,
+        () -> resets.useAdminRecoveryToken(token));
+  }
+
+  @Test
+  void revocationInvalidatesOutstandingTokens() throws Exception {
+    var token = resets.createAdminRecoveryToken(user).token();
+    users.revokeSessions(user);
+    assertTrue(resets.getUserOfValidAdminRecoveryToken(token).isEmpty());
+    assertEquals(1, resets.removeInvalidPasswordResetTokens());
+  }
+
+  private ApiKeyId createKey(ApiKeyType kind) {
+    var id = ApiKeyId.generate();
+    keys.create(
+        new ApiKey(
+            id, new PrettyName("Directory"), new Text(), kind, new ApiKeyToken("{bcrypt}$test")));
+    return id;
+  }
+
+  @Test
+  void deletingAKeyCleansUpItsTypeReferences() throws Exception {
+    var id = createKey(ApiKeyType.INFO);
+    settings.createEmptyInfoSettings(id);
+    settings.setInfoSettings(id, new ApiKeyInfoSettings(0, List.of(type)));
+    assertEquals(List.of(type), settings.getInfoSettings(id).superGroupTypes());
+    keys.delete(id);
+    assertTrue(keys.getById(id).isEmpty());
+    assertEquals(
+        0, db.queryForObject("SELECT count(*) FROM g_api_key_to_super_group_type", Integer.class));
+    assertThrows(
+        StaleDomainObjectException.class,
+        () -> settings.setInfoSettings(id, new ApiKeyInfoSettings(1, List.of())));
+  }
+
+  @Test
+  void aDeletedScaffoldKeyCannotBeEdited() throws Exception {
+    var id = createKey(ApiKeyType.ACCOUNT_SCAFFOLD);
+    settings.createEmptyAccountScaffoldSettings(id);
+    var row = new ApiKeyAccountScaffoldSettings.Row(type, true);
+    settings.setAccountScaffoldSettings(id, new ApiKeyAccountScaffoldSettings(0, List.of(row)));
+    var before = settings.getAccountScaffoldSettings(id);
+    assertEquals(List.of(row), before.superGroupTypes());
+    keys.delete(id);
+    assertThrows(
+        StaleDomainObjectException.class, () -> settings.setAccountScaffoldSettings(id, before));
+  }
+}

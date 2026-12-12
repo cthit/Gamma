@@ -1,6 +1,6 @@
 package it.chalmers.gamma.adapter.secondary.mail;
 
-import it.chalmers.gamma.adapter.secondary.jpa.user.UserJpaRepository;
+import it.chalmers.gamma.adapter.secondary.jdbc.user.AccountQueries;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.SignInChanged;
 import it.chalmers.gamma.app.signin.TotpCodesGuessed;
@@ -14,10 +14,10 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Component
 public class SignInChangeNotifications {
   private static final Logger LOGGER = LoggerFactory.getLogger(SignInChangeNotifications.class);
-  private final UserJpaRepository users;
+  private final AccountQueries users;
   private final MailService mail;
 
-  public SignInChangeNotifications(UserJpaRepository users, MailService mail) {
+  public SignInChangeNotifications(AccountQueries users, MailService mail) {
     this.users = users;
     this.mail = mail;
   }

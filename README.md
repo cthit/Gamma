@@ -266,23 +266,20 @@ Google Java Format is enforced by Spotless. Run before committing:
 
 Flyway migrations live in `app/src/main/resources/db/migration/`. Migration files follow the `V<version>__<description>.sql` naming convention.
 
-### Modifying JPA entities
+### Changing persistence
 
-- Domain objects are plain Java records. Preserve the ID, version and unchanged fields when constructing an updated record.
-- JPA entities live in `adapter/secondary/jpa/` and are mapped to/from domain records via entity converters.
+1. Put the operation on the repository interface in the owning domain under `core/`. Use typed identifiers and return domain values.
+2. Implement it with Spring JDBC in `jdbc/src/main/java/it/chalmers/gamma/adapter/secondary/jdbc/`. Bind values as parameters. Keep each write and its version or lock check in the same transaction. Translate known database constraints into the corresponding domain failures.
+3. Exercise the repository against PostgreSQL with `./gradlew :jdbc:test`. The tests use Testcontainers and the same Flyway migrations as the running application.
 
-To validate entity mappings against the Flyway migrations, start the application with development services:
+An example is a group edit. `Group.revise` preserves the group's identity, creation time, images and roster. `GroupRepositoryAdapter` locks the row, checks the version again and applies the changes returned by `Group.rosterChangesSince`. A membership is identified by its user and post within the group. One member may hold several posts.
 
-```bash
-DEV_SERVICES_ENABLED=true PRODUCTION=false ./gradlew bootRun
-```
-
-Wait for successful application startup. Flyway applies the migrations to the development database, then Hibernate validates the entity mappings (`ddl-auto: validate`). `./gradlew build` compiles and checks the project but does not start the application or validate the database schema.
+Only an administrator can replace the full roster through `GroupFacade`. A member may see a partial roster because locked accounts can be hidden. For a member's image or unofficial post name edit, use the dedicated repository operation. It changes just the requested fields and advances the same group version.
 
 ### Adding a new REST endpoint
 
-1. Create a domain service in the appropriate `app/` sub-package (e.g. `app/user/`).
-2. Create an adapter in `adapter/primary/api/` (`@RestController` with request/response DTOs).
+1. Add the use case to the matching package under `application/src/main/java/it/chalmers/gamma/app/`.
+2. Create an adapter in the Boot module under `adapter/primary/api/` (`@RestController` with request/response DTOs).
 3. Wire in the facade and use `AccessGuard` for authorization.
 4. Add E2E tests in `e2e/tests/api/`.
 
@@ -296,50 +293,21 @@ Wait for successful application startup. Flyway applies the migrations to the de
 
 ## Architecture
 
-Gamma runs as one Spring Boot application. Controllers translate requests, application services coordinate use cases, and Spring Data repositories and other adapters handle I/O. Dependencies point toward `app/`. A service can ask for the current caller or revoke an authorization without importing a servlet, security context, or Redis client.
+Gamma ships as one Spring Boot application. Four Gradle projects separate the domain rules from the code that runs them. The arrows show compile dependencies.
 
+```text
+:app ───► :jdbc ───► :application ───► :core
+  └───────────────────────▲
 ```
-app/src/main/java/it/chalmers/gamma/
-├── GammaApplication.java          # Spring Boot entry point
-├── BootstrapRunner.java           # Startup bootstrapper (admin setup, mock data)
-├── ScheduledTasks.java            # Periodic cleanup tasks
-├── adapter/
-│   ├── primary/                   # Inbound adapters
-│   │   ├── api/                   #   REST controllers
-│   │   ├── rpc/                   #   The web interface's API (protobuf over Connect), per area
-│   │   ├── spa/                   #   Serves the web interface's page
-│   │   ├── web/                   #   Error responses
-│   │   └── images/                #   Image serving controller
-│   └── secondary/                 # Outbound adapters
-│       ├── jpa/                   #   JPA persistence (entities, repositories, converters)
-│       ├── redis/                 #   OAuth2 authorization store and throttle counters
-│       ├── image/                 #   Local filesystem image service
-│       └── mail/                  #   Gotify-based notification service
-├── app/                           # Domain + application services
-│   ├── directory/                 # Yearbook: people, membership history and post holders
-│   ├── user/                      # User management
-│   ├── group/                     # Group management
-│   ├── supergroup/                # Super group management
-│   ├── post/                      # Post/role management
-│   ├── apikey/                    # API key management
-│   ├── client/                    # OAuth2 client management
-│   ├── consent/                   # User approvals and withdrawn contacts
-│   ├── datadeletion/              # Deletion requests and owner contacts
-│   ├── oauth2/                    # Authorization revocation interface
-│   ├── authentication/            # Caller types and access checks
-│   ├── signin/                    # Sign-in steps, recovery and factors
-│   ├── accountscaffold/           # Account provisioning
-│   ├── admin/                     # Admin operations
-│   ├── image/                     # Image domain
-│   ├── mail/                      # Mail domain
-│   ├── throttling/                # Rate-limit management
-│   ├── validation/                # Shared validation
-│   └── common/                    # Shared value objects / utilities
-├── bootstrap/                     # Seed data bootstrapping
-└── security/                      # Spring Security config, filters and user visibility
-    ├── authentication/            # Spring Security to CurrentActor adapter
-    └── oauth2/                    # Authorization Server services, claims and clients
-```
+
+| Module | Responsibility | Start here |
+| --- | --- | --- |
+| [core](core/src/main/java/it/chalmers/gamma/app) | Plain Java aggregates, value objects, validation and repository contracts. No production dependencies. | [Group](core/src/main/java/it/chalmers/gamma/app/group/domain/Group.java) |
+| [application](application/src/main/java/it/chalmers/gamma/app) | Spring services coordinate transactions, check the caller and combine domain operations. | [GroupFacade](application/src/main/java/it/chalmers/gamma/app/group/GroupFacade.java) |
+| [jdbc](jdbc/src/main/java/it/chalmers/gamma/adapter/secondary/jdbc) | PostgreSQL queries, row mapping, locks and atomic writes using Spring JDBC. | [GroupRepositoryAdapter](jdbc/src/main/java/it/chalmers/gamma/adapter/secondary/jdbc/group/GroupRepositoryAdapter.java) |
+| [app](app/src/main/java/it/chalmers/gamma) | Spring Boot configuration, security, REST, Connect, Redis, mail, images and startup. | [GammaApplication](app/src/main/java/it/chalmers/gamma/GammaApplication.java) |
+
+A package under `it.chalmers.gamma.app` can span two modules. For example, `group.domain` belongs to `core` and `group.GroupFacade` belongs to `application`. The Java package names also preserve the identity of existing serialized session types.
 
 ### Where to change a rule
 
@@ -352,19 +320,19 @@ app/src/main/java/it/chalmers/gamma/
 
 Keep invariants and repository interfaces in the owning `domain/` package. Coordinate work across domains in an application service. For example, a membership may reference a post, so a post must be usable without importing the group model. Keep `common/` and `validation/` independent of individual features.
 
-Inject dependencies through constructors. Define external operations where the application uses them. For example, `ThrottleCounters` hides Redis keys and expiry, and `AuthorizationRevocations` hides Spring Authorization Server token types. Run `./gradlew -PskipWeb :app:test --tests '*ApplicationBoundaryTest'` to check compiled classes for dependencies on outer packages, domain cycles and calls from the domain into application services.
+Inject dependencies through constructors. Define external operations where the application uses them. For example, `ThrottleCounters` hides Redis keys and expiry, and `AuthorizationRevocations` hides Spring Authorization Server token types. Run `./gradlew :core:test :application:test` to check the rules without starting Docker or building the UI. The boundary tests detect cycles between domain packages and dependencies on outer packages.
 
 ### Following a request
 
 1. Opening a person in the directory calls `PeopleService/GetPerson`. After origin and security checks, Spring MVC routes the call to `RpcDispatcher`. `RpcCodec` handles binary protobuf or JSON. `RpcExceptionAdvice` maps failures for this controller only, not for REST or OAuth2.
 2. `PeopleRpc` maps the wire messages. `Yearbook.history` asks `GroupFacade` for the person's groups. The facade uses its injected `AccessGuard` to require a fully signed-in user. `CurrentActor` keeps partial sign-in and credential setup separate from full access.
-3. `GroupJpaRepository.findAllByMember` selects matching groups with `EXISTS`. Filtering the fetched roster itself would lose teammates. The usual converters apply visibility rules before `Yearbook` orders memberships and picks the newest shared group for each teammate.
+3. `GroupRepositoryAdapter.getAllByMember` selects matching groups with `EXISTS`. Filtering the fetched roster itself would lose teammates. `AccountQueries` applies the caller’s profile visibility rules before `Yearbook` orders memberships and picks the newest shared group for each teammate.
 
 ## Testing
 
 ### Java tests
 
-`./gradlew test` runs the Java tests, and `./gradlew check` also checks the formatting with Spotless. Tests that run the whole of Gamma, such as `EveryPageCarriesItsPolicyTest`, start PostgreSQL and Redis with Testcontainers, so they need Docker.
+`./gradlew test` runs the Java tests, and `./gradlew check` also checks the formatting with Spotless. The JDBC tests start PostgreSQL. Tests that run all of Gamma, such as `EveryPageCarriesItsPolicyTest`, also start Redis. Both use Testcontainers and need Docker.
 
 ### E2E tests (Playwright + TypeScript)
 

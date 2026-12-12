@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.eatthepath.otp.TimeBasedOneTimePasswordGenerator;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
+import it.chalmers.gamma.app.signin.TotpCodes;
 import it.chalmers.gamma.app.signin.domain.Totp;
 import it.chalmers.gamma.app.signin.domain.TotpRepository;
 import it.chalmers.gamma.app.signin.domain.TotpSecret;
@@ -49,12 +50,12 @@ class TotpFactorRevocationTest {
   @Test
   void anOldCodeConsumedJustBeforeReplacementDoesNotSurviveTheRevocation() throws Exception {
     signInWithPassword(Instant.now().minusSeconds(10));
-    TotpSecret old = this.totps.enable(TotpSecret.generate());
+    TotpSecret old = this.totps.enable(TotpCodes.generateSecret());
     // The old code's consumption commits, then the owner replaces the authenticator and revokes
     // sessions before the provider has built its result.
     this.totps.afterConsuming =
         () -> {
-          this.totps.enable(TotpSecret.generate());
+          this.totps.enable(TotpCodes.generateSecret());
           revoke();
         };
 
@@ -73,7 +74,7 @@ class TotpFactorRevocationTest {
   void aCodeFromTheCurrentAuthenticatorVerifiedAfterRevocationSignsIn() throws Exception {
     signInWithPassword(Instant.now().minusSeconds(10));
     revoke();
-    TotpSecret current = this.totps.enable(TotpSecret.generate());
+    TotpSecret current = this.totps.enable(TotpCodes.generateSecret());
 
     mergeThroughSpringFilter(verifyTotp(code(current)));
     assertFalse(isSignedIn(), "The password factor predates the revocation");
@@ -184,7 +185,7 @@ class TotpFactorRevocationTest {
   private static String code(TotpSecret secret) throws Exception {
     TimeBasedOneTimePasswordGenerator generator = new TimeBasedOneTimePasswordGenerator();
     return generator.generateOneTimePasswordString(
-        new SecretKeySpec(secret.bytes(), generator.getAlgorithm()), Instant.now());
+        new SecretKeySpec(TotpCodes.bytes(secret), generator.getAlgorithm()), Instant.now());
   }
 
   /** Runs Spring Security's MFA merge of a new result into the current one, as each login does. */

@@ -1,7 +1,6 @@
 package it.chalmers.gamma.security;
 
 import it.chalmers.gamma.adapter.primary.rpc.RpcDispatcher;
-import it.chalmers.gamma.adapter.secondary.jpa.user.TrustedUserDetailsRepository;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.security.authentication.SigningInAuthentication;

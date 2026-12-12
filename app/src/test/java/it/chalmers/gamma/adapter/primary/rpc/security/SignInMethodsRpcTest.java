@@ -356,7 +356,7 @@ class SignInMethodsRpcTest {
 
     @Override
     public TotpSecret startTotpSetup() {
-      return TotpSecret.generate();
+      return TotpCodes.generateSecret();
     }
 
     @Override

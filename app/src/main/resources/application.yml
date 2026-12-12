@@ -10,18 +10,6 @@ spring:
   output:
     ansi:
       enabled: "ALWAYS"
-  jpa:
-    database-platform: "org.hibernate.dialect.PostgreSQLDialect"
-    properties:
-      hibernate:
-        globally_quoted_identifiers: true
-        jdbc:
-          time_zone: "UTC"
-        temp:
-          use_jdbc_metadata_defaults: false
-    hibernate:
-      ddl-auto: "validate"
-    open-in-view: false
   servlet:
     multipart:
       max-file-size: "2MB"

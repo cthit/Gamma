@@ -3,50 +3,33 @@ import org.gradle.internal.os.OperatingSystem
 plugins {
     id "java"
     id "com.google.protobuf" version "0.10.1"
-    id "com.diffplug.spotless" version "8.12.0"
-    id "io.spring.dependency-management" version "1.1.7"
-    id 'org.springframework.boot' version '4.2.0'
+    id "io.spring.dependency-management"
+    id "org.springframework.boot"
 }
-
-repositories {
-    mavenCentral()
-}
-
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
-    }
-}
-
-group = "it.chalmers"
 
 def protobufVersion = "4.35.0"
 def webDir = rootProject.file("web")
 
 dependencies {
-    testImplementation "org.junit.jupiter:junit-jupiter"
+    implementation project(":application")
+    implementation project(":jdbc")
     testImplementation "org.springframework:spring-test"
-    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+    testImplementation "org.postgresql:postgresql:42.7.15"
+    testImplementation "com.eatthepath:java-otp:1.0.0"
     // Tests that run the whole of Gamma start PostgreSQL and Redis like the dev services do.
     testRuntimeOnly(
             "org.testcontainers:testcontainers:2.0.5",
             "org.testcontainers:testcontainers-postgresql:2.0.5",
     )
     implementation(
-            // Used to handle SQL specific errors
-            "org.postgresql:postgresql:42.7.15",
-
             // Spring Boot
-            "org.springframework.boot:spring-boot-starter-data-jpa",
+            "org.springframework.boot:spring-boot-starter-jdbc",
             "org.springframework.boot:spring-boot-starter-data-redis",
             "org.springframework.boot:spring-boot-starter-security",
-            "org.springframework.boot:spring-boot-starter-validation",
             "org.springframework.boot:spring-boot-starter-web",
             "org.springframework.boot:spring-boot-starter-oauth2-authorization-server",
 
             "org.springframework.security:spring-security-webauthn",
-            "com.eatthepath:java-otp:1.0.0",
-            "commons-codec:commons-codec",
             "com.google.zxing:core:3.5.4",
 
             // Spring session
@@ -148,10 +131,6 @@ tasks.named("processResources", ProcessResources) {
     }
 }
 
-tasks.withType(Test).configureEach {
-    useJUnitPlatform()
-}
-
 tasks.named("bootBuildImage") {
     builder = "paketobuildpacks/builder-noble-java-tiny:0.0.228"
     environment = [
@@ -165,14 +144,6 @@ tasks.named("bootBuildImage") {
 
 
 spotless {
-    java {
-        target "src/**/*.java"
-        importOrder()
-        removeUnusedImports()
-        googleJavaFormat()
-        formatAnnotations()
-    }
-
     yaml {
         target "src/**/*.yml"
         jackson()

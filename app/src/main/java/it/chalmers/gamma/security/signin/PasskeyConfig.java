@@ -1,7 +1,7 @@
 package it.chalmers.gamma.security.signin;
 
-import it.chalmers.gamma.adapter.secondary.jpa.user.UserEntity;
-import it.chalmers.gamma.adapter.secondary.jpa.user.UserJpaRepository;
+import it.chalmers.gamma.adapter.secondary.jdbc.user.AccountQueries;
+import it.chalmers.gamma.adapter.secondary.jdbc.user.AccountQueries.Account;
 import java.net.URI;
 import java.util.Collections;
 import java.util.Locale;
@@ -48,7 +48,7 @@ public class PasskeyConfig {
   public WebAuthnRelyingPartyOperations webAuthnRelyingPartyOperations(
       PublicKeyCredentialUserEntityRepository userEntities,
       UserCredentialRepository userCredentials,
-      UserJpaRepository userJpaRepository,
+      AccountQueries accounts,
       @Value("${application.base-url}") String baseUrl) {
     URI base = URI.create(baseUrl);
     Webauthn4JRelyingPartyOperations operations =
@@ -66,10 +66,7 @@ public class PasskeyConfig {
               .build());
 
       PublicKeyCredentialUserEntity shownUser =
-          shownUser(
-              userEntities,
-              userJpaRepository,
-              SecurityContextHolder.getContext().getAuthentication());
+          shownUser(userEntities, accounts, SecurityContextHolder.getContext().getAuthentication());
       if (shownUser != null) {
         options.user(shownUser);
       }
@@ -94,7 +91,7 @@ public class PasskeyConfig {
 
   private static PublicKeyCredentialUserEntity shownUser(
       PublicKeyCredentialUserEntityRepository userEntities,
-      UserJpaRepository userJpaRepository,
+      AccountQueries accounts,
       Authentication authentication) {
     if (authentication == null) {
       return null;
@@ -113,7 +110,7 @@ public class PasskeyConfig {
       return null;
     }
 
-    return userJpaRepository
+    return accounts
         .findById(userId)
         .map(user ->
             (PublicKeyCredentialUserEntity)
@@ -125,7 +122,7 @@ public class PasskeyConfig {
         .orElse(null);
   }
 
-  public static UserDetailsService passkeyUserDetailsService(UserJpaRepository userJpaRepository) {
+  public static UserDetailsService passkeyUserDetailsService(AccountQueries accounts) {
     return name -> {
       UUID userId;
       try {
@@ -134,8 +131,8 @@ public class PasskeyConfig {
         throw new UsernameNotFoundException("Not a user id");
       }
 
-      UserEntity user =
-          userJpaRepository
+      Account user =
+          accounts
               .findById(userId)
               .orElseThrow(() -> new UsernameNotFoundException("User not found"));
       if (user.locked()) {

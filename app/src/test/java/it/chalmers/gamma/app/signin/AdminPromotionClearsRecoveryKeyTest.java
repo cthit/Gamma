@@ -3,16 +3,13 @@ package it.chalmers.gamma.app.signin;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import it.chalmers.gamma.adapter.secondary.jpa.user.admin.AdminEntity;
-import it.chalmers.gamma.adapter.secondary.jpa.user.admin.AdminEntityJpaRepository;
-import it.chalmers.gamma.adapter.secondary.jpa.user.admin.AdminEntityRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.user.admin.AdminRepositoryAdapter;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.signin.domain.RecoveryKeyRepository;
 import it.chalmers.gamma.app.signin.domain.TotpRepository;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.lang.reflect.Proxy;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
@@ -26,18 +23,15 @@ class AdminPromotionClearsRecoveryKeyTest {
     AtomicBoolean savedAdmin = new AtomicBoolean();
     AtomicBoolean deletedRecoveryKey = new AtomicBoolean();
 
-    AdminEntityJpaRepository adminJpa =
-        stub(
-            AdminEntityJpaRepository.class,
-            (name, args) ->
-                switch (name) {
-                  case "findById" -> Optional.<AdminEntity>empty();
-                  case "save" -> {
-                    savedAdmin.set(true);
-                    yield args[0];
-                  }
-                  default -> throw new AssertionError(name);
-                });
+    var db =
+        new org.springframework.jdbc.core.JdbcTemplate() {
+          @Override
+          public int update(String sql, Object... args) {
+            assertTrue(sql.startsWith("INSERT INTO g_admin_user"));
+            savedAdmin.set(true);
+            return 1;
+          }
+        };
     UserRepository users =
         stub(
             UserRepository.class,
@@ -58,8 +52,7 @@ class AdminPromotionClearsRecoveryKeyTest {
               throw new AssertionError(name);
             });
 
-    AdminEntityRepositoryAdapter adapter =
-        new AdminEntityRepositoryAdapter(adminJpa, users, recoveryKeys);
+    AdminRepositoryAdapter adapter = new AdminRepositoryAdapter(db, users, recoveryKeys);
     adapter.setAdmin(this.userId, true);
 
     assertTrue(savedAdmin.get());

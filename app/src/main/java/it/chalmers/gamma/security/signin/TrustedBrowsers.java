@@ -1,6 +1,6 @@
 package it.chalmers.gamma.security.signin;
 
-import it.chalmers.gamma.adapter.secondary.jpa.secret.MasterSecret;
+import it.chalmers.gamma.adapter.secondary.jdbc.secret.MasterSecret;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import jakarta.servlet.http.Cookie;

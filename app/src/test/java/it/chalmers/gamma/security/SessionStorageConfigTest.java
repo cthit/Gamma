@@ -86,7 +86,12 @@ class SessionStorageConfigTest {
     GammaClassesAgain() {
       super(
           new URL[] {
-            SessionStorageConfig.class.getProtectionDomain().getCodeSource().getLocation()
+            SessionStorageConfig.class.getProtectionDomain().getCodeSource().getLocation(),
+            it.chalmers.gamma.app.signin.EmailSignInCodes.class
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation(),
+            it.chalmers.gamma.app.Tokens.class.getProtectionDomain().getCodeSource().getLocation()
           },
           SessionStorageConfigTest.class.getClassLoader());
     }

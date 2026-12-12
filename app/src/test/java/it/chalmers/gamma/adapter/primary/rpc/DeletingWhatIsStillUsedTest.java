@@ -4,21 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.chalmers.gamma.adapter.primary.rpc.admin.AllowListRpc;
 import it.chalmers.gamma.adapter.primary.rpc.groups.SuperGroupTypesRpc;
 import it.chalmers.gamma.adapter.primary.rpc.groups.SuperGroupsRpc;
 import it.chalmers.gamma.adapter.primary.rpc.people.PostsRpc;
-import it.chalmers.gamma.adapter.secondary.jpa.allowlist.AllowListJpaRepository;
-import it.chalmers.gamma.adapter.secondary.jpa.allowlist.AllowListRepositoryAdapter;
-import it.chalmers.gamma.adapter.secondary.jpa.group.MembershipJpaRepository;
-import it.chalmers.gamma.adapter.secondary.jpa.group.PostJpaRepository;
-import it.chalmers.gamma.adapter.secondary.jpa.group.PostRepositoryAdapter;
-import it.chalmers.gamma.adapter.secondary.jpa.supergroup.SuperGroupJpaRepository;
-import it.chalmers.gamma.adapter.secondary.jpa.supergroup.SuperGroupRepositoryAdapter;
-import it.chalmers.gamma.adapter.secondary.jpa.supergroup.SuperGroupTypeJpaRepository;
-import it.chalmers.gamma.adapter.secondary.jpa.supergroup.SuperGroupTypeRepositoryAdapter;
-import it.chalmers.gamma.adapter.secondary.jpa.user.UserActivationJpaRepository;
+import it.chalmers.gamma.adapter.secondary.jdbc.allowlist.AllowListRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.group.PostRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.supergroup.SuperGroupRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.supergroup.SuperGroupTypeRepositoryAdapter;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.post.PostFacade;
@@ -39,20 +34,18 @@ import it.chalmers.gamma.rpc.v1.DeleteSuperGroupTypeRequest;
 import it.chalmers.gamma.rpc.v1.RemoveAllowedCidRequest;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.postgresql.util.PSQLException;
 import org.postgresql.util.ServerErrorMessage;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -114,7 +107,7 @@ class DeletingWhatIsStillUsedTest {
   void aPostThatNoOneHoldsIsDeletedAtOnce() {
     posts(false, null).deletePost(deletePost());
 
-    assertEquals(List.of("existsById", "existsById_Post_Id", "deleteById", "flush"), this.calls);
+    assertEquals(List.of("existsById", "existsById_Post_Id", "deleteById"), this.calls);
   }
 
   @Test
@@ -170,8 +163,7 @@ class DeletingWhatIsStillUsedTest {
             "countGroups",
             "countClientAuthorities",
             "countClientsOnlyRestrictedTo",
-            "deleteById",
-            "flush"),
+            "deleteById"),
         this.calls);
   }
 
@@ -243,8 +235,7 @@ class DeletingWhatIsStillUsedTest {
     types(Map.of(), null).deleteSuperGroupType(deleteType());
 
     assertEquals(
-        List.of("existsById", "countSuperGroups", "countApiKeySettings", "deleteById", "flush"),
-        this.calls);
+        List.of("existsById", "countSuperGroups", "countApiKeySettings", "deleteById"), this.calls);
   }
 
   @Test
@@ -270,40 +261,22 @@ class DeletingWhatIsStillUsedTest {
   void anAllowedCidWithoutAnActivationCodeIsRemovedAtOnce() {
     allowList(false, null).removeAllowedCid(removeCid());
 
-    assertEquals(List.of("existsById", "deleteById", "flush"), this.calls);
+    assertEquals(List.of("existsById", "deleteById"), this.calls);
   }
 
-  private PostsRpc posts(boolean held, DataIntegrityViolationException flushFailure) {
-    PostJpaRepository posts =
-        fake(
-            PostJpaRepository.class,
-            Map.of(
-                "existsById", args -> true,
-                "deleteById", args -> null,
-                "flush", flush(flushFailure)));
-    MembershipJpaRepository memberships =
-        fake(MembershipJpaRepository.class, Map.of("existsById_Post_Id", args -> held));
+  private PostsRpc posts(boolean held, DataIntegrityViolationException failure) {
+    var db = new DeleteQueries(Map.of("existsById_Post_Id", held), failure);
     return new PostsRpc(
         new PostFacade(
             new AccessGuard(new AuthenticationExtractor(), null),
-            new PostRepositoryAdapter(posts, memberships, null),
+            new PostRepositoryAdapter(db),
             null),
         null);
   }
 
   private SuperGroupsRpc superGroups(
-      Map<String, Object> answers, DataIntegrityViolationException flushFailure) {
-    Map<String, Function<Object[], Object>> methods = new HashMap<>();
-    methods.put("lockDeletions", args -> "");
-    methods.put("lockForUpdate", args -> answers.getOrDefault("lockForUpdate", Optional.of("x")));
-    for (String count :
-        List.of("countGroups", "countClientAuthorities", "countClientsOnlyRestrictedTo")) {
-      methods.put(count, args -> answers.getOrDefault(count, 0L));
-    }
-    methods.put("deleteById", args -> null);
-    methods.put("flush", flush(flushFailure));
-    SuperGroupRepositoryAdapter superGroups =
-        new SuperGroupRepositoryAdapter(fake(SuperGroupJpaRepository.class, methods), null, null);
+      Map<String, Object> answers, DataIntegrityViolationException failure) {
+    var superGroups = new SuperGroupRepositoryAdapter(new DeleteQueries(answers, failure));
     return new SuperGroupsRpc(
         new SuperGroupFacade(
             new AccessGuard(new AuthenticationExtractor(), null), superGroups, null, null, null),
@@ -311,44 +284,73 @@ class DeletingWhatIsStillUsedTest {
   }
 
   private SuperGroupTypesRpc types(
-      Map<String, Long> counts, DataIntegrityViolationException flushFailure) {
-    Map<String, Function<Object[], Object>> methods = new HashMap<>();
-    methods.put("existsById", args -> true);
-    for (String count : List.of("countSuperGroups", "countApiKeySettings")) {
-      methods.put(count, args -> counts.getOrDefault(count, 0L));
-    }
-    methods.put("deleteById", args -> null);
-    methods.put("flush", flush(flushFailure));
-    SuperGroupTypeRepositoryAdapter types =
-        new SuperGroupTypeRepositoryAdapter(fake(SuperGroupTypeJpaRepository.class, methods));
+      Map<String, Long> counts, DataIntegrityViolationException failure) {
+    var types = new SuperGroupTypeRepositoryAdapter(new DeleteQueries(counts, failure));
     return new SuperGroupTypesRpc(
         new SuperGroupFacade(
             new AccessGuard(new AuthenticationExtractor(), null), null, types, null, null));
   }
 
   private AllowListRpc allowList(
-      boolean hasActivationCode, DataIntegrityViolationException flushFailure) {
-    AllowListJpaRepository allowed =
-        fake(
-            AllowListJpaRepository.class,
-            Map.of("deleteById", args -> null, "flush", flush(flushFailure)));
-    UserActivationJpaRepository activations =
-        fake(UserActivationJpaRepository.class, Map.of("existsById", args -> hasActivationCode));
+      boolean hasActivationCode, DataIntegrityViolationException failure) {
+    var db = new DeleteQueries(Map.of("existsById", hasActivationCode), failure);
     return new AllowListRpc(
         new AllowListFacade(
             new AccessGuard(new AuthenticationExtractor(), null),
-            new AllowListRepositoryAdapter(allowed, activations),
+            new AllowListRepositoryAdapter(db),
             null),
         null);
   }
 
-  private static Function<Object[], Object> flush(DataIntegrityViolationException failure) {
-    return args -> {
-      if (failure != null) {
-        throw failure;
-      }
-      return null;
-    };
+  private class DeleteQueries extends JdbcTemplate {
+    private final Map<String, ?> results;
+    private final DataIntegrityViolationException failure;
+
+    DeleteQueries(Map<String, ?> results, DataIntegrityViolationException failure) {
+      this.results = results;
+      this.failure = failure;
+    }
+
+    @Override
+    public void execute(String sql) {
+      assertEquals("SELECT pg_advisory_xact_lock(7102466)", sql);
+      calls.add("lockDeletions");
+    }
+
+    @Override
+    public <T> List<T> queryForList(String sql, Class<T> type, Object... args) {
+      assertTrue(sql.endsWith("FOR UPDATE"));
+      calls.add("lockForUpdate");
+      return results.containsKey("lockForUpdate") ? List.of() : List.of(type.cast(ID));
+    }
+
+    @Override
+    public <T> T queryForObject(String sql, Class<T> type, Object... args) {
+      String check;
+      if (sql.contains("FROM g_membership ")) check = "existsById_Post_Id";
+      else if (sql.contains("FROM g_group ")) check = "countGroups";
+      else if (sql.contains("FROM g_client_authority_super_group "))
+        check = "countClientAuthorities";
+      else if (sql.contains("FROM g_client_restriction_super_group "))
+        check = "countClientsOnlyRestrictedTo";
+      else if (sql.contains("FROM g_super_group ")) check = "countSuperGroups";
+      else if (sql.contains("FROM g_api_key_to_super_group_type ")) check = "countApiKeySettings";
+      else check = "existsById";
+      calls.add(check);
+      var value = results.get(check);
+      return type.cast(
+          value instanceof Long count
+              ? count > 0
+              : value instanceof Boolean found ? found : check.equals("existsById"));
+    }
+
+    @Override
+    public int update(String sql, Object... args) {
+      assertTrue(sql.contains("DELETE FROM "));
+      calls.add("deleteById");
+      if (failure != null) throw failure;
+      return 1;
+    }
   }
 
   /** What the database answers when a delete would leave rows referring to what was deleted. */
@@ -367,22 +369,6 @@ class DeletingWhatIsStillUsedTest {
     RpcException error = assertThrows(RpcException.class, call::run);
     assertEquals(RpcCode.FAILED_PRECONDITION, error.code());
     assertEquals(message, error.getMessage());
-  }
-
-  /** A repository that answers only the given methods, and notes each call. */
-  private <T> T fake(Class<T> type, Map<String, Function<Object[], Object>> methods) {
-    return type.cast(
-        Proxy.newProxyInstance(
-            type.getClassLoader(),
-            new Class<?>[] {type},
-            (proxy, method, args) -> {
-              Function<Object[], Object> answer = methods.get(method.getName());
-              if (answer == null) {
-                throw new AssertionError("Unexpected call: " + method.getName());
-              }
-              this.calls.add(method.getName());
-              return answer.apply(args);
-            }));
   }
 
   private static DeletePostRequest deletePost() {

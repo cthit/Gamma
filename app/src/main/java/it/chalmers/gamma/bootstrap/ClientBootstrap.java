@@ -68,7 +68,7 @@ public class ClientBootstrap {
 
     for (MockData.MockClient mockClient : this.mockData.clients()) {
       Client client = toClient(mockClient);
-      this.clientRepository.save(client);
+      this.clientRepository.create(client);
 
       for (MockData.MockClientAuthority mockAuthority : mockClient.authorities()) {
         createAuthority(client, mockAuthority);

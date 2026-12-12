@@ -3,8 +3,7 @@ package it.chalmers.gamma.security;
 import static org.springframework.security.web.header.writers.ClearSiteDataHeaderWriter.Directive.CACHE;
 
 import it.chalmers.gamma.adapter.primary.spa.SpaShell;
-import it.chalmers.gamma.adapter.secondary.jpa.user.TrustedUserDetailsRepository;
-import it.chalmers.gamma.adapter.secondary.jpa.user.UserJpaRepository;
+import it.chalmers.gamma.adapter.secondary.jdbc.user.AccountQueries;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyRepository;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
@@ -98,7 +97,7 @@ public class SecurityFiltersConfig {
       UserInfoMapper userInfoMapper,
       SignInAuthorizationManagers signInAuthorizationManagers,
       AuthorizationServerSettings authorizationServerSettings,
-      UserJpaRepository userJpaRepository,
+      AccountQueries accounts,
       AdminRepository adminRepository)
       throws Exception {
     OAuth2AuthorizationServerConfigurer authorizationServerConfigurer =
@@ -109,7 +108,7 @@ public class SecurityFiltersConfig {
         // well, so that a user that has been locked can't authorize clients.
         .addFilterAfter(
             new UpdateUserPrincipalFilter(
-                new TrustedUserDetailsRepository(userJpaRepository),
+                new TrustedUserDetailsRepository(accounts),
                 adminRepository,
                 signInAuthorizationManagers),
             SecurityContextHolderFilter.class)
@@ -219,7 +218,7 @@ public class SecurityFiltersConfig {
   SecurityFilterChain webSecurityFilterChain(
       HttpSecurity http,
       PasswordEncoder passwordEncoder,
-      UserJpaRepository userJpaRepository,
+      AccountQueries accounts,
       UserRepository userRepository,
       AdminRepository adminRepository,
       TotpRepository totpRepository,
@@ -234,8 +233,7 @@ public class SecurityFiltersConfig {
       WebAuthnRelyingPartyOperations relyingPartyOperations)
       throws Exception {
 
-    TrustedUserDetailsRepository trustedUserDetails =
-        new TrustedUserDetailsRepository(userJpaRepository);
+    TrustedUserDetailsRepository trustedUserDetails = new TrustedUserDetailsRepository(accounts);
 
     DaoAuthenticationProvider userAuthenticationProvider =
         new DaoAuthenticationProvider(trustedUserDetails);
@@ -244,7 +242,7 @@ public class SecurityFiltersConfig {
     HttpSessionRequestCache requestCache = PageRedirects.requestCache();
 
     http.setSharedObject(
-        UserDetailsService.class, PasskeyConfig.passkeyUserDetailsService(userJpaRepository));
+        UserDetailsService.class, PasskeyConfig.passkeyUserDetailsService(accounts));
 
     http.addFilterBefore(
             new LoginThrottlingFilter(throttlingService),
@@ -359,7 +357,7 @@ public class SecurityFiltersConfig {
                                 new FactorCheckedAtStartProvider(
                                     new WebAuthnAuthenticationProvider(
                                         relyingPartyOperations,
-                                        PasskeyConfig.passkeyUserDetailsService(userJpaRepository)),
+                                        PasskeyConfig.passkeyUserDetailsService(accounts)),
                                     SignInFactors.PASSKEY)));
                         return filter;
                       }

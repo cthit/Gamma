@@ -3,6 +3,7 @@ package it.chalmers.gamma.security;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.ClientUid;
+import it.chalmers.gamma.app.user.ProfileVisibility;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.bootstrap.BootstrapAuthenticated;
 import it.chalmers.gamma.security.authentication.ApiAuthentication;
@@ -21,7 +22,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Service;
 
 @Service
-public class UserAccessGuard {
+public class UserAccessGuard implements ProfileVisibility {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(UserAccessGuard.class);
 
