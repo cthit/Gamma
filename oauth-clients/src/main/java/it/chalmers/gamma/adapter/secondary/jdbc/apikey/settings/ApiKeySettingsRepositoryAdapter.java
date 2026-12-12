@@ -91,8 +91,8 @@ public class ApiKeySettingsRepositoryAdapter implements ApiKeySettingsRepository
         one(
                 db,
                 """
-                UPDATE g_api_key_settings s SET version=s.version+1,updated_at=clock_timestamp()
-                FROM g_api_key k WHERE s.api_key_id=k.api_key_id AND k.api_key_id=? AND k.key_type=? AND s.version=?
+                UPDATE g_api_key_settings s SET version=coalesce(s.version, 0)+1,updated_at=clock_timestamp()
+                FROM g_api_key k WHERE s.api_key_id=k.api_key_id AND k.api_key_id=? AND k.key_type=? AND coalesce(s.version, 0)=?
                 RETURNING s.settings_id
                 """,
                 (r, n) -> uuid(r, "settings_id"),

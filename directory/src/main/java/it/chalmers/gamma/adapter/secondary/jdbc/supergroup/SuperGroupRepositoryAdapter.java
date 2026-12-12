@@ -77,7 +77,7 @@ public class SuperGroupRepositoryAdapter implements SuperGroupRepository {
                 UPDATE g_super_group
                 SET e_name=?,pretty_name=?,super_group_type_name=?,alumni_of=?,
                     dismissed_alumni_of=CASE WHEN ? THEN coalesce(alumni_of,dismissed_alumni_of) END,
-                    version=version+1,updated_at=clock_timestamp()
+                    version=coalesce(version, 0)+1,updated_at=clock_timestamp()
                 WHERE super_group_id=? RETURNING description
                 """,
                 UUID.class,

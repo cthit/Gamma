@@ -130,7 +130,7 @@ public class GroupRepositoryAdapter implements GroupRepository {
       } else {
         db.update(
             """
-            UPDATE g_group SET e_name=?,pretty_name=?,year_start=?,year_end=?,super_group_id=?,version=version+?,updated_at=clock_timestamp()
+            UPDATE g_group SET e_name=?,pretty_name=?,year_start=?,year_end=?,super_group_id=?,version=coalesce(version, 0)+?,updated_at=clock_timestamp()
             WHERE group_id=?
             """,
             group.name().value(),
@@ -199,7 +199,7 @@ public class GroupRepositoryAdapter implements GroupRepository {
   private int advance(GroupId id) throws GroupNotFoundException {
     return one(
             db,
-            "UPDATE g_group SET version=version+1,updated_at=clock_timestamp() WHERE group_id=? RETURNING version",
+            "UPDATE g_group SET version=coalesce(version, 0)+1,updated_at=clock_timestamp() WHERE group_id=? RETURNING version",
             (r, n) -> r.getInt(1),
             id.value())
         .orElseThrow(GroupNotFoundException::new);
@@ -240,7 +240,7 @@ public class GroupRepositoryAdapter implements GroupRepository {
     String a = avatar.map(ImageUri::value).orElse(null);
     String b = banner.map(ImageUri::value).orElse(null);
     if (db.update(
-            "UPDATE g_group_images_uri SET avatar_uri=?,banner_uri=?,version=version+1,updated_at=clock_timestamp() WHERE group_id=?",
+            "UPDATE g_group_images_uri SET avatar_uri=?,banner_uri=?,version=coalesce(version, 0)+1,updated_at=clock_timestamp() WHERE group_id=?",
             a,
             b,
             id)

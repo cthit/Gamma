@@ -543,6 +543,46 @@ class JdbcRepositoriesTest {
   }
 
   @Test
+  void aLegacyGroupWithoutAVersionCannotBeOverwrittenByAnEarlierEdit() throws Exception {
+    db.update("UPDATE g_group SET version=NULL");
+    var before = reload();
+    groups.setAvatarUri(group.id(), Optional.of(new ImageUri("new.png")), g -> {});
+    assertThrows(StaleDomainObjectException.class, () -> groups.save(before));
+    assertEquals(1, reload().version());
+
+    db.update("UPDATE g_group SET version=NULL");
+    var unversioned = reload();
+    groups.save(unversioned, GroupRepository.Revision.DETAILS_AND_ROSTER);
+    assertEquals(2, reload().version());
+  }
+
+  @Test
+  void theFirstEditOfAnUnversionedParentOrPostAdvancesItsVersion() {
+    db.update("UPDATE g_super_group SET version=NULL");
+    db.update("UPDATE g_post SET version=NULL");
+    var parent = parents.get(group.superGroupId()).orElseThrow();
+    var position = posts.get(post.id()).orElseThrow();
+    parents.save(parent);
+    posts.save(position);
+    assertThrows(StaleDomainObjectException.class, () -> parents.save(parent));
+    assertThrows(StaleDomainObjectException.class, () -> posts.save(position));
+  }
+
+  @Test
+  void anUnversionedProfileAndKeyCanBeEditedExactlyOnceAtVersionZero() {
+    var key = createKey(ApiKeyType.INFO);
+    settings.createEmptyInfoSettings(key);
+    db.update("UPDATE g_api_key_settings SET version=NULL");
+    db.update("UPDATE g_user SET version=NULL");
+    var account = users.get(user).orElseThrow();
+    var info = settings.getInfoSettings(key);
+    users.save(account);
+    settings.setInfoSettings(key, info);
+    assertThrows(StaleDomainObjectException.class, () -> users.save(account));
+    assertThrows(StaleDomainObjectException.class, () -> settings.setInfoSettings(key, info));
+  }
+
+  @Test
   void aStaleGroupCannotOverwriteAnotherEdit() {
     groups.save(group.withGroupMembers(List.of()));
     assertThrows(StaleDomainObjectException.class, () -> groups.save(group));

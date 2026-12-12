@@ -63,7 +63,7 @@ public class PostRepositoryAdapter implements PostRepository {
     } else {
       UUID text =
           db.queryForObject(
-              "UPDATE g_post SET email_prefix=?,post_order=?,version=version+1,updated_at=clock_timestamp() WHERE post_id=? RETURNING post_name",
+              "UPDATE g_post SET email_prefix=?,post_order=?,version=coalesce(version, 0)+1,updated_at=clock_timestamp() WHERE post_id=? RETURNING post_name",
               UUID.class,
               post.emailPrefix().value(),
               post.order().value(),

@@ -77,8 +77,8 @@ public class UserRepositoryAdapter implements UserRepository {
     requireUpdated(
         db.update(
             """
-            UPDATE g_user SET cid=?,nick=?,first_name=?,last_name=?,email=?,language=?,acceptance_year=?,version=version+1,updated_at=clock_timestamp()
-            WHERE user_id=? AND version=?
+            UPDATE g_user SET cid=?,nick=?,first_name=?,last_name=?,email=?,language=?,acceptance_year=?,version=coalesce(version, 0)+1,updated_at=clock_timestamp()
+            WHERE user_id=? AND coalesce(version, 0)=?
             """,
             user.cid().value(),
             user.nick().value(),
@@ -200,7 +200,7 @@ public class UserRepositoryAdapter implements UserRepository {
     if (db.update(
             "UPDATE g_user SET "
                 + assignment
-                + ",version=version+1,updated_at=clock_timestamp() WHERE user_id=?",
+                + ",version=coalesce(version, 0)+1,updated_at=clock_timestamp() WHERE user_id=?",
             value,
             id.value())
         == 0) throw new UserNotFoundException();
@@ -269,7 +269,7 @@ public class UserRepositoryAdapter implements UserRepository {
       throws EmailAlreadyInUseException, EmailChangedException {
     try {
       if (db.update(
-              "UPDATE g_user SET email=?,version=version+1,updated_at=clock_timestamp() WHERE user_id=? AND email=?",
+              "UPDATE g_user SET email=?,version=coalesce(version, 0)+1,updated_at=clock_timestamp() WHERE user_id=? AND email=?",
               next.value(),
               id.value(),
               current.value())
