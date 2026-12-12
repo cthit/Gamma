@@ -1,3 +1,4 @@
+import { sql } from "../../helpers/sql";
 import { signal } from "../../helpers/hold-calls";
 import type { Page } from "@playwright/test";
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
@@ -334,23 +335,4 @@ async function ownName(
     `SELECT m.unofficial_post_name FROM g_membership m JOIN g_user u USING (user_id)
      WHERE u.cid = 'jhalpert' AND m.group_id = '${DIGIT_2025_ID}' AND m.post_id = '${postId}'`,
   );
-}
-
-async function sql(
-  postgres: StartedPostgreSqlContainer,
-  query: string,
-): Promise<string> {
-  const result = await postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-tAc",
-    query,
-  ]);
-  if (result.exitCode !== 0) {
-    throw new Error(`psql failed: ${result.stderr}`);
-  }
-  return result.stdout.trim();
 }

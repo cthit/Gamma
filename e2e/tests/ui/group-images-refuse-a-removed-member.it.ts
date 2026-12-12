@@ -1,3 +1,4 @@
+import { sql } from "../../helpers/sql";
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
@@ -82,23 +83,4 @@ async function groupState(postgres: StartedPostgreSqlContainer) {
        FROM g_group_images_uri WHERE group_id = '${DIGIT_2025_ID}'`,
     ),
   };
-}
-
-async function sql(
-  postgres: StartedPostgreSqlContainer,
-  query: string,
-): Promise<string> {
-  const result = await postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-tAc",
-    query,
-  ]);
-  if (result.exitCode !== 0) {
-    throw new Error(`psql failed: ${result.stderr}`);
-  }
-  return result.stdout.trim();
 }

@@ -1,3 +1,4 @@
+import { sql } from "../../helpers/sql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import {
   issueAdminRecoveryLink,
@@ -7,25 +8,7 @@ import {
 import { csrfToken, rpc, rpcErrorCode } from "../../helpers/rpc";
 import { login, logout } from "../../helpers/auth";
 import { saveRecoveryKey } from "../../helpers/recovery-key";
-import type { GammaEnvironment } from "../../gamma-setup";
 import type { Page } from "@playwright/test";
-
-async function sql(env: GammaEnvironment, statement: string): Promise<string> {
-  const result = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-At",
-    "-c",
-    statement,
-  ]);
-  expect(result.exitCode, result.stderr).toBe(0);
-  return result.stdout.trim();
-}
 
 const jim = "(SELECT user_id FROM g_user WHERE cid='jhalpert')";
 
@@ -68,7 +51,7 @@ test("an admin recovery can't set up a password or passkey before a recovery key
     expect(await rpcErrorCode(early)).toBe("failed_precondition");
     expect(
       await sql(
-        env,
+        env.postgres,
         `SELECT password IS NULL FROM g_user WHERE user_id=${jim}`,
       ),
     ).toBe("t");
@@ -99,7 +82,7 @@ test("an admin recovery can't set up a password or passkey before a recovery key
     await saveSetupRecoveryKey(user);
     expect(
       await sql(
-        env,
+        env.postgres,
         `SELECT COUNT(*) FROM g_user_recovery_key WHERE user_id=${jim}`,
       ),
     ).toBe("1");
@@ -137,7 +120,10 @@ test("a recovery key setup keeps the new recovery key and takes only one passwor
   const early = await postPassword(page, gamma.url, "Early-password-1337");
   expect(await rpcErrorCode(early)).toBe("failed_precondition");
   expect(
-    await sql(env, `SELECT password IS NULL FROM g_user WHERE user_id=${jim}`),
+    await sql(
+      env.postgres,
+      `SELECT password IS NULL FROM g_user WHERE user_id=${jim}`,
+    ),
   ).toBe("t");
 
   const newKey = await saveSetupRecoveryKey(page);
@@ -149,12 +135,12 @@ test("a recovery key setup keeps the new recovery key and takes only one passwor
     );
     expect(
       await sql(
-        env,
+        env.postgres,
         `SELECT COUNT(*) FROM g_user_recovery_key WHERE user_id=${jim}`,
       ),
     ).toBe("1");
     const hash = await sql(
-      env,
+      env.postgres,
       `SELECT password FROM g_user WHERE user_id=${jim}`,
     );
     firstHash ||= hash;

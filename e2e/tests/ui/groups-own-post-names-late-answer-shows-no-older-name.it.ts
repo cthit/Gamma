@@ -1,6 +1,6 @@
+import { sql } from "../../helpers/sql";
 import { signal } from "../../helpers/hold-calls";
 import type { Route } from "@playwright/test";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { articleByHeading } from "../../helpers/a11y";
@@ -118,23 +118,4 @@ async function answerLater(
   read(response.ok());
   await later;
   await route.fulfill({ response }).catch(() => undefined);
-}
-
-async function sql(
-  postgres: StartedPostgreSqlContainer,
-  query: string,
-): Promise<string> {
-  const result = await postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-tAc",
-    query,
-  ]);
-  if (result.exitCode !== 0) {
-    throw new Error(`psql failed: ${result.stderr}`);
-  }
-  return result.stdout.trim();
 }

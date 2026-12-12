@@ -1,3 +1,4 @@
+import { sql } from "../../helpers/sql";
 import { signal } from "../../helpers/hold-calls";
 import type { Locator, Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
@@ -7,33 +8,18 @@ import { adminCredentials } from "../../helpers/gamma";
 import { callHeaders, csrfToken, rpcJson } from "../../helpers/rpc";
 import type { GammaEnvironment } from "../../gamma-setup";
 
-async function sql(env: GammaEnvironment, query: string): Promise<string> {
-  const result = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-At",
-    "-c",
-    query,
-  ]);
-  expect(result.exitCode).toBe(0);
-  return result.stdout.trim();
-}
-
 const userId = (env: GammaEnvironment, cid: string) =>
-  sql(env, `SELECT user_id FROM g_user WHERE cid='${cid}'`);
+  sql(env.postgres, `SELECT user_id FROM g_user WHERE cid='${cid}'`);
 
 const isAdmin = async (env: GammaEnvironment, cid: string) =>
   (await sql(
-    env,
+    env.postgres,
     `SELECT count(*) FROM g_admin_user a JOIN g_user u USING (user_id) WHERE u.cid='${cid}'`,
   )) === "1";
 
 const isGdprTrained = async (env: GammaEnvironment, cid: string) =>
   (await sql(
-    env,
+    env.postgres,
     `SELECT count(*) FROM g_gdpr_trained t JOIN g_user u USING (user_id) WHERE u.cid='${cid}'`,
   )) === "1";
 

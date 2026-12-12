@@ -1,3 +1,4 @@
+import { sql } from "../../helpers/sql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import {
@@ -11,23 +12,6 @@ import { waitForMailLink } from "../../helpers/mail";
 import type { GammaEnvironment, GammaInstance } from "../../gamma-setup";
 import type { Page } from "@playwright/test";
 import { defined } from "../../helpers/defined";
-
-async function sql(env: GammaEnvironment, statement: string) {
-  const result = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-At",
-    "-c",
-    statement,
-  ]);
-  expect(result.exitCode, result.stderr).toBe(0);
-  return result.stdout.trim();
-}
 
 async function setPassword(page: Page, password = "Recovered-password-1337") {
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -106,13 +90,13 @@ for (const { stage, reach, shown } of [
       }
       expect(
         await sql(
-          env,
+          env.postgres,
           "SELECT password IS NULL, email_recovery, email_recovery_requires_verification FROM g_user WHERE cid='jhalpert'",
         ),
       ).toBe("t|f|t");
       expect(
         await sql(
-          env,
+          env.postgres,
           "SELECT COUNT(*) FROM g_user_recovery_key WHERE user_id=(SELECT user_id FROM g_user WHERE cid='jhalpert')",
         ),
       ).toBe("0");
@@ -153,7 +137,7 @@ test("opening or scanning an admin recovery link does not consume it and respons
     }
     expect(
       await sql(
-        env,
+        env.postgres,
         "SELECT COUNT(*) FROM g_password_reset WHERE admin_recovery",
       ),
     ).toBe("1");
@@ -163,7 +147,7 @@ test("opening or scanning an admin recovery link does not consume it and respons
     await expect(user).toHaveURL(/\/sign-in-setup$/);
     expect(
       await sql(
-        env,
+        env.postgres,
         "SELECT COUNT(*) FROM g_password_reset WHERE admin_recovery",
       ),
     ).toBe("0");
@@ -278,7 +262,7 @@ async function confirmAsTheUser({
 
 async function expireTheLink({ env }: EmailChangeScenario): Promise<void> {
   await sql(
-    env,
+    env.postgres,
     "UPDATE g_email_change SET created_at=now() - interval '61 minutes'",
   );
 }
@@ -375,7 +359,7 @@ for (const { scenario, interfere, afterwards } of [
       expect(forged.ok()).toBe(false);
       expect(
         await sql(
-          env,
+          env.postgres,
           "SELECT email, email_recovery, email_recovery_requires_verification FROM g_user WHERE cid='jhalpert'",
         ),
       ).toBe("jhalpert@example.org|f|t");

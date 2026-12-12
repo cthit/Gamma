@@ -1,3 +1,4 @@
+import { sql } from "../../helpers/sql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import {
@@ -6,25 +7,7 @@ import {
   useVirtualAuthenticator,
 } from "../../helpers/passkeys";
 import { csrfToken } from "../../helpers/rpc";
-import type { GammaEnvironment } from "../../gamma-setup";
 import { defined } from "../../helpers/defined";
-
-async function sql(env: GammaEnvironment, statement: string): Promise<string> {
-  const result = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-At",
-    "-c",
-    statement,
-  ]);
-  expect(result.exitCode, result.stderr).toBe(0);
-  return result.stdout.trim();
-}
 
 test("a cloned passkey whose signature counter went back can't sign in", async ({
   page,
@@ -54,7 +37,10 @@ test("a cloned passkey whose signature counter went back can't sign in", async (
     await signInWithPasskey(page);
     await expect(page.getByText("Hey, Big Tuna!")).toBeVisible();
   }
-  const stored = await sql(env, "SELECT signature_count FROM user_credentials");
+  const stored = await sql(
+    env.postgres,
+    "SELECT signature_count FROM user_credentials",
+  );
   expect(Number(stored)).toBeGreaterThan(credential.signCount);
 
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -86,9 +72,9 @@ test("a cloned passkey whose signature counter went back can't sign in", async (
     ).toBeVisible();
     await clone.goto(gamma.url);
     await expect(clone).toHaveURL(/\/login/);
-    expect(await sql(env, "SELECT signature_count FROM user_credentials")).toBe(
-      stored,
-    );
+    expect(
+      await sql(env.postgres, "SELECT signature_count FROM user_credentials"),
+    ).toBe(stored);
   } finally {
     await ctx.close();
   }
@@ -186,7 +172,7 @@ test("the server rejects a passkey label that is missing, blank or too long", as
   );
 
   expect(statuses).toEqual([400, 400, 400, 200]);
-  expect(await sql(env, "SELECT label FROM user_credentials")).toBe(
+  expect(await sql(env.postgres, "SELECT label FROM user_credentials")).toBe(
     "x".repeat(60),
   );
 });

@@ -1,4 +1,4 @@
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
+import { sql } from "../../helpers/sql";
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
@@ -78,21 +78,3 @@ test("after a save refused for another reason, the focus goes back to Save", asy
   await expect(save).toBeEnabled();
   await expect(save).toBeFocused();
 });
-
-async function sql(
-  postgres: StartedPostgreSqlContainer,
-  query: string,
-): Promise<void> {
-  const result = await postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-tAc",
-    query,
-  ]);
-  if (result.exitCode !== 0) {
-    throw new Error(`psql failed: ${result.stderr}`);
-  }
-}

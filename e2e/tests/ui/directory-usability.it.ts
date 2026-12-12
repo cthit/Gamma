@@ -1,3 +1,4 @@
+import { sql } from "../../helpers/sql";
 import type { Page } from "@playwright/test";
 import { personWithText } from "../../helpers/a11y";
 import { login } from "../../helpers/auth";
@@ -131,15 +132,8 @@ test("large groups stay compact and searchable, even with long names", async ({
   gamma,
   env,
 }) => {
-  const result = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-c",
+  await sql(
+    env.postgres,
     `
     INSERT INTO g_text (text_id, sv, en)
     SELECT md5('directory-test-text' || n)::uuid, '', '' FROM generate_series(1,30) AS n;
@@ -160,8 +154,7 @@ test("large groups stay compact and searchable, even with long names", async ({
     SELECT now(),md5('directory-test-user1')::uuid, md5('directory-test-group' || n)::uuid,'844067b3-e95d-4a28-a586-7388f155b8fb' FROM generate_series(1,30) AS n;
     INSERT INTO g_membership (created_at,user_id,group_id,post_id)
     SELECT now(),md5('directory-test-user' || n)::uuid, md5('directory-test-group1')::uuid,'844067b3-e95d-4a28-a586-7388f155b8fb' FROM generate_series(2,30) AS n;`,
-  ]);
-  expect(result.exitCode, result.stderr).toBe(0);
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, gamma.url, "dschrute", "password1337", "Assistant Manager");
   await page.goto(gamma.url + "/users?q=student");

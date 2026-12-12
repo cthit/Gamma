@@ -1,4 +1,4 @@
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
+import { sql } from "../../helpers/sql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { articleByHeading } from "../../helpers/a11y";
@@ -144,22 +144,3 @@ test("post names of two posts saved on a group page that is two changes behind b
     ),
   ).toBe("Assistant to the regional manager,Money boss");
 });
-
-async function sql(
-  postgres: StartedPostgreSqlContainer,
-  query: string,
-): Promise<string> {
-  const result = await postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-tAc",
-    query,
-  ]);
-  if (result.exitCode !== 0) {
-    throw new Error(`psql failed: ${result.stderr}`);
-  }
-  return result.stdout.trim();
-}

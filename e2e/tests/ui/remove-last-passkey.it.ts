@@ -1,3 +1,4 @@
+import { sql } from "../../helpers/sql";
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
@@ -5,25 +6,10 @@ import { addPasskey, signInWithPasskey } from "../../helpers/passkeys";
 import type { GammaEnvironment } from "../../gamma-setup";
 import { adminCredentials } from "../../helpers/gamma";
 
-async function sql(env: GammaEnvironment, query: string): Promise<string> {
-  const result = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-At",
-    "-c",
-    query,
-  ]);
-  expect(result.exitCode).toBe(0);
-  return result.stdout.trim();
-}
-
 const passkeyCount = async (env: GammaEnvironment, cid: string) =>
   Number(
     await sql(
-      env,
+      env.postgres,
       `SELECT count(*) FROM user_credentials c
        JOIN user_entities e ON c.user_entity_user_id = e.id
        JOIN g_user u ON e.name = u.user_id::text
@@ -32,7 +18,7 @@ const passkeyCount = async (env: GammaEnvironment, cid: string) =>
   );
 
 const userId = (env: GammaEnvironment, cid: string) =>
-  sql(env, `SELECT user_id FROM g_user WHERE cid='${cid}'`);
+  sql(env.postgres, `SELECT user_id FROM g_user WHERE cid='${cid}'`);
 
 async function promote(page: Page, baseUrl: string, id: string) {
   await page.goto(`${baseUrl}/admins`);

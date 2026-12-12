@@ -1,5 +1,5 @@
+import { sql } from "../../helpers/sql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { login } from "../../helpers/auth";
 import { createUserClientViaUi } from "../../helpers/oauth";
 import { uniqueLabel } from "../../helpers/strings";
@@ -97,22 +97,3 @@ test("editing an authority as its owner keeps the locked users the owner can't s
 
   expect(await isMember()).toBe(false);
 });
-
-async function sql(
-  postgres: StartedPostgreSqlContainer,
-  query: string,
-): Promise<string> {
-  const result = await postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-tAc",
-    query,
-  ]);
-  if (result.exitCode !== 0) {
-    throw new Error(`psql failed: ${result.stderr}`);
-  }
-  return result.stdout.trim();
-}

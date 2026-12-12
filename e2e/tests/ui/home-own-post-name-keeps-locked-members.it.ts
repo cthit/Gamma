@@ -1,5 +1,5 @@
+import { sql } from "../../helpers/sql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { login } from "../../helpers/auth";
 
 const DIGIT_2025_ID = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
@@ -46,22 +46,3 @@ test("naming your own post on home keeps the group's locked members", async ({
 
   expect(await pamIsMember()).toBe(true);
 });
-
-async function sql(
-  postgres: StartedPostgreSqlContainer,
-  query: string,
-): Promise<string> {
-  const result = await postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-tAc",
-    query,
-  ]);
-  if (result.exitCode !== 0) {
-    throw new Error(`psql failed: ${result.stderr}`);
-  }
-  return result.stdout.trim();
-}

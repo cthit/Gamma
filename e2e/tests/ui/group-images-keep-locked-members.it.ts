@@ -1,4 +1,4 @@
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
+import { sql } from "../../helpers/sql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 
@@ -49,22 +49,3 @@ test("a member changing the group's banner and avatar keeps the group's locked m
 
   expect(await pamIsMember()).toBe(true);
 });
-
-async function sql(
-  postgres: StartedPostgreSqlContainer,
-  query: string,
-): Promise<string> {
-  const result = await postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-tAc",
-    query,
-  ]);
-  if (result.exitCode !== 0) {
-    throw new Error(`psql failed: ${result.stderr}`);
-  }
-  return result.stdout.trim();
-}
