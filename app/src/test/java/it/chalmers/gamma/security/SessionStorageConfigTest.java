@@ -7,11 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
@@ -25,6 +29,45 @@ class SessionStorageConfigTest {
 
   private final RedisSerializer<Object> serializer =
       new SessionStorageConfig().springSessionDefaultRedisSerializer();
+
+  @Test
+  void aSessionRecordLeftWithoutItsStartIsNoSessionAndIsRemoved() {
+    List<Object> deleted = new ArrayList<>();
+    @SuppressWarnings("unchecked")
+    RedisOperations<String, Object> redis =
+        (RedisOperations<String, Object>)
+            Proxy.newProxyInstance(
+                RedisOperations.class.getClassLoader(),
+                new Class<?>[] {RedisOperations.class},
+                (proxy, method, args) -> {
+                  if (!method.getName().equals("delete")) {
+                    throw new AssertionError("Unexpected call: " + method.getName());
+                  }
+                  deleted.add(args[0]);
+                  return true;
+                });
+    var mapper = SessionStorageConfig.droppingIncompleteSessions(redis, "spring:session");
+    long now = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli();
+
+    assertNull(mapper.apply("left-over", Map.of("lastAccessedTime", now)));
+    assertEquals(List.of("spring:session:sessions:left-over"), deleted);
+
+    var whole =
+        mapper.apply(
+            "whole",
+            Map.of(
+                "creationTime",
+                now,
+                "lastAccessedTime",
+                now,
+                "maxInactiveInterval",
+                1800,
+                "sessionAttr:name",
+                "value"));
+    assertEquals("whole", whole.getId());
+    assertEquals("value", whole.getAttribute("name"));
+    assertEquals(1, deleted.size());
+  }
 
   @Test
   void stripsNonSerializableDetailsFromWebAuthnAuthentication() {
@@ -77,16 +120,17 @@ class SessionStorageConfigTest {
     assertNotNull(token.getDetails());
   }
 
-  /**
-   * Like spring-boot-devtools, which loads Gamma's classes again with a class loader of its own,
-   * while the libraries stay with the default one.
-   */
   private static final class GammaClassesAgain extends URLClassLoader {
 
     GammaClassesAgain() {
       super(
           new URL[] {
-            SessionStorageConfig.class.getProtectionDomain().getCodeSource().getLocation()
+            SessionStorageConfig.class.getProtectionDomain().getCodeSource().getLocation(),
+            it.chalmers.gamma.app.signin.EmailSignInCodes.class
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation(),
+            it.chalmers.gamma.app.Tokens.class.getProtectionDomain().getCodeSource().getLocation()
           },
           SessionStorageConfigTest.class.getClassLoader());
     }
@@ -108,7 +152,6 @@ class SessionStorageConfigTest {
     try (GammaClassesAgain gamma = new GammaClassesAgain()) {
       Class<?> config = gamma.loadClass(SessionStorageConfig.class.getName());
       Method bean = config.getDeclaredMethod("springSessionDefaultRedisSerializer");
-      // The bean method is package private, and this class is in another class loader's package.
       bean.setAccessible(true);
       @SuppressWarnings("unchecked")
       RedisSerializer<Object> serializer =

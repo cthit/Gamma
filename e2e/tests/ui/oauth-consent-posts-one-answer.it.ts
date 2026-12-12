@@ -1,3 +1,4 @@
+import { signal } from "../../helpers/hold-calls";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import {
@@ -22,8 +23,6 @@ test("the consent page posts one answer: once Authorize is clicked, Deny and Aut
   await logout(page);
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
 
-  // The forms stop waiting for the browser to leave the page after 10 seconds. Here, after half a
-  // second.
   await page.addInitScript(() => {
     const setTimeoutOfPage = window.setTimeout.bind(window);
     window.setTimeout = ((handler: TimerHandler, timeout?: number) =>
@@ -49,13 +48,7 @@ test("the consent page posts one answer: once Authorize is clicked, Deny and Aut
     {
       consent: "required",
       beforeAuthorize: async () => {
-        // Gamma answers the authorization only once the page has been looked at.
-        let release = () => {
-          // Replaced below.
-        };
-        const looked = new Promise<void>((resolve) => {
-          release = resolve;
-        });
+        const { promise: looked, resolve: release } = signal();
         await page.route(isAnswer, async (route) => {
           if (route.request().method() === "POST") {
             await looked;
@@ -63,19 +56,10 @@ test("the consent page posts one answer: once Authorize is clicked, Deny and Aut
           await route.continue();
         });
 
-        // While the browser leaves for the answer, Playwright waits for the next page before it
-        // looks at this one, so this page tells what it shows once one is posted: in the next
-        // task, the soonest anyone could click again, and once the forms have stopped waiting for
-        // the browser to leave.
         const deny = page.getByRole("button", { name: "Deny" });
         const authorize = page.getByRole("button", { name: "Authorize" });
         const shown = new Map<string, PageState>();
-        let bothReported = () => {
-          // Replaced below.
-        };
-        const reported = new Promise<void>((resolve) => {
-          bothReported = resolve;
-        });
+        const { promise: reported, resolve: bothReported } = signal();
         await page.exposeFunction(
           "reportPage",
           (when: string, state: PageState) => {
@@ -114,17 +98,12 @@ test("the consent page posts one answer: once Authorize is clicked, Deny and Aut
         }, buttons);
         const denyBox = defined(await deny.boundingBox(), "Deny on the screen");
 
-        // The click waits for the browser to leave the page, which Gamma holds until it is looked at.
         const clicked = authorize.click();
         await reported;
         expect(Object.fromEntries(shown)).toEqual({
-          // Both answers are disabled at once.
           soon: { deny: true, authorize: true, reload: false },
-          // Still, once the forms have stopped waiting, as the answer may still reach Gamma. The
-          // page offers to reload instead.
           later: { deny: true, authorize: true, reload: true },
         });
-        // Changing one's mind, with the mouse, which doesn't wait for the page to be left.
         await page.mouse.click(
           denyBox.x + denyBox.width / 2,
           denyBox.y + denyBox.height / 2,
@@ -144,7 +123,6 @@ test("the consent page posts one answer: once Authorize is clicked, Deny and Aut
   );
 });
 
-/** What the consent page shows: whether its answers are disabled, and whether it offers to reload. */
 interface PageState {
   deny: boolean;
   authorize: boolean;

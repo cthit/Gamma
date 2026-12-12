@@ -1,6 +1,7 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import { EmailInput, PrivateEmail, PasswordInput } from "@/components/private-fields";
 import { RegistrationLinkBad } from "@/components/signin/messages";
 import { changeEmailHref } from "@/components/signin/registration-links";
 import { CheckboxChoice, FormError, StepHeading } from "@/components/signin/parts";
@@ -20,11 +21,6 @@ import { RpcForm } from "@/lib/rpc-form";
 import { errorMessage, fieldErrors, loadNextPage } from "@/lib/rpc";
 import { useSecretMutation } from "@/lib/secret-mutation";
 
-/**
- * Deletes what was entered and ends the registration link, for example on a shared computer. It is
- * an action of the step's card (see SignInCard), so it can't end the registration while the step
- * saves, such as while the account is created with the link.
- */
 export function CancelRegistration({ text }: { text: string }) {
   const navigate = useNavigate();
   const cancel = useMutation(RegistrationService.method.cancelRegistration, {
@@ -48,7 +44,6 @@ export function CancelRegistration({ text }: { text: string }) {
   );
 }
 
-/** The first step of the registration link: the email that the account should use. */
 export function EmailStep({
   token,
   email,
@@ -56,7 +51,6 @@ export function EmailStep({
 }: {
   token: string;
   email: string;
-  /** Why the email has to be given again. */
   error?: string | undefined;
 }) {
   const navigate = useNavigate();
@@ -92,7 +86,7 @@ export function EmailStep({
         </p>
         <Field label="Non student email" error={errors.email}>
           {(control) => (
-            <Input
+            <EmailInput
               {...control}
               name="email"
               type="email"
@@ -116,7 +110,6 @@ export function EmailStep({
   );
 }
 
-/** The rest of the account, once its email is confirmed. */
 export function DetailsStep({
   token,
   details,
@@ -135,8 +128,6 @@ export function DetailsStep({
     onSuccess: async (response, { leadTo }) => {
       switch (response.result.case) {
         case "location":
-          // Creating the account may start a new session, so the next page is loaded in full. The
-          // account is made, so the form stays done, also should the page not open.
           await loadNextPage(response.result.value);
           break;
         case "badLink":
@@ -206,7 +197,11 @@ export function DetailsStep({
       >
         <StepHeading>Finish setting up your account</StepHeading>
         <p>
-          Your email <strong>{details.email}</strong> is confirmed.{" "}
+          Your email{" "}
+          <strong>
+            <PrivateEmail email={details.email} />
+          </strong>{" "}
+          is confirmed.{" "}
           <a className="link" href={changeEmailHref(token)}>
             Use a different email
           </a>
@@ -256,17 +251,12 @@ export function DetailsStep({
         >
           <Field label="Password" error={errors.password}>
             {(control) => (
-              <Input {...control} name="password" type="password" autoComplete="new-password" />
+              <PasswordInput {...control} name="password" autoComplete="new-password" />
             )}
           </Field>
           <Field label="Confirm password" error={errors.confirmPassword}>
             {(control) => (
-              <Input
-                {...control}
-                name="confirmPassword"
-                type="password"
-                autoComplete="new-password"
-              />
+              <PasswordInput {...control} name="confirmPassword" autoComplete="new-password" />
             )}
           </Field>
           <CheckboxChoice

@@ -10,6 +10,7 @@ import it.chalmers.gamma.app.signin.domain.RecoveryKey;
 import it.chalmers.gamma.app.signin.domain.RecoveryKeyRepository;
 import it.chalmers.gamma.app.signin.domain.TotpRepository;
 import it.chalmers.gamma.app.user.domain.*;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
 import it.chalmers.gamma.security.authentication.SignInSetupAuthentication.Reason;
 import it.chalmers.gamma.security.signin.SignInSetupAuthenticationToken;
@@ -213,7 +214,7 @@ class SignInSetupRecoveryKeyTest {
             });
 
     return new SignInSetupFacade(
-        new AccessGuard(users, null),
+        new AccessGuard(new AuthenticationExtractor(), null),
         users,
         admins,
         totps,

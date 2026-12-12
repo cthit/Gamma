@@ -1,0 +1,204 @@
+package it.chalmers.gamma.app.user.emailchange;
+
+import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
+import it.chalmers.gamma.app.mail.domain.MailService;
+import it.chalmers.gamma.app.signin.domain.RecentSignIn;
+import it.chalmers.gamma.app.throttling.ThrottlingService;
+import it.chalmers.gamma.app.user.CurrentPassword;
+import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.domain.UserId;
+import it.chalmers.gamma.app.user.domain.UserRepository;
+import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
+import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository.EmailChange;
+import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeToken;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class UserEmailChangeFacade {
+
+  private static final Logger LOGGER = LoggerFactory.getLogger(UserEmailChangeFacade.class);
+  private static final int MAX_ATTEMPTS_PER_DAY = 10;
+  private static final int MAX_REQUESTS_PER_DAY = 5;
+
+  private final AccessGuard accessGuard;
+  private final UserRepository userRepository;
+  private final EmailChangeRepository emailChangeRepository;
+  private final MailService mailService;
+  private final ThrottlingService throttlingService;
+  private final RecentSignIn recentSignIn;
+  private final String baseUrl;
+
+  public UserEmailChangeFacade(
+      AccessGuard accessGuard,
+      UserRepository userRepository,
+      EmailChangeRepository emailChangeRepository,
+      MailService mailService,
+      ThrottlingService throttlingService,
+      RecentSignIn recentSignIn,
+      @Value("${application.base-url}") String baseUrl) {
+    this.accessGuard = accessGuard;
+    this.recentSignIn = recentSignIn;
+    this.userRepository = userRepository;
+    this.emailChangeRepository = emailChangeRepository;
+    this.mailService = mailService;
+    this.throttlingService = throttlingService;
+    this.baseUrl = baseUrl;
+  }
+
+  @Transactional
+  public void requestEmailChange(String newEmailString, String currentPassword)
+      throws ConfirmationExpiredException,
+          PasswordIncorrectException,
+          EmailUnchangedException,
+          EmailAlreadyInUseException,
+          TooManyRequestsException {
+    GammaUser me = lockSignedInUser();
+
+    boolean hasPassword = this.userRepository.hasPassword(me.id());
+    if (!hasPassword && !this.recentSignIn.isRecent()) {
+      throw new ConfirmationExpiredException();
+    }
+
+    if (!this.throttlingService.canProceed(
+        me.id().value() + "-email-change-attempt", MAX_ATTEMPTS_PER_DAY)) {
+      LOGGER.info("Throttling email change attempts for user {}", me.id().value());
+      throw new TooManyRequestsException();
+    }
+
+    if (hasPassword && !CurrentPassword.matches(userRepository, me.id(), currentPassword)) {
+      throw new PasswordIncorrectException();
+    }
+
+    Email newEmail = new Email(newEmailString);
+
+    if (newEmail.value().equalsIgnoreCase(me.extended().email().value())
+        && !this.userRepository.emailRecoveryRequiresVerification(me.id())) {
+      throw new EmailUnchangedException();
+    }
+
+    if (this.userRepository.get(newEmail).filter(user -> !user.id().equals(me.id())).isPresent()) {
+      throw new EmailAlreadyInUseException();
+    }
+
+    if (!this.throttlingService.canProceed(
+        me.id().value() + "-email-change", MAX_REQUESTS_PER_DAY)) {
+      LOGGER.info("Throttling email change requests for user {}", me.id().value());
+      throw new TooManyRequestsException();
+    }
+
+    EmailChangeToken token = this.emailChangeRepository.create(me.id(), newEmail);
+
+    sendConfirmationMail(me.id(), newEmail, token);
+  }
+
+  public Optional<String> getPendingEmail(String token) {
+    GammaUser me = signedInUser();
+
+    return this.emailChangeRepository
+        .get(new EmailChangeToken(token), me.id())
+        .map(change -> change.newEmail().value());
+  }
+
+  @Transactional
+  public String confirmEmailChange(String token)
+      throws InvalidTokenException, EmailAlreadyInUseException {
+    GammaUser me = lockSignedInUser();
+    Email oldEmail = this.userRepository.get(me.id()).orElseThrow().extended().email();
+
+    EmailChange change =
+        this.emailChangeRepository
+            .use(new EmailChangeToken(token), me.id())
+            .orElseThrow(InvalidTokenException::new);
+
+    if (this.userRepository
+        .get(change.newEmail())
+        .filter(user -> !user.id().equals(me.id()))
+        .isPresent()) {
+      throw new EmailAlreadyInUseException();
+    }
+
+    try {
+      this.userRepository.setEmail(me.id(), oldEmail, change.newEmail());
+      this.userRepository.confirmRecoveryEmail(me.id());
+    } catch (UserRepository.EmailAlreadyInUseException e) {
+      throw new EmailAlreadyInUseException();
+    } catch (UserRepository.EmailChangedException e) {
+      throw new InvalidTokenException();
+    }
+
+    this.mailService.cancelChallenge(
+        new Challenge(Flow.PASSWORD_RESET, me.id().value().toString()));
+
+    LOGGER.info("User {} confirmed a change of their email", me.id().value());
+
+    sendChangedNotificationMail(me, oldEmail, change.newEmail());
+
+    return change.newEmail().value();
+  }
+
+  private GammaUser lockSignedInUser() {
+    GammaUser me = signedInUser();
+    this.userRepository.lockSignInMethods(me.id());
+    if (this.userRepository.isLocked(me.id())
+        || accessGuard.isRevoked(this.userRepository.sessionsRevokedAt(me.id()).orElse(null))) {
+      throw new AccessGuard.AccessDeniedException();
+    }
+    return me;
+  }
+
+  private GammaUser signedInUser() {
+    return accessGuard.requireUser().gammaUser();
+  }
+
+  private void sendConfirmationMail(UserId owner, Email newEmail, EmailChangeToken token) {
+    String link = this.baseUrl + "/me/confirm-email?token=" + token.value();
+
+    String message =
+        """
+        Someone asked to use this email for an account at the IT division of Chalmers.
+        If that was you, open the link below while signed in to confirm it. The link is valid for %d minutes.
+        %s
+
+        If you didn't ask for this, you can ignore this mail and nothing will change.
+        """
+            .formatted(EmailChangeRepository.VALIDITY.toMinutes(), link);
+
+    this.mailService.sendChallenge(
+        new Challenge(Flow.EMAIL_CHANGE, owner.value().toString()),
+        newEmail.value(),
+        "Confirm your new email at the IT division of Chalmers",
+        message);
+  }
+
+  private void sendChangedNotificationMail(GammaUser me, Email oldEmail, Email newEmail) {
+    String message =
+        """
+        The email for the account %s at the IT division of Chalmers was changed from this address to %s.
+        If you didn't do this, contact ita@chalmers.it as soon as possible.
+        """
+            .formatted(me.cid().value(), newEmail.value());
+
+    this.mailService.sendSecurityNotification(
+        oldEmail.value(), "Your email at the IT division of Chalmers was changed", message);
+  }
+
+  public static final class ConfirmationExpiredException extends Exception {}
+
+  public static final class PasswordIncorrectException extends Exception {}
+
+  public static final class EmailUnchangedException extends Exception {}
+
+  public static final class EmailAlreadyInUseException extends Exception {}
+
+  public static final class TooManyRequestsException extends Exception {}
+
+  public static final class InvalidTokenException extends Exception {}
+}

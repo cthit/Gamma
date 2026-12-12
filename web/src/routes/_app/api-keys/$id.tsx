@@ -12,7 +12,7 @@ import { NotFound } from "@/components/clients/not-found";
 import { useKeepOnPage, useOneTimeCredentials } from "@/components/clients/one-time-credentials";
 import { forgetApiKeyList } from "@/components/clients/queries";
 import { Page } from "@/components/page";
-import { ActionButton } from "@/components/action-button";
+import { ConfirmButton } from "@/components/confirm-button";
 import { ApiKeysService, type ApiKeyCredentials } from "@/gen/gamma/web/v1/clients_pb";
 import { hasCode } from "@/lib/rpc";
 import { useMe } from "@/lib/session";
@@ -32,7 +32,6 @@ export const Route = createFileRoute("/_app/api-keys/$id")({
 
 function ApiKey() {
   const { id } = Route.useParams();
-  // A page of its own for each api key, so nothing of one key is shown for another.
   return <ApiKeyPage key={id} id={id} />;
 }
 
@@ -45,10 +44,8 @@ function ApiKeyPage({ id }: { id: string }) {
   const [credentials, setCredentials] = useOneTimeCredentials<ApiKeyCredentials>(id);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  // The answer holds the new token, which is shown once (see lib/secret-mutation.ts).
   const reset = useSecretMutation(ApiKeysService.method.resetApiKeyToken);
   const remove = useMutation(ApiKeysService.method.deleteApiKey);
-  // The old token is revoked as the reset is made: the user stays until the new one is shown.
   const { keep, deliver } = useKeepOnPage();
 
   if (!apiKey) {
@@ -56,13 +53,6 @@ function ApiKeyPage({ id }: { id: string }) {
   }
 
   async function resetToken({ shown }: ActionContext) {
-    if (
-      !window.confirm(
-        "Are you sure you want to reset the token? The old token will be immediately revoked.",
-      )
-    ) {
-      return;
-    }
     const { credentials } = await keep(reset, { id });
     if (credentials) {
       deliver(shown(), setCredentials, {
@@ -75,7 +65,6 @@ function ApiKeyPage({ id }: { id: string }) {
   }
 
   async function deleteKey({ leadTo }: ActionContext) {
-    if (!window.confirm("Are you sure you want to delete this api key?")) return;
     await remove.mutateAsync({ id });
     forgetApiKeyList(queryClient);
     await leadTo(() => navigate({ to: "/api-keys" }));
@@ -89,7 +78,6 @@ function ApiKeyPage({ id }: { id: string }) {
   }
 
   return (
-    // Only admins see the list of api keys; owners of a client's key come from the client.
     <Page
       title={apiKey.prettyName}
       back={admin ? { to: "/api-keys", label: "Api keys" } : undefined}
@@ -98,22 +86,29 @@ function ApiKeyPage({ id }: { id: string }) {
       {credentials ? (
         <ApiKeyCredentialsCard key={credentials.token} credentials={credentials} />
       ) : null}
-      {/* Resetting and deleting are done one at a time, until the new token is shown or the
-      page has left. */}
       <BusyScope>
         <ApiKeyDetailsCard
           apiKey={apiKey}
           showName={false}
           actions={
             <>
-              <ActionButton variant="destructive" action={resetToken}>
+              <ConfirmButton
+                title={<>Reset the token for {apiKey.prettyName}?</>}
+                description="The current token stops working immediately. Copy the replacement before leaving this page and update any application that uses it."
+                confirm="Generate new token"
+                action={resetToken}
+              >
                 Reset token
-              </ActionButton>
-              {/* Deleting api keys is for admins only. */}
+              </ConfirmButton>
               {admin ? (
-                <ActionButton variant="destructive" action={deleteKey}>
+                <ConfirmButton
+                  title={<>Delete API key {apiKey.prettyName}?</>}
+                  description="Requests using this key will stop working. This cannot be undone."
+                  confirm="Delete API key"
+                  action={deleteKey}
+                >
                   Delete
-                </ActionButton>
+                </ConfirmButton>
               ) : null}
             </>
           }

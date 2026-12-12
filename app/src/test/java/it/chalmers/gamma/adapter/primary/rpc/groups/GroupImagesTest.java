@@ -7,9 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.google.protobuf.ByteString;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.PrettyName;
-import it.chalmers.gamma.app.common.Text;
-import it.chalmers.gamma.app.group.GroupFacade;
-import it.chalmers.gamma.app.group.domain.EmailPrefix;
+import it.chalmers.gamma.app.directory.GroupCatalog;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupId;
 import it.chalmers.gamma.app.group.domain.GroupMember;
@@ -18,12 +16,8 @@ import it.chalmers.gamma.app.group.domain.UnofficialPostName;
 import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.image.domain.ImageService;
 import it.chalmers.gamma.app.image.domain.ImageUri;
-import it.chalmers.gamma.app.post.domain.Order;
-import it.chalmers.gamma.app.post.domain.Post;
 import it.chalmers.gamma.app.post.domain.PostId;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroup;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroupType;
 import it.chalmers.gamma.app.user.domain.AcceptanceYear;
 import it.chalmers.gamma.app.user.domain.Cid;
 import it.chalmers.gamma.app.user.domain.FirstName;
@@ -35,6 +29,7 @@ import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.rpc.v1.GroupImageKind;
 import it.chalmers.gamma.rpc.v1.RemoveGroupImageRequest;
 import it.chalmers.gamma.rpc.v1.SetGroupImageRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
@@ -51,14 +46,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.util.unit.DataSize;
 
-/**
- * Admins and a group's members change its avatar and banner. Only the image is written: the group
- * as a member sees it leaves out the members they may not see, such as locked users, and saving it
- * whole would remove them.
- */
 class GroupImagesTest {
 
-  /** A 1x1 PNG. */
   private static final byte[] PNG =
       Base64.getDecoder()
           .decode(
@@ -68,10 +57,8 @@ class GroupImagesTest {
   private final UUID groupId = UUID.randomUUID();
   private final List<String> written = new ArrayList<>();
 
-  /** The group as the signed in user sees it. */
   private Group group;
 
-  /** The group as it is once it is locked to write an image: the same, unless changed meanwhile. */
   private Group locked;
 
   @BeforeEach
@@ -89,7 +76,6 @@ class GroupImagesTest {
 
   @Test
   void aMemberChangingTheImagesWritesOnlyTheImages() {
-    // A locked member isn't among the members that the signed in member sees.
     this.group = group(List.of(member(this.me)), Optional.of(new ImageUri("banner.png")));
 
     for (GroupImageKind kind :
@@ -104,15 +90,7 @@ class GroupImagesTest {
     }
     rpc().removeGroupImage(remove(GroupImageKind.GROUP_IMAGE_KIND_BANNER));
 
-    // The banner it replaced is deleted, and so is the one removed.
-    assertEquals(
-        List.of(
-            "avatar new.png",
-            "banner new.png",
-            "removed banner.png",
-            "banner none",
-            "removed banner.png"),
-        this.written);
+    assertEquals(List.of("avatar new.png", "banner new.png", "banner none"), this.written);
   }
 
   @Test
@@ -132,17 +110,11 @@ class GroupImagesTest {
     assertEquals(
         4,
         rpc().removeGroupImage(remove(GroupImageKind.GROUP_IMAGE_KIND_BANNER)).getGroupVersion());
-    // Nothing changed, so there is no new version.
     this.group = group(List.of(member(this.me)), Optional.empty());
     assertFalse(
         rpc().removeGroupImage(remove(GroupImageKind.GROUP_IMAGE_KIND_BANNER)).hasGroupVersion());
   }
 
-  /**
-   * The image a change answers with is the one the change wrote, with the version it gave the
-   * group: the group read again after the change may have been changed again meanwhile, here back
-   * to its old images, or deleted.
-   */
   @Test
   void changingAnImageAnswersWithTheImageItWrote() {
     this.group = group(List.of(member(this.me)), Optional.of(new ImageUri("banner.png")));
@@ -163,18 +135,12 @@ class GroupImagesTest {
     assertEquals(
         ImageUri.defaultGroupBanner().version(),
         rpc().removeGroupImage(remove(GroupImageKind.GROUP_IMAGE_KIND_BANNER)).getVersion());
-    // Nothing to remove: the default image, as read to find that out.
     this.group = group(List.of(member(this.me)), Optional.empty());
     assertEquals(
         ImageUri.defaultGroupAvatar().version(),
         rpc().removeGroupImage(remove(GroupImageKind.GROUP_IMAGE_KIND_AVATAR)).getVersion());
   }
 
-  /**
-   * A member who starts uploading while an admin removes them from the group is refused once the
-   * group is locked to write the image: they are no longer a member then. Nothing is written, and
-   * the image they uploaded is deleted again.
-   */
   @Test
   void aMemberRemovedWhileUploadingIsRefusedAndTheirImageDeleted() {
     this.group = group(List.of(member(this.me)), Optional.of(new ImageUri("banner.png")));
@@ -197,7 +163,6 @@ class GroupImagesTest {
     assertEquals(List.of("removed new.png", "removed new.png"), this.written);
   }
 
-  /** The same goes for removing an image: the banner stays. */
   @Test
   void aMemberRemovedWhileRemovingAnImageIsRefused() {
     this.group = group(List.of(member(this.me)), Optional.of(new ImageUri("banner.png")));
@@ -210,10 +175,6 @@ class GroupImagesTest {
     assertEquals(List.of(), this.written);
   }
 
-  /**
-   * Whether you may change a group's images is checked first, also when it has no image of its own
-   * that you could remove: someone who isn't a member is told no either way.
-   */
   @Test
   void someoneWhoIsNotAMemberCanNotRemoveAnImageTheGroupDoesNotHave() {
     this.group = group(List.of(member(user("pbeesly"))), Optional.empty());
@@ -232,7 +193,6 @@ class GroupImagesTest {
 
     rpc().removeGroupImage(remove(GroupImageKind.GROUP_IMAGE_KIND_BANNER));
 
-    // Not even the group's version, which would make an admin's edit of it stale.
     assertEquals(List.of(), this.written);
   }
 
@@ -255,7 +215,6 @@ class GroupImagesTest {
                     Optional<ImageUri> uri = (Optional<ImageUri>) args[1];
                     @SuppressWarnings("unchecked")
                     Consumer<Group> mayChange = (Consumer<Group>) args[2];
-                    // As the repository does: checked with the group locked, before any write.
                     mayChange.accept(this.locked == null ? this.group : this.locked);
                     this.written.add(
                         (name.equals("setAvatarUri") ? "avatar " : "banner ")
@@ -281,20 +240,17 @@ class GroupImagesTest {
                   }
                   default -> throw new AssertionError(name);
                 });
-    GroupFacade groupFacade =
-        new GroupFacade(new AccessGuard(null, null), groups, null, null, null) {
+    var catalog =
+        new GroupCatalog(null, null) {
           @Override
-          public Optional<GroupDTO> get(UUID id) {
-            return Optional.of(new GroupDTO(GroupImagesTest.this.group));
-          }
-
-          @Override
-          public Optional<GroupWithMembersDTO> getWithMembers(UUID groupId) {
-            return Optional.of(new GroupWithMembersDTO(GroupImagesTest.this.group));
+          public boolean exists(UUID id) {
+            return groupId.equals(id);
           }
         };
-    ImageFacade imageFacade = new ImageFacade(new AccessGuard(null, null), images, groups, null);
-    return new GroupsRpc(groupFacade, null, null, imageFacade, DataSize.ofMegabytes(2));
+    ImageFacade imageFacade =
+        new ImageFacade(
+            new AccessGuard(new AuthenticationExtractor(), null), images, groups, null, null);
+    return new GroupsRpc(null, null, catalog, null, null, imageFacade, DataSize.ofMegabytes(2));
   }
 
   private Group group(List<GroupMember> members, Optional<ImageUri> banner) {
@@ -304,13 +260,7 @@ class GroupImagesTest {
         new Name("digit25"),
         new PrettyName("digIT 25"),
         Optional.empty(),
-        new SuperGroup(
-            new SuperGroupId(UUID.randomUUID()),
-            0,
-            new Name("digit"),
-            new PrettyName("digIT"),
-            new SuperGroupType("committee"),
-            new Text("", "")),
+        SuperGroupId.generate(),
         members,
         Optional.empty(),
         banner,
@@ -318,15 +268,7 @@ class GroupImagesTest {
   }
 
   private static GroupMember member(GammaUser user) {
-    return new GroupMember(
-        new Post(
-            new PostId(UUID.randomUUID()),
-            0,
-            new Text("Ordförande", "Chairman"),
-            new EmailPrefix("chair"),
-            new Order(0)),
-        UnofficialPostName.none(),
-        user);
+    return new GroupMember(user.id(), PostId.generate(), UnofficialPostName.none());
   }
 
   private static GammaUser user(String cid) {

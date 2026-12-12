@@ -3,6 +3,8 @@ import { createConnectQueryKey, useMutation, useSuspenseQuery } from "@connectrp
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Page } from "@/components/page";
+import { PrivateEmail } from "@/components/private-fields";
+import { ConfirmButton } from "@/components/confirm-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -12,20 +14,18 @@ import {
   type ClientDetails,
 } from "@/gen/gamma/web/v1/clients_pb";
 import { SearchPersonSchema, SearchService, type SearchPerson } from "@/gen/gamma/web/v1/search_pb";
-import { ActionButton } from "@/components/action-button";
 import type { ActionContext } from "@/lib/busy";
 import { BusyScope } from "@/lib/busy-scope";
 import { useSecretMutation } from "@/lib/secret-mutation";
 import { shownPage } from "@/lib/toast";
 import { ApiKeyDetailsCard } from "./api-key-details";
 import { AuthorityCard, AuthorityForm } from "./authorities";
-import { Copyable } from "./copyable";
+import { CopyableId } from "@/components/copyable";
 import { ClientCredentialsCard } from "./credentials";
 import { KeyValue, KeyValueList } from "./key-value";
 import { useKeepOnPage, useOneTimeCredentials } from "./one-time-credentials";
 import { forgetClientLists } from "./queries";
 
-/** A client with its credentials (once), details, api key, authorities and approvals. */
 export function ClientPage({ id }: { id: string }) {
   const { client } = useSuspenseQuery(ClientsService.method.getClient, { id }).data;
   const options = useSuspenseQuery(ClientsService.method.getClientFormOptions, {}).data;
@@ -48,8 +48,6 @@ export function ClientPage({ id }: { id: string }) {
       {credentials ? (
         <ClientCredentialsCard key={credentials.clientSecret} credentials={credentials} />
       ) : null}
-      {/* Resetting and deleting are done one at a time, until the new secret is shown or the
-      page has left. */}
       <BusyScope>
         <ClientDetailsCard client={client} onReset={setCredentials} />
       </BusyScope>
@@ -108,20 +106,11 @@ function ClientDetailsCard({
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  // The answer holds the new secret, which is shown once (see lib/secret-mutation.ts).
   const reset = useSecretMutation(ClientsService.method.resetClientSecret);
   const remove = useMutation(ClientsService.method.deleteClient);
-  // The old secret is revoked as the reset is made: the user stays until the new one is shown.
   const { keep, deliver } = useKeepOnPage();
 
   async function resetSecret({ shown }: ActionContext) {
-    if (
-      !window.confirm(
-        "Are you sure you want to reset the client secret? The old client secret will be immediately revoked.",
-      )
-    ) {
-      return;
-    }
     const page = shownPage();
     const { clientSecret } = await keep(reset, { id: client.id });
     deliver(shown(), onReset, {
@@ -133,7 +122,6 @@ function ClientDetailsCard({
   }
 
   async function deleteClient({ leadTo }: ActionContext) {
-    if (!window.confirm("Are you sure you want to delete this client?")) return;
     await remove.mutateAsync({ id: client.id });
     forgetClientLists(queryClient);
     await leadTo(() => navigate({ to: client.ownedByMe ? "/my-clients" : "/clients" }));
@@ -156,7 +144,7 @@ function ClientDetailsCard({
           <KeyValue name="Swedish description">{client.svDescription}</KeyValue>
           <KeyValue name="English description">{client.enDescription}</KeyValue>
           <KeyValue name="Client id">
-            <Copyable value={client.clientId} label="client id" />
+            <CopyableId value={client.clientId} label="client id" />
           </KeyValue>
           <KeyValue name="Redirect">
             <span className="font-mono text-[0.8125rem]">{client.redirectUrl}</span>
@@ -185,9 +173,7 @@ function ClientDetailsCard({
                   <span aria-hidden className="text-muted-foreground">
                     {" · "}
                   </span>
-                  <a className="link" href={client.owner.mailto}>
-                    {client.owner.email}
-                  </a>
+                  <PrivateEmail email={client.owner.email} mailto={client.owner.mailto} />
                 </>
               ) : null}
             </KeyValue>
@@ -195,21 +181,27 @@ function ClientDetailsCard({
         </KeyValueList>
       </CardContent>
       <CardFooter>
-        <ActionButton variant="destructive" action={resetSecret}>
+        <ConfirmButton
+          title={<>Reset the client secret for {client.prettyName}?</>}
+          description="The current client secret stops working immediately. Copy the replacement before leaving this page and update any application that uses it."
+          confirm="Generate new client secret"
+          action={resetSecret}
+        >
           Reset client secret
-        </ActionButton>
-        <ActionButton variant="destructive" action={deleteClient}>
+        </ConfirmButton>
+        <ConfirmButton
+          title={<>Delete client {client.prettyName}?</>}
+          description="Applications using this client will no longer be able to sign in through Gamma. This cannot be undone."
+          confirm="Delete client"
+          action={deleteClient}
+        >
           Delete
-        </ActionButton>
+        </ConfirmButton>
       </CardFooter>
     </Card>
   );
 }
 
-/**
- * Everyone the user picker can choose from: the people the user can see, and the people who
- * already have an authority, so that their rows show who they are.
- */
 function withAuthorityUsers(people: SearchPerson[], client: ClientDetails): SearchPerson[] {
   const known = new Set(people.map((person) => person.id));
   const extra: SearchPerson[] = [];

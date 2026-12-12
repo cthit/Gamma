@@ -4,9 +4,6 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { restrictedBut } from "./eslint.config.js";
 
-// The rules that only lint holds, run on code that breaks them, so that a rule that stops seeing
-// what it is for fails here rather than lets it through.
-
 const linter = new Linter();
 const config = [
   {
@@ -16,7 +13,6 @@ const config = [
   },
 ];
 
-/** What lint refuses in `code`, in a file of the app. */
 function refused(code) {
   return linter
     .verify(code, config, { filename: "src/routes/example.tsx" })
@@ -30,8 +26,6 @@ test("a method that holds a secret is refused outside the secret helpers", () =>
   assert.match(refused("useMutation(ClientsService.method.resetClientSecret);").join(), secret);
   assert.deepEqual(refused("useSecretMutation(ClientsService.method.resetClientSecret);"), []);
   assert.deepEqual(refused("useMutation(ClientsService.method.deleteClient);"), []);
-  // loadStep keeps nothing, so a page would get what it loaded from its loader, which the router
-  // keeps: a page that loads a secret loads it with loadSecretStep.
   assert.match(
     refused("loadStep(q, load, RegistrationService.method.getEmailConfirmation, {});").join(),
     secret,
@@ -79,4 +73,57 @@ test("the loader of a secret route returns nothing, which the router would keep"
     [],
   );
   assert.deepEqual(refused("createFileRoute('/x')({ loader: async () => { return a; } });"), []);
+});
+
+test("addresses and credentials stay behind the shared reveal controls", () => {
+  for (const code of ['<input type="email" />', '<Input type="password" />']) {
+    assert.match(refused(code).join(), /EmailInput or PasswordInput/);
+  }
+  for (const code of [
+    "<span>{user.email}</span>",
+    "<>{email}</>",
+    "<div>{owner.emailAddress}</div>",
+    "<button aria-label={`Remove ${email}`} />",
+    "<span title={client.ownerEmail} />",
+  ]) {
+    assert.match(refused(code).join(), /PrivateEmail/);
+  }
+  for (const code of [
+    '<EmailInput type="email" />',
+    "<PasswordInput />",
+    "<PrivateEmail email={account.email} />",
+    "<Field error={errors.email} />",
+  ]) {
+    assert.deepEqual(refused(code), []);
+  }
+});
+
+test("sign-in codes and credentials stay hidden until requested", () => {
+  for (const code of [
+    '<Input name="code" />',
+    '<textarea name="recoveryKey" />',
+    "<QrCode code={setup.qrCode} />",
+    "<CopyableId value={client.clientSecret} />",
+    "<code>{setup.secret}</code>",
+    "<p>{recoveryKey}</p>",
+    "<span title={client.secret} />",
+    "<CopyButton value={credentials.token} />",
+    "<div>{credentials.token}</div>",
+  ]) {
+    assert.match(refused(code).join(), /OneTimeCodeInput|AuthenticatorQrCode|PrivateCode/);
+  }
+  for (const code of [
+    '<PrivateCode label="API key" value={credentials.token} />',
+    "<AuthenticatorQrCode code={setup.qrCode} />",
+    "<CopyableId value={account.id} />",
+    '<input type="hidden" name="token" value={token} />',
+  ]) {
+    assert.deepEqual(refused(code), []);
+  }
+});
+
+test("destructive confirmations use an in-app dialog", () => {
+  assert.match(refused('window.confirm("Delete?")').join(), /ConfirmButton/);
+  assert.match(refused('confirm("Delete?")').join(), /ConfirmButton/);
+  assert.deepEqual(refused('<ConfirmButton title="Delete?" />'), []);
 });

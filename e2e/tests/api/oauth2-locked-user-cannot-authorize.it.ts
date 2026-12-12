@@ -1,3 +1,4 @@
+import { confirmAction } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import {
@@ -39,16 +40,18 @@ test("given a user with an approved client when an admin locks the user then the
     );
     await page.goto(`${gamma.url}/users`, { timeout: 30000 });
     await personWithText(page, "jhalpert").getByRole("link").first().click();
-    page.once("dialog", (dialog) => dialog.accept());
-    await articleByHeading(page, "User details")
-      .getByRole("button", { name: "Lock user", exact: true })
-      .click();
+    await confirmAction(
+      page,
+      articleByHeading(page, "User details").getByRole("button", {
+        name: "Lock user",
+        exact: true,
+      }),
+      "Lock user",
+    );
     await expect(page.getByText("User locked")).toBeVisible({
       timeout: 10000,
     });
 
-    // The client is already approved, so without the lock this would redirect
-    // straight back to the client with a code.
     const authorizeUrl = new URL("/oauth2/authorize", gamma.url);
     authorizeUrl.search = new URLSearchParams({
       response_type: "code",

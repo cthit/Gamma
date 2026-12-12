@@ -1,6 +1,5 @@
 package it.chalmers.gamma.adapter.primary.rpc;
 
-/** The error codes of the Connect protocol, with the HTTP status that each is sent with. */
 public enum RpcCode {
   CANCELED("canceled", 499),
   UNKNOWN("unknown", 500),

@@ -5,7 +5,6 @@
 
   outputs = { self, nixpkgs }:
     let
-      # Change these values to update the whole stack
       javaVersion = 25;
       nodeVersion = 26;
       pnpmVersion = 11;

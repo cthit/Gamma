@@ -1,15 +1,15 @@
+import { Fingerprint, KeyRound, UserRoundPlus, LoaderCircle, ArrowRight } from "lucide-react";
 import { createFileRoute } from "@tanstack/react-router";
+import { EmailInput, PasswordInput } from "@/components/private-fields";
 import { useSearchFlags } from "@/components/signin/search";
 import { useState } from "react";
 import { Callout, SignInCard } from "@/components/sign-in-card";
 import { Divider, FooterLinks } from "@/components/signin/parts";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Field, FieldError, NativeForm } from "@/lib/forms";
 import { describePasskeyError, passkeysSupported, signInWithPasskey } from "@/lib/passkeys";
 import { loadNextPage } from "@/lib/rpc";
 
-/** Each message is a query parameter that Gamma redirects here with. */
 const messages = {
   error: {
     tone: "danger",
@@ -47,7 +47,6 @@ export const Route = createFileRoute("/_standalone/login/")({
 });
 
 function Login() {
-  // Gamma adds flags without values, such as ?error. Only their presence matters.
   const flags = useSearchFlags(flagNames);
   const [passkeyError, setPasskeyError] = useState<string>();
   const [signingIn, setSigningIn] = useState(false);
@@ -64,7 +63,6 @@ function Login() {
       setSigningIn(false);
       return;
     }
-    // Signed in: the sign-in stays done, whether the next page opens or not.
     await loadNextPage(next);
   }
 
@@ -72,45 +70,54 @@ function Login() {
 
   return (
     <SignInCard
+      login
       footer={
-        <>
-          {shown.length > 0 ? (
-            <div role="status" className="flex flex-col gap-2">
-              {shown.map((flag) => (
-                <Callout key={flag} tone={messages[flag].tone}>
-                  {messages[flag].text}
-                </Callout>
-              ))}
-            </div>
-          ) : (
-            <div role="status" />
-          )}
-          <FooterLinks>
-            <a className="link" href="/activate-cid">
-              Register
-            </a>
-            <a className="link" href="/forgot-password">
-              Forgot password
-            </a>
-            <a className="link" href="/login/recovery">
-              Use a recovery key
-            </a>
-          </FooterLinks>
-        </>
+        <FooterLinks className="gap-x-3">
+          <a
+            className="inline-flex items-center gap-1.5 text-primary-text hover:underline"
+            href="/activate-cid"
+          >
+            <UserRoundPlus aria-hidden className="size-4" />
+            Register
+          </a>
+          <a
+            className="inline-flex items-center gap-1.5 text-primary-text hover:underline"
+            href="/login/recovery"
+          >
+            <KeyRound aria-hidden className="size-4" />
+            Use a recovery key
+          </a>
+        </FooterLinks>
       }
     >
+      {shown.length > 0 ? (
+        <div role="status" className="flex flex-col gap-2">
+          {shown.map((flag) => (
+            <Callout key={flag} tone={messages[flag].tone}>
+              {messages[flag].text}
+            </Callout>
+          ))}
+        </div>
+      ) : null}
       {flags.includes("authorizing") ? (
         <p>Before deciding on authorizing the client, please verify your identity</p>
       ) : null}
       <div className="flex flex-col gap-2">
         <Button
           className="w-full"
+          size="lg"
+          aria-busy={signingIn}
           disabled={!supported || signingIn}
           onClick={() => {
             void passkey();
           }}
           aria-describedby={passkeyError || !supported ? "passkey-sign-in-error" : undefined}
         >
+          {signingIn ? (
+            <LoaderCircle aria-hidden className="animate-spin" />
+          ) : (
+            <Fingerprint aria-hidden className="size-5" />
+          )}{" "}
           Sign in with a passkey
         </Button>
         {passkeyError || !supported ? (
@@ -124,15 +131,27 @@ function Login() {
       <Divider>or with your password</Divider>
       <NativeForm action="/login" className="flex flex-col gap-4">
         <Field label="Cid or email">
-          {(control) => <Input {...control} name="username" type="text" autoComplete="username" />}
-        </Field>
-        <Field label="Password">
           {(control) => (
-            <Input {...control} name="password" type="password" autoComplete="current-password" />
+            <EmailInput {...control} name="username" type="text" autoComplete="username" />
           )}
         </Field>
-        <Button type="submit" variant="secondary" className="w-full">
-          Login
+        <Field
+          label="Password"
+          aside={
+            <a
+              className="inline-flex min-h-6 items-center text-meta font-medium text-primary-text hover:underline"
+              href="/forgot-password"
+            >
+              Forgot password
+            </a>
+          }
+        >
+          {(control) => (
+            <PasswordInput {...control} name="password" autoComplete="current-password" />
+          )}
+        </Field>
+        <Button type="submit" variant="secondary" className="w-full" size="lg">
+          Login <ArrowRight aria-hidden />
         </Button>
       </NativeForm>
     </SignInCard>

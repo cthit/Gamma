@@ -1,3 +1,7 @@
+import { GroupName } from "@/components/groups/group-name";
+import { fadedImage } from "@/components/groups/yearbook";
+import { ConfirmButton } from "@/components/confirm-button";
+import { GroupAvatar, PersonAvatar } from "@/components/directory-images";
 import { Code } from "@connectrpc/connect";
 import { useMutation, useSuspenseQuery } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
@@ -10,7 +14,6 @@ import { KeyValue, KeyValueRow } from "@/components/people/key-value";
 import { PostFields } from "@/components/people/post-fields";
 import { postValues } from "@/components/people/post-values";
 import { queryKey, refreshPeople } from "@/components/people/queries";
-import { ActionButton } from "@/components/action-button";
 import { Button } from "@/components/ui/button";
 import type { ActionContext } from "@/lib/busy";
 import { BusyScope } from "@/lib/busy-scope";
@@ -18,11 +21,9 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { PostService, type GetPostResponse } from "@/gen/gamma/web/v1/people_pb";
 import { failuresShownInPlaceButStale } from "@/lib/failures";
 import { FieldError } from "@/lib/forms";
-import { groupAvatarUrl, userAvatarUrl } from "@/lib/images";
 import { errorMessage, fieldErrors, hasCode } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 import { useSession } from "@/lib/session";
-import { cn } from "@/lib/utils";
 import { RouteError } from "@/components/route-error";
 
 export const Route = createFileRoute("/_app/posts/$id")({
@@ -86,11 +87,7 @@ function PostDetailsCard({ post, onEdit }: { post: GetPostResponse; onEdit: () =
   const remove = useMutation(PostService.method.deletePost);
 
   async function deletePost({ leadTo }: ActionContext) {
-    if (!window.confirm("Are you sure you want to delete this post?")) {
-      return;
-    }
     await remove.mutateAsync({ id: post.id });
-    // The posts page loads the posts again, without this one, before it shows.
     queryClient.removeQueries({ queryKey: queryKey(PostService.method.listPosts) });
     await leadTo(() => navigate({ to: "/posts" }));
     queryClient.removeQueries({
@@ -100,7 +97,6 @@ function PostDetailsCard({ post, onEdit }: { post: GetPostResponse; onEdit: () =
   }
 
   return (
-    // Delete and Edit are done one at a time, and are disabled until the page has left.
     <BusyScope>
       <Card>
         <CardHeader>
@@ -119,9 +115,14 @@ function PostDetailsCard({ post, onEdit }: { post: GetPostResponse; onEdit: () =
           <Button variant="secondary" onClick={onEdit}>
             Edit post
           </Button>
-          <ActionButton variant="destructive" action={deletePost}>
+          <ConfirmButton
+            title={<>Delete post {post.enName}?</>}
+            description="This removes the post from Gamma. A post assigned to a group member cannot be deleted."
+            confirm="Delete post"
+            action={deletePost}
+          >
             Delete
-          </ActionButton>
+          </ConfirmButton>
         </CardFooter>
       </Card>
     </BusyScope>
@@ -130,12 +131,8 @@ function PostDetailsCard({ post, onEdit }: { post: GetPostResponse; onEdit: () =
 
 function EditPostCard({ post, onDone }: { post: GetPostResponse; onDone: () => void }) {
   const queryClient = useQueryClient();
-  // The version the form was loaded with, like its fields: saving fails if someone else saved
-  // meanwhile, also when a refetch has shown their change in the page around the form.
   const [version] = useState(post.version);
 
-  // A save refused for someone else's change is told in a message wherever the admin is when Gamma
-  // answers, with Reload while this page is shown. Other errors are shown in the form.
   const update = useMutation(PostService.method.updatePost, {
     meta: failuresShownInPlaceButStale,
   });
@@ -189,43 +186,40 @@ function Holders({ post }: { post: GetPostResponse }) {
       {post.holders.map((row) => (
         <li
           key={row.superGroupId}
-          className="grid grid-cols-1 items-center gap-3 px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:gap-5"
+          className="grid grid-cols-1 items-center gap-2 px-3 py-3 sm:px-4 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:gap-5"
         >
           <Link
             to="/super-groups/$id"
             params={{ id: row.superGroupId }}
             className="flex min-w-0 items-center gap-3 text-heading break-words hover:text-primary-text hover:underline"
           >
-            <img
-              src={groupAvatarUrl(row.latestGroupId, row.latestGroupAvatarVersion)}
-              alt=""
-              width={40}
-              height={40}
-              className={cn(
-                "size-10 shrink-0 rounded-full border bg-muted object-cover",
-                row.alumni && "grayscale-85 sepia-30",
-              )}
+            <GroupAvatar
+              groupId={row.latestGroupId}
+              avatarVersion={row.latestGroupAvatarVersion}
+              size={40}
+              lazy
+              className={row.alumni ? fadedImage : ""}
             />
-            <span>{row.superGroupName}</span>
+            <GroupName name={row.superGroupName} />
           </Link>
-          <ul className="flex flex-wrap gap-x-6 gap-y-3">
+          <ul className="flex flex-wrap gap-x-4 gap-y-2">
             {row.holders.map((holder) => (
               <li
                 key={`${holder.groupId}-${holder.userId}`}
-                className="grid grid-cols-[2.5rem_auto] grid-rows-2 items-center gap-x-3"
+                className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-2 wrap-break-word"
               >
-                <img
-                  src={userAvatarUrl(holder.userId)}
-                  alt=""
-                  width={40}
-                  height={40}
-                  loading="lazy"
-                  className="row-span-2 size-10 rounded-full bg-muted object-cover"
+                <PersonAvatar
+                  id={holder.userId}
+                  version={holder.avatarVersion}
+                  name={holder.nick}
+                  size={40}
+                  lazy
+                  className="row-span-2"
                 />
                 <Link
                   to="/users/$id"
                   params={{ id: holder.userId }}
-                  className="inline-flex min-h-6 items-center justify-self-start font-semibold hover:text-primary-text hover:underline"
+                  className="inline-flex max-w-full min-h-6 items-center justify-self-start font-semibold hover:text-primary-text hover:underline"
                 >
                   {holder.nick}
                 </Link>
@@ -233,9 +227,9 @@ function Holders({ post }: { post: GetPostResponse }) {
                   to="/super-groups/$id"
                   params={{ id: row.superGroupId }}
                   hash={`g-${holder.groupId}`}
-                  className="inline-flex min-h-6 items-center justify-self-start text-meta text-muted-foreground tabular-nums hover:text-foreground hover:underline"
+                  className="inline-flex max-w-full min-h-6 items-center justify-self-start text-meta text-muted-foreground tabular-nums hover:text-foreground hover:underline"
                 >
-                  {holder.groupLabel}
+                  <GroupName name={holder.groupLabel} />
                 </Link>
               </li>
             ))}

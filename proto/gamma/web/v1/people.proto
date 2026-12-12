@@ -5,41 +5,30 @@ package gamma.web.v1;
 option java_multiple_files = true;
 option java_package = "it.chalmers.gamma.rpc.v1";
 
-// The people page, a person's page, and what admins do with accounts.
 service PeopleService {
-  // Everyone, with the groups they are in now.
   rpc ListPeople(ListPeopleRequest) returns (ListPeopleResponse);
-  // A person's page: who they are, every group they have been in and who they were in them with.
   rpc GetPerson(GetPersonRequest) returns (GetPersonResponse);
-  // Admins: the account of a person and how they sign in.
   rpc GetUserAccount(GetUserAccountRequest) returns (GetUserAccountResponse);
-  // Admins: what the edit user form starts with.
   rpc GetUserForEdit(GetUserForEditRequest) returns (GetUserForEditResponse);
   rpc CreateUser(CreateUserRequest) returns (CreateUserResponse);
   rpc UpdateUser(UpdateUserRequest) returns (UpdateUserResponse);
-  // Locked users can't sign in and are signed out of their sessions.
   rpc SetUserLocked(SetUserLockedRequest) returns (SetUserLockedResponse);
   rpc DeleteUser(DeleteUserRequest) returns (DeleteUserResponse);
-  // Revokes the user's credentials and sessions and creates a single-use recovery link.
   rpc ResetSignIn(ResetSignInRequest) returns (ResetSignInResponse);
 }
 
-// The posts people can hold in a group.
 service PostService {
   rpc ListPosts(ListPostsRequest) returns (ListPostsResponse);
-  // A post and everyone who has held it.
   rpc GetPost(GetPostRequest) returns (GetPostResponse);
   rpc CreatePost(CreatePostRequest) returns (CreatePostResponse);
   rpc UpdatePost(UpdatePostRequest) returns (UpdatePostResponse);
   rpc DeletePost(DeletePostRequest) returns (DeletePostResponse);
-  // Orders the posts as listed.
   rpc SetPostOrder(SetPostOrderRequest) returns (SetPostOrderResponse);
 }
 
 message ListPeopleRequest {}
 
 message ListPeopleResponse {
-  // By nick.
   repeated ListedPerson people = 1;
 }
 
@@ -49,8 +38,8 @@ message ListedPerson {
   string first_name = 3;
   string last_name = 4;
   string cid = 5;
-  // The super groups whose current group they are in, by name. Alumni are left out.
   repeated PersonSuperGroup current_super_groups = 6;
+  string avatar_version = 7;
 }
 
 message PersonSuperGroup {
@@ -69,15 +58,12 @@ message GetPersonResponse {
   string last_name = 4;
   string cid = 5;
   string avatar_version = 6;
-  // Newest first.
   repeated PersonMembership memberships = 7;
-  // Everyone they have been in a group with, with the newest such group.
   repeated PersonMate mates = 8;
 }
 
 message PersonMembership {
   string group_id = 1;
-  // The full name, such as "digIT 2025".
   string group_name = 2;
   string group_banner_version = 3;
   string super_group_id = 4;
@@ -93,6 +79,9 @@ message PersonMate {
   string group_id = 3;
   string group_name = 4;
   string super_group_id = 5;
+  string avatar_version = 6;
+  string first_name = 7;
+  string last_name = 8;
 }
 
 message GetUserAccountRequest {
@@ -101,14 +90,12 @@ message GetUserAccountRequest {
 
 message GetUserAccountResponse {
   string id = 1;
-  // First name, 'nick' and last name.
   string name = 2;
   string cid = 3;
   int32 acceptance_year = 4;
   string email = 5;
   bool gdpr_trained = 6;
   bool locked = 7;
-  // The account is the signed in admin's own.
   bool self = 8;
   AccountSignInMethods sign_in_methods = 9;
 }
@@ -119,7 +106,6 @@ message AccountSignInMethods {
   bool authenticator_app = 3;
   bool recovery_key = 4;
   bool email_recovery = 5;
-  // Admins can never recover by email.
   bool admin = 6;
 }
 
@@ -133,7 +119,6 @@ message GetUserForEditResponse {
   string last_name = 3;
   string email = 4;
   int32 acceptance_year = 5;
-  // "SV" or "EN".
   string language = 6;
 }
 
@@ -145,7 +130,6 @@ message CreateUserRequest {
   string email = 5;
   string password = 6 [debug_redact = true];
   int32 acceptance_year = 7;
-  // "SV" or "EN".
   string language = 8;
 }
 
@@ -160,7 +144,6 @@ message UpdateUserRequest {
   string last_name = 4;
   string email = 5;
   int32 acceptance_year = 6;
-  // "SV" or "EN".
   string language = 7;
 }
 
@@ -184,14 +167,12 @@ message ResetSignInRequest {
 }
 
 message ResetSignInResponse {
-  // Single-use, valid for 15 minutes. Anyone with it can recover the account.
   string recovery_link = 1 [debug_redact = true];
 }
 
 message ListPostsRequest {}
 
 message ListPostsResponse {
-  // In order.
   repeated ListedPost posts = 1;
 }
 
@@ -210,10 +191,8 @@ message GetPostResponse {
   string id = 1;
   string sv_name = 2;
   string en_name = 3;
-  // Only for admins, like the rest of the post's details.
   string email_prefix = 4;
   int32 version = 5;
-  // By super group, the one that had the post most recently first.
   repeated PostHolderGroup holders = 6;
 }
 
@@ -221,10 +200,8 @@ message PostHolderGroup {
   string super_group_id = 1;
   string super_group_name = 2;
   bool alumni = 3;
-  // The super group's newest group, whose avatar stands for the super group.
   string latest_group_id = 4;
   string latest_group_avatar_version = 5;
-  // Newest first.
   repeated PostHolder holders = 6;
 }
 
@@ -232,8 +209,8 @@ message PostHolder {
   string user_id = 1;
   string nick = 2;
   string group_id = 3;
-  // The group's years, such as "2025", or its name when it has none.
   string group_label = 4;
+  string avatar_version = 5;
 }
 
 message CreatePostRequest {
@@ -263,7 +240,6 @@ message DeletePostRequest {
 message DeletePostResponse {}
 
 message SetPostOrderRequest {
-  // Every post, in the new order.
   repeated string ids = 1;
 }
 

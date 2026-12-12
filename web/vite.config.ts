@@ -10,32 +10,10 @@ import { defineConfig, type Plugin } from "vite";
 
 const backend = process.env["GAMMA_URL"] ?? "http://localhost:8081";
 
-/** Paths that are the frontend's own files, which Vite serves. Everything else is Gamma's. */
 const viteFiles = /^\/(@|src\/|node_modules\/|assets\/|img\/|fonts\/)/;
 
-/**
- * Marks Gamma's answers that are its page of the web interface (SpaShell.SHELL_HEADER), with the
- * value "page".
- */
 const shellHeader = "x-gamma-shell";
 
-/**
- * Page loads (GETs that accept HTML, other than the frontend's own files) go to Gamma, like in
- * production, so that everything Gamma does for a page load happens in development too: the web
- * security filter chain decides who may open the page and sends the browser to sign-in steps, and
- * the page controllers do what they do before a page is shown, such as mailing the email code.
- *
- * Gamma's answer comes back as it is, unless it is Gamma's page of the web interface, which only
- * SpaShell answers with and marks with its header set to "page". That page is Vite's index.html
- * instead, with hot reloading, with Gamma's status and headers, and the error meta tags of an error
- * page. The Content Security Policy is left out, as Vite's hot reloading runs inline scripts.
- * Anything else, such as Spring Security's own pages and the controllers' redirects, comes back
- * untouched.
- *
- * Only paths go to Gamma, to the protocol, host and port of GAMMA_URL: a request target that isn't
- * a path, such as `//example.com/` or `http://example.com/`, is refused, so that no request can
- * send the browser's headers and cookies anywhere else.
- */
 function gammaPageLoads(): Plugin {
   return {
     name: "gamma-page-loads",
@@ -44,7 +22,6 @@ function gammaPageLoads(): Plugin {
       const send = target.protocol === "https:" ? httpsRequest : httpRequest;
       server.middlewares.use((request, response, next) => {
         const path = request.url ?? "";
-        // Origin form only: a path, and not one that a URL would read as another host.
         if (!path.startsWith("/") || path.startsWith("//")) {
           response.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
           response.end("Bad request");
@@ -56,7 +33,6 @@ function gammaPageLoads(): Plugin {
           return;
         }
         const headers = { ...request.headers };
-        // Uncompressed, so that Gamma's page can be read.
         delete headers["accept-encoding"];
         let forwarded: ClientRequest;
         try {
@@ -84,7 +60,6 @@ function gammaPageLoads(): Plugin {
                   const page = Buffer.concat(chunks).toString("utf8");
                   const errorTags = page.match(/<meta name="gamma-error-[^>]*>/g) ?? [];
                   const index = await readFile(new URL("./index.html", import.meta.url), "utf8");
-                  // A function, so that `$&` and the like in the tags are not replacement patterns.
                   const html = (await server.transformIndexHtml(path, index)).replace(
                     "</head>",
                     () => `${errorTags.join("")}</head>`,
@@ -100,7 +75,6 @@ function gammaPageLoads(): Plugin {
             },
           );
         } catch {
-          // Such as a path with characters that may not be sent unescaped.
           response.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
           response.end("Bad request");
           return;
@@ -123,7 +97,6 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
-      // It injects <style> elements, which the Content Security Policy blocks (see the file).
       {
         find: /^react-remove-scroll$/,
         replacement: fileURLToPath(new URL("./src/lib/remove-scroll.tsx", import.meta.url)),
@@ -131,14 +104,11 @@ export default defineConfig({
     ],
   },
   build: {
-    // Gamma serves the build from its classpath (see app/build.gradle).
     outDir: "dist",
     emptyOutDir: true,
     assetsInlineLimit: 0,
     rolldownOptions: {
       output: {
-        // The libraries change less often than Gamma's own code, so browsers keep them cached
-        // across releases. Every page needs them, so they load together with the entry chunk.
         codeSplitting: {
           groups: [
             { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
@@ -155,8 +125,6 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      // Everything else but the frontend's own files goes to Gamma as it is: calls, forms, images
-      // and the sign-in endpoints. Page loads are forwarded by gammaPageLoads above.
       "^/(?!@|src/|node_modules/|assets/|img/|fonts/).*": {
         target: backend,
         changeOrigin: false,

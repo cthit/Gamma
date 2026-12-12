@@ -1,3 +1,5 @@
+import { directoryLinks, accountLinks, adminLinks } from "@/components/navigation";
+import type { LucideIcon } from "lucide-react";
 import type { SearchGroup } from "@/gen/gamma/web/v1/search_pb";
 import { fold, type SearchIndex } from "@/lib/search-index";
 
@@ -12,53 +14,29 @@ export const SECTIONS: { type: ItemType; label: string }[] = [
 ];
 
 export type Thumb =
-  | { kind: "avatar"; src: string }
-  | { kind: "patch"; src: string; old: boolean }
-  | { kind: "banner"; src: string; old: boolean }
-  | { kind: "icon"; text: string };
+  | { kind: "avatar"; id: string; version: string; name: string }
+  | { kind: "patch" | "banner"; id: string; version: string; old: boolean }
+  | { kind: "icon"; text: string }
+  | { kind: "page"; icon: LucideIcon };
 
 export interface SearchItem {
-  /** Unique, and kept in the recent searches. */
   key: string;
   type: ItemType;
   path: string;
   title: string;
   sub: string;
-  /** What the item is found by. */
   keys: string[];
   thumb: Thumb;
-  /** A single group of a super group with several, which only wins when years are typed. */
   group?: boolean;
 }
 
 const PAGES: [string, string, string[]][] = [
-  ["Home", "/", ["start", "me", "my page", "profile"]],
-  ["Groups", "/groups", ["committees", "super groups", "board", "societies"]],
-  ["People", "/users", ["users", "directory", "members"]],
-  ["Your accepted clients", "/me/accepted-clients", ["apps", "oauth", "signed in"]],
-  ["Your clients", "/my-clients", ["apps", "developer", "oauth"]],
   ["Make a client", "/my-clients/create", ["new client", "oauth", "developer"]],
-  [
-    "Sign in and security",
-    "/me/security",
-    ["password", "passkey", "two factor", "2fa", "authenticator", "recovery key"],
-  ],
   ["User agreement", "/user-agreement", ["terms", "gdpr"]],
   ["Delete your account", "/delete-your-account", ["remove", "gdpr"]],
 ];
 
 const ADMIN: [string, string, string[]][] = [
-  ["Posts", "/posts", ["roles", "titles"]],
-  ["Types", "/types", ["super group types"]],
-  ["Official clients", "/clients", ["oauth", "apps"]],
-  ["User clients", "/user-clients", ["oauth", "apps"]],
-  ["Api keys", "/api-keys", ["token", "api"]],
-  ["Activation codes", "/activation-codes", ["register", "signup"]],
-  ["Admins", "/admins", ["administrators"]],
-  ["Gdpr trained", "/gdpr", ["gdpr"]],
-  ["Data deletion", "/data-deletion", ["gdpr", "delete", "requests"]],
-  ["Allow lists", "/allow-list", ["cid", "register"]],
-  ["Throttling", "/throttling", ["rate limit", "blocked"]],
   ["Create user", "/users/create", ["new user", "account"]],
   ["New super group", "/super-groups/create", ["create super group", "committee"]],
   ["New group", "/groups/create", ["create group", "new year"]],
@@ -67,13 +45,11 @@ const ADMIN: [string, string, string[]][] = [
   ["New api key", "/api-keys/create", ["token", "create api key"]],
 ];
 
-/** The pages shown before anything is typed. */
 export const QUICK = ["page:/", "page:/users", "page:/groups", "page:/me/security"];
 
 const enc = encodeURIComponent;
 const yy = (year: number) => String(year % 100).padStart(2, "0");
 
-/** A group is found by its name and its years however they are typed: "2023", "23", "23/24". */
 function groupKeys(group: SearchGroup): string[] {
   const keys = [group.name, group.baseName];
   for (const year of [group.yearStart, group.yearEnd]) {
@@ -95,7 +71,6 @@ export function buildItems(index: SearchIndex): SearchItem[] {
   const lineup = (group: SearchGroup) =>
     [...new Set(group.members.map((m) => people.get(m.userId)?.nick).filter(Boolean))].join(", ");
 
-  // What people do now: their posts in the newest group of each super group that isn't alumni.
   const now = new Map<string, string[]>();
   for (const superGroup of index.superGroups) {
     const latest = superGroup.groups[0];
@@ -116,7 +91,7 @@ export function buildItems(index: SearchIndex): SearchItem[] {
       title: name,
       sub: [person.nick, person.cid, ...(now.get(person.id) ?? [])].join(" · "),
       keys: [name, person.firstName, person.lastName, person.nick, person.cid],
-      thumb: { kind: "avatar", src: `/images/user/avatar/${enc(person.id)}` },
+      thumb: { kind: "avatar", id: person.id, version: person.avatarVersion, name },
     });
   }
   for (const superGroup of index.superGroups) {
@@ -129,7 +104,6 @@ export function buildItems(index: SearchIndex): SearchItem[] {
       path: `/super-groups/${enc(superGroup.id)}`,
       title: superGroup.name,
       sub: latest ? lineup(latest) : superGroup.typeLabel,
-      // A super group with one group stands in for it, so that group's names and members find it.
       keys: [
         superGroup.name,
         superGroup.typeLabel,
@@ -141,7 +115,8 @@ export function buildItems(index: SearchIndex): SearchItem[] {
       thumb: latest
         ? {
             kind: "patch",
-            src: `/images/group/avatar/${enc(latest.id)}?v=${enc(latest.avatarVersion)}`,
+            id: latest.id,
+            version: latest.avatarVersion,
             old,
           }
         : { kind: "icon", text: "#" },
@@ -161,7 +136,8 @@ export function buildItems(index: SearchIndex): SearchItem[] {
         ],
         thumb: {
           kind: "banner",
-          src: `/images/group/banner/${enc(group.id)}?v=${enc(group.bannerVersion)}`,
+          id: group.id,
+          version: group.bannerVersion,
           old,
         },
         group: true,
@@ -179,6 +155,9 @@ export function buildItems(index: SearchIndex): SearchItem[] {
       thumb: { kind: "icon", text: "+" },
     });
   }
+  for (const { label, to, aliases, icon } of [...directoryLinks, ...accountLinks]) {
+    items.push(page("pages", label, to, aliases, icon));
+  }
   for (const [title, path, keys] of PAGES) {
     items.push(page("pages", title, path, keys));
   }
@@ -190,6 +169,9 @@ export function buildItems(index: SearchIndex): SearchItem[] {
     });
   }
   if (index.admin) {
+    for (const { label, to, aliases, icon } of adminLinks) {
+      items.push(page("admin", label, to, aliases, icon));
+    }
     for (const [title, path, keys] of ADMIN) {
       items.push(page("admin", title, path, keys));
     }
@@ -208,7 +190,13 @@ export function buildItems(index: SearchIndex): SearchItem[] {
   return items;
 }
 
-function page(type: "pages" | "admin", title: string, path: string, keys: string[]): SearchItem {
+function page(
+  type: "pages" | "admin",
+  title: string,
+  path: string,
+  keys: string[],
+  icon?: LucideIcon,
+): SearchItem {
   return {
     key: `${type === "admin" ? "admin" : "page"}:${path}`,
     type,
@@ -216,16 +204,12 @@ function page(type: "pages" | "admin", title: string, path: string, keys: string
     title,
     sub: "",
     keys: [title, ...keys],
-    thumb: { kind: "icon", text: type === "admin" ? ">" : "/" },
+    thumb: icon ? { kind: "page", icon } : { kind: "icon", text: type === "admin" ? ">" : "/" },
   };
 }
 
 const WORD_START = /[\s\-_.'’@(/]/;
 
-/**
- * How well a typed word matches a text: best at the start of a word, then inside one, and (from
- * three letters) as letters in order close together. Null when it doesn't match.
- */
 function matchToken(token: string, text: string): number | null {
   const t = fold(text);
   const at = t.indexOf(token);
@@ -256,7 +240,6 @@ function matchToken(token: string, text: string): number | null {
   return 3 - (span - token.length) / token.length;
 }
 
-/** Every typed word must match one of the keys. A negative score means no match. */
 function score(query: string, item: SearchItem): number {
   const tokens = fold(query).split(/\s+/).filter(Boolean);
   let total = 0;
@@ -269,7 +252,6 @@ function score(query: string, item: SearchItem): number {
     if (best === null) return -1;
     total += best;
   }
-  // Several words that appear together, as in a full name, count extra.
   const phrase = tokens.join(" ");
   if (
     tokens.length > 1 &&
@@ -280,7 +262,6 @@ function score(query: string, item: SearchItem): number {
   ) {
     total += 6;
   }
-  // A name without years prefers the super group to each of its groups.
   if (item.group && !/\d/.test(query)) total -= 2;
   return total;
 }
@@ -291,7 +272,6 @@ export interface Section {
   items: SearchItem[];
 }
 
-/** The best matches of each type, the type with the best match first. */
 export function search(items: SearchItem[], query: string, perSection = 5): Section[] {
   const scored = items
     .map((item) => ({ item, score: score(query, item) }))

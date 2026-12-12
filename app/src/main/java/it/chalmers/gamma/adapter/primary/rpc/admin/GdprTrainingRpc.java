@@ -2,7 +2,7 @@ package it.chalmers.gamma.adapter.primary.rpc.admin;
 
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
 import it.chalmers.gamma.rpc.v1.GdprTrainingServiceRpc;
 import it.chalmers.gamma.rpc.v1.ListGdprTrainedRequest;
@@ -17,18 +17,18 @@ import org.springframework.stereotype.Component;
 public class GdprTrainingRpc implements GdprTrainingServiceRpc {
 
   private final UserGdprTrainingFacade gdprTrainingFacade;
-  private final UserFacade userFacade;
+  private final Yearbook yearbook;
 
-  public GdprTrainingRpc(UserGdprTrainingFacade gdprTrainingFacade, UserFacade userFacade) {
+  public GdprTrainingRpc(UserGdprTrainingFacade gdprTrainingFacade, Yearbook yearbook) {
     this.gdprTrainingFacade = gdprTrainingFacade;
-    this.userFacade = userFacade;
+    this.yearbook = yearbook;
   }
 
   @Override
   public ListGdprTrainedResponse listGdprTrained(ListGdprTrainedRequest request) {
     List<UUID> trained = this.gdprTrainingFacade.getGdprTrained();
     return ListGdprTrainedResponse.newBuilder()
-        .addAllUsers(AdminPageUsers.of(this.userFacade.getAll(), trained))
+        .addAllUsers(AdminPageUsers.of(this.yearbook.profiles(), trained))
         .build();
   }
 

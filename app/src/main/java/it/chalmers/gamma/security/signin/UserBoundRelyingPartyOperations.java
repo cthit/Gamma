@@ -11,7 +11,6 @@ import org.springframework.security.web.webauthn.management.RelyingPartyAuthenti
 import org.springframework.security.web.webauthn.management.UserCredentialRepository;
 import org.springframework.security.web.webauthn.management.Webauthn4JRelyingPartyOperations;
 
-/** Binds a discoverable assertion's user handle to the owner of the signing credential. */
 public class UserBoundRelyingPartyOperations extends Webauthn4JRelyingPartyOperations {
 
   private final UserCredentialRepository credentials;

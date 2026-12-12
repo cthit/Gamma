@@ -1,3 +1,5 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { GroupName } from "@/components/groups/group-name";
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
@@ -5,10 +7,11 @@ import {
   type ErrorComponentProps,
   Link,
   useNavigate,
+  useLocation,
 } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { ConfirmAction } from "@/components/groups/confirm";
+import { ConfirmButton } from "@/components/confirm-button";
 import { NotFoundOr } from "@/components/groups/not-found";
 import {
   groupsOverviewQuery,
@@ -20,14 +23,19 @@ import {
   SuperGroupFormFields,
   type SuperGroupFormState,
 } from "@/components/groups/super-group-form";
-import { isAlumni } from "@/components/groups/alumni";
-import { GroupAvatar, GroupBanner, MemberGrid } from "@/components/groups/yearbook";
+import { isAlumni, superGroupEdit } from "@/components/groups/alumni";
+import { GroupAvatar } from "@/components/directory-images";
+import { GroupBanner, MemberGrid } from "@/components/groups/yearbook";
 import { Page } from "@/components/page";
-import { Copyable } from "@/components/people/copyable";
+import { GroupTechnicalDetails } from "@/components/groups/technical-details";
 import { KeyValue, KeyValueRow } from "@/components/people/key-value";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { SuperGroupsService, type GetSuperGroupResponse } from "@/gen/gamma/web/v1/groups_pb";
+import {
+  SuperGroupsService,
+  type YearbookGroup,
+  type GetSuperGroupResponse,
+} from "@/gen/gamma/web/v1/groups_pb";
 import { fieldErrors } from "@/lib/rpc";
 import type { ActionContext } from "@/lib/busy";
 import { BusyScope } from "@/lib/busy-scope";
@@ -43,23 +51,53 @@ export const Route = createFileRoute("/_app/super-groups/$id")({
   errorComponent: SuperGroupError,
 });
 
-/** A super group's yearbook: every group, newest first, with its people. */
 function SuperGroupPage() {
   const { id } = Route.useParams();
   const { data } = useSuspenseQuery(superGroupQuery(id));
-  const { groups, admin } = data;
+  const filters = useLocation({ select: (location) => location.state.groupFilters });
+  const { admin } = data;
+  const terms = yearbookTerms(data);
   const superGroup = present(data.superGroup);
   const old = isAlumni(superGroup.type);
+  const related = data.alumniOf
+    ? [data.alumniOf]
+    : data.alumni.map((entry) => present(entry.superGroup));
 
   return (
     <Page
       width="narrow"
-      back={{ to: "/groups", label: "Groups" }}
-      title={superGroup.prettyName}
+      back={{ to: "/groups", label: "Groups", search: { ...filters } }}
+      title={<GroupName name={superGroup.prettyName} />}
       titleId="sg-name"
       description={
-        superGroup.enDescription ? (
-          <p className="max-w-prose">{superGroup.enDescription}</p>
+        superGroup.enDescription || related.length ? (
+          <>
+            {superGroup.enDescription ? (
+              <p className="max-w-prose">{superGroup.enDescription}</p>
+            ) : null}
+            {related.length > 0 ? (
+              <div className="flex flex-wrap items-baseline gap-x-1.5">
+                <span>
+                  {data.alumniOf
+                    ? "Alumni of"
+                    : related.length > 1
+                      ? "Alumni groups"
+                      : "Alumni group"}
+                </span>
+                {related.map((other) => (
+                  <Link
+                    key={other.id}
+                    to="/super-groups/$id"
+                    params={{ id: other.id }}
+                    state={{ groupFilters: filters ?? {} }}
+                    className="inline-flex min-h-6 max-w-full items-center font-semibold text-primary-text hover:underline"
+                  >
+                    <GroupName name={other.prettyName} />
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+          </>
         ) : undefined
       }
       actions={
@@ -75,34 +113,17 @@ function SuperGroupPage() {
     >
       {admin ? <AdminCard data={data} /> : null}
 
-      {groups.length > 1 ? (
-        <div className="sticky top-header z-10 -my-2 bg-background/95 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/85">
-          {/* One line that scrolls sideways on its own, so it never covers much of the page. */}
-          <nav aria-label="Groups" className="max-w-full overflow-x-auto">
-            <ul className="flex w-max gap-1 rounded-lg border bg-muted p-1">
-              {groups.map((group) => (
-                <li key={group.id}>
-                  <a
-                    href={`#g-${group.id}`}
-                    className="inline-flex h-10 items-center rounded-md px-3 text-sm font-medium text-muted-foreground tabular-nums transition-colors duration-150 hover:bg-card hover:text-foreground sm:h-8"
-                  >
-                    {group.yearsOrName}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        </div>
-      ) : null}
+      {terms.length > 1 ? <YearNavigation terms={terms} /> : null}
 
-      {groups.length > 0 ? (
+      {terms.length > 0 ? (
         <div className="flex flex-col">
-          {groups.map((group) => (
+          {terms.map(({ group, archive, label }) => (
             <section
               key={group.id}
               id={`g-${group.id}`}
               aria-label={group.prettyName}
-              className="flex scroll-mt-[calc(var(--spacing-header)+4.5rem)] flex-col gap-4 py-8 not-first:border-t first:pt-2"
+              tabIndex={-1}
+              className="flex scroll-mt-14 flex-col gap-2 py-4 not-first:border-t first:pt-0"
             >
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <GroupAvatar
@@ -111,15 +132,26 @@ function SuperGroupPage() {
                   size={40}
                   lazy
                 />
-                <h3 className="min-w-0 flex-1 text-heading break-words tabular-nums">
+                <h3 className="min-w-0 flex-1 text-heading wrap-break-word tabular-nums">
                   <Link
                     to="/groups/$id"
                     params={{ id: group.id }}
                     className="hover:text-primary-text hover:underline"
                   >
-                    {group.yearsOrName}
+                    <GroupName name={label} />
                   </Link>
                 </h3>
+                {archive && data.alumni.length > 1 ? (
+                  <Link
+                    to="/super-groups/$id"
+                    params={{ id: archive.id }}
+                    state={{ groupFilters: filters ?? {} }}
+                    className="inline-flex min-h-6 max-w-full items-center text-meta font-medium text-primary-text hover:underline"
+                  >
+                    <GroupName name={archive.prettyName} />
+                  </Link>
+                ) : null}
+                <MemberCount group={group} />
                 {admin ? (
                   <Button asChild variant="secondary" size="sm">
                     <Link to="/groups/$id" params={{ id: group.id }}>
@@ -128,7 +160,15 @@ function SuperGroupPage() {
                   </Button>
                 ) : null}
               </div>
-              <GroupBanner groupId={group.id} bannerVersion={group.bannerVersion} old={old} lazy />
+              {group.bannerVersion ? (
+                <GroupBanner
+                  groupId={group.id}
+                  bannerVersion={group.bannerVersion}
+                  old={old || !!archive}
+                  lazy
+                  className="h-20 sm:h-28"
+                />
+              ) : null}
               {group.members.length > 0 ? <MemberGrid members={group.members} /> : null}
             </section>
           ))}
@@ -140,7 +180,95 @@ function SuperGroupPage() {
   );
 }
 
-/** The super group's details, which only admins see, and where they edit or delete it. */
+function YearNavigation({ terms }: { terms: ReturnType<typeof yearbookTerms> }) {
+  const compact = terms.length > 5 || terms.some(({ label }) => label.length > 9);
+  return (
+    <nav
+      aria-label="Jump to year"
+      className="sticky top-header z-10 -my-2 flex min-w-0 bg-background/95 py-2 backdrop-blur"
+    >
+      {compact ? (
+        <NativeSelect
+          aria-label="Choose a year"
+          value=""
+          onChange={(event) => {
+            const target = document.getElementById(event.currentTarget.value);
+            if (!target) return;
+            window.location.hash = target.id;
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: "start" });
+          }}
+        >
+          <NativeSelectOption value="" disabled>
+            Jump to year
+          </NativeSelectOption>
+          {terms.map(({ group, label }) => (
+            <NativeSelectOption key={group.id} value={"g-" + group.id}>
+              {label}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      ) : (
+        <ul className="flex max-w-full gap-0.5 overflow-x-auto rounded-lg border bg-muted p-1">
+          {terms.map(({ group, label }) => (
+            <li key={group.id}>
+              <a
+                href={"#g-" + group.id}
+                className="inline-flex min-h-9 items-center rounded-md px-2.5 text-sm font-semibold text-primary-text tabular-nums transition-colors hover:bg-card hover:underline sm:min-h-8"
+              >
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </nav>
+  );
+}
+
+function yearbookTerms(data: GetSuperGroupResponse) {
+  const own = data.groups.map((group) => ({ group, archive: undefined }));
+  const linked = data.alumni.flatMap((entry) =>
+    entry.groups.map((group) => ({ group, archive: present(entry.superGroup) })),
+  );
+  const terms = [...own, ...linked];
+  terms.sort((a, b) => a.group.position - b.group.position);
+  const years = new Set<string>();
+  const repeated = new Set<string>();
+  for (const { group } of terms) {
+    const year = period(group);
+    if (years.has(year)) repeated.add(year);
+    years.add(year);
+  }
+  const occurrences = new Map<string, number>();
+  return terms.map((term) => {
+    const year = period(term.group);
+    const name =
+      repeated.has(year) && term.group.prettyName !== year
+        ? [year, term.group.prettyName].join(" · ")
+        : year;
+    const count = (occurrences.get(name) ?? 0) + 1;
+    occurrences.set(name, count);
+    return { ...term, label: count === 1 ? name : `${name} (${count})` };
+  });
+}
+
+function period(group: YearbookGroup) {
+  if (group.yearStart === undefined) return group.yearsOrName;
+  return group.yearEnd === undefined
+    ? String(group.yearStart)
+    : [group.yearStart, group.yearEnd].join("–");
+}
+
+function MemberCount({ group }: { group: YearbookGroup }) {
+  const count = new Set(group.members.map((member) => member.userId)).size;
+  return (
+    <span className="text-meta text-muted-foreground tabular-nums">
+      {count} {count === 1 ? "member" : "members"}
+    </span>
+  );
+}
+
 function AdminCard({ data }: { data: GetSuperGroupResponse }) {
   const [editing, setEditing] = useState(false);
   return editing ? (
@@ -170,13 +298,11 @@ function SuperGroupDetails({ data, onEdit }: { data: GetSuperGroupResponse; onEd
   async function deleteSuperGroup({ leadTo }: ActionContext) {
     await remove.mutateAsync({ id: superGroup.id });
     await invalidateGroups(queryClient, "none");
-    // The page navigated to opens complete. An error is left for it to load again and show.
     await queryClient.query(groupsOverviewQuery()).catch(() => undefined);
     await leadTo(() => navigate({ to: "/groups" }));
   }
 
   return (
-    // Delete and Edit are done one at a time, and are disabled until the page has left.
     <BusyScope>
       <Card>
         <CardHeader>
@@ -184,33 +310,35 @@ function SuperGroupDetails({ data, onEdit }: { data: GetSuperGroupResponse; onEd
         </CardHeader>
         <CardContent>
           <KeyValue>
-            <KeyValueRow name="Id">
-              <Copyable value={superGroup.id} label="super group id" />
-            </KeyValueRow>
             <KeyValueRow name="Name">{admin?.name}</KeyValueRow>
             <KeyValueRow name="Pretty name">{superGroup.prettyName}</KeyValueRow>
-            <KeyValueRow name="Swedish description">{admin?.svDescription}</KeyValueRow>
-            <KeyValueRow name="English description">{superGroup.enDescription}</KeyValueRow>
+            {admin?.svDescription.trim() ? (
+              <KeyValueRow name="Swedish description">{admin.svDescription}</KeyValueRow>
+            ) : null}
+            {superGroup.enDescription.trim() ? (
+              <KeyValueRow name="English description">{superGroup.enDescription}</KeyValueRow>
+            ) : null}
             <KeyValueRow name="Type">
               <Link to="/types/$type" params={{ type: superGroup.type }} className="link">
                 {superGroup.type}
               </Link>
             </KeyValueRow>
           </KeyValue>
+          <GroupTechnicalDetails value={superGroup.id} label="Super group ID" />
         </CardContent>
         <CardFooter>
           <Button variant="secondary" onClick={onEdit}>
             Edit
           </Button>
           {groups.length === 0 ? (
-            <ConfirmAction
+            <ConfirmButton
               title="Delete the super group?"
               description="Are you sure you want to delete this super group?"
-              action="Delete"
-              onConfirm={deleteSuperGroup}
+              confirm="Delete"
+              action={deleteSuperGroup}
             >
-              <Button variant="destructive">Delete</Button>
-            </ConfirmAction>
+              Delete
+            </ConfirmButton>
           ) : null}
         </CardFooter>
       </Card>
@@ -225,19 +353,24 @@ function EditSuperGroup({ data, onDone }: { data: GetSuperGroupResponse; onDone:
   const update = useMutation(SuperGroupsService.method.updateSuperGroup, {
     meta: fieldFailuresShownInPlace,
   });
-  // The version the form was loaded with: saving fails if someone else saved meanwhile.
   const [version] = useState(admin?.version ?? 0);
+  const [loadedAlumniOf] = useState(data.alumniOf?.id ?? "");
   const [state, setState] = useState<SuperGroupFormState>(() => ({
     name: admin?.name ?? "",
     prettyName: superGroup.prettyName,
     svDescription: admin?.svDescription ?? "",
     enDescription: superGroup.enDescription,
     type: superGroup.type,
+    alumniOf: loadedAlumniOf,
   }));
   const errors = fieldErrors<keyof SuperGroupFormState>(update.error);
 
   async function save() {
-    await update.mutateAsync({ id: superGroup.id, version, superGroup: state });
+    await update.mutateAsync({
+      id: superGroup.id,
+      version,
+      superGroup: superGroupEdit(state, loadedAlumniOf),
+    });
     await invalidateGroups(queryClient);
     toast.success("Super group updated");
   }
@@ -252,6 +385,7 @@ function EditSuperGroup({ data, onDone }: { data: GetSuperGroupResponse; onDone:
           <div className="flex flex-col gap-5">
             <input type="hidden" name="version" value={version} />
             <SuperGroupFormFields
+              id={superGroup.id}
               state={state}
               onChange={(change) => {
                 setState((current) => ({ ...current, ...change }));
@@ -259,6 +393,19 @@ function EditSuperGroup({ data, onDone }: { data: GetSuperGroupResponse; onDone:
               types={admin?.types ?? []}
               errors={errors}
             />
+            {data.alumni.length && isAlumni(state.type) ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Saving this type removes links from{" "}
+                {data.alumni.map((entry) => present(entry.superGroup).prettyName).join(", ")}. Past
+                rosters will stay with those groups.
+              </p>
+            ) : null}
+            {data.alumniOf && !isAlumni(state.type) ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Saving this type removes the link to {data.alumniOf.prettyName}. Rosters will stay
+                here.
+              </p>
+            ) : null}
           </div>
         </CardContent>
         <CardFooter>
@@ -273,10 +420,9 @@ function EditSuperGroup({ data, onDone }: { data: GetSuperGroupResponse; onDone:
 }
 
 function SuperGroupError({ error }: ErrorComponentProps) {
-  const { id } = Route.useParams();
   return (
     <NotFoundOr error={error} back={{ to: "/groups", label: "Go to all super groups" }}>
-      Super group with the id: [{id}] was not found.
+      This group could not be found.
     </NotFoundOr>
   );
 }

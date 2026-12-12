@@ -1,10 +1,13 @@
 package it.chalmers.gamma.adapter.primary.api.info;
 
 import it.chalmers.gamma.adapter.primary.api.NotFoundResponse;
-import it.chalmers.gamma.app.group.GroupFacade;
-import it.chalmers.gamma.app.post.PostFacade;
-import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.directory.InfoDirectory;
+import it.chalmers.gamma.app.directory.InfoQueries;
+import it.chalmers.gamma.app.directory.PostSummary;
+import it.chalmers.gamma.app.directory.RosterEntry;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
+import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.UserProfiles;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,28 +15,27 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Going to be used by chalmers.it to display groups and their members. A separate API since user
- * info are going to be returned, and that should be used with caution.
- */
 @RestController
 @RequestMapping(InfoV1ApiController.URI)
 public class InfoV1ApiController {
 
   public static final String URI = "/api/info/v1";
 
-  private final SuperGroupFacade superGroupFacade;
-  private final UserFacade userFacade;
+  private final InfoDirectory directory;
+  private final UserProfiles profiles;
 
-  public InfoV1ApiController(SuperGroupFacade superGroupFacade, UserFacade userFacade) {
-    this.superGroupFacade = superGroupFacade;
-    this.userFacade = userFacade;
+  public InfoV1ApiController(InfoDirectory directory, UserProfiles profiles) {
+    this.directory = directory;
+    this.profiles = profiles;
   }
 
   @GetMapping("/users/{id}")
-  public UserFacade.UserWithGroupsDTO getUser(@PathVariable("id") UUID id) {
-    return this.userFacade.getWithGroups(id).orElseThrow(UserNotFoundResponse::new);
+  public UserWithGroups getUser(@PathVariable("id") UUID id) {
+    var profile = this.profiles.forInfoKey(id).orElseThrow(UserNotFoundResponse::new);
+    return new UserWithGroups(new BlobUser(profile.user()), profile.groups());
   }
+
+  public record UserWithGroups(BlobUser user, List<UserProfiles.Membership> groups) {}
 
   public record BlobItem(String type, List<BlobSuperGroupWithMembers> superGroups) {}
 
@@ -43,7 +45,7 @@ public class InfoV1ApiController {
       boolean hasAvatar,
       List<BlobGroupMember> members) {
 
-    public BlobSuperGroupWithMembers(SuperGroupFacade.SuperGroupWithMembersDTO s) {
+    public BlobSuperGroupWithMembers(InfoQueries.Membership s) {
       this(
           new BlobSuperGroup(s.superGroup()),
           s.hasBanner(),
@@ -60,7 +62,7 @@ public class InfoV1ApiController {
       String svDescription,
       String enDescription) {
 
-    public BlobSuperGroup(SuperGroupFacade.SuperGroupDTO superGroup) {
+    public BlobSuperGroup(SuperGroupSummary superGroup) {
       this(
           superGroup.id(),
           superGroup.name(),
@@ -72,7 +74,7 @@ public class InfoV1ApiController {
   }
 
   public record BlobGroupMember(BlobUser user, BlobPost post, String unofficialPostName) {
-    public BlobGroupMember(GroupFacade.GroupMemberDTO groupMember) {
+    public BlobGroupMember(RosterEntry groupMember) {
       this(
           new BlobUser(groupMember.user()),
           new BlobPost(groupMember.post()),
@@ -82,7 +84,7 @@ public class InfoV1ApiController {
 
   public record BlobUser(
       String cid, String nick, String firstName, String lastName, UUID id, int acceptanceYear) {
-    public BlobUser(UserFacade.UserDTO user) {
+    public BlobUser(PublicProfile user) {
       this(
           user.cid(),
           user.nick(),
@@ -94,14 +96,14 @@ public class InfoV1ApiController {
   }
 
   public record BlobPost(UUID id, String svName, String enName, String emailPrefix) {
-    public BlobPost(PostFacade.PostDTO post) {
+    public BlobPost(PostSummary post) {
       this(post.id(), post.svName(), post.enName(), post.emailPrefix());
     }
   }
 
   @GetMapping("/blob")
   public List<BlobItem> getGroups() {
-    return this.superGroupFacade.getAllTypesWithSuperGroups().stream()
+    return directory.groups().stream()
         .map(item ->
             new BlobItem(
                 item.type(),

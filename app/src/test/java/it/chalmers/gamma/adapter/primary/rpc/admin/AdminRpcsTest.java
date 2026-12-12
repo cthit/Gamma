@@ -10,14 +10,17 @@ import it.chalmers.gamma.app.admin.AdminFacade;
 import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.client.domain.ClientRepository;
+import it.chalmers.gamma.app.authentication.ClientOwnership;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.datadeletion.DataDeletionFacade;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRecipientRepository;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestRepository;
+import it.chalmers.gamma.app.directory.DirectoryQueries;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
+import it.chalmers.gamma.app.throttling.ThrottleCounters;
 import it.chalmers.gamma.app.throttling.ThrottlingManagementFacade;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.PublicProfiles;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
 import it.chalmers.gamma.app.user.activation.ActivationCodeFacade;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
@@ -48,6 +51,7 @@ import it.chalmers.gamma.rpc.v1.RemoveAllowedCidRequest;
 import it.chalmers.gamma.rpc.v1.RemoveDataDeletionRecipientRequest;
 import it.chalmers.gamma.rpc.v1.SetAdminsRequest;
 import it.chalmers.gamma.rpc.v1.SetGdprTrainedRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -58,7 +62,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -68,7 +71,6 @@ class AdminRpcsTest {
   private final UUID other = UUID.randomUUID();
   private final List<String> calls = new ArrayList<>();
 
-  /** Answers of the fake repositories, by method name. Anything else fails the test. */
   private final Map<String, Answer> answers = new HashMap<>();
 
   @AfterEach
@@ -157,7 +159,6 @@ class AdminRpcsTest {
                 .addUserIds(this.me.toString())
                 .addUserIds(this.me.toString())
                 .addUserIds(third.toString())
-                // In any order, and more than once.
                 .addLoadedUserIds(this.other.toString())
                 .addLoadedUserIds(this.me.toString())
                 .addLoadedUserIds(this.other.toString())
@@ -170,7 +171,6 @@ class AdminRpcsTest {
   void savingAdminsThatSomeoneElseChangedMeanwhileChangesNothing() {
     signIn(true);
     UUID third = UUID.randomUUID();
-    // Someone else made other an admin after the page was loaded with only me.
     this.answers.put("getAll", args -> List.of(new UserId(this.me), new UserId(this.other)));
     this.answers.put("lockAdminChanges", args -> null);
     this.answers.put("countUsableAdmins", args -> 1L);
@@ -191,7 +191,6 @@ class AdminRpcsTest {
     assertEquals(RpcCode.ABORTED, error.code());
     assertEquals(AdminRpc.CHANGED_MEANWHILE, error.getMessage());
     assertEquals(false, this.calls.contains("setAdmin"));
-    // The admins are read once no other change of them can commit any more.
     assertTrue(this.calls.indexOf("lockAdminChanges") < this.calls.indexOf("getAll"));
   }
 
@@ -273,7 +272,6 @@ class AdminRpcsTest {
   @Test
   void savingGdprTrainedThatSomeoneElseChangedMeanwhileChangesNothing() {
     signIn(true);
-    // Someone else took other off after the page was loaded with both.
     this.answers.put("lockChanges", args -> null);
     this.answers.put("getAll", args -> List.of(new UserId(this.me)));
 
@@ -415,7 +413,7 @@ class AdminRpcsTest {
   }
 
   private AccessGuard accessGuard() {
-    return new AccessGuard(fake(UserRepository.class), fake(ClientRepository.class));
+    return new AccessGuard(new AuthenticationExtractor(), fake(ClientOwnership.class));
   }
 
   private ActivationCodeRpc activationCodes() {
@@ -428,7 +426,12 @@ class AdminRpcsTest {
     RecentSignIn recent = fake(RecentSignIn.class);
     this.answers.putIfAbsent("isRecent", args -> true);
     return new AdminRpc(
-        new AdminFacade(accessGuard(), admins, recent, new UsableAdminGuard(admins)), users());
+        new AdminFacade(
+            accessGuard(),
+            admins,
+            recent,
+            new UsableAdminGuard(admins, new AuthenticationExtractor())),
+        users());
   }
 
   private GdprTrainingRpc gdpr() {
@@ -442,7 +445,7 @@ class AdminRpcsTest {
             accessGuard(),
             fake(DataDeletionRequestRepository.class),
             fake(DataDeletionRecipientRepository.class),
-            fake(UserRepository.class)));
+            fake(PublicProfiles.class)));
   }
 
   private AllowListRpc allowList() {
@@ -453,14 +456,12 @@ class AdminRpcsTest {
   }
 
   private ThrottlingRpc throttling() {
-    // Without a connection, any use of Redis fails.
     return new ThrottlingRpc(
-        new ThrottlingManagementFacade(accessGuard(), new StringRedisTemplate()));
+        new ThrottlingManagementFacade(accessGuard(), fake(ThrottleCounters.class)));
   }
 
-  private UserFacade users() {
-    return new UserFacade(
-        accessGuard(), fake(UserRepository.class), null, null, null, null, null, null, null);
+  private Yearbook users() {
+    return new Yearbook(accessGuard(), fake(DirectoryQueries.class));
   }
 
   private interface Answer {

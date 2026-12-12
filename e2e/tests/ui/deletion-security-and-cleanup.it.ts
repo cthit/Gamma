@@ -1,3 +1,4 @@
+import { sql } from "../../helpers/sql";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -13,31 +14,15 @@ import {
   exchangeCode,
 } from "../../helpers/oauth";
 import type { APIRequestContext, APIResponse } from "@playwright/test";
-import type { GammaEnvironment } from "../../gamma-setup";
 import { adminCredentials } from "../../helpers/gamma";
+import { createUserClientWithApiKeyViaUi } from "../../helpers/client-api";
 
 const userId = "bc605869-9a4d-46ec-8a29-d00819d4c195";
-
-async function sql(env: GammaEnvironment, query: string) {
-  const result = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-At",
-    "-c",
-    query,
-  ]);
-  expect(result.exitCode).toBe(0);
-  return result.output.trim();
-}
 
 async function csrf(page: import("@playwright/test").Page) {
   return csrfTokenOf(page.getByRole("button", { name: "Logout", exact: true }));
 }
 
-/** Retracts the approval of a client with the session's token, as the accepted clients page does. */
 function retractApproval(
   page: import("@playwright/test").Page,
   baseUrl: string,
@@ -53,10 +38,6 @@ function retractApproval(
   );
 }
 
-/**
- * An exchange that raced a withdrawal either failed, or gave a token that the
- * withdrawal revoked.
- */
 async function expectNoUsableToken(
   request: APIRequestContext,
   baseUrl: string,
@@ -130,9 +111,9 @@ test("withdrawal revokes issued tokens and pending codes, including after reappr
   await Promise.all(
     [1, 2].map(() => retractApproval(page, gamma.url, client.clientUid, token)),
   );
-  expect(await sql(env, "SELECT count(*) FROM g_data_deletion_request")).toBe(
-    "1",
-  );
+  expect(
+    await sql(env.postgres, "SELECT count(*) FROM g_data_deletion_request"),
+  ).toBe("1");
   expect(
     (
       await request.get(`${gamma.url}/oauth2/userinfo`, {
@@ -166,8 +147,6 @@ test("withdrawal revokes issued tokens and pending codes, including after reappr
   ]);
   expect(oldKey.output.trim()).toBe("0");
 
-  // Compete at the shared user lock. Either exchange may win, but no token
-  // from it may remain usable after the withdrawal request completes.
   for (let attempt = 0; attempt < 3; attempt++) {
     const racingGrant = await authorizeClientWithPkce(
       page,
@@ -206,13 +185,29 @@ test("deleting a client owner requires acknowledgement on the server and cascade
   env,
 }) => {
   await login(page, gamma.url, "mscott", "password1337", "Boss");
-  const client = await createUserClientViaUi(
+  const client = await createUserClientWithApiKeyViaUi(
     page,
     gamma.url,
     "Owner deletion client",
   );
+  const catalog = () =>
+    request.get(`${gamma.url}/api/client/v1/groups`, {
+      headers: {
+        Authorization: `pre-shared ${client.apiKeyId}:${client.apiKeyToken}`,
+      },
+      maxRedirects: 0,
+    });
+  expect((await catalog()).status()).toBe(200);
+  const descriptions = await sql(
+    env.postgres,
+    `
+    SELECT description FROM g_api_key WHERE api_key_id='${client.apiKeyId}'
+    UNION ALL SELECT description FROM g_client WHERE client_uid='${client.clientUid}'
+  `,
+  );
+  expect(descriptions.split("\n")).toHaveLength(2);
   const actualOwnerId = await sql(
-    env,
+    env.postgres,
     "SELECT user_id FROM g_user WHERE cid = 'mscott'",
   );
   const other = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -239,7 +234,6 @@ test("deleting a client owner requires acknowledgement on the server and cascade
     await expect(
       page.getByRole("listitem").filter({ hasText: "Owner deletion client" }),
     ).toBeVisible();
-    // The page asks to confirm, but the server must refuse without it too.
     const rejected = await rpc(
       page,
       gamma.url,
@@ -252,7 +246,7 @@ test("deleting a client owner requires acknowledgement on the server and cascade
     );
     expect(
       await sql(
-        env,
+        env.postgres,
         `SELECT count(*) FROM g_user WHERE user_id = '${actualOwnerId}'`,
       ),
     ).toBe("1");
@@ -272,10 +266,25 @@ test("deleting a client owner requires acknowledgement on the server and cascade
     ]);
     expect(
       await sql(
-        env,
+        env.postgres,
         `SELECT count(*) FROM g_user WHERE user_id = '${actualOwnerId}'`,
       ),
     ).toBe("0");
+    expect((await catalog()).status()).toBe(401);
+    expect(
+      await sql(
+        env.postgres,
+        `SELECT count(*) FROM g_api_key WHERE api_key_id='${client.apiKeyId}'`,
+      ),
+    ).toBe("0");
+    for (const id of descriptions.split("\n")) {
+      expect(
+        await sql(
+          env.postgres,
+          `SELECT count(*) FROM g_text WHERE text_id='${id}'`,
+        ),
+      ).toBe("0");
+    }
     for (const table of [
       "g_client",
       "g_client_scope",
@@ -284,7 +293,7 @@ test("deleting a client owner requires acknowledgement on the server and cascade
     ]) {
       expect(
         await sql(
-          env,
+          env.postgres,
           `SELECT count(*) FROM ${table} WHERE client_uid = '${client.clientUid}'`,
         ),
       ).toBe("0");
@@ -336,27 +345,33 @@ test("withdrawn unofficial-client contacts survive reload, can be dismissed and 
     page.getByRole("row").filter({ hasText: "Contact reminder client" }),
   ).toHaveCount(0);
   await page.reload();
+  await page.getByRole("button", { name: "Show email" }).click();
   await expect(
     page.getByRole("link", { name: "Email mscott@example.org" }),
   ).toBeVisible();
-  expect(await sql(env, "SELECT count(*) FROM g_data_deletion_request")).toBe(
-    "0",
-  );
+  expect(
+    await sql(env.postgres, "SELECT count(*) FROM g_data_deletion_request"),
+  ).toBe("0");
+  await sql(env.postgres, "UPDATE g_user SET locked=true WHERE cid='mscott'");
   await page.goto(`${gamma.url}/delete-your-account`);
+  const address = page.getByText("mscott@example.org", { exact: true });
+  await expect(address).toHaveCount(1);
+  await expect(address).toHaveCSS("filter", /blur/);
+  await expect(page.getByText("A client owner", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Show email" }).click();
   await expect(
     page.getByRole("link", { name: "Email mscott@example.org" }),
   ).toBeVisible();
+  await sql(env.postgres, "UPDATE g_user SET locked=false WHERE cid='mscott'");
   await page.goto(`${gamma.url}/me/accepted-clients`);
   await page
     .getByRole("button", {
       name: "Dismiss contact reminder for Contact reminder client",
     })
     .click();
-  await expect(
-    page.getByRole("link", { name: "Email mscott@example.org" }),
-  ).toHaveCount(0);
+  await expect(page.getByText("mscott@example.org")).toHaveCount(0);
   expect(
-    await sql(env, "SELECT count(*) FROM g_withdrawn_client_contact"),
+    await sql(env.postgres, "SELECT count(*) FROM g_withdrawn_client_contact"),
   ).toBe("0");
   await authorizeClientWithPkce(
     page,
@@ -384,7 +399,7 @@ test("withdrawn unofficial-client contacts survive reload, can be dismissed and 
     { consent: "required" },
   );
   expect(
-    await sql(env, "SELECT count(*) FROM g_withdrawn_client_contact"),
+    await sql(env.postgres, "SELECT count(*) FROM g_withdrawn_client_contact"),
   ).toBe("0");
 });
 
@@ -420,7 +435,7 @@ test("deleted accounts lose stored sessions and avatar files; failed file remova
         uri,
       ]);
       expect(result.exitCode).toBe(0);
-      return result.output.trim();
+      return result.stdout.trim();
     };
     await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
     const idlePage = await idle.newPage();
@@ -469,7 +484,7 @@ test("deleted accounts lose stored sessions and avatar files; failed file remova
         page.getByText("You have uploaded a new avatar", { exact: true }),
       ).toBeVisible();
       return sql(
-        env,
+        env.postgres,
         `SELECT avatar_uri FROM g_user_avatar_uri WHERE user_id = '${userId}'`,
       );
     };
@@ -482,7 +497,7 @@ test("deleted accounts lose stored sessions and avatar files; failed file remova
       .poll(
         () =>
           sql(
-            env,
+            env.postgres,
             `SELECT count(*) FROM g_image_removal WHERE image_uri = '${first}' AND retry_after > CURRENT_TIMESTAMP`,
           ),
         { timeout: 20000 },
@@ -490,11 +505,11 @@ test("deleted accounts lose stored sessions and avatar files; failed file remova
       .toBe("1");
     await probe("unblock", first);
     await sql(
-      env,
+      env.postgres,
       `UPDATE g_image_removal SET retry_after = CURRENT_TIMESTAMP WHERE image_uri = '${first}'`,
     );
     await expect
-      .poll(() => sql(env, "SELECT count(*) FROM g_image_removal"), {
+      .poll(() => sql(env.postgres, "SELECT count(*) FROM g_image_removal"), {
         timeout: 20000,
       })
       .toBe("0");
@@ -511,7 +526,9 @@ test("deleted accounts lose stored sessions and avatar files; failed file remova
     await expect
       .poll(() => probe("exists", second), { timeout: 20000 })
       .toBe("false");
-    expect(await sql(env, "SELECT count(*) FROM g_user_avatar_uri")).toBe("0");
+    expect(
+      await sql(env.postgres, "SELECT count(*) FROM g_user_avatar_uri"),
+    ).toBe("0");
     expect(
       (
         await env.redis.exec([

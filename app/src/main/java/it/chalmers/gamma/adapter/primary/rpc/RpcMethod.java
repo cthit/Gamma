@@ -3,7 +3,6 @@ package it.chalmers.gamma.adapter.primary.rpc;
 import com.google.protobuf.Message;
 import java.util.function.Function;
 
-/** A unary method of a service: how to read its request, and the implementation. */
 public record RpcMethod<Q extends Message, R extends Message>(
     String name, Q requestPrototype, Function<Q, R> implementation) {
 

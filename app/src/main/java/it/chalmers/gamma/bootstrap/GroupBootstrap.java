@@ -3,18 +3,11 @@ package it.chalmers.gamma.bootstrap;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.group.domain.*;
 import it.chalmers.gamma.app.post.domain.PostId;
-import it.chalmers.gamma.app.post.domain.PostRepository;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.user.domain.Name;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
-import java.time.temporal.ChronoUnit;
-import java.util.Calendar;
-import java.util.GregorianCalendar;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,37 +20,25 @@ public class GroupBootstrap {
 
   private final MockData mockData;
   private final GroupRepository groupRepository;
-  private final PostRepository postRepository;
-  private final UserRepository userRepository;
-  private final SuperGroupRepository superGroupRepository;
   private final BootstrapSettings bootstrapSettings;
 
   public GroupBootstrap(
-      MockData mockData,
-      GroupRepository groupRepository,
-      PostRepository postRepository,
-      UserRepository userRepository,
-      SuperGroupRepository superGroupRepository,
-      BootstrapSettings bootstrapSettings) {
+      MockData mockData, GroupRepository groupRepository, BootstrapSettings bootstrapSettings) {
     this.mockData = mockData;
     this.groupRepository = groupRepository;
-    this.postRepository = postRepository;
-    this.userRepository = userRepository;
-    this.superGroupRepository = superGroupRepository;
     this.bootstrapSettings = bootstrapSettings;
   }
 
   public void createGroups() {
-    if (!this.bootstrapSettings.mocking() || !this.groupRepository.getAll().isEmpty()) {
+    if (!this.bootstrapSettings.mocking() || !this.groupRepository.isEmpty()) {
       return;
     }
 
     LOGGER.info("========== GROUP BOOTSTRAP ==========");
 
-    Calendar activeGroupBecomesActive = toCalendar(Instant.now().minus(1, ChronoUnit.DAYS));
-    Calendar inactiveGroupBecomesActive = toCalendar(Instant.now().minus(366, ChronoUnit.DAYS));
-    int activeYear = activeGroupBecomesActive.get(Calendar.YEAR);
-    int inactiveYear = inactiveGroupBecomesActive.get(Calendar.YEAR);
+    var today = Instant.now().atZone(ZoneOffset.UTC).toLocalDate();
+    int activeYear = today.minusDays(1).getYear();
+    int inactiveYear = today.minusDays(366).getYear();
 
     mockData
         .groups()
@@ -81,19 +62,13 @@ public class GroupBootstrap {
                   name,
                   prettyName,
                   Optional.of(GroupYears.single(year)),
-                  superGroupRepository
-                      .get(new SuperGroupId(mockGroup.superGroupId()))
-                      .orElseThrow(),
+                  new SuperGroupId(mockGroup.superGroupId()),
                   mockGroup.members().stream()
-                      .map(mockMembership ->
+                      .map(member ->
                           new GroupMember(
-                              postRepository.get(new PostId(mockMembership.postId())).orElseThrow(),
-                              mockMembership.unofficialPostName() == null
-                                  ? UnofficialPostName.none()
-                                  : new UnofficialPostName(mockMembership.unofficialPostName()),
-                              userRepository
-                                  .get(new UserId(mockMembership.userId()))
-                                  .orElseThrow(IllegalArgumentException::new)))
+                              new UserId(member.userId()),
+                              new PostId(member.postId()),
+                              new UnofficialPostName(member.unofficialPostName())))
                       .toList(),
                   Optional.empty(),
                   Optional.empty(),
@@ -103,9 +78,5 @@ public class GroupBootstrap {
         });
 
     LOGGER.info("==========                 ==========");
-  }
-
-  private Calendar toCalendar(Instant i) {
-    return GregorianCalendar.from(ZonedDateTime.ofInstant(i, ZoneOffset.UTC));
   }
 }

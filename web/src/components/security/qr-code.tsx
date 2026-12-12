@@ -1,6 +1,5 @@
 import type { QrCode as QrCodeMessage } from "@/gen/gamma/web/v1/security_pb";
 
-/** A QR code that Gamma drew, as an SVG path of its modules. */
 export function QrCode({ code, label }: { code: QrCodeMessage; label: string }) {
   return (
     <svg

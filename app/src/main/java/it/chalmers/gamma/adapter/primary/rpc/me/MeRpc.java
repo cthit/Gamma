@@ -6,12 +6,16 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcContext;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.secondary.image.ImageFile;
 import it.chalmers.gamma.app.common.Email.EmailValidator;
-import it.chalmers.gamma.app.group.GroupFacade;
+import it.chalmers.gamma.app.directory.GroupSummary;
+import it.chalmers.gamma.app.directory.MembershipQueries.Membership;
+import it.chalmers.gamma.app.group.domain.GroupYears;
 import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.image.domain.ImageService;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.user.MeFacade;
+import it.chalmers.gamma.app.user.PersonalProfile;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
+import it.chalmers.gamma.app.user.UserPasswords;
 import it.chalmers.gamma.app.user.domain.FirstName.FirstNameValidator;
 import it.chalmers.gamma.app.user.domain.Language;
 import it.chalmers.gamma.app.user.domain.LastName.LastNameValidator;
@@ -50,24 +54,19 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 
-/**
- * Home: the signed in user's profile, groups and account. Who may call each method is decided in
- * {@code RpcAccessRules.me}, the same as the old pages: changing the password needs a recent
- * sign-in, and changing the email a recent one for accounts without a password.
- */
 @Component
 public class MeRpc implements MeServiceRpc {
 
   private static final String CONFIRM_SIGN_IN = "/login/confirm";
 
-  /** Newest group first, by the year it is for, then by when it was made. */
-  private static final Comparator<MeFacade.MyMembership> NEWEST_FIRST =
-      Comparator.comparingInt((MeFacade.MyMembership membership) ->
-              GroupFacade.yearOf(membership.group().yearStart(), membership.group().createdAt()))
+  private static final Comparator<Membership> NEWEST_FIRST =
+      Comparator.comparingInt((Membership membership) ->
+              GroupYears.yearOf(membership.group().yearStart(), membership.group().createdAt()))
           .thenComparing(membership -> membership.group().createdAt())
           .reversed();
 
   private final MeFacade meFacade;
+  private final UserPasswords passwords;
   private final UserEmailChangeFacade userEmailChangeFacade;
   private final UserGdprTrainingFacade userGdprTrainingFacade;
   private final ImageFacade imageFacade;
@@ -76,12 +75,14 @@ public class MeRpc implements MeServiceRpc {
 
   public MeRpc(
       MeFacade meFacade,
+      UserPasswords passwords,
       UserEmailChangeFacade userEmailChangeFacade,
       UserGdprTrainingFacade userGdprTrainingFacade,
       ImageFacade imageFacade,
       CurrentSignIn currentSignIn,
       @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
     this.meFacade = meFacade;
+    this.passwords = passwords;
     this.userEmailChangeFacade = userEmailChangeFacade;
     this.userGdprTrainingFacade = userGdprTrainingFacade;
     this.imageFacade = imageFacade;
@@ -91,7 +92,7 @@ public class MeRpc implements MeServiceRpc {
 
   @Override
   public GetMeResponse getMe(GetMeRequest request) {
-    MeFacade.MeDTO me = this.meFacade.getMe();
+    PersonalProfile me = this.meFacade.getMe();
     String avatarVersion = this.imageFacade.getAvatarVersion(me.id());
 
     GetMeResponse.Builder response =
@@ -112,7 +113,7 @@ public class MeRpc implements MeServiceRpc {
     me.groups().stream()
         .sorted(NEWEST_FIRST)
         .forEach(membership -> {
-          GroupFacade.GroupDTO group = membership.group();
+          GroupSummary group = membership.group();
           response.addMemberships(
               MyMembership.newBuilder()
                   .setGroupId(group.id().toString())
@@ -165,7 +166,6 @@ public class MeRpc implements MeServiceRpc {
     } catch (ImageService.ImageCouldNotBeSavedException e) {
       throw avatarFailed();
     }
-    // The avatar the change set, never read again: another change may have come since.
     return SetAvatarResponse.newBuilder().setAvatarVersion(avatarVersion).build();
   }
 
@@ -190,7 +190,6 @@ public class MeRpc implements MeServiceRpc {
 
   @Override
   public PrepareChangePasswordResponse prepareChangePassword(PrepareChangePasswordRequest request) {
-    // The sign-in that this needs was checked by its access rule.
     return PrepareChangePasswordResponse.getDefaultInstance();
   }
 
@@ -205,27 +204,25 @@ public class MeRpc implements MeServiceRpc {
         .throwIfAny();
 
     try {
-      this.meFacade.updatePassword(
-          new MeFacade.UpdatePassword(
+      this.passwords.updatePassword(
+          new UserPasswords.UpdatePassword(
               request.getCurrentPassword(),
               request.getNewPassword(),
               request.getConfirmNewPassword()));
     } catch (IllegalArgumentException e) {
       throw RpcException.invalidField("newPassword", e.getMessage());
-    } catch (MeFacade.NewPasswordNotConfirmedException e) {
+    } catch (UserPasswords.NewPasswordNotConfirmedException e) {
       throw RpcException.invalidField("confirmNewPassword", "Passwords were not the same");
-    } catch (MeFacade.PasswordIncorrectException e) {
+    } catch (UserPasswords.PasswordIncorrectException e) {
       throw RpcException.invalidField("currentPassword", "Passwords not correct");
     }
 
-    // Every session of the user was revoked, this one included.
     this.currentSignIn.end(RpcContext.request(), RpcContext.response());
     return ChangePasswordResponse.getDefaultInstance();
   }
 
   @Override
   public PrepareEmailChangeResponse prepareEmailChange(PrepareEmailChangeRequest request) {
-    // The sign-in that this needs was checked by its access rule.
     return PrepareEmailChangeResponse.getDefaultInstance();
   }
 
@@ -251,7 +248,6 @@ public class MeRpc implements MeServiceRpc {
     return RequestEmailChangeResponse.getDefaultInstance();
   }
 
-  /** Confirming the sign-in again, then back to the page that the call was made from. */
   static RpcException confirmSignIn() {
     return RpcException.redirect(PageRedirects.stepForRpc(RpcContext.request(), CONFIRM_SIGN_IN));
   }
@@ -282,10 +278,9 @@ public class MeRpc implements MeServiceRpc {
     }
   }
 
-  /** Only called by signed in users, as every method needs a sign-in (see RpcAccessRules). */
   static UUID signedInUserId() {
     if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn) {
-      return signedIn.gammaUser().id().value();
+      return signedIn.userId().value();
     }
     throw new IllegalCallerException("Can only be called by signed in users");
   }

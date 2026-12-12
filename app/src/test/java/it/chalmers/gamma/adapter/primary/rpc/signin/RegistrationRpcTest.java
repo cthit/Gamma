@@ -166,7 +166,6 @@ class RegistrationRpcTest {
         .setAcceptUserAgreement(true);
   }
 
-  /** Registrations kept in memory, for one valid registration link. */
   private static final class Registrations extends UserCreationFacade {
 
     private final List<String> activated = new ArrayList<>();
@@ -175,7 +174,7 @@ class RegistrationRpcTest {
     private boolean created;
 
     Registrations() {
-      super(null, null, null, null, null, null, null, "https://gamma.example");
+      super(null, null, null, null, null, null, null, null, null, "https://gamma.example");
     }
 
     @Override

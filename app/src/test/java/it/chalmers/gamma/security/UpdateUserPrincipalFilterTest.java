@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import it.chalmers.gamma.adapter.secondary.jpa.user.TrustedUserDetailsRepository;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.user.domain.AcceptanceYear;
@@ -138,7 +137,6 @@ class UpdateUserPrincipalFilterTest {
     UserSignInMethods user = methods(false, true, false, true);
 
     assertSigningIn(user, SignInFactors.PASSWORD);
-    // The email code is not the step of an account with an authenticator app.
     assertSigningIn(user, SignInFactors.PASSWORD, SignInFactors.EMAIL);
     assertSignedIn(user, false, SignInFactors.PASSWORD, SignInFactors.TOTP);
   }
@@ -164,11 +162,13 @@ class UpdateUserPrincipalFilterTest {
     assertInstanceOf(SigningInAuthentication.class, authentication);
     assertEquals(this.userId, ((SigningInAuthentication) authentication).gammaUser().id());
 
-    assertFalse(AccessGuard.isSignedIn().validate(null, null));
-    assertFalse(AccessGuard.isAdmin().validate(null, null));
-    assertTrue(AccessGuard.isAtSignInStep().validate(null, null));
-    // Still not anonymous: registering and the like are for those who haven't started signing in.
-    assertFalse(AccessGuard.isNotSignedIn().validate(null, null));
+    assertFalse(
+        AccessGuard.isSignedIn().validate(AuthenticationExtractor.getAuthentication(), null));
+    assertFalse(AccessGuard.isAdmin().validate(AuthenticationExtractor.getAuthentication(), null));
+    assertTrue(
+        AccessGuard.isAtSignInStep().validate(AuthenticationExtractor.getAuthentication(), null));
+    assertFalse(
+        AccessGuard.isNotSignedIn().validate(AuthenticationExtractor.getAuthentication(), null));
     assertFalse(
         AdminOnly.of(this.<Object>granted())
             .authorize(() -> SecurityContextHolder.getContext().getAuthentication(), null)
@@ -182,9 +182,12 @@ class UpdateUserPrincipalFilterTest {
     assertEquals(this.userId, signedIn.gammaUser().id());
     assertEquals(admin, signedIn.isAdmin());
 
-    assertTrue(AccessGuard.isSignedIn().validate(null, null));
-    assertEquals(admin, AccessGuard.isAdmin().validate(null, null));
-    assertTrue(AccessGuard.isAtSignInStep().validate(null, null));
+    assertTrue(
+        AccessGuard.isSignedIn().validate(AuthenticationExtractor.getAuthentication(), null));
+    assertEquals(
+        admin, AccessGuard.isAdmin().validate(AuthenticationExtractor.getAuthentication(), null));
+    assertTrue(
+        AccessGuard.isAtSignInStep().validate(AuthenticationExtractor.getAuthentication(), null));
   }
 
   private GammaAuthentication filter(UserSignInMethods user, String... factors) throws Exception {

@@ -22,6 +22,11 @@ test("given a newly created client when the owner clicks the copy buttons then t
   expect(client.clientSecret).not.toBe("");
 
   const credentials = articleByHeading(page, "Credentials");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(credentials.getByRole("code")).toHaveCount(0);
+  await expect(credentials).not.toContainText(client.clientSecret);
+  await expect(credentials).not.toContainText(client.apiKeyToken);
   await expectCopies(
     page,
     credentials.getByRole("button", { name: "Copy client secret" }),
@@ -29,7 +34,7 @@ test("given a newly created client when the owner clicks the copy buttons then t
   );
   await expectCopies(
     page,
-    credentials.getByRole("button", { name: "Copy api key" }),
+    credentials.getByRole("button", { name: "Copy API key" }),
     client.apiKeyToken,
   );
   await expectCopies(
@@ -37,6 +42,7 @@ test("given a newly created client when the owner clicks the copy buttons then t
     credentials.getByRole("button", { name: "Copy authorization header" }),
     `Authorization: pre-shared ${client.apiKeyId}:${client.apiKeyToken}`,
   );
+  await expect(credentials.getByRole("code")).toHaveCount(0);
   await expectCopies(
     page,
     articleByHeading(page, "Client details").getByRole("button", {

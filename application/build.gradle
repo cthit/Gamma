@@ -1,0 +1,8 @@
+plugins { id 'java-library' }
+dependencies {
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    implementation "org.springframework:spring-context"
+    implementation "org.slf4j:slf4j-api"
+    implementation "org.springframework:spring-tx"
+    api project(":core")
+}

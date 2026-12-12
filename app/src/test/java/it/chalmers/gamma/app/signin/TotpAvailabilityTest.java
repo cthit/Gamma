@@ -6,8 +6,8 @@ import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.signin.domain.RecoveryKey;
-import it.chalmers.gamma.app.signin.domain.TotpSecret;
 import it.chalmers.gamma.app.user.domain.*;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -32,7 +32,7 @@ class TotpAvailabilityTest {
     assertThrows(SignInMethodsFacade.TotpUnavailableException.class, facade::startTotpSetup);
     assertThrows(
         SignInMethodsFacade.TotpUnavailableException.class,
-        () -> facade.enableTotp(TotpSecret.generate(), 1, RecoveryKey.generate()));
+        () -> facade.enableTotp(TotpCodes.generateSecret(), 1, RecoveryKey.generate()));
   }
 
   @Test
@@ -42,7 +42,7 @@ class TotpAvailabilityTest {
     assertThrows(SignInMethodsFacade.TotpUnavailableException.class, facade::startTotpSetup);
     assertThrows(
         SignInMethodsFacade.TotpUnavailableException.class,
-        () -> facade.enableTotp(TotpSecret.generate(), 1, RecoveryKey.generate()));
+        () -> facade.enableTotp(TotpCodes.generateSecret(), 1, RecoveryKey.generate()));
     assertThrows(
         SignInMethodsFacade.RecoveryKeyUnavailableException.class,
         () -> facade.replaceRecoveryKey(RecoveryKey.generate()));
@@ -75,9 +75,8 @@ class TotpAvailabilityTest {
                     throw new AssertionError(method.getName());
                   return admin;
                 });
-    // Any credential mutation would reach a null collaborator and fail the test.
     return new SignInMethodsFacade(
-        new AccessGuard(users, null),
+        new AccessGuard(new AuthenticationExtractor(), null),
         users,
         admins,
         null,

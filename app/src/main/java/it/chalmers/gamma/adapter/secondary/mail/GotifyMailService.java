@@ -1,17 +1,12 @@
 package it.chalmers.gamma.adapter.secondary.mail;
 
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Notice;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
-import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -19,76 +14,59 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class GotifyMailService implements MailService {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(GotifyMailService.class);
-  private final String gotifyApiKey;
-  private final String gotifyURL;
+  private final MailQueue queue;
   private final ThrottlingService throttlingService;
-  private final RestClient restClient;
 
-  public GotifyMailService(
-      @Value("${application.gotify.key}") String gotifyApiKey,
-      @Value("${application.gotify.url}") String gotifyURL,
-      ThrottlingService throttlingService) {
-    this.gotifyApiKey = gotifyApiKey;
-    this.gotifyURL = gotifyURL;
+  public GotifyMailService(MailQueue queue, ThrottlingService throttlingService) {
+    this.queue = queue;
     this.throttlingService = throttlingService;
-
-    SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-    requestFactory.setConnectTimeout(Duration.ofSeconds(5));
-    requestFactory.setReadTimeout(Duration.ofSeconds(15));
-    this.restClient = RestClient.builder().requestFactory(requestFactory).build();
   }
 
-  /** Sends mail using Gotify Rest API, see https://github.com/cthit/gotify */
-  public void sendMail(String email, String subject, String body) {
-    // Read the address from the request rather than the authentication details, since signed in
-    // users get their details replaced with a UserAuthentication by UpdateUserPrincipalFilter.
-    String clientIp = null;
+  @Override
+  public void sendChallenge(Challenge challenge, String email, String subject, String body) {
+    boolean allowed =
+        switch (challenge.flow()) {
+          case REGISTRATION, SIGN_IN -> true;
+          case EMAIL_CHANGE, ACTIVATION, PASSWORD_RESET -> canSendLink();
+        };
+    if (allowed) this.queue.submit(challenge, email, subject, body);
+    else this.queue.cancel(challenge);
+  }
 
-    if (RequestContextHolder.getRequestAttributes()
-        instanceof ServletRequestAttributes attributes) {
-      clientIp = attributes.getRequest().getRemoteAddr();
+  @Override
+  public void cancelChallenge(Challenge challenge) {
+    this.queue.cancel(challenge);
+  }
+
+  private boolean canSendLink() {
+    String clientIp = clientIp();
+    if (clientIp == null) {
+      LOGGER.error("Client IP is unexpectedly null.");
+      return false;
     }
-
-    if (clientIp != null && !throttlingService.canProceed("email:" + clientIp, 5)) {
+    if (!this.throttlingService.canProceed("email:" + clientIp, 5)) {
       LOGGER.warn(
           "Client with IP: {} has exceeded the limit of number of emails that can be sent per day.",
           clientIp);
-      return;
-    } else if (clientIp == null) {
-      LOGGER.error("Client IP is unexpectedly null.");
-      return;
+      return false;
     }
-
-    send(email, subject, body);
+    return true;
   }
 
   @Override
   public boolean sendSystemMail(String email, String subject, String body) {
-    return send(email, subject, body);
+    return this.queue.submit(Notice.DAILY_DIGEST, email, subject, body);
   }
 
+  @Override
   public void sendSecurityNotification(String email, String subject, String body) {
-    send(email, subject, body);
+    this.queue.submit(Notice.SECURITY, email, subject, body);
   }
 
-  private boolean send(String email, String subject, String body) {
-    record Request(String to, String from, String subject, String body) {}
-
-    Request request = new Request(email, "no-reply@chalmers.it", subject, body);
-
-    try {
-      this.restClient
-          .post()
-          .uri(this.gotifyURL + "/mail")
-          .header(HttpHeaders.AUTHORIZATION, "pre-shared: " + this.gotifyApiKey)
-          .contentType(MediaType.APPLICATION_JSON)
-          .body(request)
-          .retrieve()
-          .toBodilessEntity();
-      return true;
-    } catch (RestClientException e) {
-      LOGGER.error(e.getMessage());
-      return false;
-    }
+  private static String clientIp() {
+    return RequestContextHolder.getRequestAttributes()
+            instanceof ServletRequestAttributes attributes
+        ? attributes.getRequest().getRemoteAddr()
+        : null;
   }
 }

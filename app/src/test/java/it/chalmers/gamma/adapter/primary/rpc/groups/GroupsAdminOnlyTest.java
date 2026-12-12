@@ -17,7 +17,9 @@ import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.rpc.v1.CreateGroupRequest;
 import it.chalmers.gamma.rpc.v1.DeleteGroupRequest;
 import it.chalmers.gamma.rpc.v1.GetGroupFormOptionsRequest;
+import it.chalmers.gamma.rpc.v1.ListAlumniLinksRequest;
 import it.chalmers.gamma.rpc.v1.ListSuperGroupTypesRequest;
+import it.chalmers.gamma.rpc.v1.ReviewAlumniSuggestionRequest;
 import it.chalmers.gamma.rpc.v1.UpdateGroupRequest;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.util.List;
@@ -29,14 +31,11 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.util.unit.DataSize;
 
-/**
- * Methods whose facades let any signed in user through, or that would act before the facade checks,
- * turn away users who are not admins themselves.
- */
 class GroupsAdminOnlyTest {
 
-  // No facades: a call that gets past the admin check fails on them instead.
-  private final GroupsRpc groups = new GroupsRpc(null, null, null, null, DataSize.ofMegabytes(2));
+  private final GroupsRpc groups =
+      new GroupsRpc(null, null, null, null, null, null, DataSize.ofMegabytes(2));
+  private final SuperGroupsRpc alumni = new SuperGroupsRpc(null, null, null);
   private final SuperGroupTypesRpc types = new SuperGroupTypesRpc(null);
 
   @AfterEach
@@ -53,6 +52,9 @@ class GroupsAdminOnlyTest {
     assertDenied(() -> groups.createGroup(CreateGroupRequest.getDefaultInstance()));
     assertDenied(() -> groups.updateGroup(UpdateGroupRequest.getDefaultInstance()));
     assertDenied(() -> groups.deleteGroup(DeleteGroupRequest.getDefaultInstance()));
+    assertDenied(() -> alumni.listAlumniLinks(ListAlumniLinksRequest.getDefaultInstance()));
+    assertDenied(
+        () -> alumni.reviewAlumniSuggestion(ReviewAlumniSuggestionRequest.getDefaultInstance()));
     assertDenied(() -> types.listSuperGroupTypes(ListSuperGroupTypesRequest.getDefaultInstance()));
   }
 
@@ -66,7 +68,6 @@ class GroupsAdminOnlyTest {
   void adminsGetPastTheCheck() {
     signIn(true);
     assertTrue(GroupsSupport.isAdmin());
-    // Past the check, the missing facade is what fails.
     assertThrows(
         NullPointerException.class,
         () -> types.listSuperGroupTypes(ListSuperGroupTypesRequest.getDefaultInstance()));

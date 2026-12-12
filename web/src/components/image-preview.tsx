@@ -1,10 +1,6 @@
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 
-/**
- * Shows an image the user chose, before it is uploaded. It is drawn on a canvas, so the Content
- * Security Policy needs to allow no blob: or data: images for it.
- */
 export function ImagePreview({
   image,
   width,
@@ -24,7 +20,6 @@ export function ImagePreview({
     void createImageBitmap(image)
       .then((loaded) => {
         if (cancelled) {
-          // Decoded after the cleanup, which had nothing to close yet.
           loaded.close();
           return;
         }
@@ -32,7 +27,6 @@ export function ImagePreview({
         const element = canvasRef.current;
         const context = element?.getContext("2d");
         if (!element || !context) return;
-        // Covers the canvas like object-fit: cover, sharp on high density screens.
         const scale = window.devicePixelRatio || 1;
         element.width = Math.round(width * scale);
         element.height = Math.round(height * scale);
@@ -47,9 +41,7 @@ export function ImagePreview({
           drawnHeight,
         );
       })
-      .catch(() => {
-        // Not an image the browser can show; the server decides whether it is one.
-      });
+      .catch(() => undefined);
     return () => {
       cancelled = true;
       bitmap?.close();

@@ -34,18 +34,12 @@ function CreateApiKey() {
   const navigate = useNavigate();
   const router = useRouter();
   const queryClient = useQueryClient();
-  // The answer holds the token, which is shown once (see lib/secret-mutation.ts).
   const create = useSecretMutation(ApiKeysService.method.createApiKey, {
     meta: fieldFailuresShownInPlace,
   });
-  // The user stays on the page until the key is created, and its page shows the token.
   const { keep } = useKeepOnPage();
   const errors = fieldErrors<FieldName>(create.error);
 
-  /**
-   * Creates the api key and opens its page, which shows its token once. The user can't leave
-   * meanwhile, as it is never shown again.
-   */
   async function submit(form: HTMLFormElement) {
     const { credentials } = await keep(create, formValues(form, fieldNames));
     if (!credentials) return;

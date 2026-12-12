@@ -33,11 +33,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.ModelAndView;
 
-/**
- * The sign-in pages that do something on the server before they are shown, such as mailing a code
- * or sending the browser to another sign-in step, and the forms that start a sign-in setup session.
- * Who may open each is decided by the web security filter chain, by url.
- */
 @Controller
 public class SignInPagesController {
 
@@ -77,7 +72,6 @@ public class SignInPagesController {
     return this.shell.page();
   }
 
-  /** Mails the code, unless one that still works was mailed already or the browser is trusted. */
   @GetMapping(EmailCodeAuthenticationFilter.URL)
   public ResponseEntity<String> getEmail(
       @RequestParam(value = "too-many-codes", required = false) String tooManyCodes,
@@ -88,7 +82,6 @@ public class SignInPagesController {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     UserId userId = UserId.valueOf(authentication.getName());
 
-    // Taken before checking, so that a revocation committed after the check revokes the factor.
     Instant verifiedAt = Instant.now();
     boolean alreadyConfirmed = SignInFactors.isRecent(authentication, SignInFactors.EMAIL);
     if (alreadyConfirmed || this.trustedBrowsers.isTrusted(request, userId)) {
@@ -103,10 +96,9 @@ public class SignInPagesController {
     Optional<SentCode> sent =
         PendingEmailCode.get(session, authentication.getName())
             .filter(code -> !code.isExpired(verifiedAt));
-    // Too many wrong codes means new ones can't be used either.
     if (sent.isEmpty() && tooManyCodes == null) {
       this.emailSignInCodes
-          .send(userId)
+          .send(userId, session.getId())
           .ifPresent(code -> PendingEmailCode.save(session, authentication.getName(), code));
     }
     return this.shell.page();
@@ -119,8 +111,11 @@ public class SignInPagesController {
     if (sent.isPresent() && !sent.get().canResend(Instant.now())) {
       return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL + "?wait");
     }
-    // Opening the page again mails the new code.
-    PendingEmailCode.clear(session);
+    Optional<SentCode> next = this.emailSignInCodes.send(UserId.valueOf(name), session.getId());
+    if (next.isEmpty()) {
+      return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL + "?not-sent");
+    }
+    PendingEmailCode.save(session, name, next.get());
     return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL + "?resent");
   }
 
@@ -132,10 +127,6 @@ public class SignInPagesController {
     return this.shell.page();
   }
 
-  /**
-   * The page checks the link itself, and tells when it has no token. The link is secret, so it must
-   * not be kept or passed on.
-   */
   @GetMapping("/admin-recovery")
   public ResponseEntity<String> getAdminRecovery(HttpServletResponse response) {
     sensitive(response);
@@ -152,7 +143,6 @@ public class SignInPagesController {
     try {
       setup = this.signInMethodsFacade.useAdminRecoveryLink(token);
     } catch (PasswordResetRepository.TokenNotFoundRuntimeException | IllegalArgumentException e) {
-      // Without the token, the page tells that the link no longer works.
       return this.shell.page();
     }
     this.signInSetupSessions.start(
@@ -173,7 +163,6 @@ public class SignInPagesController {
     try {
       setup = this.userResetPasswordFacade.useTokenToSetUpPasskey(token);
     } catch (PasswordResetRepository.TokenNotFoundRuntimeException | IllegalArgumentException e) {
-      // The page of this url tells that the link no longer works.
       return this.shell.page();
     }
     this.signInSetupSessions.start(
@@ -185,7 +174,6 @@ public class SignInPagesController {
     return new ModelAndView("redirect:" + SignInSetupSessions.SETUP_URL);
   }
 
-  /** Goes on to the page that asked for signing in, like the other sign-in steps do. */
   private static void continueSignIn(HttpServletRequest request, HttpServletResponse response)
       throws IOException, ServletException {
     SavedRequestAwareAuthenticationSuccessHandler handler =

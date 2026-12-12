@@ -3,13 +3,8 @@ import { login } from "../../helpers/auth";
 import { articleByHeading } from "../../helpers/a11y";
 import { adminCredentials } from "../../helpers/gamma";
 
-// Changing a group's avatar or banner gives the group a new version, which makes an edit of the
-// group started before it stale. An admin's own change of an image on the page where they edit the
-// group changes nothing the edit holds, so their edit is saved.
-
 const DIGIT_2025_ID = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
 
-// A valid 1x1 PNG.
 const onePixelPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
@@ -26,7 +21,6 @@ test("an admin who changes the group's images while editing it saves the edit", 
   const edit = articleByHeading(page, "Edit group details");
   await expect(edit).toBeVisible();
 
-  // The admin uploads an avatar, then removes the banner they uploaded too.
   for (const kind of ["avatar", "banner"]) {
     await page
       .getByLabel(`Choose a new ${kind}`, { exact: true })

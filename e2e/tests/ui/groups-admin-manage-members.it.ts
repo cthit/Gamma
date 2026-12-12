@@ -37,7 +37,6 @@ test("given an admin when editing group members then members can be removed and 
   });
 
   const editArticle = articleByHeading(page, "Edit group details");
-  // Every member row has a button named "Delete <member>".
   const memberRows = editArticle.getByRole("button", { name: /^Delete / });
   while ((await memberRows.count()) > 0) {
     await memberRows.first().click();

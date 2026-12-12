@@ -9,6 +9,7 @@ import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -57,6 +58,7 @@ class AdminEmailChangeTest {
         List.of(
             "lockSignInMethods",
             "get",
+            "findId",
             "save",
             "requireEmailRecoveryVerification",
             "emailChange.delete"),
@@ -64,6 +66,16 @@ class AdminEmailChangeTest {
     assertEquals(
         List.of(new EmailChangedByAdmin(this.targetId, new Email("target@example.org"))),
         this.events);
+  }
+
+  @Test
+  void anEmailOfAnotherAccountIsRefusedBeforeAnythingIsSaved() {
+    UserFacade facade = facade(true);
+    assertThrows(
+        UserFacade.EmailNotUniqueException.class,
+        () -> facade.updateUser(update("Taken@Example.org")));
+    assertEquals(List.of("lockSignInMethods", "get", "findId"), this.calls);
+    assertTrue(this.events.isEmpty());
   }
 
   @Test
@@ -87,14 +99,23 @@ class AdminEmailChangeTest {
                 (proxy, method, args) -> {
                   String name = method.getName();
                   if (!List.of(
-                          "lockSignInMethods", "get", "save", "requireEmailRecoveryVerification")
+                          "lockSignInMethods",
+                          "get",
+                          "findId",
+                          "save",
+                          "requireEmailRecoveryVerification")
                       .contains(name)) {
                     throw new AssertionError("Unexpected call: " + name);
+                  }
+                  this.calls.add(name);
+                  if (name.equals("findId")) {
+                    return ((Email) args[0]).value().equalsIgnoreCase("taken@example.org")
+                        ? Optional.of(UserId.generate())
+                        : Optional.empty();
                   }
                   if (!name.equals("save")) {
                     assertEquals(this.targetId, args[0]);
                   }
-                  this.calls.add(name);
                   return name.equals("get")
                       ? Optional.of(user(this.targetId, "target@example.org"))
                       : null;
@@ -113,10 +134,8 @@ class AdminEmailChangeTest {
                   return null;
                 });
     return new UserFacade(
-        new AccessGuard(users, null),
+        new AccessGuard(new AuthenticationExtractor(), null),
         users,
-        null,
-        null,
         null,
         emailChanges,
         new RecentSignIn() {

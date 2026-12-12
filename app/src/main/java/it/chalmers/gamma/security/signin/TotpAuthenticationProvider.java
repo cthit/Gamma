@@ -32,12 +32,6 @@ public class TotpAuthenticationProvider implements AuthenticationProvider {
 
   @Override
   public Authentication authenticate(Authentication authentication) throws AuthenticationException {
-    // Issue the factor at the time verification starts, like FactorCheckedAtStartProvider does for
-    // the other factors. Consuming the code commits before this method returns, so the
-    // authenticator could be replaced and sessions revoked in between, and a factor issued after
-    // that would outlive the revocation. A replacement that revokes after this instant revokes the
-    // factor. One that revoked before it had already replaced the secret, so the old code can't be
-    // consumed.
     Instant checkedAt = Instant.now();
     TotpAuthenticationRequestToken request = (TotpAuthenticationRequestToken) authentication;
 

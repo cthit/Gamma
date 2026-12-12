@@ -1,3 +1,5 @@
+import { sql } from "../../helpers/sql";
+import { confirmAction } from "../../helpers/credentials-dialog";
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
@@ -11,34 +13,19 @@ import { adminCredentials } from "../../helpers/gamma";
 const refused =
   "No admin would be able to sign in after this change, so it was not saved.";
 
-async function sql(env: GammaEnvironment, query: string): Promise<string> {
-  const result = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-At",
-    "-c",
-    query,
-  ]);
-  expect(result.exitCode).toBe(0);
-  return result.stdout.trim();
-}
-
 const userId = (env: GammaEnvironment, cid: string) =>
-  sql(env, `SELECT user_id FROM g_user WHERE cid='${cid}'`);
+  sql(env.postgres, `SELECT user_id FROM g_user WHERE cid='${cid}'`);
 
 const isAdmin = async (env: GammaEnvironment, cid: string) =>
   (await sql(
-    env,
+    env.postgres,
     `SELECT count(*) FROM g_admin_user a JOIN g_user u USING (user_id) WHERE u.cid='${cid}'`,
   )) === "1";
 
 const usableAdmins = async (env: GammaEnvironment) =>
   Number(
     await sql(
-      env,
+      env.postgres,
       `SELECT count(*) FROM g_admin_user a JOIN g_user u USING (user_id)
        WHERE u.locked IS NOT TRUE AND EXISTS (
          SELECT 1 FROM user_entities e JOIN user_credentials c ON c.user_entity_user_id = e.id
@@ -52,7 +39,6 @@ async function saveAdmins(
   adminIds: string[],
 ): Promise<void> {
   await page.goto(`${baseUrl}/admins`);
-  // The page renders once its data is loaded.
   await expect(page.getByRole("table", { name: "Admins" })).toBeVisible();
   const boxes = page.getByRole("checkbox");
   const n = await boxes.count();
@@ -70,7 +56,6 @@ async function saveAdmins(
     ),
     page.getByRole("button", { name: "Save" }).click(),
   ]);
-  // Saving is done once the page has loaded who is an admin again.
   await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
 }
 
@@ -79,7 +64,6 @@ test("an admin can't hand over to an admin who has no way to sign in", async ({
   gamma,
   env,
 }) => {
-  // Revoking dwight's sign-in methods leaves him with only the handover link.
   const link = await issueAdminRecoveryLink(page, gamma, "dschrute");
   const dwight = await userId(env, "dschrute");
   const me = await userId(env, adminCredentials(gamma).cid);
@@ -90,7 +74,6 @@ test("an admin can't hand over to an admin who has no way to sign in", async ({
   expect(await isAdmin(env, adminCredentials(gamma).cid)).toBe(true);
   expect(await isAdmin(env, "dschrute")).toBe(false);
 
-  // Promoting him while staying an admin is still fine.
   await saveAdmins(page, gamma.url, [me, dwight]);
   await expect(page).toHaveURL(/\/admins$/);
   await expect(page.getByText(refused)).toHaveCount(0);
@@ -111,7 +94,6 @@ test("the last admin who can sign in can't delete their own account", async ({
   await expect(page).toHaveURL(/\/admins$/);
   expect(await isAdmin(env, "dschrute")).toBe(true);
 
-  // Adding a passkey removed the admin's password, so no password is asked for.
   await page.goto(`${gamma.url}/delete-your-account`);
   await page.getByRole("button", { name: "Delete the account" }).click();
   await expect(page.getByText(refused)).toBeVisible();
@@ -122,15 +104,18 @@ test("the last admin who can sign in can't delete their own account", async ({
     .getByRole("link")
     .first()
     .click();
-  page.once("dialog", (dialog) => dialog.accept());
-  await articleByHeading(page, "User details")
-    .getByRole("button", { name: "Delete user", exact: true })
-    .click();
+  await confirmAction(
+    page,
+    articleByHeading(page, "User details").getByRole("button", {
+      name: "Delete user",
+      exact: true,
+    }),
+    "Delete user",
+  );
   await expect(page.getByText(refused)).toBeVisible();
   expect(await isAdmin(env, adminCredentials(gamma).cid)).toBe(true);
   expect(await usableAdmins(env)).toBe(1);
 
-  // Nothing was revoked by the refused deletions.
   await page.goto(`${gamma.url}/users`);
   await expect(page.getByRole("link", { name: "Hey, admin!" })).toBeVisible();
 });
@@ -189,7 +174,6 @@ test("an admin locking the other admin while being demoted by them leaves one ad
         gamma.url,
         "AdminService/SetAdmins",
         { userIds: demoteAdmin },
-        // Fetched beforehand, so that both changes start together.
         { csrf: false, headers: { "X-CSRF-TOKEN": jimCsrf } },
       ),
     ]);

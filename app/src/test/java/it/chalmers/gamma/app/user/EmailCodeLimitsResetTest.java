@@ -24,6 +24,7 @@ import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.passwordreset.UserResetPasswordFacade;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetToken;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
@@ -37,10 +38,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-/**
- * Someone who knows the password can use up the email code limits. Every way of getting a new
- * password must lift them, or the owner is locked out after doing what the code mail tells them.
- */
 class EmailCodeLimitsResetTest {
 
   private final UserId userId = new UserId(UUID.randomUUID());
@@ -52,7 +49,8 @@ class EmailCodeLimitsResetTest {
           EmailCodeLimitsResetTest.this.resets.add(key);
         }
       };
-  private final EmailSignInCodes emailCodes = new EmailSignInCodes(this.throttling, null, null);
+  private final EmailSignInCodes emailCodes =
+      new EmailSignInCodes(this.throttling, null, null, null);
   private final TotpCodeLimit totpCodes = new TotpCodeLimit(this.throttling, event -> {});
 
   @AfterEach
@@ -93,12 +91,9 @@ class EmailCodeLimitsResetTest {
                   default -> throw new AssertionError(name);
                 });
 
-    new MeFacade(
-            new AccessGuard(null, null),
+    new UserPasswords(
+            new AccessGuard(new AuthenticationExtractor(), null),
             users,
-            null,
-            null,
-            null,
             new RecentSignIn() {
               @Override
               public boolean isRecent() {
@@ -111,14 +106,11 @@ class EmailCodeLimitsResetTest {
               }
             },
             event -> {},
-            null,
-            null,
-            null,
-            null,
             this.totpCodes,
             this.emailCodes)
         .updatePassword(
-            new MeFacade.UpdatePassword("password1337", "New-password-1337", "New-password-1337"));
+            new UserPasswords.UpdatePassword(
+                "password1337", "New-password-1337", "New-password-1337"));
 
     assertEmailLimitsReset();
   }
@@ -146,7 +138,7 @@ class EmailCodeLimitsResetTest {
                 });
 
     new UserResetPasswordFacade(
-            new AccessGuard(users, null),
+            new AccessGuard(new AuthenticationExtractor(), null),
             null,
             users,
             tokens,
@@ -157,6 +149,7 @@ class EmailCodeLimitsResetTest {
             event -> {},
             this.totpCodes,
             this.emailCodes,
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
             "https://gamma.example.org")
         .useTokenToSetUpPasskey(PasswordResetToken.generate().value());
 

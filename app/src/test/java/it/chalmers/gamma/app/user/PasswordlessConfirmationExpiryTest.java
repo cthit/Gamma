@@ -28,6 +28,7 @@ import it.chalmers.gamma.app.user.emailchange.UserEmailChangeFacade;
 import it.chalmers.gamma.rpc.v1.DeleteAccountRequest;
 import it.chalmers.gamma.rpc.v1.Redirect;
 import it.chalmers.gamma.rpc.v1.RequestEmailChangeRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
@@ -89,7 +90,7 @@ class PasswordlessConfirmationExpiryTest {
 
     var facade =
         new UserEmailChangeFacade(
-            new AccessGuard(null, null),
+            new AccessGuard(new AuthenticationExtractor(), null),
             userRepository,
             null,
             null,
@@ -101,9 +102,8 @@ class PasswordlessConfirmationExpiryTest {
         UserEmailChangeFacade.ConfirmationExpiredException.class,
         () -> facade.requestEmailChange("new@example.com", ""));
 
-    var rpc = new MeRpc(null, facade, null, null, null, null);
+    var rpc = new MeRpc(null, null, facade, null, null, null, null);
     call();
-    // With the continuation that returns to the page the call was made from.
     assertTrue(
         redirectOf(() ->
                 rpc.requestEmailChange(
@@ -126,7 +126,7 @@ class PasswordlessConfirmationExpiryTest {
                   default -> throw new UnsupportedOperationException(method.getName());
                 });
     UsableAdminGuard guard =
-        new UsableAdminGuard(null) {
+        new UsableAdminGuard(null, new AuthenticationExtractor()) {
           @Override
           public Check lock() {
             return null;
@@ -146,31 +146,24 @@ class PasswordlessConfirmationExpiryTest {
         };
 
     var facade =
-        new MeFacade(
-            new AccessGuard(null, null),
+        new DeleteAccount(
+            new AccessGuard(new AuthenticationExtractor(), null),
             userRepository,
             null,
-            null,
-            null,
             expired,
-            null,
-            null,
-            null,
-            null,
             guard,
-            null,
             null);
 
-    assertThrows(MeFacade.ConfirmationExpiredException.class, () -> facade.deleteMe("", false));
+    assertThrows(
+        DeleteAccount.ConfirmationExpiredException.class, () -> facade.deleteMe("", false));
 
-    var rpc = new AccountDeletionRpc(facade, null);
+    var rpc = new AccountDeletionRpc(facade, null, null);
     call();
     assertTrue(
         redirectOf(() -> rpc.deleteAccount(DeleteAccountRequest.getDefaultInstance()))
             .startsWith("/login/confirm?return-to="));
   }
 
-  /** A call from the home page, which is returned to once the sign-in is confirmed. */
   private static void call() {
     var request = new MockHttpServletRequest("POST", "/rpc/gamma.web.v1.MeService/Method");
     request.setServletPath("/rpc/gamma.web.v1.MeService/Method");

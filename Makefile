@@ -1,9 +1,15 @@
-.PHONY: build-image test-e2e e2e
+.PHONY: build-image test-e2e e2e check-compatibility
+
+BASE_REF ?= main
 
 build-image:
 	@echo "Building Gamma Docker image..."
 	./gradlew bootBuildImage
 	docker image tag app:latest gamma-app:test
+
+check-compatibility:
+	git diff --exit-code --no-renames --diff-filter=DMT "$(BASE_REF)" -- app/src/main/resources/db/migration
+	web/node_modules/.bin/buf breaking proto --against ".git#ref=$(BASE_REF),subdir=proto"
 
 test-e2e:
 ifdef GAMMA_VERSION

@@ -12,11 +12,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
-/**
- * What the confirm step ({@code /login/confirm}) shows, or the step a session must take first. Both
- * the page and its data follow this, so that a session that hasn't finished signing in never sees
- * the account's sign-in methods.
- */
 @Component
 public class ConfirmStep {
 
@@ -28,7 +23,6 @@ public class ConfirmStep {
 
   public sealed interface Decision {}
 
-  /** Another sign-in step comes first. */
   public record GoTo(String location) implements Decision {}
 
   public record Show(GetConfirmStepResponse page) implements Decision {}
@@ -49,8 +43,6 @@ public class ConfirmStep {
       return new GoTo(TotpAuthenticationFilter.URL);
     }
 
-    // A session that has given the password but not the code yet hasn't signed in, so it doesn't
-    // get to see the account's sign-in methods.
     if (signedInWithPassword
         && methods.hasPassword()
         && methods.totpEnabled()

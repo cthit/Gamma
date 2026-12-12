@@ -20,11 +20,10 @@ import {
 
 const execFileAsync = promisify(execFile);
 
-/** Notes the scripts, stylesheets and images that the page couldn't load. */
 function assetFailureRecorder(failures: string[]) {
   return (response: Response) => {
     if (
-      ["script", "stylesheet", "image"].includes(
+      ["script", "stylesheet", "image", "font"].includes(
         response.request().resourceType(),
       ) &&
       response.status() !== 200
@@ -34,11 +33,6 @@ function assetFailureRecorder(failures: string[]) {
   };
 }
 
-/**
- * Attaches the server's state, while the container and browser are still
- * alive: its thread dump and answers to new requests when requests stalled,
- * and its logs.
- */
 async function attachServerState(
   testInfo: TestInfo,
   gamma: GammaInstance | undefined,
@@ -147,11 +141,19 @@ test("a cold Gamma serves the login page and its assets", async ({
       page.getByLabel("Cid or email", { exact: true }),
     ).toBeVisible();
     await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
-    expect(pending.size).toBe(0);
+    await expect
+      .poll(async () => ({
+        ...(await page.evaluate(() => ({
+          fonts: document.fonts.status,
+          missingImages: Array.from(document.images)
+            .filter((image) => !image.complete || !image.naturalWidth)
+            .map((image) => image.src),
+        }))),
+        pending: [...pending].map((request) => new URL(request.url()).pathname),
+      }))
+      .toEqual({ fonts: "loaded", missingImages: [], pending: [] });
     expect(failures).toEqual([]);
   } finally {
-    // Capture requests and server state while the container and browser are
-    // still alive; connection errors from teardown must not obscure a stall.
     try {
       await testInfo.attach("network-before-teardown", {
         body: JSON.stringify({

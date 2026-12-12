@@ -5,12 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.chalmers.gamma.app.client.ClientFacade;
-import it.chalmers.gamma.app.oauth2.GammaRegisteredClientRepository;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.rpc.v1.Consent;
 import it.chalmers.gamma.rpc.v1.ConsentClientOwner;
 import it.chalmers.gamma.rpc.v1.GetConsentRequest;
 import it.chalmers.gamma.rpc.v1.GetConsentResponse;
+import it.chalmers.gamma.security.oauth2.GammaRegisteredClientRepository;
 import java.security.Principal;
 import java.time.Instant;
 import java.util.HashMap;
@@ -45,7 +45,6 @@ class ConsentRpcTest {
   private final RegisteredClient otherOwned =
       client("other-owned-uid", "other-owned-client", false);
 
-  /** The authorizations, by their state, as Gamma's redis store finds them. */
   private final Map<String, OAuth2Authorization> authorizations = new HashMap<>();
 
   private final ConsentRpc rpc =
@@ -92,10 +91,10 @@ class ConsentRpcTest {
             }
 
             @Override
-            public Optional<UserFacade.UserDTO> getClientOwner(String clientId) {
+            public Optional<PublicProfile> getClientOwner(String clientId) {
               return Optional.of(
-                  new UserFacade.UserDTO(
-                      "mscott", "Boss", "Michael", "Scott", UUID.randomUUID(), 2001));
+                  new PublicProfile(
+                      "mscott", "Boss", "Michael", "Scott", UUID.randomUUID(), 2001, "version"));
             }
 
             @Override
@@ -188,8 +187,6 @@ class ConsentRpcTest {
   void theOwnerEmailIsLeftOutOnceTheUserHasAnswered() {
     signIn(USER);
     OAuth2Authorization pending = pending("answered", owned, USER);
-    // Gamma's store still finds the authorization by the state it had, after consent has removed
-    // it.
     Instant now = Instant.now();
     this.authorizations.put(
         "answered",
@@ -208,7 +205,6 @@ class ConsentRpcTest {
     assertNoEmail(owner(request("owned-client", "pending")));
   }
 
-  /** As Spring Authorization Server saves an authorization before asking for consent. */
   private OAuth2Authorization pending(String state, RegisteredClient client, String user) {
     Authentication principal = authenticated(user);
     OAuth2Authorization authorization =

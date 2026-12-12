@@ -2,7 +2,7 @@ import { Code } from "@connectrpc/connect";
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery, type QueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { ConfirmAction } from "@/components/groups/confirm";
+import { ConfirmButton } from "@/components/confirm-button";
 import { groupQuery, invalidateGroups } from "@/components/groups/queries";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +21,6 @@ import { RpcForm } from "@/lib/rpc-form";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-/** What differs between a group's avatar and its banner. */
 const kinds = {
   avatar: {
     title: "Group avatar",
@@ -35,7 +34,6 @@ const kinds = {
     className: "size-40 rounded-full",
     hasOwn: (group: Group) => group.hasAvatar,
     version: (group: Group) => group.avatarVersion,
-    src: groupAvatarUrl,
   },
   banner: {
     title: "Group banner",
@@ -49,20 +47,11 @@ const kinds = {
     className: "aspect-[4/1] w-full rounded-lg",
     hasOwn: (group: Group) => group.hasBanner,
     version: (group: Group) => group.bannerVersion,
-    src: groupBannerUrl,
   },
 } as const;
 
 type ImageKind = keyof typeof kinds;
 
-/**
- * Shows a change of one of the group's images that the signed in user made at once (see showSaved),
- * and loads everything that shows groups again, which the returned promise waits for. The change
- * answers with the version it gave the group, and a group loaded at the version right before
- * differs from it only in this image: that one takes the new image and version, so that an admin's
- * edit of the group started from it isn't refused for the change. A group loaded at another
- * version is left to load again: the card shows the image meanwhile, from what this returns.
- */
 function showSavedImage(
   queryClient: QueryClient,
   groupId: string,
@@ -97,16 +86,11 @@ function showSavedImage(
   return { saved, loaded: invalidateGroups(queryClient) };
 }
 
-/** An image of a group as a change made it. */
 interface SavedImage {
   version: string;
   hasOwn: boolean;
 }
 
-/**
- * The image a card shows: the one the card's newest change made until the group shows it or
- * something newer, or else the group's.
- */
 function useShownImage(group: Group, kind: ImageKind) {
   const { dataUpdatedAt } = useSuspenseQuery(groupQuery(group.id));
   const { shown, record } = useSavedChanges<SavedImage>({ version: group.version, dataUpdatedAt });
@@ -117,14 +101,6 @@ function useShownImage(group: Group, kind: ImageKind) {
   return { image, record };
 }
 
-/**
- * Changing a group's avatar or banner, for admins and the group's members. Gamma checks the size
- * and reads the type from the file itself; the browser checks the size first, so a file that is
- * too large is never sent.
- *
- * `onSaved` is told the version that a change of the image gave the group, which differs from the
- * version right before only in the image.
- */
 export function GroupImageCard({
   group,
   kind,
@@ -140,9 +116,7 @@ export function GroupImageCard({
   const session = useSession();
   const { image, record } = useShownImage(group, kind);
   const [file, setFile] = useState<File>();
-  // A file that is too large, which is never sent.
   const [tooLarge, setTooLarge] = useState(false);
-  // Shows its failures under the file while the card is on the page.
   const setImage = useMutation(GroupsService.method.setGroupImage, {
     meta: everyFailureShownInPlace,
   });
@@ -161,7 +135,6 @@ export function GroupImageCard({
     setImage.reset();
     setFile(undefined);
     if (!chosen) return;
-    // The limit is on the input itself, like the size limit of any form control.
     const limit = input.dataset["maxSize"];
     if (limit !== undefined && chosen.size > Number(limit)) {
       setTooLarge(true);
@@ -170,7 +143,6 @@ export function GroupImageCard({
     setFile(chosen);
   }
 
-  /** Uploads the chosen file, and shows it here and wherever the group is shown. */
   async function upload(form: HTMLFormElement) {
     if (!file) return;
     const saved = await setImage.mutateAsync({
@@ -193,7 +165,6 @@ export function GroupImageCard({
     await loaded;
   }
 
-  // The card is a busy scope: uploading and removing are done one at a time.
   return (
     <RpcForm onSave={upload}>
       <Card>
@@ -202,7 +173,11 @@ export function GroupImageCard({
         </CardHeader>
         <CardContent className="items-center">
           <img
-            src={texts.src(group.id, image.version)}
+            src={
+              kind === "avatar"
+                ? groupAvatarUrl(group.id, image.version, session.defaultGroupAvatarVersion)
+                : groupBannerUrl(group.id, image.version)
+            }
             alt={texts.title}
             width={texts.width}
             height={texts.height}
@@ -244,10 +219,6 @@ export function GroupImageCard({
   );
 }
 
-/**
- * Removes the group's own image, after asking. The group gets the default one instead. It is an
- * action of the card's form, which is disabled meanwhile, and disables it while it saves.
- */
 function RemoveImageButton({
   group,
   kind,
@@ -257,7 +228,6 @@ function RemoveImageButton({
   group: Group;
   kind: ImageKind;
   onSaved: (groupVersion: number) => void;
-  /** Told the image the removal made, to show until the group shows it. */
   onShown: (image: SavedImage, saved: Saved) => void;
 }) {
   const queryClient = useQueryClient();
@@ -282,13 +252,14 @@ function RemoveImageButton({
   }
 
   return (
-    <ConfirmAction
+    <ConfirmButton
       title={texts.removeQuestion}
       description={`The group gets the default ${kind} instead.`}
-      action="Remove"
-      onConfirm={remove}
+      confirm="Remove"
+      action={remove}
+      triggerVariant="secondary"
     >
-      <Button variant="secondary">{texts.remove}</Button>
-    </ConfirmAction>
+      {texts.remove}
+    </ConfirmButton>
   );
 }

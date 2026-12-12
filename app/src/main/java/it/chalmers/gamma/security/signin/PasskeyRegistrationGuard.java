@@ -4,11 +4,11 @@ import it.chalmers.gamma.app.signin.PasskeyReplacesPassword;
 import it.chalmers.gamma.app.signin.SignInSetupRecoveryKey;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
-import jakarta.transaction.Transactional;
 import java.util.UUID;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PasskeyRegistrationGuard {

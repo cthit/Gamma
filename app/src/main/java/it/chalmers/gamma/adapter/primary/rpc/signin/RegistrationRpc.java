@@ -48,13 +48,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
-/**
- * Activating a cid and the registration its link opens. The registration link first asks for the
- * email, then for the code mailed to it, and only then for the rest of the account. Until the
- * account is created, the session only holds the id of the registration: the email is kept apart
- * and expires with the link. Only without signing in (see {@code RpcAccessRules}), and the facade
- * checks that too.
- */
 @Component
 public class RegistrationRpc implements RegistrationServiceRpc {
 
@@ -67,7 +60,7 @@ public class RegistrationRpc implements RegistrationServiceRpc {
   private static final String PENDING_REGISTRATION = RegistrationRpc.class.getName() + ".PENDING";
 
   private static final String NOT_UNIQUE =
-      "Please double check what you have entered. Please send an email to ita@chalmers.it if your issues persist.";
+      "Please double check what you have entered. Contact IT support if the problem persists.";
 
   private final UserCreationFacade userCreationFacade;
   private final SignInSetupSessions signInSetupSessions;
@@ -133,11 +126,10 @@ public class RegistrationRpc implements RegistrationServiceRpc {
       return StartRegistrationResponse.newBuilder().setBadLink(true).build();
     } catch (UserCreationFacade.TooManyRegistrationCodesException e) {
       throw RpcException.failedPrecondition(
-          "No more codes can be mailed for this registration link. Request a new registration link to try again, or contact ita@chalmers.it for help.");
+          "No more codes can be mailed for this registration link. Request a new registration link to try again, or contact IT support for help.");
     }
 
     HttpServletRequest http = RpcContext.request();
-    // A registration started again replaces the one before it, on the same link.
     pendingId(http).ifPresent(this.userCreationFacade::discardRegistration);
     http.getSession().setAttribute(PENDING_REGISTRATION, id);
     return StartRegistrationResponse.getDefaultInstance();
@@ -213,7 +205,6 @@ public class RegistrationRpc implements RegistrationServiceRpc {
     return resendResult(ResendRegistrationCodeResponse.Result.RESULT_RESENT);
   }
 
-  /** Deletes what was entered, for example on a shared computer. */
   @Override
   public CancelRegistrationResponse cancelRegistration(CancelRegistrationRequest request) {
     HttpServletRequest http = RpcContext.request();
@@ -229,7 +220,6 @@ public class RegistrationRpc implements RegistrationServiceRpc {
     Optional<UserCreationFacade.RegistrationView> pending =
         id.flatMap(this::view).filter(view -> view.token().equals(request.getToken()));
     if (pending.isEmpty()) {
-      // Not the link this browser's registration was started with, so that one is given up.
       id.ifPresent(this.userCreationFacade::discardRegistration);
       clearPendingId(http);
       return badCreateLink();
@@ -280,8 +270,6 @@ public class RegistrationRpc implements RegistrationServiceRpc {
       clearPendingId(http);
       return badCreateLink();
     } catch (UserCreationFacade.SomePropertyNotUniqueRuntimeException e) {
-      // Someone else took the email or the cid since it was confirmed. Creating the account was
-      // rolled back, so the link still works and another email can be given.
       LOGGER.info("Some property wasn't unique when a user tried to create an account");
       clearPendingId(http);
       return CreateAccountResponse.newBuilder()

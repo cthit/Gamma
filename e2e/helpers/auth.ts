@@ -2,11 +2,6 @@ import { expect, type Page } from "@playwright/test";
 import { signInCodeCount, waitForSignInCode } from "./mail";
 import { finishAdminSignIn, signInWithSavedPasskey } from "./passkeys";
 
-/**
- * Enters the code that was mailed after the first `codesBefore` codes, when the page asks for one.
- * Accounts without an authenticator app are asked for it after their password, unless the browser
- * entered a code for the account recently.
- */
 export async function enterEmailCodeIfAsked(
   page: Page,
   baseUrl: string,
@@ -31,7 +26,6 @@ export async function enterEmailCodeIfAsked(
   ]);
 }
 
-/** Signs in with a password, and the mailed code if one is asked for, without checking where it ends. */
 export async function signInWithPassword(
   page: Page,
   baseUrl: string,

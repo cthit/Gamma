@@ -10,8 +10,10 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.app.common.UUIDValidator;
-import it.chalmers.gamma.app.group.domain.EmailPrefix.EmailPrefixValidator;
+import it.chalmers.gamma.app.directory.PostSummary;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.post.PostFacade;
+import it.chalmers.gamma.app.post.domain.EmailPrefix.EmailPrefixValidator;
 import it.chalmers.gamma.app.post.domain.PostRepository;
 import it.chalmers.gamma.app.validation.Validator;
 import it.chalmers.gamma.rpc.v1.CreatePostRequest;
@@ -37,7 +39,6 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/** The posts people can hold in a group. Only admins change them, which the facade checks. */
 @Component
 public class PostsRpc implements PostServiceRpc {
 
@@ -45,9 +46,11 @@ public class PostsRpc implements PostServiceRpc {
       withValidators(IS_NOT_EMPTY, SANITIZED_HTML, MAX_LENGTH.apply(2048));
 
   private final PostFacade postFacade;
+  private final Yearbook yearbook;
 
-  public PostsRpc(PostFacade postFacade) {
+  public PostsRpc(PostFacade postFacade, Yearbook yearbook) {
     this.postFacade = postFacade;
+    this.yearbook = yearbook;
   }
 
   @Override
@@ -55,7 +58,7 @@ public class PostsRpc implements PostServiceRpc {
     return ListPostsResponse.newBuilder()
         .addAllPosts(
             this.postFacade.getAll().stream()
-                .sorted(Comparator.comparingInt(PostFacade.PostDTO::order))
+                .sorted(Comparator.comparingInt(PostSummary::order))
                 .map(post ->
                     ListedPost.newBuilder()
                         .setId(post.id().toString())
@@ -70,7 +73,7 @@ public class PostsRpc implements PostServiceRpc {
   @Override
   public GetPostResponse getPost(GetPostRequest request) {
     UUID id = postId(request.getId());
-    PostFacade.PostDTO post = this.postFacade.get(id).orElseThrow(PostsRpc::postNotFound);
+    PostSummary post = this.postFacade.get(id).orElseThrow(PostsRpc::postNotFound);
 
     GetPostResponse.Builder response =
         GetPostResponse.newBuilder()
@@ -78,11 +81,10 @@ public class PostsRpc implements PostServiceRpc {
             .setSvName(post.svName())
             .setEnName(post.enName())
             .setVersion(post.version());
-    // The post page only ever showed the email prefix to admins.
     if (isAdmin()) {
       response.setEmailPrefix(nullToEmpty(post.emailPrefix()));
     }
-    for (Yearbook.HolderRow row : Yearbook.holders(id, this.postFacade.getPostUsages(id))) {
+    for (Yearbook.HolderRow row : this.yearbook.holders(id)) {
       response.addHolders(
           PostHolderGroup.newBuilder()
               .setSuperGroupId(row.superGroup().id().toString())
@@ -96,6 +98,7 @@ public class PostsRpc implements PostServiceRpc {
                           PostHolder.newBuilder()
                               .setUserId(holder.user().id().toString())
                               .setNick(holder.user().nick())
+                              .setAvatarVersion(holder.user().avatarVersion())
                               .setGroupId(holder.group().id().toString())
                               .setGroupLabel(nullToEmpty(holder.group().yearsOrName()))
                               .build())

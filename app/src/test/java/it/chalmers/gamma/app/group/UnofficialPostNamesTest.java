@@ -16,6 +16,7 @@ import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.LastName;
 import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.UserId;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -37,11 +38,6 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/**
- * A member's unofficial post names are changed all or nothing, in one transaction: a name that
- * someone else changed meanwhile, or a post the member no longer holds, rolls back the names
- * changed before it as well.
- */
 class UnofficialPostNamesTest {
 
   private static final List<String> EVENTS = new ArrayList<>();
@@ -50,7 +46,6 @@ class UnofficialPostNamesTest {
   private static final UUID CHAIRMAN = UUID.randomUUID();
   private static final UUID TREASURER = UUID.randomUUID();
 
-  /** What the repository does when it is asked to change the names. */
   private static Supplier<RuntimeException> failure = () -> null;
 
   private static final List<Object> CHANGED = new ArrayList<>();
@@ -223,7 +218,7 @@ class UnofficialPostNamesTest {
                     }
                     return null;
                   });
-      return new GroupFacade(new AccessGuard(null, null), groups, null, null, null);
+      return new GroupFacade(new AccessGuard(new AuthenticationExtractor(), null), groups);
     }
   }
 }

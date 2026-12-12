@@ -3,16 +3,11 @@ import { login } from "../../helpers/auth";
 import { uniqueLabel } from "../../helpers/strings";
 import type { Page } from "@playwright/test";
 
-/** The link in the menu, as the client's page has a link back to the list too. */
 function yourClients(page: Page) {
   return page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Your clients", exact: true });
 }
-
-// A new client's secret is handed to its page in memory, for the navigation that opens it. When
-// that page fails to load, its error offers to load it again, but once the user goes elsewhere,
-// the secret must not turn up when the client is opened later.
 
 test("a new client's secret is forgotten when its page fails to load and the user goes elsewhere, and not shown when the client is opened later", async ({
   page,
@@ -34,7 +29,6 @@ test("a new client's secret is forgotten when its page fails to load and the use
     .getByLabel("Redirect url", { exact: true })
     .fill("https://example.org/callback");
 
-  // The connection drops while the new client's page loads.
   await page.route("**/rpc/gamma.web.v1.ClientsService/GetClient", (route) =>
     route.abort("connectionreset"),
   );
@@ -51,14 +45,15 @@ test("a new client's secret is forgotten when its page fails to load and the use
   ).toHaveCount(0);
   await page.unrouteAll();
 
-  // Later, in the same tab, the user goes elsewhere and then opens the client.
   await yourClients(page).click();
   await page.getByRole("link", { name: prettyName }).click();
   await expect(page.getByText("Client details")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Credentials", exact: true }),
   ).toHaveCount(0);
-  await expect(page.getByText("will not be shown again")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Show client secret", exact: true }),
+  ).toHaveCount(0);
 });
 
 test("a new client's page shows its secret once", async ({ page, gamma }) => {
@@ -82,7 +77,6 @@ test("a new client's page shows its secret once", async ({ page, gamma }) => {
     page.getByRole("heading", { name: "Credentials", exact: true }),
   ).toBeVisible();
 
-  // Going elsewhere and back opens the client without it.
   await yourClients(page).click();
   await page.getByRole("link", { name: prettyName }).click();
   await expect(page.getByText("Client details")).toBeVisible();

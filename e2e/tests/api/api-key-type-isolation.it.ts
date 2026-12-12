@@ -1,8 +1,66 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
+import { sql } from "../../helpers/sql";
 import {
   type GammaBootstrapApiKeyType,
   type GammaInstance,
 } from "../../gamma-setup";
+
+test("INFO keys can see only the configured group types on a public profile", async ({
+  request,
+  gamma,
+  env,
+}) => {
+  const key = getApiKeyCredentials(gamma, "INFO");
+  const headers = { Authorization: makeAuthHeader(key) };
+  const user = "bc605869-9a4d-46ec-8a29-d00819d4c195";
+  const profile = async () => {
+    const response = await request.get(
+      `${gamma.url}/api/info/v1/users/${user}`,
+      { headers },
+    );
+    expect(response.status()).toBe(200);
+    return (await response.json()) as {
+      user: { id: string };
+      groups: { group: { superGroup: { type: string } } }[];
+    };
+  };
+  const empty = await profile();
+  expect(empty.user.id).toBe(user);
+  expect(empty.user).not.toHaveProperty("email");
+  expect(empty.groups).toEqual([]);
+  await sql(
+    env.postgres,
+    `
+    INSERT INTO g_api_key_to_super_group_type(settings_id,created_at,super_group_type_name)
+    SELECT settings_id,now(),'board' FROM g_api_key_settings WHERE api_key_id='${key.id}'
+  `,
+  );
+  expect((await profile()).groups.map((m) => m.group.superGroup.type)).toEqual([
+    "board",
+  ]);
+  for (const path of [`users/${user}`, `groups/for/${user}`]) {
+    const response = await request.get(`${gamma.url}/api/client/v1/${path}`, {
+      headers,
+    });
+    expect(response.status()).toBe(404);
+  }
+});
+
+test("a client key without an owning client is rejected before loading the catalog", async ({
+  request,
+  gamma,
+  env,
+}) => {
+  const key = getApiKeyCredentials(gamma, "INFO");
+  await sql(
+    env.postgres,
+    `UPDATE g_api_key SET key_type='CLIENT' WHERE api_key_id='${key.id}'`,
+  );
+  const response = await request.get(`${gamma.url}/api/client/v1/groups`, {
+    headers: { Authorization: makeAuthHeader(key) },
+  });
+  expect(response.status()).toBe(401);
+});
 
 test("given api keys when calling routes outside their api scope then access is forbidden", async ({
   request,

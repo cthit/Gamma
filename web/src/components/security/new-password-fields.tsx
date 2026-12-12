@@ -1,4 +1,4 @@
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/private-fields";
 import { Field } from "@/lib/forms";
 import { fieldErrors } from "@/lib/rpc";
 
@@ -7,10 +7,6 @@ interface Passwords {
   confirmPassword: string;
 }
 
-/**
- * A new password and its confirmation. The account's cid goes along for password managers, to
- * save the password with.
- */
 export function NewPasswordFields({
   cid,
   values,
@@ -31,10 +27,9 @@ export function NewPasswordFields({
       {(["newPassword", "confirmPassword"] as const).map((name) => (
         <Field key={name} label={labels[name]} error={errors[name]}>
           {(control) => (
-            <Input
+            <PasswordInput
               {...control}
               name={name}
-              type="password"
               autoComplete="new-password"
               minLength={12}
               required

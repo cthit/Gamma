@@ -1,0 +1,36 @@
+package it.chalmers.gamma.app.client;
+
+import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
+import static it.chalmers.gamma.app.authentication.AccessGuard.ownerOfClient;
+
+import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.client.domain.ClientUid;
+import it.chalmers.gamma.app.consent.ApprovedPeople;
+import it.chalmers.gamma.app.user.PublicProfile;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.stereotype.Component;
+
+@Component
+public class ClientApprovalFacade {
+
+  private final AccessGuard accessGuard;
+  private final ApprovedPeople people;
+
+  public ClientApprovalFacade(AccessGuard accessGuard, ApprovedPeople people) {
+    this.accessGuard = accessGuard;
+    this.people = people;
+  }
+
+  public List<PublicProfile> getApprovalsForClient(UUID clientUid) {
+    ClientUid uid = new ClientUid(clientUid);
+
+    accessGuard.requireEither(isAdmin(), ownerOfClient(uid));
+
+    return people.forClient(uid, accessGuard.requireUser().isAdmin());
+  }
+
+  public List<PublicProfile> getAllByClientAccepting() {
+    return people.forClient(accessGuard.requireClient(), false);
+  }
+}

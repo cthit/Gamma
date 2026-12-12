@@ -58,6 +58,7 @@ test("given a user that approved clients when deleting the account then the admi
             "It is created, and owned by Michael 'Boss' Scott",
           ),
         ).toBeVisible();
+        await consentPage.getByRole("button", { name: "Show email" }).click();
         const ownerEmail = consentPage.getByRole("link", {
           name: "mscott@example.org",
           exact: true,
@@ -68,8 +69,6 @@ test("given a user that approved clients when deleting the account then the admi
           "mailto:mscott@example.org",
         );
 
-        // Anyone signed in can ask for the consent page of a client, but only a pending
-        // authorization of it, by its state, tells them the owner's email.
         const withoutAuthorization = await rpcJson<{
           consent?: { owner?: { name?: string; email?: string } };
         }>(consentPage, gamma.url, "ConsentService/GetConsent", {
@@ -93,6 +92,7 @@ test("given a user that approved clients when deleting the account then the admi
     page.getByRole("listitem").filter({ hasText: officialName }),
   ).toBeVisible();
 
+  await page.getByRole("button", { name: "Show email" }).click();
   const ownerLink = page.getByRole("link", {
     name: "Email mscott@example.org",
   });
@@ -103,6 +103,10 @@ test("given a user that approved clients when deleting the account then the admi
   expect(body).toContain(unofficialName);
   expect(body).toContain(jhalpertUserId);
   expect(body).toContain("jhalpert");
+  await ownerLink.focus();
+  await page.keyboard.press("Escape");
+  await expect(ownerLink).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show email" })).toBeFocused();
 
   await page
     .getByLabel("Confirm password", { exact: true })
@@ -131,6 +135,13 @@ test("given a user that approved clients when deleting the account then the admi
     page.getByRole("link", { name: "Go to data deletion requests" }).click(),
   ]);
 
+  const help = "How to handle deletion requests";
+  await page.getByRole("button", { name: help }).click();
+  const instructions = page.getByRole("dialog", { name: help });
+  await expect(instructions).toContainText("Keep requests open");
+  await page.keyboard.press("Escape");
+  await expect(instructions).toBeHidden();
+
   const openRequests = page.getByRole("table", {
     name: "Data deletion requests",
   });
@@ -152,7 +163,7 @@ test("given a user that approved clients when deleting the account then the admi
   await page.getByLabel("Email", { exact: true }).fill("dpo@example.org");
   await page.getByRole("button", { name: "Add" }).click();
   await expect(
-    page.getByRole("button", { name: "Remove dpo@example.org" }),
+    page.getByRole("button", { name: "Remove recipient 1", exact: true }),
   ).toBeVisible({ timeout: 10000 });
   await expect(
     page.getByRole("heading", { name: "Action required" }),
@@ -181,4 +192,14 @@ test("given a user that approved clients when deleting the account then the admi
   await expect(cleared).toContainText("by admin 'admin' admin");
   await expect(page.getByText("jhalpert", { exact: true })).toHaveCount(0);
   await expect(page.getByText(officialName)).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Remove recipient 1", exact: true })
+    .click();
+  await page
+    .getByRole("alertdialog", { name: "Remove this recipient?" })
+    .getByRole("button", { name: "Remove", exact: true })
+    .click();
+  await expect(
+    page.getByText("No one gets the email. Add at least one address."),
+  ).toBeVisible();
 });

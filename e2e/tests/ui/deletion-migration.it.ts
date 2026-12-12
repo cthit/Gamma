@@ -29,8 +29,6 @@ test("a populated V11 database upgrades through deletion and authentication migr
     expect(result.exitCode, result.stderr).toBe(0);
     return result.stdout.trim();
   };
-  // Build the released schema directly: current application code needs the new
-  // authentication tables and cannot be used to run a deliberately old schema.
   const directory = path.resolve(
     __dirname,
     "../../../app/src/main/resources/db/migration",
@@ -109,7 +107,6 @@ test("a populated V11 database upgrades through deletion and authentication migr
         `SELECT count(*) FROM g_client_scope WHERE client_uid='${clientId}'`,
       ),
     ).toBe("0");
-    // Follow-up deliberately survives deletion of both the owner and their client.
     expect(
       await sql(
         "SELECT count(*) FROM g_data_deletion_request WHERE cid='legacyowner'",

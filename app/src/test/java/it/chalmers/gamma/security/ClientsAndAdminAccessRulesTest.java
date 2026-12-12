@@ -12,13 +12,8 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-/**
- * What only admins see or do of clients, api keys and the admin pages is turned away for everyone
- * else by its rule, before anything of the call is read, as for groups and people.
- */
 class ClientsAndAdminAccessRulesTest {
 
-  /** Methods of clients and api keys that only admins may use. */
   private static final Set<String> CLIENTS_ADMIN =
       Set.of(
           "ClientsService/ListOfficialClients",
@@ -36,7 +31,6 @@ class ClientsAndAdminAccessRulesTest {
     int members = 0;
     for (String method : methods(Clients.getDescriptor())) {
       String path = path(method);
-      // The first rule that matches decides.
       String rule =
           matches(RpcAccessRules.CLIENTS_ADMIN_METHODS, path)
               ? "admin"
@@ -47,9 +41,6 @@ class ClientsAndAdminAccessRulesTest {
         members++;
       }
     }
-    // GetClient, GetClientFormOptions, ListMyClients, CreateMyClient, ResetClientSecret,
-    // DeleteClient, the three authority methods, GetApiKey and ResetApiKeyToken are for admins and
-    // the client's owner, which the facades check.
     assertEquals(11, members);
   }
 

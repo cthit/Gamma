@@ -78,7 +78,6 @@ public class DataDeletionRpc implements DataDeletionServiceRpc {
       this.dataDeletionFacade.clear(id);
     } catch (DataDeletionRequestRepository.RequestNotFoundException
         | DataDeletionRequestRepository.AlreadyClearedException e) {
-      // Someone else cleared it meanwhile, which is what was asked for.
     }
     return ClearDataDeletionRequestResponse.getDefaultInstance();
   }
@@ -103,7 +102,6 @@ public class DataDeletionRpc implements DataDeletionServiceRpc {
       this.dataDeletionFacade.removeRecipient(request.getEmail());
     } catch (DataDeletionRecipientRepository.RecipientNotFoundException
         | IllegalArgumentException e) {
-      // Already removed.
     }
     return RemoveDataDeletionRecipientResponse.getDefaultInstance();
   }

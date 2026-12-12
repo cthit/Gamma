@@ -5,57 +5,34 @@ package gamma.web.v1;
 option java_multiple_files = true;
 option java_package = "it.chalmers.gamma.rpc.v1";
 
-// OAuth2 clients: the official ones that admins manage, and the ones users create for themselves.
-// A client can only be seen and changed by admins and, for a user's client, its owner. Secrets and
-// tokens are only ever returned right after they are created or reset; Gamma only keeps their
-// hashes.
 service ClientsService {
-  // The official clients. Admins only.
   rpc ListOfficialClients(ListOfficialClientsRequest) returns (ListOfficialClientsResponse);
-  // The clients that users own, with their owners. Admins only.
   rpc ListUserClients(ListUserClientsRequest) returns (ListUserClientsResponse);
-  // The signed in user's own clients.
   rpc ListMyClients(ListMyClientsRequest) returns (ListMyClientsResponse);
-  // A client with its authorities and approvals. Admins, and the owner of a user's client.
   rpc GetClient(GetClientRequest) returns (GetClientResponse);
-  // What the client forms can choose from: super groups and posts.
   rpc GetClientFormOptions(GetClientFormOptionsRequest) returns (GetClientFormOptionsResponse);
-  // Admins only.
   rpc CreateOfficialClient(CreateOfficialClientRequest) returns (CreateOfficialClientResponse);
-  // A client owned by the signed in user.
   rpc CreateMyClient(CreateMyClientRequest) returns (CreateMyClientResponse);
   rpc ResetClientSecret(ResetClientSecretRequest) returns (ResetClientSecretResponse);
   rpc DeleteClient(DeleteClientRequest) returns (DeleteClientResponse);
   rpc CreateClientAuthority(CreateClientAuthorityRequest) returns (CreateClientAuthorityResponse);
-  // Replaces who has an authority.
   rpc SetClientAuthorityMembers(SetClientAuthorityMembersRequest) returns (SetClientAuthorityMembersResponse);
   rpc DeleteClientAuthority(DeleteClientAuthorityRequest) returns (DeleteClientAuthorityResponse);
 }
 
-// Api keys for Gamma's API. Admins manage them; the owner of a client with an api key may see and
-// reset its key.
 service ApiKeysService {
-  // Admins only.
   rpc ListApiKeys(ListApiKeysRequest) returns (ListApiKeysResponse);
-  // The types of api keys that can be created.
   rpc ListApiKeyTypes(ListApiKeyTypesRequest) returns (ListApiKeyTypesResponse);
-  // An api key with its settings. Admins, and the owner of the client the key belongs to.
   rpc GetApiKey(GetApiKeyRequest) returns (GetApiKeyResponse);
-  // Admins only.
   rpc CreateApiKey(CreateApiKeyRequest) returns (CreateApiKeyResponse);
   rpc ResetApiKeyToken(ResetApiKeyTokenRequest) returns (ResetApiKeyTokenResponse);
-  // Admins only.
   rpc DeleteApiKey(DeleteApiKeyRequest) returns (DeleteApiKeyResponse);
-  // Admins only.
   rpc SetApiKeyInfoSettings(SetApiKeyInfoSettingsRequest) returns (SetApiKeyInfoSettingsResponse);
-  // Admins only.
   rpc SetApiKeyAccountScaffoldSettings(SetApiKeyAccountScaffoldSettingsRequest) returns (SetApiKeyAccountScaffoldSettingsResponse);
 }
 
 message ClientSummary {
-  // The client's uid, used in the url of its page.
   string id = 1;
-  // The OAuth2 client id.
   string client_id = 2;
   string pretty_name = 3;
 }
@@ -76,9 +53,7 @@ message UserOwnedClient {
   ClientSummary client = 1;
   string owner_id = 2;
   string owner_full_name = 3;
-  // Empty when the owner has no email.
   string owner_email = 4;
-  // A mailto: href for the email.
   string owner_mailto = 5;
 }
 
@@ -89,7 +64,6 @@ message ListMyClientsResponse {
 }
 
 message GetClientRequest {
-  // The client's uid.
   string id = 1;
 }
 
@@ -104,24 +78,18 @@ message ClientDetails {
   string sv_description = 4;
   string en_description = 5;
   string redirect_url = 6;
-  // The super groups whose members may use the client. Empty when everyone may.
   repeated ClientSuperGroup restrictions = 7;
-  // Whether the signed in user owns the client.
   bool owned_by_me = 8;
-  // Who owns a user's client, for admins looking at someone else's client.
   optional ClientOwner owner = 9;
   optional ApiKeyDetails api_key = 10;
   repeated ClientAuthority authorities = 11;
-  // The users who have approved the client, by nick.
   repeated ClientUser approvals = 12;
 }
 
 message ClientOwner {
   string user_id = 1;
   string nick = 2;
-  // Empty when the owner has no email.
   string email = 3;
-  // A mailto: href for the email.
   string mailto = 4;
 }
 
@@ -156,9 +124,7 @@ message ClientSuperGroupPost {
 message GetClientFormOptionsRequest {}
 
 message GetClientFormOptionsResponse {
-  // By name.
   repeated ClientSuperGroup super_groups = 1;
-  // By English name.
   repeated ClientPost posts = 2;
 }
 
@@ -169,7 +135,6 @@ message CreateOfficialClientRequest {
   string redirect_url = 4;
   bool generate_api_key = 5;
   bool email_scope = 6;
-  // Ids of the super groups whose members may use the client. Everyone may when empty.
   repeated string restrictions = 7;
 }
 
@@ -192,14 +157,11 @@ message CreateMyClientResponse {
   ClientCredentials credentials = 2;
 }
 
-// Shown once, right after the client is created.
 message ClientCredentials {
   string client_secret = 1 [debug_redact = true];
-  // Set when an api key was created with the client.
   optional ApiKeyCredentials api_key = 2;
 }
 
-// Shown once, right after the key is created or reset.
 message ApiKeyCredentials {
   string api_key_id = 1;
   string token = 2 [debug_redact = true];
@@ -219,7 +181,6 @@ message DeleteClientRequest {
 
 message DeleteClientResponse {}
 
-// Who has an authority. Ids that appear more than once count once.
 message ClientAuthorityMembers {
   repeated string super_group_ids = 1;
   repeated ClientSuperGroupPostIds super_group_posts = 2;
@@ -232,7 +193,6 @@ message ClientSuperGroupPostIds {
 }
 
 message CreateClientAuthorityRequest {
-  // The client's uid.
   string client = 1;
   string name = 2;
   ClientAuthorityMembers members = 3;
@@ -244,8 +204,6 @@ message SetClientAuthorityMembersRequest {
   string client = 1;
   string name = 2;
   ClientAuthorityMembers members = 3;
-  // Who had the authority when the form was loaded. When someone else has changed who has it
-  // since, the call fails with aborted and changes nothing.
   ClientAuthorityMembers loaded_members = 4;
 }
 
@@ -261,7 +219,6 @@ message DeleteClientAuthorityResponse {}
 message ApiKeyDetails {
   string id = 1;
   string pretty_name = 2;
-  // Such as INFO or CLIENT.
   string key_type = 3;
   string sv_description = 4;
   string en_description = 5;
@@ -285,16 +242,12 @@ message GetApiKeyRequest {
 
 message GetApiKeyResponse {
   ApiKeyDetails api_key = 1;
-  // Set for INFO keys.
   optional ApiKeyInfoSettings info_settings = 2;
-  // Set for ACCOUNT_SCAFFOLD keys.
   optional ApiKeyAccountScaffoldSettings account_scaffold_settings = 3;
-  // The super group types the settings can choose from, by name. Only with settings.
   repeated string super_group_types = 4;
 }
 
 message ApiKeyInfoSettings {
-  // For noticing changes made by someone else meanwhile.
   int32 version = 1;
   repeated string super_group_types = 2;
 }
@@ -341,8 +294,6 @@ message SetApiKeyInfoSettingsRequest {
 }
 
 message SetApiKeyInfoSettingsResponse {
-  // The settings as saved, a type chosen twice once, with their new version: the next save is a
-  // change from it.
   ApiKeyInfoSettings settings = 1;
 }
 
@@ -353,7 +304,5 @@ message SetApiKeyAccountScaffoldSettingsRequest {
 }
 
 message SetApiKeyAccountScaffoldSettingsResponse {
-  // The settings as saved, a type chosen twice once, with their new version: the next save is a
-  // change from it.
   ApiKeyAccountScaffoldSettings settings = 1;
 }

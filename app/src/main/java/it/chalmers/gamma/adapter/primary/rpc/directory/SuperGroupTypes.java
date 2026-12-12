@@ -1,25 +1,20 @@
 package it.chalmers.gamma.adapter.primary.rpc.directory;
 
-import it.chalmers.gamma.app.group.GroupFacade;
+import it.chalmers.gamma.app.directory.GroupRoster;
+import it.chalmers.gamma.app.directory.Yearbook;
 import java.util.Comparator;
 import java.util.Locale;
 
-/** How super group types and groups are ordered and named in the web interface. */
 public final class SuperGroupTypes {
 
   private SuperGroupTypes() {}
 
-  /** Groups by their year, then by when they were created, oldest first. */
-  public static final Comparator<GroupFacade.GroupWithMembersDTO> NEWEST_LAST =
-      Comparator.comparingInt((GroupFacade.GroupWithMembersDTO group) ->
-              GroupFacade.yearOf(group.yearStart(), group.createdAt()))
-          .thenComparing(GroupFacade.GroupWithMembersDTO::createdAt);
+  public static final Comparator<GroupRoster> NEWEST_LAST = Yearbook.NEWEST_LAST;
 
   public static boolean isAlumni(String type) {
-    return "alumni".equalsIgnoreCase(type);
+    return Yearbook.isAlumni(type);
   }
 
-  /** Board first and alumni last; types Gamma doesn't know of go in between. */
   public static int rank(String type) {
     return switch (type.toLowerCase(Locale.ROOT)) {
       case "board" -> 0;
@@ -31,7 +26,6 @@ public final class SuperGroupTypes {
     };
   }
 
-  /** The plural label of a type, such as "Committees". */
   public static String label(String type) {
     return switch (type.toLowerCase(Locale.ROOT)) {
       case "board" -> "Board";

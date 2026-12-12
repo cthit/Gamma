@@ -2,9 +2,9 @@ package it.chalmers.gamma.adapter.primary.web;
 
 import it.chalmers.gamma.adapter.primary.api.ApiExceptionAdvice;
 import it.chalmers.gamma.adapter.primary.spa.SpaShell;
-import it.chalmers.gamma.app.oauth2.GammaAuthorizationService;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
+import it.chalmers.gamma.security.oauth2.GammaAuthorizationService;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.PrintWriter;
@@ -19,11 +19,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 
-/**
- * Renders errors for all request methods. Like Spring Boot's BasicErrorController, clients that
- * accept HTML get the web interface, which shows the error, while other clients (e.g. API clients)
- * get a JSON body.
- */
 @Controller
 @RequestMapping("/error")
 public class GammaErrorController implements ErrorController {

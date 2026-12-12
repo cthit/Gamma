@@ -68,8 +68,6 @@ public class TotpAuthenticationFilter extends AbstractAuthenticationProcessingFi
     if (!SignInAuthorizationManagers.isUserSession(current)) {
       throw new BadCredentialsException("Sign in with a password first");
     }
-    // This filter runs before revoked sessions are signed out, and a password change resets the
-    // code limit, so a revoked session must not get to guess again.
     boolean revoked =
         this.signInRequirements
             .of(current.getName())

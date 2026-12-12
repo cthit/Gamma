@@ -32,9 +32,27 @@ test("given an open data deletion request when the daily email is sent then the 
   await page.goto(`${gamma.url}/data-deletion`, { timeout: 30000 });
   await page.getByLabel("Email", { exact: true }).fill(recipient);
   await page.getByRole("button", { name: "Add" }).click();
-  await expect(
-    page.getByRole("button", { name: `Remove ${recipient}` }),
-  ).toBeVisible({ timeout: 10000 });
+  const recipients = page.getByRole("table", { name: "Daily email" });
+  const remove = recipients.getByRole("button", {
+    name: "Remove recipient 1",
+    exact: true,
+  });
+  await expect(remove).toBeVisible({ timeout: 10000 });
+  expect(await recipients.ariaSnapshot()).not.toContain(recipient);
+  await remove.click();
+  const confirm = page.getByRole("alertdialog", {
+    name: "Remove this recipient?",
+  });
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  expect(await confirm.ariaSnapshot()).not.toContain(recipient);
+  const show = confirm.getByRole("button", { name: "Show email", exact: true });
+  await show.click();
+  expect(await confirm.ariaSnapshot()).toContain(recipient);
+  await page.keyboard.press("Escape");
+  await expect(show).toBeFocused();
+  expect(await confirm.ariaSnapshot()).not.toContain(recipient);
+  await page.keyboard.press("Escape");
+  await expect(remove).toBeFocused();
   await logout(page);
 
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");

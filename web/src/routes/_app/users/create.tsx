@@ -4,6 +4,7 @@ import { useState } from "react";
 import { UnauthorizedPage } from "@/components/error-pages";
 import { refreshPeople } from "@/components/people/queries";
 import { AcceptanceYearField, LanguageField } from "@/components/people/user-fields";
+import { EmailInput, PasswordInput } from "@/components/private-fields";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { FormFields } from "@/components/form-actions";
@@ -38,7 +39,6 @@ function CreateUser() {
   const otherError =
     create.error && Object.keys(errors).length === 0 ? errorMessage(create.error) : undefined;
 
-  // Only admins create users, which Gamma checks.
   if (!user?.admin) {
     return <UnauthorizedPage />;
   }
@@ -59,7 +59,6 @@ function CreateUser() {
       acceptanceYear: Number(values.acceptanceYear),
     });
     await refreshPeople(queryClient);
-    // Not once the admin has started to go elsewhere meanwhile.
     await leadTo(() => navigate({ to: "/users/$id", params: { id } }));
   }
 
@@ -83,16 +82,13 @@ function CreateUser() {
                   {(control) => <Input {...control} name="cid" autoComplete="off" />}
                 </Field>
                 <Field label="Email" error={errors.email}>
-                  {(control) => <Input {...control} name="email" type="email" autoComplete="off" />}
+                  {(control) => (
+                    <EmailInput {...control} name="email" type="email" autoComplete="off" />
+                  )}
                 </Field>
                 <Field label="Password" error={errors.password}>
                   {(control) => (
-                    <Input
-                      {...control}
-                      name="password"
-                      type="password"
-                      autoComplete="new-password"
-                    />
+                    <PasswordInput {...control} name="password" autoComplete="new-password" />
                   )}
                 </Field>
               </FormFields>

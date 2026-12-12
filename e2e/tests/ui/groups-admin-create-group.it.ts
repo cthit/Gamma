@@ -42,7 +42,6 @@ test("given an admin user when creating a group then it is visible in groups and
     page.getByRole("heading", { level: 2, name: prettyName, exact: true }),
   ).toBeVisible({ timeout: 10000 });
 
-  // The group's page links to its super group, where it has a spread of its own.
   await page
     .getByRole("main")
     .getByRole("link", { name: superGroupName, exact: true })

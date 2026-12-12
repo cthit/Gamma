@@ -1,4 +1,3 @@
-/** Reads the named fields of a form as strings. A field that is missing or a file reads as "". */
 export function formValues<const Name extends string>(
   form: HTMLFormElement,
   names: readonly Name[],

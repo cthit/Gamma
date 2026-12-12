@@ -30,7 +30,6 @@ export const Route = createFileRoute("/_app/types/")({
   component: TypesPage,
 });
 
-/** The types of super groups, such as committee or society. */
 function TypesPage() {
   const { data } = useSuspenseQuery(superGroupTypesQuery());
   return (

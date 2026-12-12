@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
@@ -16,11 +17,10 @@ async function enableTotp(page: Page, baseUrl: string) {
   await page
     .getByRole("button", { name: "Set up an authenticator app" })
     .click();
-  const secret = (
-    await page
-      .getByLabel("Key to enter in the app", { exact: true })
-      .innerText()
-  ).replace(/\s/g, "");
+  const secret = (await revealSecret(page, "authenticator app key")).replace(
+    /\s/g,
+    "",
+  );
   const step = currentTimeStep();
   await page
     .getByLabel("Code from the app", { exact: true })
@@ -44,7 +44,6 @@ async function signInWithPassword(
   await page.getByRole("button", { name: "Login", exact: true }).click();
 }
 
-// A code for a time step after the last used one, waiting until the server accepts it.
 async function unusedCode(secret: string, lastUsed: number) {
   while (currentTimeStep() + 1 <= lastUsed) await delay(500);
   const step = Math.max(lastUsed + 1, currentTimeStep());
@@ -93,7 +92,6 @@ test("wrong authenticator codes are limited per user, correct ones don't count, 
       maxRedirects: 0,
     });
     expect(response.status()).toBe(302);
-    // Had the correct code counted, the last wrong one would be refused unchecked.
     expect(response.headers()["location"]).toMatch(/\/login\/totp\?error$/);
   }
 
@@ -107,7 +105,6 @@ test("wrong authenticator codes are limited per user, correct ones don't count, 
     "Sign in with your recovery key to set up a new password",
   );
 
-  // The correct code is refused without being checked, so it stays usable.
   const blocked = await unusedCode(enabled.secret, correct.step);
   await page.reload();
   await enterCode(page, blocked.code);
@@ -142,7 +139,6 @@ test("wrong authenticator codes are limited per user, correct ones don't count, 
     await owner.getByRole("button", { name: "Reset password" }).click();
     await expect(owner).toHaveURL(/\/login\?password-reset/);
 
-    // The guesser's half signed in session was revoked and gets no new guesses.
     const stale = await page.request.post(`${gamma.url}/login/totp`, {
       form: { _csrf: csrf, code: wrong },
       maxRedirects: 0,

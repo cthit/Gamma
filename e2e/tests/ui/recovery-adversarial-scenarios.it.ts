@@ -1,3 +1,5 @@
+import { revealSecret } from "../../helpers/private-fields";
+import { sql } from "../../helpers/sql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import {
@@ -11,23 +13,6 @@ import { waitForMailLink } from "../../helpers/mail";
 import type { GammaEnvironment, GammaInstance } from "../../gamma-setup";
 import type { Page } from "@playwright/test";
 import { defined } from "../../helpers/defined";
-
-async function sql(env: GammaEnvironment, statement: string) {
-  const result = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-At",
-    "-c",
-    statement,
-  ]);
-  expect(result.exitCode, result.stderr).toBe(0);
-  return result.stdout.trim();
-}
 
 async function setPassword(page: Page, password = "Recovered-password-1337") {
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -45,12 +30,9 @@ async function finishSetup(page: Page) {
   await expect(page).toHaveURL(/\/login\?sign-in-ready/);
 }
 
-/** Goes on to confirming a new recovery key, and returns the key. */
 async function reachRecoveryKeyConfirmation(user: Page): Promise<string> {
   await user.getByRole("button", { name: "Create a recovery key" }).click();
-  const key = (
-    await user.getByLabel("Your recovery key", { exact: true }).innerText()
-  ).trim();
+  const key = await revealSecret(user, "recovery key");
   await user.getByRole("link", { name: "I have saved it" }).click();
   return key;
 }
@@ -81,7 +63,6 @@ for (const { stage, reach, shown } of [
       await startAdminRecovery(user, firstLink);
       const key = await reach(user);
       await expect(shown(user)).toBeVisible();
-      // Taken while the setup is still allowed.
       const csrf = await csrfToken(user.request, gamma.url);
       await logout(page);
       const newLink = await issueAdminRecoveryLink(page, gamma, "jhalpert");
@@ -108,13 +89,13 @@ for (const { stage, reach, shown } of [
       }
       expect(
         await sql(
-          env,
+          env.postgres,
           "SELECT password IS NULL, email_recovery, email_recovery_requires_verification FROM g_user WHERE cid='jhalpert'",
         ),
       ).toBe("t|f|t");
       expect(
         await sql(
-          env,
+          env.postgres,
           "SELECT COUNT(*) FROM g_user_recovery_key WHERE user_id=(SELECT user_id FROM g_user WHERE cid='jhalpert')",
         ),
       ).toBe("0");
@@ -155,7 +136,7 @@ test("opening or scanning an admin recovery link does not consume it and respons
     }
     expect(
       await sql(
-        env,
+        env.postgres,
         "SELECT COUNT(*) FROM g_password_reset WHERE admin_recovery",
       ),
     ).toBe("1");
@@ -165,7 +146,7 @@ test("opening or scanning an admin recovery link does not consume it and respons
     await expect(user).toHaveURL(/\/sign-in-setup$/);
     expect(
       await sql(
-        env,
+        env.postgres,
         "SELECT COUNT(*) FROM g_password_reset WHERE admin_recovery",
       ),
     ).toBe("0");
@@ -205,7 +186,6 @@ test("recovery key rotation rejects the previous key and a second redemption rev
   await expect(
     page.getByRole("button", { name: "Create a recovery key" }),
   ).toBeVisible();
-  // Taken while the setup is still allowed.
   const csrf = await csrfToken(page.request, gamma.url);
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
@@ -261,7 +241,6 @@ async function signInAsAnotherAccount({
   await login(user, gamma.url, "pbeesly", "password1337", "Pam-Pam");
 }
 
-/** The account's own user can still confirm the change afterwards. */
 async function confirmAsTheUser({
   user,
   gamma,
@@ -282,7 +261,7 @@ async function confirmAsTheUser({
 
 async function expireTheLink({ env }: EmailChangeScenario): Promise<void> {
   await sql(
-    env,
+    env.postgres,
     "UPDATE g_email_change SET created_at=now() - interval '61 minutes'",
   );
 }
@@ -379,7 +358,7 @@ for (const { scenario, interfere, afterwards } of [
       expect(forged.ok()).toBe(false);
       expect(
         await sql(
-          env,
+          env.postgres,
           "SELECT email, email_recovery, email_recovery_requires_verification FROM g_user WHERE cid='jhalpert'",
         ),
       ).toBe("jhalpert@example.org|f|t");

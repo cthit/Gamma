@@ -1,10 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/**
- * The buttons of a form that is not in a card: aligned right, primary last, and full width and
- * stacked (primary on top) on narrow screens. In a card, put them in its `CardFooter` instead.
- */
 export function FormActions({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div
@@ -18,7 +14,6 @@ export function FormActions({ children, className }: { children: ReactNode; clas
   );
 }
 
-/** Fields of a form, label above each field, in one column or two on wide screens. */
 export function FormFields({
   columns = 1,
   children,

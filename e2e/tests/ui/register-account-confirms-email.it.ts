@@ -15,9 +15,7 @@ import {
 } from "../../helpers/registration";
 import type { Page } from "@playwright/test";
 
-/** A code mailed to an email that was changed since is turned down. */
 async function expectCodeRejected(page: Page, oldCode: string, code: string) {
-  // Codes are random: the new one can be the same, rarely.
   if (oldCode === code) return;
   await page.getByLabel("Six digit code", { exact: true }).fill(oldCode);
   await page.getByRole("button", { name: "Confirm email" }).click();
@@ -35,11 +33,9 @@ test("a mistyped email can be changed before anything else is asked for", async 
   const email = uniqueEmail("newuser");
   const mistyped = email.replace("@", "@typo-");
 
-  // The whole email is shown, since the point is to spot a typo in it.
   await giveRegistrationEmail(page, mistyped);
   const mistypedCode = await waitForRegistrationCode(gamma.url, mistyped);
 
-  // The rest of the account isn't asked for until the email is confirmed.
   await page.goto(link);
   await expect(page).toHaveURL(/\/register\/confirm-email$/);
 
@@ -50,7 +46,6 @@ test("a mistyped email can be changed before anything else is asked for", async 
   const codesBefore = await registrationCodeCount(gamma.url, email);
   await giveRegistrationEmail(page, email);
 
-  // The code mailed to the mistyped email no longer works.
   const code = await waitForRegistrationCode(gamma.url, email, codesBefore);
   await expectCodeRejected(page, mistypedCode, code);
   await confirmRegistrationEmail(page, gamma.url, email, codesBefore);
@@ -73,7 +68,6 @@ test("a mistyped email can be changed before anything else is asked for", async 
     page.getByRole("button", { name: "Create account" }).click(),
   ]);
 
-  // Confirming the email at registration remembers this browser when asked to.
   const signInCodesBefore = await signInCodeCount(gamma.url, email);
   await page.getByLabel("Cid or email", { exact: true }).fill(cid);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -99,7 +93,6 @@ test("cancelling a registration deletes the email and ends the link", async ({
     page.getByText("Your registration was cancelled."),
   ).toBeVisible();
 
-  // Nothing that was entered can be seen again in this browser, and the link no longer works.
   await page.goto(`${gamma.url}/register/confirm-email`);
   await expect(page).toHaveURL(/\/activate-cid$/);
   await page.goto(link);

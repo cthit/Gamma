@@ -39,7 +39,6 @@ class ApiKeysRpcTest {
           if (apiKeyId.equals(CLIENT_KEY)) {
             return Optional.of(new ApiKeyDTO(CLIENT_KEY, "Client", "", "", "CLIENT"));
           }
-          // Like for the key of someone else's client.
           throw new AccessGuard.AccessDeniedException();
         }
 
@@ -66,7 +65,7 @@ class ApiKeysRpcTest {
       };
 
   private final SuperGroupFacade superGroups =
-      new SuperGroupFacade(null, null, null, null, null) {
+      new SuperGroupFacade(null, null, null) {
         @Override
         public List<String> getAllTypes() {
           return List.of("committee", "society");
@@ -134,6 +133,20 @@ class ApiKeysRpcTest {
   }
 
   @Test
+  void anApiKeyNameLongerThanCanBeStoredIsAFieldError() {
+    RpcException error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                this.rpc.createApiKey(
+                    CreateApiKeyRequest.newBuilder()
+                        .setKeyType("INFO")
+                        .setPrettyName("A".repeat(31))
+                        .build()));
+    assertEquals(List.of("prettyName"), fields(error));
+  }
+
+  @Test
   void infoSettingsOnlyTakeSuperGroupTypesThatExist() {
     RpcException error =
         assertThrows(
@@ -163,10 +176,6 @@ class ApiKeysRpcTest {
     assertEquals(List.of("get"), this.calls);
   }
 
-  /**
-   * The settings come back as they were saved, with their new version: the page's next save is a
-   * change from that version, whether or not loading the key again works.
-   */
   @Test
   void infoSettingsAreSavedAndComeBackWithTheirNewVersion() {
     var saved =

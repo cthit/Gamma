@@ -1,11 +1,15 @@
 package it.chalmers.gamma.adapter.primary.api.client;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.client.ClientApprovalFacade;
 import it.chalmers.gamma.app.client.ClientAuthorityFacade;
-import it.chalmers.gamma.app.group.GroupFacade;
-import it.chalmers.gamma.app.post.PostFacade;
+import it.chalmers.gamma.app.directory.GroupCatalog;
+import it.chalmers.gamma.app.directory.GroupSummary;
+import it.chalmers.gamma.app.directory.PostSummary;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.UserProfiles;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,18 +26,21 @@ public class ClientApiV1Controller {
 
   public static final String URI = "/api/client/v1";
 
-  private final UserFacade userFacade;
-  private final GroupFacade groupFacade;
+  private final UserProfiles profiles;
+  private final ClientApprovalFacade approvals;
+  private final GroupCatalog catalog;
   private final SuperGroupFacade superGroupFacade;
   private final ClientAuthorityFacade clientAuthorityFacade;
 
   public ClientApiV1Controller(
-      UserFacade userFacade,
-      GroupFacade groupFacade,
+      UserProfiles profiles,
+      ClientApprovalFacade approvals,
+      GroupCatalog catalog,
       SuperGroupFacade superGroupFacade,
       ClientAuthorityFacade clientAuthorityFacade) {
-    this.userFacade = userFacade;
-    this.groupFacade = groupFacade;
+    this.profiles = profiles;
+    this.approvals = approvals;
+    this.catalog = catalog;
     this.superGroupFacade = superGroupFacade;
     this.clientAuthorityFacade = clientAuthorityFacade;
   }
@@ -45,7 +52,7 @@ public class ClientApiV1Controller {
       String type,
       String svDescription,
       String enDescription) {
-    ClientV1SuperGroup(SuperGroupFacade.SuperGroupDTO superGroup) {
+    ClientV1SuperGroup(SuperGroupSummary superGroup) {
       this(
           superGroup.id(),
           superGroup.name(),
@@ -57,14 +64,14 @@ public class ClientApiV1Controller {
   }
 
   record ClientV1Post(UUID id, int version, String svName, String enName) {
-    public ClientV1Post(PostFacade.PostDTO post) {
+    public ClientV1Post(PostSummary post) {
       this(post.id(), post.version(), post.svName(), post.enName());
     }
   }
 
   record ClientV1UserGroup(
       UUID id, String name, String prettyName, ClientV1SuperGroup superGroup, ClientV1Post post) {
-    ClientV1UserGroup(UserFacade.UserGroupDTO userGroup) {
+    ClientV1UserGroup(UserProfiles.Membership userGroup) {
       this(
           userGroup.group().id(),
           userGroup.group().name(),
@@ -76,7 +83,7 @@ public class ClientApiV1Controller {
 
   record ClientV1User(
       String cid, String nick, String firstName, String lastName, UUID id, int acceptanceYear) {
-    ClientV1User(UserFacade.UserDTO user) {
+    ClientV1User(PublicProfile user) {
       this(
           user.cid(),
           user.nick(),
@@ -88,7 +95,7 @@ public class ClientApiV1Controller {
   }
 
   record ClientV1Group(UUID id, String name, String prettyName, ClientV1SuperGroup superGroup) {
-    ClientV1Group(GroupFacade.GroupDTO group) {
+    ClientV1Group(GroupSummary group) {
       this(
           group.id(), group.name(), group.prettyName(), new ClientV1SuperGroup(group.superGroup()));
     }
@@ -118,7 +125,7 @@ public class ClientApiV1Controller {
 
   @GetMapping("/groups")
   List<ClientV1Group> getGroups() {
-    return this.groupFacade.getAll().stream().map(ClientV1Group::new).toList();
+    return catalog.groups().stream().map(ClientV1Group::new).toList();
   }
 
   @GetMapping("/superGroups")
@@ -128,15 +135,15 @@ public class ClientApiV1Controller {
 
   @GetMapping("/users")
   List<ClientV1User> getUsersForClient() {
-    return this.userFacade.getAllByClientAccepting().stream().map(ClientV1User::new).toList();
+    return this.approvals.getAllByClientAccepting().stream().map(ClientV1User::new).toList();
   }
 
   @GetMapping("/users/{id}")
   ClientV1User getUser(@PathVariable("id") UUID id) {
-    Optional<UserFacade.UserDTO> maybeUser;
+    Optional<PublicProfile> maybeUser;
 
     try {
-      maybeUser = this.userFacade.get(id);
+      maybeUser = this.profiles.forClient(id);
     } catch (AccessGuard.AccessDeniedException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
     }
@@ -150,10 +157,10 @@ public class ClientApiV1Controller {
 
   @GetMapping("/groups/for/{id}")
   List<ClientV1UserGroup> getGroupsForUser(@PathVariable("id") UUID id) {
-    Optional<UserFacade.UserWithGroupsDTO> maybeUser;
+    Optional<UserProfiles.WithGroups> maybeUser;
 
     try {
-      maybeUser = this.userFacade.getWithGroups(id);
+      maybeUser = this.profiles.withGroupsForClient(id);
     } catch (AccessGuard.AccessDeniedException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
     }
@@ -162,7 +169,7 @@ public class ClientApiV1Controller {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
     }
 
-    List<UserFacade.UserGroupDTO> groups = maybeUser.get().groups();
+    List<UserProfiles.Membership> groups = maybeUser.get().groups();
 
     return groups.stream().map(ClientV1UserGroup::new).toList();
   }

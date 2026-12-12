@@ -263,7 +263,6 @@ class SignInMethodsRpcTest {
 
     Redirect redirect = (Redirect) error.details().getFirst();
     assertEquals("/login?security-changed", redirect.getLocation());
-    // The web interface goes there whatever the user did meanwhile, as the change was made.
     assertTrue(redirect.getSessionEnded());
     assertEquals(List.of("end"), this.calls);
   }
@@ -327,7 +326,6 @@ class SignInMethodsRpcTest {
     SecurityContextHolder.getContext().setAuthentication(token);
   }
 
-  /** The facade, which checks access and changes the account, is tested on its own. */
   private static class FakeFacade extends SignInMethodsFacade {
 
     boolean canUseTotp = true;
@@ -356,7 +354,7 @@ class SignInMethodsRpcTest {
 
     @Override
     public TotpSecret startTotpSetup() {
-      return TotpSecret.generate();
+      return TotpCodes.generateSecret();
     }
 
     @Override

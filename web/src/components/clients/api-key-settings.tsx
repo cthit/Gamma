@@ -24,11 +24,6 @@ interface Row {
   saved: boolean;
 }
 
-/**
- * Shows the settings that a save answers with on the api key's page at once, unless the page holds
- * newer settings by then, such as someone else's change that it loaded meanwhile (see showSaved).
- * `loaded` settles once the page has loaded them again.
- */
 function showSavedSettings(
   queryClient: QueryClient,
   apiKeyId: string,
@@ -50,22 +45,11 @@ function showSavedSettings(
   );
 }
 
-/**
- * What the admin changed of an api key's settings, and the version of the settings they changed it
- * from: saving fails if someone else saved meanwhile, also when loading the page again has shown
- * their change around the card. Until the admin changes something the card shows the settings as
- * loaded, also newer ones, such as someone else's change loaded when the window gets the focus
- * back.
- */
 interface Edit {
   version: number;
   rows: Row[];
 }
 
-/**
- * The settings a card shows: what the admin changed, or else what the card saved last, until the
- * page shows that or something newer (see showSaved), or else the settings the page loaded.
- */
 function useShownSettings<S extends { version: number }>(settings: S) {
   const [edit, setEdit] = useState<Edit>();
   const lastSaves = useSavedChanges<S>({ version: settings.version, dataUpdatedAt: 0 });
@@ -73,7 +57,6 @@ function useShownSettings<S extends { version: number }>(settings: S) {
     shown: lastSaves.shown ?? settings,
     edit,
     setEdit,
-    /** Shows the settings that a save answered with. */
     saved: (saved: S, made: Saved) => {
       lastSaves.record(saved, made);
       setEdit(undefined);
@@ -81,7 +64,6 @@ function useShownSettings<S extends { version: number }>(settings: S) {
   };
 }
 
-/** Which super group types an info api key gives information about. */
 export function InfoSettingsCard({
   apiKeyId,
   settings,
@@ -110,14 +92,13 @@ export function InfoSettingsCard({
     const shown = showSavedSettings(queryClient, apiKeyId, { infoSettings: answer });
     saved(answer, shown.saved);
     toast.success("Info settings saved");
-    // The card stays disabled until the page has loaded what was saved.
     await shown.loaded;
   }
 
   return (
     <SettingsCard
       title="Info settings"
-      description="Set the super group types from which the information will be query from."
+      description="Choose which group types this key can read in the directory and on user profiles."
       rows={rows}
       setRows={(changed) => {
         setEdit({ version, rows: changed });
@@ -128,7 +109,6 @@ export function InfoSettingsCard({
   );
 }
 
-/** Which super group types the account scaffold api key covers, and whether they need managed accounts. */
 export function AccountScaffoldSettingsCard({
   apiKeyId,
   settings,
@@ -140,7 +120,6 @@ export function AccountScaffoldSettingsCard({
 }) {
   const queryClient = useQueryClient();
   const save = useMutation(ApiKeysService.method.setApiKeyAccountScaffoldSettings);
-  // As for the info settings.
   const { shown, edit, setEdit, saved } = useShownSettings(settings);
   const version = edit?.version ?? shown.version;
   const rows = edit?.rows ?? scaffoldRows(shown);
@@ -164,7 +143,7 @@ export function AccountScaffoldSettingsCard({
   return (
     <SettingsCard
       title="Account scaffold"
-      description="Set the super group types from which the information will query from"
+      description="Choose which group types to sync and which require managed accounts."
       rows={rows}
       setRows={(changed) => {
         setEdit({ version, rows: changed });
@@ -215,9 +194,7 @@ function SettingsCard({
   rows: Row[];
   setRows: (rows: Row[]) => void;
   types: string[];
-  /** Saves the rows, and settles once that is done or has failed: the card is disabled till then. */
   onSave: () => Promise<void>;
-  /** More controls of a row. */
   extra?: (row: Row, update: (change: Partial<Row>) => void) => ReactNode;
 }) {
   const nextKey = rows.reduce((max, row) => Math.max(max, row.key + 1), 0);
@@ -249,7 +226,6 @@ function SettingsCard({
                       update(row.key, { type: event.currentTarget.value });
                     }}
                   >
-                    {/* A type that no longer exists stays shown until it is removed. */}
                     {known.has(row.type) ? null : (
                       <NativeSelectOption value={row.type}>{row.type}</NativeSelectOption>
                     )}

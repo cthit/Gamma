@@ -1,7 +1,6 @@
 package it.chalmers.gamma.security;
 
 import it.chalmers.gamma.adapter.primary.rpc.RpcDispatcher;
-import it.chalmers.gamma.adapter.secondary.jpa.user.TrustedUserDetailsRepository;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.security.authentication.SigningInAuthentication;
@@ -22,7 +21,6 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 public class UpdateUserPrincipalFilter implements Filter {
 
-  /** The methods of the setup page, which belong to the setup like the page does. */
   private static final String SETUP_RPC = RpcDispatcher.PATH + "gamma.web.v1.SignInSetupService/";
 
   private final TrustedUserDetailsRepository userDetailsRepository;
@@ -48,8 +46,6 @@ public class UpdateUserPrincipalFilter implements Filter {
         final GammaUser gammaUser =
             userDetailsRepository.getGammaUser(UUID.fromString(token.getName()), token);
 
-        // Only a session that has taken every sign-in step is signed in, and only then may it be
-        // an admin. One that has only given the password, say, is still signing in.
         if (isSignedIn(token, request)) {
           token.setDetails(
               new UserAuthentication(gammaUser, adminRepository.isAdmin(gammaUser.id())));
@@ -57,15 +53,11 @@ public class UpdateUserPrincipalFilter implements Filter {
           token.setDetails(new SigningInAuthentication(gammaUser));
         }
       } catch (UsernameNotFoundException | IllegalArgumentException ignored) {
-        // Sign the user out for good, so that the session isn't usable again if the user is
-        // unlocked or gets new credentials.
         clearSession(request);
       }
     } else if (authentication instanceof SignInSetupAuthenticationToken setup
         && !this.signInAuthorizationManagers.isSetupStillAllowed(setup)
         && !isSetupRequest(request)) {
-      // Clear stale setup sessions before authorization so opening a new anonymous recovery link
-      // succeeds on the first click, while visits to /sign-in-setup still show the expiry notice.
       clearSession(request);
     }
 
@@ -99,7 +91,6 @@ public class UpdateUserPrincipalFilter implements Filter {
         try {
           session.invalidate();
         } catch (IllegalStateException alreadyInvalidated) {
-          // Another request already signed the session out
         }
       }
     }

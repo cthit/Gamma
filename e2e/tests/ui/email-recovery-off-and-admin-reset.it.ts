@@ -69,7 +69,7 @@ test("admin recovery works without old email and only permits email recovery aft
     await user.getByLabel("New email", { exact: true }).fill(newEmail);
     await user.getByRole("button", { name: "Send confirmation link" }).click();
     await expect(
-      user.getByText(`We sent a confirmation link to ${newEmail}`),
+      user.getByText("We sent a confirmation link to your new email."),
     ).toBeVisible();
     await user.goto(
       await waitForMailLink(

@@ -1,0 +1,103 @@
+package it.chalmers.gamma.app.datadeletion;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.authentication.Actor;
+import it.chalmers.gamma.app.authentication.CurrentActor;
+import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.datadeletion.DeletionClients.Owner;
+import it.chalmers.gamma.app.datadeletion.DeletionClients.Shared;
+import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestRepository;
+import it.chalmers.gamma.app.user.domain.*;
+import java.lang.reflect.Proxy;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.BiFunction;
+import org.junit.jupiter.api.Test;
+
+class DeletionOverviewTest {
+  private record Member(GammaUser gammaUser, boolean isAdmin) implements Actor.SignedIn {}
+
+  private final GammaUser me =
+      new GammaUser(
+          UserId.generate(),
+          new Cid("jhalpert"),
+          new Nick("Jim"),
+          new FirstName("Jim"),
+          new LastName("Halpert"),
+          new AcceptanceYear(2020),
+          Language.EN,
+          null);
+
+  @Test
+  void partialSignInCannotReadContacts() {
+    var overview = new DeletionOverview(guard((Actor.SigningIn) () -> me), null, null);
+    assertThrows(AccessGuard.AccessDeniedException.class, overview::forCurrentUser);
+  }
+
+  @Test
+  void groupsCurrentAndWithdrawnClientsByOwnerAndFallsBackToEmail() {
+    var owner = new Owner(me.id(), new Email("jim@example.com"), "Jim", "Jim 'Jim' Halpert");
+    var hidden =
+        new Owner(
+            UserId.generate(), new Email("archived@example.com"), null, "archived@example.com");
+    var clients =
+        stub(
+            DeletionClients.class,
+            (method, id) -> {
+              assertEquals(me.id(), id);
+              return switch (method) {
+                case "sharedWith" ->
+                    List.of(
+                        new Shared("Zoo", Optional.of(owner)),
+                        new Shared("alpha", Optional.of(owner)),
+                        new Shared("Archived", Optional.of(hidden)),
+                        new Shared("Official", Optional.empty()));
+                case "ownedBy" -> List.of("Zoo", "alpha");
+                default -> throw new AssertionError(method);
+              };
+            });
+    var requests =
+        stub(
+            DataDeletionRequestRepository.class,
+            (method, id) -> {
+              assertEquals(me.id(), id);
+              return switch (method) {
+                case "getOpenFor" -> List.of();
+                case "hasClearedFor" -> true;
+                default -> throw new AssertionError(method);
+              };
+            });
+    var overview = new DeletionOverview(guard(new Member(me, false)), clients, requests);
+
+    assertEquals(
+        new DeletionOverview.Overview(
+            me.id().value(),
+            "jhalpert",
+            "Jim",
+            List.of("Official"),
+            true,
+            List.of(
+                new DeletionOverview.ClientOwner(
+                    "archived@example.com", null, "archived@example.com", List.of("Archived")),
+                new DeletionOverview.ClientOwner(
+                    "Jim 'Jim' Halpert", "Jim", "jim@example.com", List.of("alpha", "Zoo"))),
+            List.of("alpha", "Zoo")),
+        overview.forCurrentUser());
+  }
+
+  private static AccessGuard guard(Actor actor) {
+    return new AccessGuard(stub(CurrentActor.class, (method, id) -> actor), null);
+  }
+
+  private static <T> T stub(Class<T> type, BiFunction<String, Object, Object> answer) {
+    return type.cast(
+        Proxy.newProxyInstance(
+            type.getClassLoader(),
+            new Class<?>[] {type},
+            (proxy, method, args) ->
+                answer.apply(method.getName(), args == null ? null : args[0])));
+  }
+}

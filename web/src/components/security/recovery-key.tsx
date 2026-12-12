@@ -1,10 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { CopyButton } from "@/components/security/copy-button";
+import { PrivateCode, RecoveryKeyInput } from "@/components/private-fields";
 import { StepCard } from "@/components/security/step-card";
 import { ActionButton } from "@/components/action-button";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { RecoveryKeyPurpose } from "@/gen/gamma/web/v1/security_pb";
 import { Field } from "@/lib/forms";
 
@@ -20,7 +19,6 @@ const purposes: Record<RecoveryKeyPurpose, string> = {
     "Save this recovery key. It is how you get back in if you can't sign in, since email recovery is off.",
 };
 
-/** Where the steps of saving a recovery key are, on the security page and while setting up sign-in. */
 const steps = {
   security: {
     key: "/me/security/recovery-key",
@@ -34,10 +32,6 @@ const steps = {
 
 type Steps = keyof typeof steps;
 
-/**
- * Shows a new recovery key, which is pending in the session until the user types it back. It is
- * only shown during these steps, and never again once saved.
- */
 export function SaveRecoveryKey({
   recoveryKey,
   purpose,
@@ -47,7 +41,6 @@ export function SaveRecoveryKey({
   recoveryKey: string;
   purpose: RecoveryKeyPurpose;
   steps: Steps;
-  /** Cancels saving the key, an action of the step (see lib/busy.ts). */
   cancel: () => Promise<unknown>;
 }) {
   return (
@@ -66,31 +59,21 @@ export function SaveRecoveryKey({
       }
     >
       {purposes[purpose] ? <p>{purposes[purpose]}</p> : null}
-      <p
-        aria-label="Your recovery key"
-        className="rounded-md border bg-muted px-4 py-3 font-mono text-lg leading-loose [word-spacing:0.25em] break-words select-all"
-      >
-        {recoveryKey}
-      </p>
-      <div>
-        <CopyButton value={recoveryKey} label="recovery key" />
-      </div>
+      <PrivateCode value={recoveryKey} label="recovery key" />
       <p>
-        Write it down or save it in your password manager, somewhere only you can get to. It is only
-        shown here, once. On the next page you type it in, to show that you have it.
+        Copy it into your password manager or write it down somewhere private. You’ll enter it on
+        the next page to confirm you saved it.
       </p>
     </StepCard>
   );
 }
 
-/** Asks for the recovery key just shown, to make sure the user saved it. */
 export function ConfirmRecoveryKey({
   steps: at,
   onSave,
   error,
 }: {
   steps: Steps;
-  /** Saves the key, and settles once that is done or has failed. */
   onSave: (recoveryKey: string) => Promise<unknown>;
   error?: string | undefined;
 }) {
@@ -113,19 +96,12 @@ export function ConfirmRecoveryKey({
       <p>Type in the recovery key you just saved. Case, spaces and dashes don&apos;t matter.</p>
       <Field label="Recovery key" error={error}>
         {(control) => (
-          <Textarea
+          <RecoveryKeyInput
             {...control}
-            name="recoveryKey"
-            rows={4}
-            required
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
             value={recoveryKey}
             onChange={(event) => {
               setRecoveryKey(event.target.value);
             }}
-            className="field-sizing-fixed font-mono uppercase"
           />
         )}
       </Field>

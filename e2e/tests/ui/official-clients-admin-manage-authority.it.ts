@@ -1,3 +1,4 @@
+import { confirmAction } from "../../helpers/credentials-dialog";
 import {
   expect,
   testWithDefaultGamma as test,
@@ -65,7 +66,6 @@ test("given an official client when an admin creates and deletes an authority th
     timeout: 10000,
   });
 
-  page.once("dialog", async (dialog) => dialog.accept());
   await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -76,7 +76,11 @@ test("given an official client when an admin creates and deletes an authority th
         response.status() >= 200 &&
         response.status() < 400,
     ),
-    authorityArticle.getByRole("button", { name: "Delete" }).click(),
+    confirmAction(
+      page,
+      authorityArticle.getByRole("button", { name: "Delete" }),
+      "Delete authority",
+    ),
   ]);
 
   await expect(articleByHeading(page, authorityName)).toHaveCount(0);

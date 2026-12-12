@@ -6,7 +6,7 @@ import {
   Link,
   useNavigate,
 } from "@tanstack/react-router";
-import { ConfirmAction } from "@/components/groups/confirm";
+import { ConfirmButton } from "@/components/confirm-button";
 import { NotFoundOr } from "@/components/groups/not-found";
 import {
   invalidateGroups,
@@ -14,7 +14,6 @@ import {
   superGroupTypeQuery,
   superGroupTypesQuery,
 } from "@/components/groups/queries";
-import { Button } from "@/components/ui/button";
 import {
   clickableRowClass,
   DataTable,
@@ -39,7 +38,6 @@ export const Route = createFileRoute("/_app/types/$type")({
   errorComponent: TypeNotFound,
 });
 
-/** The super groups of a type. A type without any can be deleted. */
 function TypePage() {
   const { type } = Route.useParams();
   const { data } = useSuspenseQuery(superGroupTypeQuery(type));
@@ -50,7 +48,6 @@ function TypePage() {
   async function deleteType({ leadTo }: ActionContext) {
     await remove.mutateAsync({ type });
     await invalidateGroups(queryClient, "none");
-    // The page navigated to opens complete. An error is left for it to load again and show.
     await queryClient.query(superGroupTypesQuery()).catch(() => undefined);
     await leadTo(() => navigate({ to: "/types" }));
   }
@@ -64,14 +61,14 @@ function TypePage() {
       description={`These are the super group that has ${data.type} as the type.`}
       actions={
         data.superGroups.length === 0 ? (
-          <ConfirmAction
+          <ConfirmButton
             title="Delete the super group type?"
             description="Are you sure you want to delete this super group type?"
-            action="Delete"
-            onConfirm={deleteType}
+            confirm="Delete"
+            action={deleteType}
           >
-            <Button variant="destructive">Delete</Button>
-          </ConfirmAction>
+            Delete
+          </ConfirmButton>
         ) : null
       }
     >

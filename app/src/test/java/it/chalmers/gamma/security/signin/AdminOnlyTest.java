@@ -107,7 +107,6 @@ class AdminOnlyTest {
     return AdminOnly.of(signIn).authorize(() -> authentication, new Object());
   }
 
-  /** A session as UpdateUserPrincipalFilter leaves it, with the user in the details. */
   private static Authentication signedIn(boolean admin) {
     UsernamePasswordAuthenticationToken token =
         UsernamePasswordAuthenticationToken.authenticated(

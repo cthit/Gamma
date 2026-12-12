@@ -10,7 +10,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
-/** Translations between the sign-in methods of the app and the messages of the web interface. */
 final class SecurityMessages {
 
   private static final ZoneId ZONE = ZoneId.of("Europe/Stockholm");
@@ -47,13 +46,14 @@ final class SecurityMessages {
     };
   }
 
-  /**
-   * Checks a new password and its confirmation, as {@code newPassword} and {@code confirmPassword}.
-   */
   static void checkNewPassword(String newPassword, String confirmPassword) {
     FieldErrors errors = new FieldErrors();
     if (new UnencryptedPasswordValidator().validate(newPassword) instanceof FailedValidation) {
-      errors.add("newPassword", "The password must be at least 12 characters long.");
+      errors.add(
+          "newPassword",
+          newPassword != null && newPassword.length() >= 12
+              ? "The password is too long. Use at most 72 characters, fewer with accented letters."
+              : "The password must be at least 12 characters long.");
     } else if (!newPassword.equals(confirmPassword)) {
       errors.add("confirmPassword", "The passwords were not the same.");
     }

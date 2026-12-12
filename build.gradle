@@ -1,0 +1,75 @@
+plugins {
+    id "io.spring.dependency-management" version "1.1.7" apply false
+    id "org.springframework.boot" version "4.2.0" apply false
+    id "com.diffplug.spotless" version "8.12.0" apply false
+}
+
+subprojects {
+    group = "it.chalmers"
+    apply plugin: "java"
+    apply plugin: "com.diffplug.spotless"
+    repositories { mavenCentral() }
+    dependencies {
+        testImplementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+        testImplementation "org.junit.jupiter:junit-jupiter"
+        testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+    }
+    java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+    tasks.withType(JavaCompile).configureEach { options.compilerArgs.add("-parameters") }
+    tasks.withType(Test).configureEach { useJUnitPlatform() }
+    spotless {
+        java {
+            target "src/**/*.java"
+            importOrder()
+            removeUnusedImports()
+            googleJavaFormat()
+            formatAnnotations()
+        }
+    }
+}
+
+def contexts = [
+    identity: ["directory", "data-deletion"],
+    directory: [],
+    "oauth-clients": ["directory"],
+    consent: ["data-deletion"],
+    "data-deletion": []
+]
+
+def allowedDependencies = [core: [], application: ["core"], jdbc: ["core"]]
+contexts.each { name, peers ->
+    allowedDependencies[name] = ["core", "application", "jdbc"] + peers
+}
+
+def checkModules = tasks.register("checkModules") {
+    group = "verification"
+    def classpaths = allowedDependencies.keySet().collectEntries { name ->
+        def configurations = project(":$name").configurations
+        [name, [configurations.compileClasspath, configurations.runtimeClasspath]]
+    }
+    def runtime = project(":app").configurations.runtimeClasspath.incoming.resolutionResult
+    doLast {
+        classpaths.each { name, paths ->
+            paths.each { path ->
+                def peers = path.allDependencies.withType(ProjectDependency).collect { it.path.substring(1) }
+                def forbidden = peers - allowedDependencies[name]
+                if (forbidden) throw new GradleException("$name cannot depend on $forbidden")
+                if (name == "core" && !path.files.empty) throw new GradleException("core must depend only on the JDK")
+            }
+        }
+        def banned = ["org.hibernate.orm", "jakarta.persistence", "javax.persistence"]
+        def orm = runtime.allComponents.findAll {
+            it.moduleVersion?.group in banned || it.moduleVersion?.name in ["spring-data-jpa", "hibernate-core"]
+        }
+        if (orm) throw new GradleException("Unexpected ORM dependencies: $orm")
+    }
+}
+project(":app").tasks.named("check") { dependsOn checkModules }
+
+def applicationClasses = files((["core", "application"] + contexts.keySet()).collect {
+    project(":$it").sourceSets.main.output.classesDirs
+})
+project(":application").tasks.named("test", Test) {
+    inputs.files(applicationClasses)
+    systemProperty "gamma.application.classes", applicationClasses.asPath
+}

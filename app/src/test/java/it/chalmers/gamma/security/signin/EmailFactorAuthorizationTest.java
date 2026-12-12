@@ -132,6 +132,7 @@ class EmailFactorAuthorizationTest {
               }
             },
             null,
+            null,
             null);
     EmailCodeAuthenticationProvider provider = new EmailCodeAuthenticationProvider(codes);
     SentCode sent = new SentCode("123456", Instant.now());

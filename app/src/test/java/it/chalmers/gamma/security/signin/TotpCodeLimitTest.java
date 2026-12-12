@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.eatthepath.otp.TimeBasedOneTimePasswordGenerator;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
+import it.chalmers.gamma.app.signin.TotpCodes;
 import it.chalmers.gamma.app.signin.TotpCodesGuessed;
 import it.chalmers.gamma.app.signin.domain.Totp;
 import it.chalmers.gamma.app.signin.domain.TotpRepository;
@@ -26,7 +27,7 @@ class TotpCodeLimitTest {
   private static final int MAX = TotpCodeLimit.MAX_WRONG_CODES_PER_DAY;
 
   private final UserId userId = new UserId(UUID.randomUUID());
-  private final TotpSecret secret = TotpSecret.generate();
+  private final TotpSecret secret = TotpCodes.generateSecret();
   private final Map<String, Long> counts = new HashMap<>();
   private final List<Object> events = new ArrayList<>();
   private final TotpCodeLimit limit = new TotpCodeLimit(new CountingThrottling(), this.events::add);
@@ -86,7 +87,7 @@ class TotpCodeLimitTest {
   private String currentCode() throws Exception {
     TimeBasedOneTimePasswordGenerator generator = new TimeBasedOneTimePasswordGenerator();
     return generator.generateOneTimePasswordString(
-        new SecretKeySpec(this.secret.bytes(), generator.getAlgorithm()), Instant.now());
+        new SecretKeySpec(TotpCodes.bytes(this.secret), generator.getAlgorithm()), Instant.now());
   }
 
   private final class CountingThrottling extends ThrottlingService {

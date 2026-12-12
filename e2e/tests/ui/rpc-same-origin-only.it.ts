@@ -10,7 +10,6 @@ test("another site can't call the API with a signed in user's session, nor read 
 }) => {
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
 
-  // A page on another site, in the same browser as the signed in user.
   const evil = "https://evil.example";
   await page.route(`${evil}/**`, (route) =>
     route.fulfill({
@@ -22,7 +21,6 @@ test("another site can't call the API with a signed in user's session, nor read 
 
   const outcome = await page.evaluate(async (url) => {
     const attempts: { call?: string; simple?: string } = {};
-    // A call like the web interface makes: the browser asks first, and Gamma allows no other site.
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -37,7 +35,6 @@ test("another site can't call the API with a signed in user's session, nor read 
     } catch {
       attempts.call = "blocked";
     }
-    // A request a browser sends without asking: Gamma turns it away, and its answer can't be read.
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -71,10 +68,8 @@ test("calls from anywhere but Gamma's own pages are turned away", async ({
       maxRedirects: 0,
     });
 
-  // The same call as the web interface makes works, with the session cookie.
   expect((await call({})).status()).toBe(200);
 
-  // Another site, another subdomain, or no browser at all.
   for (const headers of [
     { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" },
     { Origin: "https://other.chalmers.it", "Sec-Fetch-Site": "same-site" },
@@ -87,7 +82,6 @@ test("calls from anywhere but Gamma's own pages are turned away", async ({
     expect(response.headers()["access-control-allow-origin"]).toBeUndefined();
   }
 
-  // Gamma answers no CORS preflight, so browsers never let another site make the call.
   const preflight = await page.request.fetch(`${gamma.url}${GET_ME}`, {
     method: "OPTIONS",
     headers: {
@@ -102,7 +96,6 @@ test("calls from anywhere but Gamma's own pages are turned away", async ({
     preflight.headers()["access-control-allow-credentials"],
   ).toBeUndefined();
 
-  // Without the session cookie, the call is no one's.
   const other = await browser.newContext({ ignoreHTTPSErrors: true });
   const anonymous = await other.request.post(`${gamma.url}${GET_ME}`, {
     headers: callHeaders(gamma.url),
@@ -120,7 +113,6 @@ test("an encoded path of a call is checked like any other call", async ({
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
   const csrf = await csrfToken(page.request, gamma.url);
 
-  // Gamma decodes these to /rpc/ before its security rules and the API see them.
   for (const path of [
     "/%72pc/gamma.web.v1.MeService/GetMe",
     "/rp%63/gamma.web.v1.SessionService/GetSession",
@@ -142,7 +134,6 @@ test("an encoded path of a call is checked like any other call", async ({
       "same-origin",
     );
 
-    // Gamma's own pages never encode a call's path, so it isn't served even from them.
     const fromGamma = await page.request.post(`${gamma.url}${path}`, {
       headers: { ...callHeaders(gamma.url), "X-CSRF-TOKEN": csrf },
       data: "{}",
@@ -152,7 +143,6 @@ test("an encoded path of a call is checked like any other call", async ({
     expect(await fromGamma.text()).not.toContain("csrfToken");
   }
 
-  // Neither is an encoded path of another API a page.
   const api = await page.request.get(`${gamma.url}/%61pi/does-not-exist`, {
     headers: { Accept: "text/html" },
     maxRedirects: 0,
@@ -174,9 +164,7 @@ test("a sign-in step that a call names is only followed on Gamma itself", async 
     });
   });
 
-  // Paths that the browser resolves to //evil.example, which followed in turn is another site.
   for (const location of ["/.//evil.example/", "/%2e//evil.example/"]) {
-    // Gamma never names such a step. A call that did leads home instead.
     await page.route(
       `**${GET_ME}`,
       (route) =>
@@ -209,8 +197,6 @@ test("a sign-in step whose path has a control character leads home, as Gamma wou
 }) => {
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
 
-  // Gamma refuses every control character in the paths it names (Character.isISOControl), the
-  // C1 ones from U+0080 to U+009F too. A path with one leads home instead of to that path.
   for (const location of ["/me/security\u0085", "/me/security\u009f"]) {
     await page.route(
       `**${GET_ME}`,
@@ -240,7 +226,6 @@ test("a sign-in step whose path has a control character leads home, as Gamma wou
   }
 });
 
-/** A Redirect detail (errors.proto) to `location`, as Connect sends it: protobuf in base64. */
 function redirect(location: string): string {
   const bytes = Buffer.from(location);
   return Buffer.concat([Buffer.from([0x0a, bytes.length]), bytes])

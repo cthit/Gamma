@@ -24,7 +24,7 @@ import {
   type SuggestNextGroupResponse,
 } from "@/gen/gamma/web/v1/groups_pb";
 import { fieldFailuresShownInPlace } from "@/lib/failures";
-import { ensureQuery, loadQueryOptions } from "@/lib/query";
+import { ensureQuery, fetchFreshQuery, loadQueryOptions } from "@/lib/query";
 import { fieldErrors } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 import type { ActionContext } from "@/lib/busy";
@@ -35,19 +35,27 @@ export const Route = createFileRoute("/_app/groups/create")({
       ? { superGroup: search["superGroup"] }
       : {},
   loaderDeps: ({ search }) => ({ superGroup: search.superGroup }),
-  // The form starts anew for another super group, such as "New group in B" from the search while
-  // the form is open for A: the page stays, and would keep A's fields.
   remountDeps: ({ loaderDeps }) => loaderDeps,
   loader: async ({ context: { queryClient }, deps, ...load }) => {
     await requireAdmin(queryClient, load);
     prefetchPeople(queryClient, load);
-    const options = await ensureQuery(
+    let options = await ensureQuery(
       queryClient,
       load,
       GroupsService.method.getGroupFormOptions,
       {},
     );
-    // The form starts as the next group of the super group it was opened for, or of the first.
+    if (
+      options.superGroups.length === 0 ||
+      (deps.superGroup && !options.superGroups.some((option) => option.id === deps.superGroup))
+    ) {
+      options = await fetchFreshQuery(
+        queryClient,
+        load,
+        GroupsService.method.getGroupFormOptions,
+        {},
+      );
+    }
     const superGroupId = options.superGroups.some((option) => option.id === deps.superGroup)
       ? deps.superGroup
       : options.superGroups[0]?.id;
@@ -83,7 +91,6 @@ function CreateGroupPage() {
   const create = useMutation(GroupsService.method.createGroup, {
     meta: fieldFailuresShownInPlace,
   });
-  // The fields, and what was last suggested: fields the admin changed since are theirs.
   const [form, setForm] = useState<{ fields: GroupFormState; suggested: Suggested }>(() => ({
     fields: {
       ...suggested(loaded.suggestion),
@@ -94,7 +101,6 @@ function CreateGroupPage() {
   }));
   const state = form.fields;
   const errors: GroupFieldErrors = fieldErrors(create.error);
-  // The rows of members that the last save sent, which its errors are about.
   const [sentRows, setSentRows] = useState<readonly string[]>([]);
 
   async function suggest(superGroupId: string) {
@@ -102,10 +108,9 @@ function CreateGroupPage() {
     try {
       next = suggested(await queryClient.query(nextGroupQuery(superGroupId)));
     } catch {
-      return; // Keep what is there; the admin can type it.
+      return;
     }
     setForm((current) => {
-      // An answer for a super group that is no longer chosen is dropped.
       if (current.fields.superGroupId !== superGroupId) return current;
       const fields = current.fields;
       const before = current.suggested;
@@ -126,7 +131,6 @@ function CreateGroupPage() {
     setSentRows(state.members.map((member) => member.key));
     const { id } = await create.mutateAsync({ group: toGroupFields(state) });
     await invalidateGroups(queryClient, "none");
-    // Not once the admin has started to go elsewhere meanwhile.
     await leadTo(() => navigate({ to: "/groups/$id", params: { id } }));
   }
 

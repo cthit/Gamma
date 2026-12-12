@@ -3,7 +3,7 @@
     "target": "ES2023",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "ES2024.Promise", "DOM"],
     "types": ["node", "@playwright/test"],
     "strict": true,
     "noImplicitAny": true,

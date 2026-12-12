@@ -7,7 +7,6 @@ import tseslint from "typescript-eslint";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Playwright's recommended rules, as errors: a test that breaks them is a test to fix.
 const playwrightRecommended = playwright.configs["flat/recommended"];
 const playwrightRules = Object.fromEntries(
   Object.entries(playwrightRecommended.rules).map(([rule, level]) => [
@@ -16,9 +15,6 @@ const playwrightRules = Object.fromEntries(
   ]),
 );
 
-// Page and Frame still have methods that take a selector string, like
-// page.click("#save") or page.fill(selector, value). Locators have methods of
-// the same names, so tell them apart by type rather than by the arguments.
 const SELECTOR_METHODS = new Set([
   "check",
   "click",
@@ -62,7 +58,6 @@ const accessibleLocators = {
       create(context) {
         const services = context.sourceCode.parserServices;
         const checker = services.program.getTypeChecker();
-        // page.click and page["click"] (or page[`click`]) name the same method.
         const methodName = (node) => {
           if (!node.computed) {
             return node.property.type === "Identifier"
@@ -82,7 +77,6 @@ const accessibleLocators = {
           }
           return null;
         };
-        // A value typed Page | Frame, or Page & Something, is still a page.
         const isPageOrFrame = (type) => {
           if (type.isUnionOrIntersection()) {
             return type.types.some(isPageOrFrame);
@@ -143,7 +137,6 @@ export default defineConfig(
     ...playwrightRecommended,
     rules: {
       ...playwrightRules,
-      // Tests assert with helpers too, such as expectFullPage and assertApiSnapshot.
       "playwright/expect-expect": [
         "error",
         { assertFunctionPatterns: ["^expect[A-Z]", "^assert[A-Z]"] },
@@ -151,9 +144,6 @@ export default defineConfig(
     },
   },
   {
-    // Tests find elements the way assistive technology does: by role and
-    // accessible name (getByRole), label (getByLabel) or text (getByText).
-    // If a test can't find something that way, fix the markup, not the test.
     files: ["**/*.ts"],
     plugins: { "accessible-locators": accessibleLocators },
     rules: {

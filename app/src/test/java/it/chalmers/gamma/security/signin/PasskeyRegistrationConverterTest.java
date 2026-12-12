@@ -35,7 +35,6 @@ class PasskeyRegistrationConverterTest {
 
   @Test
   void aLabelOfTheMaximumLengthIsPassedOn() {
-    // There is no credential, so reading fails later, in Spring Security's own parsing.
     Exception e =
         assertThrows(
             Exception.class,

@@ -6,6 +6,11 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.adapter.secondary.image.ImageFile;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
+import it.chalmers.gamma.app.directory.GroupCatalog;
+import it.chalmers.gamma.app.directory.GroupRoster;
+import it.chalmers.gamma.app.directory.RosterEntry;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.group.GroupFacade;
 import it.chalmers.gamma.app.group.domain.UnofficialPostName.UnofficialPostNameValidator;
 import it.chalmers.gamma.app.image.ImageFacade;
@@ -71,18 +76,24 @@ public class GroupsRpc implements GroupsServiceRpc {
           + " saved. Reload the page to see it, then make your changes again.";
 
   private final GroupFacade groupFacade;
+  private final GroupCatalog catalog;
+  private final Yearbook yearbook;
   private final SuperGroupFacade superGroupFacade;
   private final PostFacade postFacade;
   private final ImageFacade imageFacade;
   private final DataSize maxImageSize;
 
   public GroupsRpc(
+      Yearbook yearbook,
       GroupFacade groupFacade,
+      GroupCatalog catalog,
       SuperGroupFacade superGroupFacade,
       PostFacade postFacade,
       ImageFacade imageFacade,
       @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
     this.groupFacade = groupFacade;
+    this.catalog = catalog;
+    this.yearbook = yearbook;
     this.superGroupFacade = superGroupFacade;
     this.postFacade = postFacade;
     this.imageFacade = imageFacade;
@@ -91,19 +102,19 @@ public class GroupsRpc implements GroupsServiceRpc {
 
   @Override
   public GetGroupsOverviewResponse getGroupsOverview(GetGroupsOverviewRequest request) {
-    Map<UUID, GroupFacade.GroupWithMembersDTO> newest =
-        this.groupFacade.getAllWithMembers().stream()
+    Map<UUID, GroupRoster> newest =
+        this.yearbook.current().stream()
             .collect(
                 Collectors.toMap(
-                    group -> group.superGroup().id(),
-                    group -> group,
+                    roster -> roster.group().superGroup().id(),
+                    roster -> roster,
                     (a, b) -> SuperGroupTypes.NEWEST_LAST.compare(a, b) >= 0 ? a : b));
 
     GetGroupsOverviewResponse.Builder overview = GetGroupsOverviewResponse.newBuilder();
-    this.superGroupFacade.getAll().stream()
+    this.yearbook.superGroups().stream()
         .sorted(
-            Comparator.comparingInt((SuperGroupFacade.SuperGroupDTO superGroup) ->
-                    SuperGroupTypes.rank(superGroup.type()))
+            Comparator.comparingInt(
+                    (SuperGroupSummary superGroup) -> SuperGroupTypes.rank(superGroup.type()))
                 .thenComparing(superGroup -> superGroup.prettyName().toLowerCase(Locale.ROOT)))
         .forEach(superGroup -> {
           OverviewSuperGroup.Builder card =
@@ -111,7 +122,7 @@ public class GroupsRpc implements GroupsServiceRpc {
                   .setId(superGroup.id().toString())
                   .setPrettyName(superGroup.prettyName())
                   .setType(superGroup.type());
-          GroupFacade.GroupWithMembersDTO latest = newest.get(superGroup.id());
+          GroupRoster latest = newest.get(superGroup.id());
           if (latest != null) {
             card.setLatest(overviewGroup(latest));
           }
@@ -128,14 +139,15 @@ public class GroupsRpc implements GroupsServiceRpc {
     return overview.build();
   }
 
-  private static OverviewGroup overviewGroup(GroupFacade.GroupWithMembersDTO group) {
+  private static OverviewGroup overviewGroup(GroupRoster roster) {
+    var group = roster.group();
     OverviewGroup.Builder builder =
         OverviewGroup.newBuilder()
             .setId(group.id().toString())
             .setAvatarVersion(group.avatarVersion())
             .setBannerVersion(group.bannerVersion());
     Map<UUID, String> people = new LinkedHashMap<>();
-    group.groupMembers().stream()
+    roster.members().stream()
         .sorted(Comparator.comparingInt(member -> member.post().order()))
         .forEach(member -> people.putIfAbsent(member.user().id(), member.user().nick()));
     people.forEach(
@@ -145,17 +157,18 @@ public class GroupsRpc implements GroupsServiceRpc {
 
   @Override
   public GetGroupResponse getGroup(GetGroupRequest request) {
-    GroupFacade.GroupWithMembersDTO group =
+    GroupRoster roster =
         GroupsSupport.parseId(request.getId())
-            .flatMap(this.groupFacade::getWithMembers)
+            .flatMap(this.yearbook::group)
             .orElseThrow(() -> RpcException.notFound("Group not found"));
 
-    GetGroupResponse.Builder response = GetGroupResponse.newBuilder().setGroup(group(group));
+    var group = roster.group();
+    GetGroupResponse.Builder response = GetGroupResponse.newBuilder().setGroup(group(roster));
 
     UUID me = GroupsSupport.signedInUserId();
     boolean admin = GroupsSupport.isAdmin();
     boolean member = false;
-    for (GroupFacade.GroupMemberDTO groupMember : group.groupMembers()) {
+    for (RosterEntry groupMember : roster.members()) {
       if (groupMember.user().id().equals(me)) {
         member = true;
         response.addMyPosts(GroupsSupport.member(groupMember));
@@ -178,13 +191,14 @@ public class GroupsRpc implements GroupsServiceRpc {
     return response.build();
   }
 
-  private static Group group(GroupFacade.GroupWithMembersDTO group) {
+  private static Group group(GroupRoster roster) {
+    var group = roster.group();
     return Group.newBuilder()
         .setId(group.id().toString())
         .setPrettyName(group.prettyName())
         .setYearsOrName(group.yearsOrName())
         .setSuperGroup(GroupsSupport.superGroupRef(group.superGroup()))
-        .addAllMembers(group.groupMembers().stream().map(GroupsSupport::member).toList())
+        .addAllMembers(roster.members().stream().map(GroupsSupport::member).toList())
         .setAvatarVersion(group.avatarVersion())
         .setBannerVersion(group.bannerVersion())
         .setHasAvatar(!group.avatarVersion().equals(ImageUri.defaultGroupAvatar().version()))
@@ -197,7 +211,7 @@ public class GroupsRpc implements GroupsServiceRpc {
   public GetGroupFormOptionsResponse getGroupFormOptions(GetGroupFormOptionsRequest request) {
     GroupsSupport.requireAdmin();
     GetGroupFormOptionsResponse.Builder options = GetGroupFormOptionsResponse.newBuilder();
-    this.superGroupFacade.getAll().stream()
+    this.yearbook.superGroups().stream()
         .sorted(
             Comparator.comparing(superGroup -> superGroup.prettyName().toLowerCase(Locale.ROOT)))
         .forEach(superGroup -> options.addSuperGroups(GroupsSupport.superGroupRef(superGroup)));
@@ -216,7 +230,7 @@ public class GroupsRpc implements GroupsServiceRpc {
             .orElseThrow(() -> RpcException.notFound("Super group not found"));
     SuggestNextGroupResponse.Builder response =
         SuggestNextGroupResponse.newBuilder().setYearKind(GroupForm.kindOf(null, null));
-    this.groupFacade
+    catalog
         .suggestNext(superGroupId)
         .ifPresent(next -> {
           response
@@ -256,10 +270,9 @@ public class GroupsRpc implements GroupsServiceRpc {
     return CreateGroupResponse.newBuilder().setId(id.toString()).build();
   }
 
-  /** The form, once its fields are valid and its name is not another group's. */
   private GroupForm checked(UUID id, GroupFields fields) {
     GroupForm form = GroupForm.of(fields);
-    if (form.errors().isEmpty() && this.groupFacade.groupWithNameAlreadyExists(id, form.name())) {
+    if (form.errors().isEmpty() && catalog.nameTaken(id, form.name())) {
       form.errors().add("name", "Group with name already exists");
     }
     form.errors().throwIfAny();
@@ -321,7 +334,6 @@ public class GroupsRpc implements GroupsServiceRpc {
       throw RpcException.permissionDenied("You are not authorized to view this page.");
     }
 
-    // Every post and name is checked before any is saved, and the facade saves them all or none.
     FieldErrors errors = new FieldErrors();
     List<GroupFacade.UnofficialPostNameChange> changes = new ArrayList<>();
     Set<UUID> postIds = new HashSet<>();
@@ -336,14 +348,6 @@ public class GroupsRpc implements GroupsServiceRpc {
       }
       String name = GroupsSupport.trimToNull(post.getUnofficialPostName());
       errors.check("posts[" + i + "].unofficialPostName", new UnofficialPostNameValidator(), name);
-      // Every saved name is a valid one, so a name that isn't was never loaded: no saved name can
-      // still be it. It is never compared with the saved names, so whatever it is never reaches
-      // the database.
-      //
-      // Text that PostgreSQL can't store, such as a NUL character, is checked first, by the
-      // dispatcher, for every request (RpcDispatcher.isStorable): such a request is refused as
-      // invalid_argument before it gets here. The check of it here is kept so that this method
-      // never compares such a name with the saved ones whoever calls it, such as a test.
       String loaded = post.getLoadedUnofficialPostName();
       if (!loaded.isEmpty()
           && (!StorableText.isStorable(loaded)
@@ -359,8 +363,6 @@ public class GroupsRpc implements GroupsServiceRpc {
 
     OptionalInt groupVersion;
     try {
-      // The facade only lets you change your own posts (or admins anyone's), and only these
-      // memberships are written.
       groupVersion = this.groupFacade.changeUnofficialPostNames(groupId, me, changes);
     } catch (GroupFacade.GroupNotFoundRuntimeException e) {
       throw RpcException.notFound("Group not found");
@@ -411,7 +413,6 @@ public class GroupsRpc implements GroupsServiceRpc {
     } catch (ImageFacade.GroupNotFoundRuntimeException e) {
       throw RpcException.notFound("Group not found");
     }
-    // Both as the change left the group, never read again: another change may have come since.
     return SetGroupImageResponse.newBuilder()
         .setVersion(change.imageVersion())
         .setGroupVersion(change.groupVersion().orElseThrow())
@@ -422,8 +423,6 @@ public class GroupsRpc implements GroupsServiceRpc {
   public RemoveGroupImageResponse removeGroupImage(RemoveGroupImageRequest request) {
     UUID groupId = existingGroup(request.getGroupId());
     boolean avatar = isAvatar(request.getKind());
-    // The facade checks that you are an admin or a member first, also when the group has no image
-    // of its own to remove.
     ImageFacade.GroupImageChange change;
     try {
       change =
@@ -442,7 +441,7 @@ public class GroupsRpc implements GroupsServiceRpc {
   private UUID existingGroup(String id) {
     UUID groupId =
         GroupsSupport.parseId(id).orElseThrow(() -> RpcException.notFound("Group not found"));
-    if (this.groupFacade.get(groupId).isEmpty()) {
+    if (!catalog.exists(groupId)) {
       throw RpcException.notFound("Group not found");
     }
     return groupId;

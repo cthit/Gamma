@@ -23,10 +23,6 @@ public class CurrentSignIn {
   private final SecurityContextRepository securityContextRepository =
       new HttpSessionSecurityContextRepository();
 
-  /**
-   * Adds a factor to the current session. Take {@code verifiedAt} before committing the change that
-   * the factor proves, so that a revocation committed after that change also revokes the factor.
-   */
   public void addFactor(
       HttpServletRequest request, HttpServletResponse response, String factor, Instant verifiedAt) {
     Authentication current = SecurityContextHolder.getContext().getAuthentication();

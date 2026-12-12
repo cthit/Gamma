@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
@@ -18,6 +20,7 @@ import it.chalmers.gamma.app.user.domain.UnencryptedPassword;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.registration.PendingRegistration;
 import it.chalmers.gamma.app.user.registration.PendingRegistrationRepository;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,12 +32,9 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/**
- * A registration first confirms its email with a mailed code, and only then takes the rest of the
- * account's details and creates it.
- */
 class RegistrationEmailConfirmationTest {
 
+  private final List<Challenge> challenges = new ArrayList<>();
   private static final String TOKEN = "registration-token";
   private static final String EMAIL = "new.person@example.org";
   private static final String PASSWORD = "a-good-password-1337";
@@ -46,6 +46,8 @@ class RegistrationEmailConfirmationTest {
   private final List<String> usedTokens = new ArrayList<>();
   private final Map<String, Long> counts = new HashMap<>();
   private final Map<String, PendingRegistration> stored = new HashMap<>();
+  private final Map<String, SentCode> justIssued = new HashMap<>();
+  private final List<Challenge> cancelled = new ArrayList<>();
   private Optional<Object> existingAccount = Optional.empty();
   private boolean tokenValid = true;
   private Instant linkExpiresAt = Instant.now().plus(Duration.ofMinutes(15));
@@ -88,8 +90,13 @@ class RegistrationEmailConfirmationTest {
         stub(
             MailService.class,
             (name, args) -> {
-              assertEquals("sendSecurityNotification", name);
-              this.mails.add(new String[] {(String) args[0], (String) args[2]});
+              if (name.equals("cancelChallenge")) {
+                this.cancelled.add((Challenge) args[0]);
+                return null;
+              }
+              assertEquals("sendChallenge", name);
+              this.challenges.add((Challenge) args[0]);
+              this.mails.add(new String[] {(String) args[1], (String) args[3]});
               return null;
             });
     ThrottlingService throttling =
@@ -134,13 +141,15 @@ class RegistrationEmailConfirmationTest {
 
     this.facade =
         new UserCreationFacade(
-            new AccessGuard(users, null),
+            new AccessGuard(new AuthenticationExtractor(), null),
             mail,
             activations,
             users,
             throttling,
             allowList,
             pendingRegistrations,
+            (scope, candidate) -> this.justIssued.getOrDefault(scope, candidate),
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
             "https://gamma.example.org");
   }
 
@@ -176,7 +185,6 @@ class RegistrationEmailConfirmationTest {
     assertFalse(pending.emailConfirmed());
     assertFalse(pending.toString().contains(EMAIL));
     assertFalse(pending.toString().contains(mailedCode()));
-    // The id handed to the browser's session is not a key to anything else.
     assertNotEquals(TOKEN, id);
     assertTrue(id.length() >= 64);
   }
@@ -289,12 +297,41 @@ class RegistrationEmailConfirmationTest {
     }
 
     assertEquals(2, this.mails.size());
+    var challenge = new Challenge(Flow.REGISTRATION, id);
+    assertEquals(List.of(challenge, challenge), this.challenges);
     assertEquals(EMAIL, this.mails.getLast()[0]);
     assertThrows(
         UserCreationFacade.WrongRegistrationCodeException.class,
         () -> this.facade.confirmRegistrationEmail(id, firstCode));
     this.facade.confirmRegistrationEmail(id, secondCode);
     assertTrue(this.stored.get(id).emailConfirmed());
+  }
+
+  @Test
+  void aResendOvertakenByAnotherKeepsTheCodeThatWasMailed() throws Exception {
+    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    allowResendNow(id);
+    this.facade.resendRegistrationCode(id);
+    String mailed = mailedCode();
+    long counted = this.counts.values().stream().mapToLong(Long::longValue).sum();
+    this.justIssued.put("registration:" + id, this.stored.get(id).code());
+    allowResendNow(id);
+
+    this.facade.resendRegistrationCode(id);
+
+    assertEquals(2, this.mails.size());
+    assertEquals(counted, this.counts.values().stream().mapToLong(Long::longValue).sum());
+    this.facade.confirmRegistrationEmail(id, mailed);
+    assertTrue(this.stored.get(id).emailConfirmed());
+  }
+
+  @Test
+  void anAbandonedRegistrationWithdrawsItsUndeliveredCode() throws Exception {
+    String id = this.facade.startRegistration(TOKEN, EMAIL);
+
+    this.facade.discardRegistration(id);
+
+    assertEquals(List.of(new Challenge(Flow.REGISTRATION, id)), this.cancelled);
   }
 
   @Test
@@ -338,7 +375,6 @@ class RegistrationEmailConfirmationTest {
     assertThrows(
         UserCreationFacade.TooManyRegistrationCodesException.class,
         () -> this.facade.resendRegistrationCode(id));
-    // Giving another email on the same link doesn't get past the limit.
     assertThrows(
         UserCreationFacade.TooManyRegistrationCodesException.class,
         () -> this.facade.startRegistration(TOKEN, "other@example.org"));

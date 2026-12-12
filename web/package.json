@@ -11,7 +11,7 @@
     "dev": "pnpm generate && vite",
     "build": "pnpm generate && tsc --noEmit && vite build",
     "typecheck": "pnpm generate && tsc --noEmit",
-    "lint": "eslint . --max-warnings=0 && node --test eslint.test.js",
+    "lint": "buf lint ../proto && eslint . --max-warnings=0 && node --test eslint.test.js source-lint.test.js",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

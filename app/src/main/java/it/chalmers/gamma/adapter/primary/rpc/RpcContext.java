@@ -6,10 +6,6 @@ import java.util.Objects;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/**
- * The HTTP request and response of the call being served, for the few methods that need them, such
- * as those that end the session.
- */
 public final class RpcContext {
 
   private RpcContext() {}

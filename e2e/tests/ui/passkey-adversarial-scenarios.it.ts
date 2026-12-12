@@ -1,4 +1,3 @@
-/// <reference lib="dom" />
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import { addPasskey, useVirtualAuthenticator } from "../../helpers/passkeys";
@@ -13,7 +12,6 @@ import {
   verify,
 } from "node:crypto";
 
-/** What the sign-in page sends with a passkey: JSON and the session's CSRF token. */
 async function signInHeaders(page: Page, baseUrl: string) {
   const token = await csrfToken(page.request, baseUrl);
   expect(token).not.toBe("");
@@ -92,7 +90,6 @@ interface ClientData {
   type: string;
 }
 
-/** jhalpert adds a passkey and signs out, to sign in with it again. */
 async function addPasskeyAndSignOut(page: Page, baseUrl: string) {
   await login(page, baseUrl, "jhalpert", "password1337", "Big Tuna");
   await page.goto(`${baseUrl}/me/security`);
@@ -103,10 +100,6 @@ async function addPasskeyAndSignOut(page: Page, baseUrl: string) {
   await logout(page);
 }
 
-/**
- * Signs the changed data again with the virtual authenticator's actual key.
- * Otherwise a broken signature could mask missing protocol validation.
- */
 async function signAgain(page: Page, assertion: Assertion) {
   const response = assertion.body.response;
   const authenticatorId = await useVirtualAuthenticator(page);
@@ -145,7 +138,6 @@ async function signAgain(page: Page, assertion: Assertion) {
   response.signature = signature.toString("base64url");
 }
 
-/** Changes the client data of the assertion, signed again. */
 function changeClientData(change: (data: ClientData) => void) {
   return async (page: Page, assertion: Assertion) => {
     const response = assertion.body.response;
@@ -160,7 +152,6 @@ function changeClientData(change: (data: ClientData) => void) {
   };
 }
 
-/** Flips the lowest bit of the byte at `index`, counted from the end when negative. */
 function flipBit(base64url: string, index: number): string {
   const bytes = Buffer.from(base64url, "base64url");
   const at = index < 0 ? bytes.length + index : index;
@@ -228,7 +219,6 @@ const invalidAssertions: {
   },
 ];
 
-/** Gamma turned the assertion down, and the browser isn't signed in. */
 async function expectSignInRejected(
   page: Page,
   baseUrl: string,
@@ -254,7 +244,6 @@ for (const { scenario, change } of invalidAssertions) {
       data: assertion.body,
       maxRedirects: 0,
     });
-    // Turned down by the passkey check, with a valid CSRF token, so not as a forbidden request.
     expect(result.status()).toBe(401);
     await expectSignInRejected(page, gamma.url, result);
   });

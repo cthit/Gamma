@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActionButton } from "@/components/action-button";
+import { EmailInput, PrivateEmail, PasswordInput } from "@/components/private-fields";
 import { Button } from "@/components/ui/button";
 import { BusyScope } from "@/lib/busy-scope";
 import { useSecretMutation } from "@/lib/secret-mutation";
@@ -28,12 +29,9 @@ const languages: Record<string, string> = { SV: "Swedish", EN: "English" };
 
 type Profile = Pick<GetMeResponse, "nick" | "firstName" | "lastName" | "language">;
 
-/** Your information, and the forms that change it in its place. */
 export function YourInformation({ me }: { me: GetMeResponse }) {
   const [mode, setMode] = useState<Mode>("view");
   const { dataUpdatedAt } = useSuspenseQuery(MeService.method.getMe, {});
-  // What the last edit saved, shown until you have loaded again: the answer is never shown in
-  // what you load, which has no versions (see reloadMe).
   const lastSaves = useSavedChanges<Profile>({ version: undefined, dataUpdatedAt });
   const shown = lastSaves.shown ? { ...me, ...lastSaves.shown } : me;
   const close = () => {
@@ -54,41 +52,40 @@ export function YourInformation({ me }: { me: GetMeResponse }) {
 
 function Information({ me, onEdit }: { me: GetMeResponse; onEdit: (mode: Mode) => void }) {
   const { hasPassword } = useMe();
-  // These ask for the sign-in step they need, such as confirming the sign-in, before the form
-  // is shown, so that nothing typed is lost to it.
   const preparePassword = useMutation(MeService.method.prepareChangePassword);
   const prepareEmail = useMutation(MeService.method.prepareEmailChange);
 
   return (
-    // Its buttons are done one at a time.
     <BusyScope>
       <SettingsSection
         title="Your information"
-        description={<p>Your name, nick, email and language, and how you sign in.</p>}
+        description={
+          <p>Your directory profile shows your name, nick and CID. Your email stays off it.</p>
+        }
       >
         <CardContent>
           {me.recoveryEmailUnverified ? (
             <div className="flex flex-col gap-2 rounded-md border border-warning-text/25 bg-warning-soft px-4 py-3 text-warning-text">
               <h3 className="font-semibold">Check your email address</h3>
               <p>
-                An admin recovered your account or changed your email. Make sure the email below is
-                one you can still access. Choose Change email to verify this address or enter a new
-                one if your old student email no longer works.
+                Choose Change email to verify this address or enter a new one. Email recovery stays
+                off until you verify an address and turn it on.
               </p>
-              <p>Email recovery stays off until you verify an address and choose to turn it on.</p>
             </div>
           ) : null}
-          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          <dl className="grid gap-x-4 gap-y-3 min-[22rem]:grid-cols-2 sm:gap-x-6 sm:gap-y-4">
             <Fact name="First name">{me.firstName}</Fact>
             <Fact name="Last name">{me.lastName}</Fact>
             <Fact name="Nick">{me.nick}</Fact>
-            <Fact name="Email">{me.email}</Fact>
+            <Fact name="Email">
+              <PrivateEmail email={me.email} />
+            </Fact>
             <Fact name="Acceptance year">{me.acceptanceYear}</Fact>
-            <Fact name="Cid">
+            <Fact name="CID">
               <span className="mono">{me.cid}</span>
             </Fact>
             <Fact name="Preferred language">{languages[me.language] ?? ""}</Fact>
-            <Fact name="Have you attended GDPR training?">{me.gdprTrained ? "Yes" : "No"}</Fact>
+            <Fact name="GDPR training">{me.gdprTrained ? "Yes" : "No"}</Fact>
             {me.admin ? <Fact name="Is admin?">Yes</Fact> : null}
           </dl>
         </CardContent>
@@ -136,17 +133,13 @@ function Information({ me, onEdit }: { me: GetMeResponse; onEdit: (mode: Mode) =
 
 function Fact({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <div className="grid content-start gap-1">
+    <div className="grid min-w-0 content-start gap-1">
       <dt className="text-meta font-medium text-muted-foreground">{name}</dt>
-      <dd className="break-words">{children}</dd>
+      <dd className="min-w-0 wrap-anywhere">{children}</dd>
     </div>
   );
 }
 
-/**
- * A form in place of the information card, with Cancel and the submit button at the bottom. It
- * opens on a button press, so its first field takes the focus.
- */
 function FormCard<const Name extends string>({
   title,
   description,
@@ -161,11 +154,8 @@ function FormCard<const Name extends string>({
   description?: ReactNode;
   columns?: 1 | 2;
   submit: string;
-  /** The fields that `onSave` reads. */
   fields: readonly Name[];
-  /** Saves the values, and settles once that is done or has failed. */
   onSave: (values: Record<Name, string>) => Promise<unknown>;
-  /** Closes the form, also once it is saved. */
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -203,7 +193,6 @@ function EditForm({
   onClose,
 }: {
   me: GetMeResponse;
-  /** Told what was saved, to show until you have loaded again. */
   onSaved: (profile: Profile, saved: Saved) => void;
   onClose: () => void;
 }) {
@@ -265,12 +254,8 @@ function EditForm({
 }
 
 function PasswordForm({ onClose }: { onClose: () => void }) {
-  // The passwords are never kept (see lib/secret-mutation.ts).
   const change = useSecretMutation(MeService.method.changePassword, {
     meta: fieldFailuresShownInPlace,
-    // Every session was signed out, this one included: the page leaves for signing in, also once
-    // the form is gone, and the form stays disabled, also should the page not open (see
-    // loadNextPage).
     onSuccess: () => loadNextPage("/login?security-changed"),
   });
   const errors = fieldErrors<"currentPassword" | "newPassword" | "confirmNewPassword">(
@@ -288,27 +273,15 @@ function PasswordForm({ onClose }: { onClose: () => void }) {
     >
       <Field label="Current password" error={errors.currentPassword}>
         {(control) => (
-          <Input
-            {...control}
-            name="currentPassword"
-            type="password"
-            autoComplete="current-password"
-          />
+          <PasswordInput {...control} name="currentPassword" autoComplete="current-password" />
         )}
       </Field>
       <Field label="New password" error={errors.newPassword}>
-        {(control) => (
-          <Input {...control} name="newPassword" type="password" autoComplete="new-password" />
-        )}
+        {(control) => <PasswordInput {...control} name="newPassword" autoComplete="new-password" />}
       </Field>
       <Field label="Confirm new password" error={errors.confirmNewPassword}>
         {(control) => (
-          <Input
-            {...control}
-            name="confirmNewPassword"
-            type="password"
-            autoComplete="new-password"
-          />
+          <PasswordInput {...control} name="confirmNewPassword" autoComplete="new-password" />
         )}
       </Field>
     </FormCard>
@@ -317,7 +290,6 @@ function PasswordForm({ onClose }: { onClose: () => void }) {
 
 function EmailForm({ onClose }: { onClose: () => void }) {
   const { hasPassword } = useMe();
-  // The password is never kept (see lib/secret-mutation.ts).
   const request = useSecretMutation(MeService.method.requestEmailChange, {
     meta: fieldFailuresShownInPlace,
   });
@@ -325,9 +297,7 @@ function EmailForm({ onClose }: { onClose: () => void }) {
 
   async function save(values: { newEmail: string; currentPassword: string }) {
     await request.mutateAsync(values);
-    toast.success(
-      `We sent a confirmation link to ${values.newEmail}. Your email changes once you open it.`,
-    );
+    toast.success("We sent a confirmation link to your new email. Open it to finish the change.");
   }
 
   return (
@@ -342,21 +312,15 @@ function EmailForm({ onClose }: { onClose: () => void }) {
       submit="Send confirmation link"
       fields={["newEmail", "currentPassword"]}
       onClose={onClose}
-      // Without a password, the form has no such field, and Gamma gets "".
       onSave={save}
     >
       <Field label="New email" error={errors.newEmail}>
-        {(control) => <Input {...control} name="newEmail" type="email" autoComplete="email" />}
+        {(control) => <EmailInput {...control} name="newEmail" type="email" autoComplete="email" />}
       </Field>
       {hasPassword ? (
         <Field label="Current password" error={errors.currentPassword}>
           {(control) => (
-            <Input
-              {...control}
-              name="currentPassword"
-              type="password"
-              autoComplete="current-password"
-            />
+            <PasswordInput {...control} name="currentPassword" autoComplete="current-password" />
           )}
         </Field>
       ) : (

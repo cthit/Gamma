@@ -3,6 +3,7 @@ package it.chalmers.gamma.adapter.primary.rpc.security;
 import it.chalmers.gamma.adapter.primary.rpc.RpcContext;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.security.PendingRecoveryKey.Purpose;
+import it.chalmers.gamma.app.authentication.Actor.Setup.Reason;
 import it.chalmers.gamma.app.signin.SignInSetupFacade;
 import it.chalmers.gamma.app.signin.SignInSetupFacade.PasswordsDontMatchException;
 import it.chalmers.gamma.app.signin.SignInSetupFacade.RecoveryKeyFirstException;
@@ -30,7 +31,6 @@ import it.chalmers.gamma.rpc.v1.SetSignInSetupPasswordRequest;
 import it.chalmers.gamma.rpc.v1.SetSignInSetupPasswordResponse;
 import it.chalmers.gamma.rpc.v1.SignInSetupReason;
 import it.chalmers.gamma.rpc.v1.SignInSetupServiceRpc;
-import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
 import it.chalmers.gamma.security.signin.SignInSetupSessions;
 import it.chalmers.gamma.security.signin.TrustedBrowsers;
 import jakarta.servlet.http.HttpSession;
@@ -40,24 +40,14 @@ import java.util.Set;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
-/**
- * Setting up how to sign in, for sessions that registered or recovered an account (see {@code
- * RpcAccessRules}). The facade checks that the setup is still allowed and what it may still change.
- */
 @Component
 public class SignInSetupRpc implements SignInSetupServiceRpc {
 
   static final String PAGE = SignInSetupSessions.SETUP_URL;
   static final String RECOVERY_KEY = PAGE + "/recovery-key";
 
-  /**
-   * Setups that prove who the user is without their email: an admin checked their identity, or they
-   * used their recovery key. Their stored email may be one they can't read anymore.
-   */
-  private static final Set<SignInSetupAuthentication.Reason> PROVEN_WITHOUT_EMAIL =
-      Set.of(
-          SignInSetupAuthentication.Reason.ADMIN_RECOVERY,
-          SignInSetupAuthentication.Reason.RECOVERY_KEY);
+  private static final Set<Reason> PROVEN_WITHOUT_EMAIL =
+      Set.of(Reason.ADMIN_RECOVERY, Reason.RECOVERY_KEY);
 
   private final SignInSetupFacade signInSetupFacade;
   private final SignInSetupSessions signInSetupSessions;
@@ -90,7 +80,7 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
   public SetSignInSetupPasswordResponse setSignInSetupPassword(
       SetSignInSetupPasswordRequest request) {
     SecurityMessages.checkNewPassword(request.getNewPassword(), request.getConfirmPassword());
-    SignInSetupAuthentication.Reason reason;
+    Reason reason;
     try {
       reason =
           this.signInSetupFacade.setPassword(
@@ -103,12 +93,6 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
       throw RpcException.failedPrecondition("Save a new recovery key first.");
     }
 
-    // Signing in with the new password asks for a code mailed to the stored email, which may be
-    // the address that no longer works. This setup proved more than such a code does, so this
-    // browser isn't asked, and the user can sign in here and change their email. The setup
-    // started after the account's sessions were last revoked, so now is after that too. The reason
-    // is the one of the setup that set the password: reading the setup again once the password is
-    // saved could fail, such as for a user locked meanwhile, and tell them it wasn't.
     if (PROVEN_WITHOUT_EMAIL.contains(reason)) {
       this.trustedBrowsers.trust(
           RpcContext.request(),
@@ -169,7 +153,6 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
     try {
       this.signInSetupFacade.saveRecoveryKey(pending.get().key());
     } catch (RecoveryKeyNotNeededException e) {
-      // Saved from another tab meanwhile, or the setup is done. The setup page shows which.
     }
     return ConfirmSignInSetupRecoveryKeyResponse.newBuilder().setLocation(PAGE).build();
   }
@@ -193,8 +176,7 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
   @Override
   public CancelSignInSetupResponse cancelSignInSetup(CancelSignInSetupRequest request) {
     SignInSetupDTO setup = this.signInSetupFacade.getSetup();
-    boolean unfinishedNewAccount =
-        !setup.done() && setup.reason() == SignInSetupAuthentication.Reason.NEW_ACCOUNT;
+    boolean unfinishedNewAccount = !setup.done() && setup.reason() == Reason.NEW_ACCOUNT;
     this.signInSetupSessions.end(RpcContext.request(), RpcContext.response());
     throw RpcException.sessionEnded(
         unfinishedNewAccount ? "/login?account-needs-sign-in" : "/login?logout");
@@ -214,7 +196,7 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
     return RpcContext.request().getSession();
   }
 
-  private static SignInSetupReason reason(SignInSetupAuthentication.Reason reason) {
+  private static SignInSetupReason reason(Reason reason) {
     return switch (reason) {
       case NEW_ACCOUNT -> SignInSetupReason.SIGN_IN_SETUP_REASON_NEW_ACCOUNT;
       case EMAIL -> SignInSetupReason.SIGN_IN_SETUP_REASON_EMAIL;

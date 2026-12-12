@@ -28,13 +28,6 @@ import org.springframework.core.type.classreading.MetadataReader;
 import org.springframework.core.type.classreading.MetadataReaderFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-/**
- * Every answer that is the web interface's page carries its Content Security Policy and the other
- * headers of a document, whichever security filter chain took the request, also when it is an error
- * page, and also when no chain took it at all. Runs the whole of Gamma, in its servlet container,
- * as only that dispatches errors to the error page like in production. Needs Docker, for PostgreSQL
- * and Redis.
- */
 class EveryPageCarriesItsPolicyTest {
 
   private static ConfigurableApplicationContext gamma;
@@ -47,7 +40,6 @@ class EveryPageCarriesItsPolicyTest {
     Path uploads = Files.createTempDirectory("gamma-uploads");
     gamma =
         new SpringApplicationBuilder(GammaApplication.class)
-            // Not the configurations of other tests, which component scanning would find.
             .initializers(context ->
                 context.getBeanFactory().registerSingleton("withoutTests", new WithoutTests()))
             .run(
@@ -87,14 +79,12 @@ class EveryPageCarriesItsPolicyTest {
     assertPage(get("/img/gone.svg"), 404);
   }
 
-  /** The images chain takes only the images, and nothing it takes is a page. */
   @Test
   void pathsThatOnlyLookLikeImagesAreCheckedAsPages() throws Exception {
     for (String path :
         List.of("/images?x", "/images?x=1", "/imagesfoo", "/images", "/images/", "/images/?x")) {
       HttpResponse<String> response = get(path);
       assertNoPageWithoutPolicy(response);
-      // Not signed in, so these go to signing in like any page, and are no page of their own.
       assertEquals(302, response.statusCode(), path);
       assertEquals(Optional.of("/login"), response.headers().firstValue("Location"), path);
     }
@@ -129,7 +119,6 @@ class EveryPageCarriesItsPolicyTest {
     assertPage(get("/api/info/v1/nope", signedIn), 404);
   }
 
-  /** Turned away by the firewall, before any chain. */
   @Test
   void anErrorPageOfNoChain() throws Exception {
     assertPage(get("/login;jsessionid=x"), 400);
@@ -143,7 +132,6 @@ class EveryPageCarriesItsPolicyTest {
     assertNoPageWithoutPolicy(response);
   }
 
-  /** Anything that is HTML, or the page, carries the policy, once and exactly. */
   private static void assertNoPageWithoutPolicy(HttpResponse<String> response) {
     String path = response.request().uri().toString();
     boolean html =

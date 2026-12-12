@@ -3,12 +3,11 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Callout } from "@/components/sign-in-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ApiKeyCredentials, ClientCredentials } from "@/gen/gamma/web/v1/clients_pb";
-import { Copyable } from "./copyable";
+import { PrivateCode } from "@/components/private-fields";
 import { KeyValue, KeyValueList } from "./key-value";
 
 function CredentialsCard({ notice, children }: { notice: string; children: ReactNode }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  // The card appears at the top of the page after creating or resetting, so bring it into view.
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
     headingRef.current?.scrollIntoView({ block: "center" });
@@ -33,36 +32,32 @@ function CredentialsCard({ notice, children }: { notice: string; children: React
 
 function ApiKeyUsage({ apiKeyId, token }: { apiKeyId: string; token: string }) {
   return (
-    <>
+    <div className="flex flex-col gap-2">
       <p>
-        Read more here about how to use Client API here:
-        <br />
+        Authorization header for the{" "}
         <a className="link" href="https://github.com/cthit/Gamma/wiki/Client-API">
-          github.com/cthit/Gamma/wiki/Client-API
+          Client API
         </a>
       </p>
-      <div className="flex flex-col gap-2">
-        <p>To authorize when doing API requests, simply add this header:</p>
-        <Copyable
-          value={`Authorization: pre-shared ${apiKeyId}:${token}`}
-          label="authorization header"
-        />
-      </div>
-    </>
+      <PrivateCode
+        value={`Authorization: pre-shared ${apiKeyId}:${token}`}
+        label="authorization header"
+      />
+    </div>
   );
 }
 
 export function ClientCredentialsCard({ credentials }: { credentials: ClientCredentials }) {
   const apiKey = credentials.apiKey;
   return (
-    <CredentialsCard notice="These are the credentials for your client. They will not be shown again.">
+    <CredentialsCard notice="Save these credentials now. You can only access them on this page.">
       <KeyValueList>
         <KeyValue name="Client secret">
-          <Copyable value={credentials.clientSecret} label="client secret" />
+          <PrivateCode value={credentials.clientSecret} label="client secret" />
         </KeyValue>
         {apiKey ? (
-          <KeyValue name="Api key">
-            <Copyable value={apiKey.token} label="api key" />
+          <KeyValue name="API key">
+            <PrivateCode value={apiKey.token} label="API key" />
           </KeyValue>
         ) : null}
       </KeyValueList>
@@ -73,10 +68,10 @@ export function ClientCredentialsCard({ credentials }: { credentials: ClientCred
 
 export function ApiKeyCredentialsCard({ credentials }: { credentials: ApiKeyCredentials }) {
   return (
-    <CredentialsCard notice="These are the credentials for your api key. They will not be shown again.">
+    <CredentialsCard notice="Save this API key now. You can only access it on this page.">
       <KeyValueList>
-        <KeyValue name="Api key">
-          <Copyable value={credentials.token} label="api key" />
+        <KeyValue name="API key">
+          <PrivateCode value={credentials.token} label="API key" />
         </KeyValue>
       </KeyValueList>
       <ApiKeyUsage apiKeyId={credentials.apiKeyId} token={credentials.token} />

@@ -21,13 +21,6 @@ import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 
-/**
- * Generates a Java interface for every protobuf service, like protoc-gen-es does for TypeScript.
- *
- * <p>A Spring bean implements the interface, and {@code RpcDispatcher} serves its methods with the
- * Connect protocol at {@code /rpc/<package>.<Service>/<Method>}. Only unary methods are supported,
- * and requests and responses must be top level messages of files with {@code java_multiple_files}.
- */
 public abstract class GenerateRpcServices extends DefaultTask {
 
   private static final String RUNTIME = "it.chalmers.gamma.adapter.primary.rpc";
@@ -122,7 +115,6 @@ public abstract class GenerateRpcServices extends DefaultTask {
     }
 
     return """
-        // Generated from %s by GenerateRpcServices. Do not edit.
         package %s;
 
         @javax.annotation.processing.Generated("it.chalmers.gamma.codegen.GenerateRpcServices")
@@ -140,7 +132,6 @@ public abstract class GenerateRpcServices extends DefaultTask {
         }
         """
         .formatted(
-            file.getName(),
             javaPackage,
             name,
             RUNTIME,
@@ -174,7 +165,6 @@ public abstract class GenerateRpcServices extends DefaultTask {
     if (file.getOptions().getJavaMultipleFiles()) {
       return qualified(javaPackage, message.getName());
     }
-    // Messages of other files, such as google/protobuf/empty.proto, are nested in an outer class.
     String outer =
         file.getOptions().hasJavaOuterClassname()
             ? file.getOptions().getJavaOuterClassname()

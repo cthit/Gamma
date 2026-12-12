@@ -15,7 +15,6 @@ import { YearKind, type GetGroupFormOptionsResponse } from "@/gen/gamma/web/v1/g
 import { Field, FieldError } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
-/** "25" for one year, "25/26" for two, like Gamma names groups. */
 function yearsLabel(kind: YearKind, start: number) {
   if (kind === YearKind.NONE || Number.isNaN(start)) return "";
   const short = (year: number) => String(year % 100).padStart(2, "0");
@@ -28,10 +27,6 @@ const kinds = [
   { kind: YearKind.NONE, value: "none", label: "None" },
 ] as const;
 
-/**
- * The year of a group: one year (25), two years (24/25) or none, with the second year and the name
- * people will see, such as "digIT 25", as the admin types.
- */
 function YearFields({
   state,
   onChange,
@@ -74,7 +69,6 @@ function YearFields({
           </label>
         ))}
       </div>
-      {/* Hidden without years; disabled, a leftover year is not sent. */}
       <div className={cn("flex items-center gap-3", none && "hidden")}>
         <label className="sr-only" htmlFor={`${id}-start`}>
           First year
@@ -111,14 +105,6 @@ function YearFields({
   );
 }
 
-/**
- * The fields of the create and edit forms of a group. `superGroupFirst` puts the super group at the
- * top, where picking one fills in the rest on the create form.
- *
- * `errors` are those of the request that failed last, and `sentRows` the keys of the members' rows
- * it sent, in order: Gamma names the errors of a member by its place in the request, and rows may
- * have been removed or added since, so each error is shown under the row that it is about.
- */
 export function GroupFormFields({
   state,
   onChange,
@@ -219,7 +205,6 @@ function MembersEditor({
   sentRows: readonly string[];
 }) {
   const addRef = useRef<HTMLButtonElement>(null);
-  // Where each row was in the request that failed.
   const sentAt = new Map(sentRows.map((key, i) => [key, i]));
   const rowError = (key: string, field: "" | ".unofficialPostName") => {
     const i = sentAt.get(key);
@@ -244,7 +229,6 @@ function MembersEditor({
           }}
           onRemove={() => {
             onChange(members.filter((other) => other.key !== member.key));
-            // The row and its button are gone; keep the focus in the form.
             addRef.current?.focus();
           }}
         />

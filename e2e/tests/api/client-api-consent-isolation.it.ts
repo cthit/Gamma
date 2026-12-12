@@ -1,4 +1,4 @@
-import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
+import { expect, testWithMockGammaEnv } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { createUserClientWithApiKeyViaUi } from "../../helpers/client-api";
 import { authorizeClientWithPkce } from "../../helpers/oauth";
@@ -7,6 +7,13 @@ import { rowWithText } from "../../helpers/a11y";
 
 const OWNER_ID = "bc605869-9a4d-46ec-8a29-d00819d4c195";
 const OTHER_ID = "ec8987d7-4087-461d-bed5-9365086b6e3b";
+const test = testWithMockGammaEnv({
+  SPRING_FLYWAY_URL: "${spring.datasource.url}",
+  SPRING_FLYWAY_USER: "${spring.datasource.username}",
+  SPRING_FLYWAY_PASSWORD: "${spring.datasource.password}",
+  SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "1",
+  SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT: "2500",
+});
 
 test("client API exposes only approving users and withdraws access when approval is retracted", async ({
   page,
@@ -61,6 +68,11 @@ test("client API exposes only approving users and withdraws access when approval
   const list = await request.get(`${gamma.url}/api/client/v1/users`, options);
   expect(list.status()).toBe(200);
   expect(await list.json()).toEqual([await allowed.json()]);
+  const wrongApi = await request.get(
+    `${gamma.url}/api/info/v1/users/${OWNER_ID}`,
+    options,
+  );
+  expect(wrongApi.status()).toBe(403);
   for (const path of [`users/${OTHER_ID}`, `groups/for/${OTHER_ID}`]) {
     const denied = await request.get(
       `${gamma.url}/api/client/v1/${path}`,

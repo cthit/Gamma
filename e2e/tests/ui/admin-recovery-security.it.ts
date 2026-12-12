@@ -1,3 +1,6 @@
+import { revealSecret } from "../../helpers/private-fields";
+import { sql } from "../../helpers/sql";
+import { confirmReset } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import {
   issueAdminRecoveryLink,
@@ -12,26 +15,8 @@ import {
 } from "../../helpers/passkeys";
 import { login } from "../../helpers/auth";
 import { waitForMailLink } from "../../helpers/mail";
-import type { GammaEnvironment } from "../../gamma-setup";
 import { adminCredentials } from "../../helpers/gamma";
 import { defined } from "../../helpers/defined";
-
-async function sql(env: GammaEnvironment, statement: string): Promise<string> {
-  const result = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-At",
-    "-c",
-    statement,
-  ]);
-  expect(result.exitCode, result.stderr).toBe(0);
-  return result.stdout.trim();
-}
 
 test("admin recovery links require CSRF and can only be consumed once, including concurrently", async ({
   page,
@@ -149,13 +134,9 @@ test("a replacement admin recovery link invalidates the old link and links expir
   env,
 }) => {
   const oldLink = await issueAdminRecoveryLink(page, gamma, "jhalpert");
-  const article = articleByHeading(page, "How the user signs in");
-  page.once("dialog", (d) => d.accept());
-  await article
-    .getByRole("button", { name: "Reset sign-in and generate recovery link" })
-    .click();
-  await expect(article.getByRole("code")).not.toHaveText(oldLink);
-  const newLink = (await article.getByRole("code").innerText()).trim();
+  await confirmReset(page, "Reset sign-in");
+  const newLink = await revealSecret(page, "recovery link");
+  expect(newLink).not.toBe(oldLink);
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const user = await context.newPage();
@@ -168,7 +149,7 @@ test("a replacement admin recovery link invalidates the old link and links expir
       user.getByRole("button", { name: "Set up new sign-in credentials" }),
     ).toBeVisible();
     await sql(
-      env,
+      env.postgres,
       "UPDATE g_password_reset SET created_at=NOW() - INTERVAL '16 minutes'",
     );
     await user.reload();
@@ -198,7 +179,10 @@ test("recovery links and setup sessions reject locked accounts and newly promote
       new URL(link).searchParams.get("token"),
       "the token of the link",
     );
-    await sql(env, "UPDATE g_user SET locked=TRUE WHERE cid='jhalpert'");
+    await sql(
+      env.postgres,
+      "UPDATE g_user SET locked=TRUE WHERE cid='jhalpert'",
+    );
     const locked = await user.request.post(`${gamma.url}/admin-recovery`, {
       form: { token, _csrf: csrf },
       maxRedirects: 0,
@@ -206,7 +190,7 @@ test("recovery links and setup sessions reject locked accounts and newly promote
     expect(locked.status()).toBe(200);
     expect(await locked.text()).not.toContain("Choose a new way to sign in");
     await sql(
-      env,
+      env.postgres,
       "UPDATE g_user SET locked=FALSE WHERE cid='jhalpert'; INSERT INTO g_admin_user(user_id,created_at) SELECT user_id,NOW() FROM g_user WHERE cid='jhalpert'",
     );
     const promoted = await user.request.post(`${gamma.url}/admin-recovery`, {
@@ -216,17 +200,17 @@ test("recovery links and setup sessions reject locked accounts and newly promote
     expect(promoted.status()).toBe(200);
     expect(
       await sql(
-        env,
+        env.postgres,
         "SELECT COUNT(*) FROM g_password_reset WHERE admin_recovery",
       ),
     ).toBe("1");
     await sql(
-      env,
+      env.postgres,
       "DELETE FROM g_admin_user WHERE user_id=(SELECT user_id FROM g_user WHERE cid='jhalpert')",
     );
     await startAdminRecovery(user, link);
     await sql(
-      env,
+      env.postgres,
       "INSERT INTO g_admin_user(user_id,created_at) SELECT user_id,NOW() FROM g_user WHERE cid='jhalpert'",
     );
     await user.reload();
@@ -266,9 +250,13 @@ test("admin recovery revokes existing sessions, pending email changes, and old p
       .fill("password1337");
     await user.getByRole("button", { name: "Send confirmation link" }).click();
     await expect(user.getByText("We sent a confirmation link")).toBeVisible();
-    expect(await sql(env, "SELECT COUNT(*) FROM g_email_change")).toBe("1");
+    expect(await sql(env.postgres, "SELECT COUNT(*) FROM g_email_change")).toBe(
+      "1",
+    );
     await issueAdminRecoveryLink(page, gamma, "jhalpert");
-    expect(await sql(env, "SELECT COUNT(*) FROM g_email_change")).toBe("0");
+    expect(await sql(env.postgres, "SELECT COUNT(*) FROM g_email_change")).toBe(
+      "0",
+    );
     await user.goto(oldResetLink);
     await expect(
       user.getByRole("button", { name: "Reset password", exact: true }),
@@ -323,30 +311,24 @@ test("another admin can be demoted, recovered without email, and restored after 
     };
     await setAdmin(true);
     const targetId = await sql(
-      env,
+      env.postgres,
       "SELECT user_id FROM g_user WHERE cid='jhalpert'",
     );
     await page.goto(`${gamma.url}/users/${targetId}`);
     const article = articleByHeading(page, "How the user signs in");
-    page.once("dialog", (d) => d.accept());
-    await article
-      .getByRole("button", { name: "Reset sign-in and generate recovery link" })
-      .click();
+    await confirmReset(page, "Reset sign-in");
     await expect(
       article.getByText("Remove this user's admin rights first", {
         exact: false,
       }),
     ).toBeVisible();
-    await expect(article.getByRole("code")).toHaveCount(0);
+    await expect(
+      article.getByRole("group", { name: "recovery link", exact: true }),
+    ).toHaveCount(0);
     await setAdmin(false);
     await page.goto(`${gamma.url}/users/${targetId}`);
-    page.once("dialog", (d) => d.accept());
-    await article
-      .getByRole("button", { name: "Reset sign-in and generate recovery link" })
-      .click();
-    await expect(article.getByRole("code")).toBeVisible();
-    const link = (await article.getByRole("code").innerText()).trim();
-    // The old user session was revoked by recovery.
+    await confirmReset(page, "Reset sign-in");
+    const link = await revealSecret(page, "recovery link");
     await user.goto(gamma.url);
     await expect(user).toHaveURL(/\/login/);
     await startAdminRecovery(user, link);

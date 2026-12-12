@@ -1,11 +1,5 @@
 import type { Page } from "@playwright/test";
 
-/**
- * Whether anything in the JavaScript memory of `page` holds `text`: a snapshot of its heap, taken
- * after collecting what nothing refers to any more, as the browser's developer tools take one. It
- * holds every string that the page still keeps, wherever it keeps it: in a module's variables, in a
- * closure, in a cache.
- */
 export async function heapHolds(page: Page, text: string): Promise<boolean> {
   const cdp = await page.context().newCDPSession(page);
   try {
@@ -22,10 +16,6 @@ export async function heapHolds(page: Page, text: string): Promise<boolean> {
   }
 }
 
-/**
- * The length-delimited field `field` of a protobuf message, such as a nested message or a string,
- * or undefined when the message has none.
- */
 export function protobufField(
   message: Buffer,
   field: number,

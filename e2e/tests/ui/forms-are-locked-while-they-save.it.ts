@@ -1,13 +1,9 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { articleByHeading, pickUser } from "../../helpers/a11y";
 import { adminCredentials } from "../../helpers/gamma";
 import { clickWithTheMouse, holdCalls } from "../../helpers/hold-calls";
-
-// A form saves what it holds when it is submitted. Anything changed in it while it saves would be
-// left unsaved without a word, and closing it would leave the save without its form, so from the
-// submit until the save is done, every control of the form is disabled: its fields, its pickers,
-// its buttons, and its Cancel, also when that is a link.
 
 const DIGIT_2025_ID = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
 
@@ -29,7 +25,6 @@ test("the edit form of a group can't be changed or cancelled while it saves", as
     exact: true,
   });
   await expect(removeTuna).toBeEnabled();
-  // A new member, picked with the user picker.
   await form.getByRole("button", { name: "Add member", exact: true }).click();
   const newMember = form.getByRole("combobox", { name: "User", exact: true });
   await pickUser(newMember, "admin");
@@ -50,7 +45,6 @@ test("the edit form of a group can't be changed or cancelled while it saves", as
   ]) {
     await expect(control).toBeDisabled();
   }
-  // A click on Cancel does nothing meanwhile.
   await clickWithTheMouse(
     page,
     form.getByRole("button", { name: "Cancel", exact: true }),
@@ -59,7 +53,6 @@ test("the edit form of a group can't be changed or cancelled while it saves", as
   await expect(removeTuna).toBeVisible();
 
   release();
-  // The save is done, and the form is closed.
   await expect(form).toHaveCount(0);
   await expect(articleByHeading(page, "Group details")).toBeVisible();
 });
@@ -73,9 +66,7 @@ test("a step of changing how a user signs in can't be changed or left by its lin
   await page
     .getByRole("button", { name: "Turn off email recovery", exact: true })
     .click();
-  const key = (
-    await page.getByLabel("Your recovery key", { exact: true }).innerText()
-  ).trim();
+  const key = await revealSecret(page, "recovery key");
   await page.getByRole("link", { name: "I have saved it" }).click();
   const field = page.getByLabel("Recovery key", { exact: true });
   await field.fill(key);
@@ -92,7 +83,6 @@ test("a step of changing how a user signs in can't be changed or left by its lin
     page.getByRole("button", { name: "Confirm", exact: true }),
   ).toBeDisabled();
   await expect(showAgain).toBeDisabled();
-  // The link goes nowhere meanwhile.
   const url = page.url();
   await clickWithTheMouse(page, showAgain);
   await page.evaluate(

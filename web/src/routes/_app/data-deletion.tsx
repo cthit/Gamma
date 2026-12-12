@@ -3,7 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { DataTable, DataTableColumns, DataTableEmpty } from "@/components/data-table";
+import { DetailsDialog } from "@/components/details-dialog";
 import { Page } from "@/components/page";
+import { EmailInput, PrivateEmail } from "@/components/private-fields";
 import { Section } from "@/components/section";
 import { Callout } from "@/components/sign-in-card";
 import {
@@ -17,11 +19,10 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { ActionButton } from "@/components/action-button";
+import { ConfirmButton } from "@/components/confirm-button";
 import { Button } from "@/components/ui/button";
 import { useBusyScope } from "@/lib/busy";
 import { BusyScope } from "@/lib/busy-scope";
-import { Input } from "@/components/ui/input";
 import { TableBody, TableCell, TableRow } from "@/components/ui/table";
 import {
   DataDeletionReason,
@@ -41,7 +42,6 @@ export const Route = createFileRoute("/_app/data-deletion")({
   component: DataDeletion,
 });
 
-/** After a change, the page and the "action required" banner of the app shell. */
 function useRefresh() {
   const queryClient = useQueryClient();
   return () =>
@@ -72,20 +72,27 @@ function DataDeletion() {
 
   return (
     <Page title="Data deletion requests" titleId={titleId}>
-      <p className="max-w-3xl text-muted-foreground">
-        A user has deleted their account, or retracted their approval of an official client. Erase
-        data without undue delay where erasure applies, and respond to the user within one month.
-        The displayed dates are internal response targets, not permission to delay erasure. Escalate
-        exceptions or extensions to{" "}
-        <a className="link" href="mailto:ita@chalmers.it">
-          ita@chalmers.it
-        </a>{" "}
-        before the response deadline. Reapproval does not cancel an outstanding request. Do not
-        clear a request just because it is old or a client cannot be reached. Make sure the official
-        client has deleted the data it has about the user, then clear the request. Clearing it
-        removes the cid and the client name. The ids are kept for one year as a record that the data
-        was deleted.
-      </p>
+      <div className="grid justify-items-start gap-1 text-muted-foreground">
+        <p>Respond within one month. Clear a request only after the client confirms erasure.</p>
+        <DetailsDialog title="How to handle deletion requests">
+          <p>
+            Requests follow account deletion or withdrawal of approval for an official client.
+            Reapproval does not cancel an open request.
+          </p>
+          <p>
+            Erase data without undue delay where erasure applies. The dates shown are internal
+            targets. Escalate exceptions or extensions to{" "}
+            <a className="link" href="mailto:ita@chalmers.it">
+              IT support
+            </a>{" "}
+            before the response deadline.
+          </p>
+          <p>
+            Keep requests open if the client cannot be reached, regardless of age. Clearing removes
+            the CID and client name. Gamma keeps the IDs for one year as a record of deletion.
+          </p>
+        </DetailsDialog>
+      </div>
       <DataTable aria-labelledby={titleId}>
         <DataTableColumns
           columns={[
@@ -121,8 +128,8 @@ function DataDeletion() {
               columns={["Email", { label: "Actions", hidden: true, className: "w-0" }]}
             />
             <TableBody>
-              {data.recipients.map((recipient) => (
-                <RecipientRow key={recipient} email={recipient} />
+              {data.recipients.map((recipient, index) => (
+                <RecipientRow key={recipient} email={recipient} position={index + 1} />
               ))}
             </TableBody>
           </DataTable>
@@ -176,7 +183,6 @@ function DataDeletion() {
   );
 }
 
-/** Ids under a name in a cell: small, muted and in JetBrains Mono. */
 const idClass = "font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]";
 
 function Day({ date }: { date: string }) {
@@ -271,23 +277,34 @@ function OpenRequestRow({ request }: { request: OpenDataDeletionRequest }) {
   );
 }
 
-function RecipientRow({ email }: { email: string }) {
+function RecipientRow({ email, position }: { email: string; position: number }) {
   const refresh = useRefresh();
   const remove = useMutation(DataDeletionService.method.removeDataDeletionRecipient, {
     onSettled: refresh,
   });
   return (
     <TableRow>
-      <TableCell className="break-all">{email}</TableCell>
+      <TableCell className="break-all">
+        <PrivateEmail email={email} />
+      </TableCell>
       <TableCell className="text-right">
-        <ActionButton
-          variant="secondary"
+        <ConfirmButton
+          title="Remove this recipient?"
+          description={
+            <>
+              <span className="mb-2 block">
+                This address will stop receiving daily deletion reminders.
+              </span>
+              <PrivateEmail email={email} />
+            </>
+          }
+          triggerVariant="secondary"
           size="sm"
-          aria-label={`Remove ${email}`}
+          confirm="Remove"
           action={() => remove.mutateAsync({ email })}
         >
-          Remove
-        </ActionButton>
+          Remove<span className="sr-only"> recipient {position}</span>
+        </ConfirmButton>
       </TableCell>
     </TableRow>
   );
@@ -312,7 +329,7 @@ function AddRecipient() {
       <Field label="Email" error={error}>
         {(control) => (
           <div className="flex gap-2">
-            <Input
+            <EmailInput
               {...control}
               name="email"
               type="text"

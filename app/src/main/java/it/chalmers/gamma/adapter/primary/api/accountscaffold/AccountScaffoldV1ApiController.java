@@ -1,15 +1,12 @@
 package it.chalmers.gamma.adapter.primary.api.accountscaffold;
 
 import it.chalmers.gamma.app.accountscaffold.AccountScaffoldFacade;
+import it.chalmers.gamma.app.accountscaffold.AccountScaffoldQueries;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Used by, for example, <a href="https://github.com/cthit/goldapps">cthit/goldapps</a> to sync
- * Google accounts for the student division.
- */
 @RestController
 @RequestMapping(AccountScaffoldV1ApiController.URI)
 public class AccountScaffoldV1ApiController {
@@ -23,12 +20,12 @@ public class AccountScaffoldV1ApiController {
   }
 
   @GetMapping("/supergroups")
-  public List<AccountScaffoldFacade.AccountScaffoldSuperGroupDTO> getSuperGroups() {
+  public List<AccountScaffoldQueries.SuperGroup> getSuperGroups() {
     return this.accountScaffoldFacade.getActiveSuperGroups();
   }
 
   @GetMapping("/users")
-  public List<AccountScaffoldFacade.AccountScaffoldUserDTO> getUsers() {
+  public List<AccountScaffoldQueries.User> getUsers() {
     return this.accountScaffoldFacade.getActiveUsers();
   }
 }

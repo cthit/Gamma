@@ -12,11 +12,8 @@ import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
 import it.chalmers.gamma.app.post.domain.PostId;
-import it.chalmers.gamma.app.post.domain.PostRepository;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
@@ -32,9 +29,6 @@ public class ClientBootstrap {
   private final MockData mockData;
   private final ClientRepository clientRepository;
   private final ClientAuthorityRepository clientAuthorityRepository;
-  private final SuperGroupRepository superGroupRepository;
-  private final PostRepository postRepository;
-  private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
   private final BootstrapSettings bootstrapSettings;
 
@@ -42,17 +36,11 @@ public class ClientBootstrap {
       MockData mockData,
       ClientRepository clientRepository,
       ClientAuthorityRepository clientAuthorityRepository,
-      SuperGroupRepository superGroupRepository,
-      PostRepository postRepository,
-      UserRepository userRepository,
       PasswordEncoder passwordEncoder,
       BootstrapSettings bootstrapSettings) {
     this.mockData = mockData;
     this.clientRepository = clientRepository;
     this.clientAuthorityRepository = clientAuthorityRepository;
-    this.superGroupRepository = superGroupRepository;
-    this.postRepository = postRepository;
-    this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.bootstrapSettings = bootstrapSettings;
   }
@@ -68,7 +56,7 @@ public class ClientBootstrap {
 
     for (MockData.MockClient mockClient : this.mockData.clients()) {
       Client client = toClient(mockClient);
-      this.clientRepository.save(client);
+      this.clientRepository.create(client);
 
       for (MockData.MockClientAuthority mockAuthority : mockClient.authorities()) {
         createAuthority(client, mockAuthority);
@@ -148,22 +136,17 @@ public class ClientBootstrap {
 
     this.clientAuthorityRepository.save(
         new Authority(
-            client,
+            client.clientUid(),
             name,
-            orEmpty(mockAuthority.superGroupIds()).stream()
-                .map(id -> this.superGroupRepository.get(new SuperGroupId(id)).orElseThrow())
-                .toList(),
+            orEmpty(mockAuthority.superGroupIds()).stream().map(SuperGroupId::new).toList(),
             orEmpty(mockAuthority.superGroupPosts()).stream()
                 .map(superGroupPost ->
                     new AuthoritySuperGroupPost(
-                        this.superGroupRepository
-                            .get(new SuperGroupId(superGroupPost.superGroupId()))
-                            .orElseThrow(),
-                        this.postRepository.get(new PostId(superGroupPost.postId())).orElseThrow()))
+                        new SuperGroupId(superGroupPost.superGroupId()),
+                        new PostId(superGroupPost.postId())))
                 .toList(),
-            orEmpty(mockAuthority.userIds()).stream()
-                .map(id -> this.userRepository.get(new UserId(id)).orElseThrow())
-                .toList()));
+            orEmpty(mockAuthority.userIds()).stream().map(UserId::new).toList()),
+        List.of());
   }
 
   private static <T> List<T> orEmpty(List<T> list) {

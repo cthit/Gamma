@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.eatthepath.otp.TimeBasedOneTimePasswordGenerator;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
+import it.chalmers.gamma.app.signin.TotpCodes;
 import it.chalmers.gamma.app.signin.domain.Totp;
 import it.chalmers.gamma.app.signin.domain.TotpRepository;
 import it.chalmers.gamma.app.signin.domain.TotpSecret;
@@ -30,11 +31,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.AbstractAuthenticationProcessingFilter;
 import org.springframework.security.web.context.NullSecurityContextRepository;
 
-/**
- * A replaced or removed authenticator revokes sessions. A TOTP factor must never be timestamped
- * after a revocation that it doesn't survive, or a later password sign-in (which Spring merges with
- * the existing TOTP factor) would grant access without the current authenticator.
- */
 class TotpFactorRevocationTest {
 
   private final UserId userId = new UserId(UUID.randomUUID());
@@ -49,12 +45,10 @@ class TotpFactorRevocationTest {
   @Test
   void anOldCodeConsumedJustBeforeReplacementDoesNotSurviveTheRevocation() throws Exception {
     signInWithPassword(Instant.now().minusSeconds(10));
-    TotpSecret old = this.totps.enable(TotpSecret.generate());
-    // The old code's consumption commits, then the owner replaces the authenticator and revokes
-    // sessions before the provider has built its result.
+    TotpSecret old = this.totps.enable(TotpCodes.generateSecret());
     this.totps.afterConsuming =
         () -> {
-          this.totps.enable(TotpSecret.generate());
+          this.totps.enable(TotpCodes.generateSecret());
           revoke();
         };
 
@@ -62,8 +56,6 @@ class TotpFactorRevocationTest {
     assertTrue(SignInFactors.isRevoked(current(), this.revokedAt));
     assertFalse(isSignedIn());
 
-    // POST /login with the password runs before UpdateUserPrincipalFilter and replaces only the
-    // password factor. The old authenticator's factor must still count as revoked.
     mergeThroughSpringFilter(passwordFactor(Instant.now()));
     assertTrue(hasFactor(SignInFactors.TOTP));
     assertFalse(isSignedIn(), "The replaced authenticator's code outlived the revocation");
@@ -73,7 +65,7 @@ class TotpFactorRevocationTest {
   void aCodeFromTheCurrentAuthenticatorVerifiedAfterRevocationSignsIn() throws Exception {
     signInWithPassword(Instant.now().minusSeconds(10));
     revoke();
-    TotpSecret current = this.totps.enable(TotpSecret.generate());
+    TotpSecret current = this.totps.enable(TotpCodes.generateSecret());
 
     mergeThroughSpringFilter(verifyTotp(code(current)));
     assertFalse(isSignedIn(), "The password factor predates the revocation");
@@ -86,7 +78,6 @@ class TotpFactorRevocationTest {
   void aFactorAddedAfterSetupKeepsTheTimeItWasVerified() throws Exception {
     signInWithPassword(Instant.now().minusSeconds(10));
     Instant verifiedAt = Instant.now();
-    // Another session revokes all sessions after setup started but before the factor is added.
     revoke();
 
     HttpSession session = stub(HttpSession.class, new HashMap<>());
@@ -119,7 +110,6 @@ class TotpFactorRevocationTest {
 
   private void revoke() {
     this.revokedAt = Instant.now();
-    // Anything timestamped after the revocation must be strictly later than it.
     while (!Instant.now().isAfter(this.revokedAt)) {
       Thread.onSpinWait();
     }
@@ -184,10 +174,9 @@ class TotpFactorRevocationTest {
   private static String code(TotpSecret secret) throws Exception {
     TimeBasedOneTimePasswordGenerator generator = new TimeBasedOneTimePasswordGenerator();
     return generator.generateOneTimePasswordString(
-        new SecretKeySpec(secret.bytes(), generator.getAlgorithm()), Instant.now());
+        new SecretKeySpec(TotpCodes.bytes(secret), generator.getAlgorithm()), Instant.now());
   }
 
-  /** Runs Spring Security's MFA merge of a new result into the current one, as each login does. */
   private static void mergeThroughSpringFilter(Authentication result) throws Exception {
     AbstractAuthenticationProcessingFilter filter =
         new AbstractAuthenticationProcessingFilter(request -> true) {
@@ -206,7 +195,6 @@ class TotpFactorRevocationTest {
         (request, response) -> fail("Authentication should finish in the filter"));
   }
 
-  /** A servlet stub. A session given a mutable map stores its attributes in it. */
   @SuppressWarnings("unchecked")
   private static <T> T stub(Class<T> type, Map<String, Object> values) {
     return (T)
@@ -236,10 +224,6 @@ class TotpFactorRevocationTest {
             });
   }
 
-  /**
-   * Behaves like the database: a code is consumed only from the authenticator stored when it's
-   * consumed, and only once per time step.
-   */
   private final class ReplaceableTotps implements TotpRepository {
 
     private TotpSecret secret;

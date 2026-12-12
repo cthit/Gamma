@@ -2,11 +2,6 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/**
- * Nothing to show, or a message in place of a page: a calm icon, a title, a line of text and an
- * action. `size="page"` centres it in the content area (errors, not found); `"inline"` fits it in a
- * card or list ("no clients yet").
- */
 export function EmptyState({
   icon: Icon,
   title,
@@ -28,14 +23,14 @@ export function EmptyState({
     <div
       className={cn(
         "flex flex-col items-center gap-3 text-center",
-        size === "page" ? "mx-auto w-full max-w-md py-12 sm:py-20" : "px-4 py-10",
+        size === "page" ? "mx-auto w-full max-w-md py-12 sm:py-20" : "px-4 py-8",
         className,
       )}
     >
       {Icon ? (
         <div
           className={cn(
-            "mb-1 grid place-items-center rounded-full border bg-card text-muted-foreground shadow-card",
+            "mb-1 grid place-items-center rounded-xl bg-primary-soft text-primary-text",
             size === "page" ? "size-14" : "size-11",
           )}
         >
