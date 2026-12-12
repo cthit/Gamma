@@ -52,7 +52,7 @@ public class ClientRepositoryAdapter implements ClientRepository {
   private static final String SELECT =
       """
       SELECT c.client_uid, c.client_id, c.client_secret, c.redirect_uri, c.pretty_name, c.official,
-             c.created_by, t.sv, t.en, cr.restriction_id,
+             c.created_by, t.sv, t.en, coalesce(cr.restriction_id, cr.client_uid) AS restriction_id,
              ARRAY(SELECT scope FROM g_client_scope cs WHERE cs.client_uid = c.client_uid) AS scopes,
              ARRAY(SELECT super_group_id FROM g_client_restriction_super_group rg
                    WHERE rg.restriction_id = cr.client_uid) AS restricted_groups,

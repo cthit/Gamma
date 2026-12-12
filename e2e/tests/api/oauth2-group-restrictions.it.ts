@@ -8,11 +8,13 @@ import {
 import { uniqueLabel } from "../../helpers/strings";
 import { rowWithText } from "../../helpers/a11y";
 import { adminCredentials } from "../../helpers/gamma";
+import { sql } from "../../helpers/sql";
 
 test("a restricted client admits a member of its super group and refuses a nonmember", async ({
   page,
   request,
   gamma,
+  env,
 }) => {
   await login(
     page,
@@ -46,6 +48,12 @@ test("a restricted client admits a member of its super group and refuses a nonme
 
   await page.goto(gamma.url);
   await logout(page);
+  expect(
+    await sql(
+      env.postgres,
+      `UPDATE g_client_restriction SET restriction_id=NULL WHERE client_uid='${client.clientUid}'`,
+    ),
+  ).toBe("UPDATE 1");
   await login(page, gamma.url, "amartin", "password1337", "Pumpkin");
   const url = new URL("/oauth2/authorize", gamma.url);
   url.search = new URLSearchParams({
