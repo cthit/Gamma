@@ -71,12 +71,15 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.security.web.authentication.logout.HeaderWriterLogoutHandler;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.header.writers.ClearSiteDataHeaderWriter;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.RegexRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.security.web.webauthn.authentication.WebAuthnAuthenticationFilter;
@@ -349,9 +352,9 @@ public class SecurityFiltersConfig {
         .sessionManagement(sessionManagement ->
             sessionManagement.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
         .csrf(csrf ->
-            csrf.csrfTokenRequestHandler(new XorCsrfTokenRequestAttributeHandler())
-                .ignoringRequestMatchers(
-                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, SESSION_RPC)))
+            csrf.csrfTokenRepository(new PageIssuedCsrfTokenRepository(checkedForCsrf()))
+                .csrfTokenRequestHandler(new XorCsrfTokenRequestAttributeHandler())
+                .ignoringRequestMatchers(sessionRpc()))
         .requestCache(cacheConfig -> cacheConfig.requestCache(requestCache))
         .exceptionHandling(exceptions -> {
           exceptions.defaultAuthenticationEntryPointFor(
@@ -363,6 +366,15 @@ public class SecurityFiltersConfig {
                 csp -> csp.policyDirectives(SpaShell.CONTENT_SECURITY_POLICY)));
 
     return http.build();
+  }
+
+  private static RequestMatcher sessionRpc() {
+    return PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, SESSION_RPC);
+  }
+
+  static RequestMatcher checkedForCsrf() {
+    return new AndRequestMatcher(
+        CsrfFilter.DEFAULT_CSRF_MATCHER, new NegatedRequestMatcher(sessionRpc()));
   }
 
   private static void signInSteps(
