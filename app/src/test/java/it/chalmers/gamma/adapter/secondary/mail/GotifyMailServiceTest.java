@@ -78,6 +78,13 @@ class GotifyMailServiceTest {
   }
 
   @Test
+  void aRedirectIsNotAnAcknowledgementOfDelivery() throws IOException {
+    var mail = mail(307);
+    assertFalse(mail.sendSystemMail("user@example.org", "system", "body"));
+    assertEquals(1, this.deliveries.size());
+  }
+
+  @Test
   void transportFailuresAreReportedWithoutRetrying() throws IOException {
     var mail = mail(503);
     assertFalse(mail.sendSystemMail("user@example.org", "system", "body"));
@@ -99,6 +106,7 @@ class GotifyMailServiceTest {
                     headers.getFirst("Authorization"),
                     headers.getFirst("Content-Type"),
                     this.json.readTree(exchange.getRequestBody())));
+            if (status == 307) exchange.getResponseHeaders().set("Location", "/login");
             exchange.sendResponseHeaders(status, -1);
           }
         });

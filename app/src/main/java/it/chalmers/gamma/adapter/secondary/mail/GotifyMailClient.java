@@ -34,7 +34,7 @@ class GotifyMailClient {
     record Request(String to, String from, String subject, String body) {}
 
     try {
-      this.restClient
+      return this.restClient
           .post()
           .uri(this.endpoint)
           .header(HttpHeaders.AUTHORIZATION, this.authorization)
@@ -42,8 +42,9 @@ class GotifyMailClient {
           .contentType(MediaType.APPLICATION_JSON)
           .body(new Request(email, "no-reply@chalmers.it", subject, body))
           .retrieve()
-          .toBodilessEntity();
-      return true;
+          .toBodilessEntity()
+          .getStatusCode()
+          .is2xxSuccessful();
     } catch (RestClientException e) {
       LOGGER.warn("Mail delivery {} failed", deliveryId);
       return false;
