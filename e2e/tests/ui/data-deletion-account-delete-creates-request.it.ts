@@ -103,6 +103,10 @@ test("given a user that approved clients when deleting the account then the admi
   expect(body).toContain(unofficialName);
   expect(body).toContain(jhalpertUserId);
   expect(body).toContain("jhalpert");
+  await ownerLink.focus();
+  await page.keyboard.press("Escape");
+  await expect(ownerLink).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show email" })).toBeFocused();
 
   await page
     .getByLabel("Confirm password", { exact: true })

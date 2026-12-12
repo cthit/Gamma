@@ -1,21 +1,34 @@
 import { Eye, EyeOff } from "lucide-react";
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 function useReveal(label = "email") {
   const [shown, setShown] = useState(false);
+  const controlRef = useRef<HTMLSpanElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     if (!shown) return;
     const hide = () => {
       setShown(false);
     };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      const focused = document.activeElement;
+      if (!controlRef.current?.contains(focused)) return;
+      event.preventDefault();
+      if (!(focused instanceof HTMLInputElement)) toggleRef.current?.focus({ preventScroll: true });
+      hide();
+    };
     const timer = window.setTimeout(hide, 15_000);
+    window.addEventListener("keydown", onEscape, true);
     window.addEventListener("blur", hide);
     document.addEventListener("visibilitychange", hide);
     return () => {
       window.clearTimeout(timer);
+      window.removeEventListener("keydown", onEscape, true);
       window.removeEventListener("blur", hide);
       document.removeEventListener("visibilitychange", hide);
     };
@@ -24,16 +37,21 @@ function useReveal(label = "email") {
   return {
     shown,
     privacy: {
+      ref: controlRef,
       onBlur(event: React.FocusEvent<HTMLSpanElement>) {
         if (!event.currentTarget.contains(event.relatedTarget)) setShown(false);
       },
     },
     toggle: (
       <Button
+        ref={toggleRef}
         variant="ghost"
         size="icon-sm"
         className="text-muted-foreground hover:text-primary-text print:hidden"
         aria-label={shown ? `Hide ${label}` : `Show ${label}`}
+        onMouseDown={(event) => {
+          event.preventDefault();
+        }}
         onClick={(event) => {
           event.currentTarget.focus({ preventScroll: true });
           setShown(!shown);
