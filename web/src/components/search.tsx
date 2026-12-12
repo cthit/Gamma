@@ -1,7 +1,13 @@
 import { PersonAvatar, GroupAvatar, GroupCover } from "@/components/directory-images";
 import { useRouter } from "@tanstack/react-router";
 import { Search, X, CornerDownLeft } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import {
   buildItems,
   QUICK,
@@ -172,6 +178,7 @@ function SearchResults({
           aria-label="Close search"
           className="absolute inset-y-1 right-1 grid size-10 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
           onClick={close}
+          onKeyDown={keepEnterOnButton}
         >
           <X className="size-4" aria-hidden />
         </button>
@@ -224,6 +231,7 @@ function SearchResults({
         <button
           type="button"
           className="flex min-h-10 cursor-pointer items-center justify-center border-t px-4 text-sm font-medium text-primary-text hover:bg-hover"
+          onKeyDown={keepEnterOnButton}
           onClick={() => {
             forgetRecentSearches();
             setRecent([]);
@@ -251,6 +259,10 @@ function SearchResults({
       </footer>
     </Command>
   );
+}
+
+function keepEnterOnButton(event: ReactKeyboardEvent<HTMLButtonElement>) {
+  if (event.key === "Enter") event.stopPropagation();
 }
 
 function Kbd({ children }: { children: string }) {

@@ -87,7 +87,7 @@ function EmailCode() {
             },
           }}
         />
-        {maskedEmail ? (
+        {sent && maskedEmail ? (
           <p>
             Enter the six digit code we sent to <strong>{maskedEmail}</strong>.
           </p>
