@@ -103,7 +103,8 @@ function ClientSections({ deletion }: { deletion: GetAccountDeletionResponse }) 
           <ul className="flex list-disc flex-col gap-2 pl-6">
             {clientOwners.map((owner) => (
               <li key={owner.email}>
-                <strong>{owner.name}</strong> <span>owns {owner.clients.join(", ")}</span>
+                <strong>{owner.name === owner.email ? "A client owner" : owner.name}</strong>{" "}
+                <span>owns {owner.clients.join(", ")}</span>
                 <br />
                 <PrivateEmail email={owner.email} mailto={owner.mailto} prefix="Email " />
               </li>

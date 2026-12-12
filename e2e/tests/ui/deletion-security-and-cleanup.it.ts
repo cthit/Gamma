@@ -320,11 +320,17 @@ test("withdrawn unofficial-client contacts survive reload, can be dismissed and 
   expect(
     await sql(env.postgres, "SELECT count(*) FROM g_data_deletion_request"),
   ).toBe("0");
+  await sql(env.postgres, "UPDATE g_user SET locked=true WHERE cid='mscott'");
   await page.goto(`${gamma.url}/delete-your-account`);
+  const address = page.getByText("mscott@example.org", { exact: true });
+  await expect(address).toHaveCount(1);
+  await expect(address).toHaveCSS("filter", /blur/);
+  await expect(page.getByText("A client owner", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Show email" }).click();
   await expect(
     page.getByRole("link", { name: "Email mscott@example.org" }),
   ).toBeVisible();
+  await sql(env.postgres, "UPDATE g_user SET locked=false WHERE cid='mscott'");
   await page.goto(`${gamma.url}/me/accepted-clients`);
   await page
     .getByRole("button", {
