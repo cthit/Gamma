@@ -11,11 +11,11 @@ ALTER TABLE g_super_group
 CREATE INDEX g_super_group_alumni_of ON g_super_group (alumni_of) WHERE alumni_of IS NOT NULL;
 
 WITH active_names AS (
-    SELECT active_super_group_id AS id, lower(btrim(pretty_name)) AS base
+    SELECT active_super_group_id AS id, lower(btrim(pretty_name, E' \t\n\r\f')) AS base
     FROM g_super_group
     WHERE active_super_group_id IS NOT NULL
     UNION
-    SELECT g.super_group_id, lower(btrim(g.pretty_name))
+    SELECT g.super_group_id, lower(btrim(g.pretty_name, E' \t\n\r\f'))
     FROM g_group g
     JOIN g_super_group s ON s.active_super_group_id = g.super_group_id
     WHERE g.year_start IS NOT NULL
@@ -25,12 +25,28 @@ matches AS (
     FROM g_super_group alumni
     JOIN g_group history ON history.super_group_id = alumni.super_group_id
     LEFT JOIN active_names candidate
-        ON history.year_start IS NOT NULL AND candidate.base = lower(btrim(history.pretty_name))
+        ON history.year_start IS NOT NULL
+       AND candidate.base = nullif(lower(btrim(history.pretty_name, E' \t\n\r\f')), '')
     WHERE lower(alumni.super_group_type_name) = 'alumni'
     GROUP BY alumni.super_group_id
     HAVING bool_and(candidate.id IS NOT NULL) AND count(DISTINCT candidate.id) = 1
 )
 UPDATE g_super_group alumni
-SET alumni_of = matches.active_id, version = alumni.version + 1, updated_at = now()
+SET alumni_of = matches.active_id, version = coalesce(alumni.version, 0) + 1, updated_at = now()
 FROM matches
 WHERE alumni.super_group_id = matches.super_group_id;
+
+CREATE FUNCTION g_version_alumni_unlink() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.version := coalesce(OLD.version, 0) + 1;
+    NEW.updated_at := clock_timestamp();
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER g_version_alumni_unlink
+    BEFORE UPDATE OF alumni_of ON g_super_group
+    FOR EACH ROW
+    WHEN (OLD.alumni_of IS NOT NULL AND NEW.alumni_of IS NULL
+          AND NEW.version IS NOT DISTINCT FROM OLD.version)
+    EXECUTE FUNCTION g_version_alumni_unlink();

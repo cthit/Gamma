@@ -55,9 +55,30 @@ class AlumniMigrationTest {
       term(db, undated, "digIT");
       var empty = parent(db, "empty", "Empty", "alumni");
 
+      Flyway.configure().dataSource(source).target("18").load().migrate();
+      var renamed = parent(db, "renamed", "New name", "committee");
+      var older = parent(db, "earlier", "Earlier", "alumni");
+      var noName = parent(db, "missing", "Blank history", "alumni");
+      var onlyBlank = parent(db, "blank", "Unnamed history", "alumni");
+      parent(db, "unnamed", "  ", "society");
+      dated(db, onlyBlank, "\t ");
+      dated(db, renamed, "Former name");
+      dated(db, renamed, "FORMER NAME");
+      dated(db, older, "\tformer name ");
+      dated(db, older, "New name");
+      dated(db, noName, "   ");
+      dated(db, noName, "   digIT");
+      var punctuation = parent(db, "punctuation", "Different punctuation", "alumni");
+      dated(db, punctuation, "PRIT");
       var flyway = Flyway.configure().dataSource(source).load();
       flyway.migrate();
       assertEquals(digit, link(db, didit));
+      assertEquals(renamed, link(db, older));
+      assertNull(link(db, noName));
+      assertNull(link(db, onlyBlank));
+      assertNull(link(db, punctuation));
+      assertEquals(2, version(db, didit));
+      assertEquals(1, version(db, empty));
       assertEquals(board, link(db, emeritus));
       assertEquals(draw, link(db, drag));
       assertEquals(prit, link(db, sprit));
@@ -81,10 +102,22 @@ class AlumniMigrationTest {
       assertNull(link(db, didit));
       db.update("DELETE FROM g_super_group WHERE super_group_id=?", board);
       assertNull(link(db, emeritus));
+      assertEquals(3, version(db, emeritus));
       db.update(
           "UPDATE g_super_group SET super_group_type_name='alumni' WHERE super_group_id=?", prit);
       assertNull(link(db, sprit));
+      assertEquals(3, version(db, sprit));
     }
+  }
+
+  private static int version(JdbcTemplate db, UUID id) {
+    return db.queryForObject(
+        "SELECT version FROM g_super_group WHERE super_group_id=?", Integer.class, id);
+  }
+
+  private static void dated(JdbcTemplate db, UUID parent, String pretty) {
+    var id = term(db, parent, pretty);
+    db.update("UPDATE g_group SET year_start=2000 WHERE group_id=?", id);
   }
 
   private static UUID parent(JdbcTemplate db, String name, String pretty, String type) {
