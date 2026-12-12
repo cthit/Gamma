@@ -1,3 +1,4 @@
+import { confirmReset } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import type { APIRequestContext } from "@playwright/test";
 import { readApiKeyCredentials } from "../../helpers/api-keys";
@@ -37,7 +38,6 @@ test("a non-admin owner can reset the secret of a client that has an api key", a
   );
 
   await page.goto(`${gamma.url}/clients/${client.clientUid}`);
-  page.once("dialog", (dialog) => dialog.accept());
   const [resetResponse] = await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -46,7 +46,7 @@ test("a non-admin owner can reset the secret of a client that has an api key", a
           .url()
           .endsWith("/rpc/gamma.web.v1.ClientsService/ResetClientSecret"),
     ),
-    page.getByRole("button", { name: "Reset client secret" }).click(),
+    confirmReset(page, "Reset client secret"),
   ]);
   expect(resetResponse.status()).toBe(200);
   // The response holds the new secret, so no cache may keep it.
@@ -126,7 +126,6 @@ test("a non-admin owner can open and reset the api key of their client", async (
   // Deleting api keys stays admin only, so the owner is not offered it.
   await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
 
-  page.once("dialog", (dialog) => dialog.accept());
   const [resetResponse] = await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -135,7 +134,7 @@ test("a non-admin owner can open and reset the api key of their client", async (
           .url()
           .endsWith("/rpc/gamma.web.v1.ApiKeysService/ResetApiKeyToken"),
     ),
-    page.getByRole("button", { name: "Reset token" }).click(),
+    confirmReset(page, "Reset token"),
   ]);
   expect(resetResponse.status()).toBe(200);
   // The response holds the new secret, so no cache may keep it.

@@ -13,6 +13,7 @@ import { useKeepOnPage, useOneTimeCredentials } from "@/components/clients/one-t
 import { forgetApiKeyList } from "@/components/clients/queries";
 import { Page } from "@/components/page";
 import { ActionButton } from "@/components/action-button";
+import { ConfirmButton } from "@/components/security/confirm-button";
 import { ApiKeysService, type ApiKeyCredentials } from "@/gen/gamma/web/v1/clients_pb";
 import { hasCode } from "@/lib/rpc";
 import { useMe } from "@/lib/session";
@@ -56,13 +57,6 @@ function ApiKeyPage({ id }: { id: string }) {
   }
 
   async function resetToken({ shown }: ActionContext) {
-    if (
-      !window.confirm(
-        "Are you sure you want to reset the token? The old token will be immediately revoked.",
-      )
-    ) {
-      return;
-    }
     const { credentials } = await keep(reset, { id });
     if (credentials) {
       deliver(shown(), setCredentials, {
@@ -106,9 +100,14 @@ function ApiKeyPage({ id }: { id: string }) {
           showName={false}
           actions={
             <>
-              <ActionButton variant="destructive" action={resetToken}>
+              <ConfirmButton
+                title={<>Reset the token for {apiKey.prettyName}?</>}
+                description="The current token stops working immediately. Copy the replacement before leaving this page and update any application that uses it."
+                confirm="Generate new token"
+                action={resetToken}
+              >
                 Reset token
-              </ActionButton>
+              </ConfirmButton>
               {/* Deleting api keys is for admins only. */}
               {admin ? (
                 <ActionButton variant="destructive" action={deleteKey}>

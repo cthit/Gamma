@@ -1,23 +1,15 @@
-import { use, useState, type ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import { ScopeContext } from "@/lib/busy";
 import { BusyScope } from "@/lib/busy-scope";
 import { cn } from "@/lib/utils";
 
-/** The photo behind the sign-in pages. It fades in once loaded and never moves anything. */
 export function Backdrop() {
-  const [loaded, setLoaded] = useState(false);
   return (
     <img
       src="/img/bg.webp"
       alt=""
       aria-hidden
-      onLoad={() => {
-        setLoaded(true);
-      }}
-      className={cn(
-        "fixed inset-0 -z-10 size-full object-cover opacity-0 transition-opacity duration-[3s] print:hidden",
-        loaded && "opacity-100",
-      )}
+      className="fixed inset-0 -z-10 size-full object-cover print:hidden"
     />
   );
 }

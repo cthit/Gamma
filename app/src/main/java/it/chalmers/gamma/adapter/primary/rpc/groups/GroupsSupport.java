@@ -51,6 +51,7 @@ final class GroupsSupport {
     return GroupMember.newBuilder()
         .setUserId(member.user().id().toString())
         .setNick(member.user().nick())
+        .setAvatarVersion(member.user().avatarVersion())
         .setFirstName(member.user().firstName())
         .setLastName(member.user().lastName())
         .setPostId(member.post().id().toString())

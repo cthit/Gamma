@@ -184,8 +184,13 @@ public class UserFacade {
   }
 
   public record UserDTO(
-      String cid, String nick, String firstName, String lastName, UUID id, int acceptanceYear) {
-
+      String cid,
+      String nick,
+      String firstName,
+      String lastName,
+      UUID id,
+      int acceptanceYear,
+      String avatarVersion) {
     public UserDTO(GammaUser user) {
       this(
           user.cid().value(),
@@ -193,7 +198,8 @@ public class UserFacade {
           user.firstName().value(),
           user.lastName().value(),
           user.id().value(),
-          user.acceptanceYear().value());
+          user.acceptanceYear().value(),
+          user.avatarVersion());
     }
 
     public String fullName() {

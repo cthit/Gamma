@@ -45,9 +45,10 @@ test("a password alone doesn't sign in an account without an authenticator app",
   // Only the first and last character before the @ are shown, with a fixed number of stars.
   await expect(page.getByText("j***t@example.org")).toBeVisible();
   await expect(page.getByText("jhalpert@example.org")).toHaveCount(0);
-  await expect(
-    page.getByRole("link", { name: "ita@chalmers.it" }),
-  ).toHaveAttribute("href", "mailto:ita@chalmers.it");
+  await expect(page.getByRole("link", { name: "IT support" })).toHaveAttribute(
+    "href",
+    "mailto:ita@chalmers.it",
+  );
   const code = await waitForSignInCode(
     gamma.url,
     before,

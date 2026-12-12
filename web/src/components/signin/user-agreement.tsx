@@ -71,12 +71,12 @@ export function UserAgreementText() {
       <ul className="list-disc pl-6">
         <li>
           <a className="link" href="mailto:styrit@chalmers.it">
-            styrit@chalmers.it
+            the board
           </a>
         </li>
         <li>
           <a className="link" href="mailto:ita@chalmers.it">
-            ita@chalmers.it
+            IT support
           </a>
         </li>
       </ul>

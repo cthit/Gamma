@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { KeyValue, KeyValueRow } from "@/components/people/key-value";
 import { queryKey, refreshPeople } from "@/components/people/queries";
 import { ActionButton } from "@/components/action-button";
+import { PrivateEmail } from "@/components/private-email";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { PeopleService } from "@/gen/gamma/web/v1/people_pb";
@@ -85,7 +86,9 @@ export function UserDetailsCard({
               <span className="mono">{account.cid}</span>
             </KeyValueRow>
             <KeyValueRow name="Acceptance year">{account.acceptanceYear}</KeyValueRow>
-            <KeyValueRow name="Email">{account.email}</KeyValueRow>
+            <KeyValueRow name="Email">
+              <PrivateEmail email={account.email} />
+            </KeyValueRow>
             <KeyValueRow name="Has GDPR training">{String(account.gdprTrained)}</KeyValueRow>
             <KeyValueRow name="Is locked">{String(account.locked)}</KeyValueRow>
           </KeyValue>

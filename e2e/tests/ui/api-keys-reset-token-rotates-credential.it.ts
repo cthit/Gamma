@@ -1,3 +1,4 @@
+import { confirmReset } from "../../helpers/credentials-dialog";
 import {
   expect,
   testWithDefaultGamma as test,
@@ -38,7 +39,6 @@ test("given an api key when resetting its token then old token is rejected and n
   });
   expect(initialResponse.ok()).toBe(true);
 
-  page.once("dialog", async (dialog) => dialog.accept());
   await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -49,7 +49,7 @@ test("given an api key when resetting its token then old token is rejected and n
         response.status() >= 200 &&
         response.status() < 400,
     ),
-    page.getByRole("button", { name: "Reset token" }).click(),
+    confirmReset(page, "Reset token"),
   ]);
 
   await expect(

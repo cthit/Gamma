@@ -2,6 +2,7 @@ import { useSuspenseQuery } from "@connectrpc/connect-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useId, useState } from "react";
+import { PrivateEmail } from "@/components/private-email";
 import { Button } from "@/components/ui/button";
 import { Page } from "@/components/page";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
@@ -51,7 +52,7 @@ export function DeleteYourAccount() {
           </Link>{" "}
           for retained request records and contact details. You can contact{" "}
           <a className="link" href="mailto:ita@chalmers.it">
-            ita@chalmers.it
+            IT support
           </a>{" "}
           after your account is deleted.
         </p>
@@ -112,9 +113,7 @@ function ClientSections({ deletion }: { deletion: GetAccountDeletionResponse }) 
               <li key={owner.email}>
                 <strong>{owner.name}</strong> <span>owns {owner.clients.join(", ")}</span>
                 <br />
-                <a className="link break-all" href={owner.mailto}>
-                  Email {owner.email}
-                </a>
+                <PrivateEmail email={owner.email} mailto={owner.mailto} prefix="Email " />
               </li>
             ))}
           </ul>
@@ -130,7 +129,7 @@ function ClientSections({ deletion }: { deletion: GetAccountDeletionResponse }) 
             Delete all personal information you collected about users through these clients before
             continuing. If you must retain particular data by law, contact{" "}
             <a className="link" href="mailto:ita@chalmers.it">
-              ita@chalmers.it
+              IT support
             </a>{" "}
             to resolve that before deleting your account.
           </p>

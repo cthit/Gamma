@@ -101,7 +101,7 @@ test("an admin changing a user's email turns email recovery off until the user v
     await user.getByLabel("New email", { exact: true }).fill(newEmail);
     await user.getByRole("button", { name: "Send confirmation link" }).click();
     await expect(
-      user.getByText(`We sent a confirmation link to ${newEmail}`),
+      user.getByText("We sent a confirmation link to your new email."),
     ).toBeVisible();
     await user.goto(
       await waitForMailLink(

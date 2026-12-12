@@ -58,6 +58,7 @@ test("given a user that approved clients when deleting the account then the admi
             "It is created, and owned by Michael 'Boss' Scott",
           ),
         ).toBeVisible();
+        await consentPage.getByRole("button", { name: "Show email" }).click();
         const ownerEmail = consentPage.getByRole("link", {
           name: "mscott@example.org",
           exact: true,
@@ -93,6 +94,7 @@ test("given a user that approved clients when deleting the account then the admi
     page.getByRole("listitem").filter({ hasText: officialName }),
   ).toBeVisible();
 
+  await page.getByRole("button", { name: "Show email" }).click();
   const ownerLink = page.getByRole("link", {
     name: "Email mscott@example.org",
   });
@@ -130,6 +132,13 @@ test("given a user that approved clients when deleting the account then the admi
     page.waitForURL("**/data-deletion", { timeout: 15000 }),
     page.getByRole("link", { name: "Go to data deletion requests" }).click(),
   ]);
+
+  const help = "How to handle deletion requests";
+  await page.getByRole("button", { name: help }).click();
+  const instructions = page.getByRole("dialog", { name: help });
+  await expect(instructions).toContainText("Keep requests open");
+  await page.keyboard.press("Escape");
+  await expect(instructions).toBeHidden();
 
   const openRequests = page.getByRole("table", {
     name: "Data deletion requests",

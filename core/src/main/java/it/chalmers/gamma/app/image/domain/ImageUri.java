@@ -42,6 +42,12 @@ public record ImageUri(String value) implements Serializable {
     return new ImageUri("default_group_avatar.jpg");
   }
 
+  private static final String DEFAULT_USER_VERSION = defaultUserAvatar().version();
+
+  public static String userAvatarVersion(ImageUri avatar) {
+    return avatar == null ? DEFAULT_USER_VERSION : avatar.version();
+  }
+
   public static ImageUri defaultUserAvatar() {
     return new ImageUri("default_user_avatar.jpg");
   }

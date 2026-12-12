@@ -4,6 +4,7 @@ import { useState } from "react";
 import { UnauthorizedPage } from "@/components/error-pages";
 import { refreshPeople } from "@/components/people/queries";
 import { AcceptanceYearField, LanguageField } from "@/components/people/user-fields";
+import { EmailInput } from "@/components/private-email";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { FormFields } from "@/components/form-actions";
@@ -83,7 +84,9 @@ function CreateUser() {
                   {(control) => <Input {...control} name="cid" autoComplete="off" />}
                 </Field>
                 <Field label="Email" error={errors.email}>
-                  {(control) => <Input {...control} name="email" type="email" autoComplete="off" />}
+                  {(control) => (
+                    <EmailInput {...control} name="email" type="email" autoComplete="off" />
+                  )}
                 </Field>
                 <Field label="Password" error={errors.password}>
                   {(control) => (

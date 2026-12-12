@@ -375,6 +375,30 @@ class JdbcRepositoriesTest {
   }
 
   @Test
+  void directoryAndRosterShareTheCurrentAvatarVersionWithoutPrivateProfileData() {
+    users.setLocked(hidden, false);
+    var avatar = new ImageUri("bruno.jpg");
+    users.save(users.get(hidden).orElseThrow().withAvatarUri(avatar));
+    admin = false;
+    var profile = users.get(hidden).orElseThrow();
+    assertNull(profile.extended());
+    assertEquals(avatar.version(), profile.avatarVersion());
+    var teammate =
+        reload().groupMembers().stream()
+            .map(GroupMember::user)
+            .filter(member -> member.id().equals(hidden))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(profile, teammate);
+
+    admin = true;
+    users.save(users.get(hidden).orElseThrow().withAvatarUri(null));
+    admin = false;
+    assertEquals(
+        ImageUri.defaultUserAvatar().version(), users.get(hidden).orElseThrow().avatarVersion());
+  }
+
+  @Test
   void aProfileEditCannotOverwriteANewerAvatar() {
     var current = users.get(user).orElseThrow();
     var avatar = new ImageUri("alice.jpg");

@@ -1,6 +1,7 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import { EmailInput, PrivateEmail } from "@/components/private-email";
 import { RegistrationLinkBad } from "@/components/signin/messages";
 import { changeEmailHref } from "@/components/signin/registration-links";
 import { CheckboxChoice, FormError, StepHeading } from "@/components/signin/parts";
@@ -92,7 +93,7 @@ export function EmailStep({
         </p>
         <Field label="Non student email" error={errors.email}>
           {(control) => (
-            <Input
+            <EmailInput
               {...control}
               name="email"
               type="email"
@@ -206,7 +207,11 @@ export function DetailsStep({
       >
         <StepHeading>Finish setting up your account</StepHeading>
         <p>
-          Your email <strong>{details.email}</strong> is confirmed.{" "}
+          Your email{" "}
+          <strong>
+            <PrivateEmail email={details.email} />
+          </strong>{" "}
+          is confirmed.{" "}
           <a className="link" href={changeEmailHref(token)}>
             Use a different email
           </a>

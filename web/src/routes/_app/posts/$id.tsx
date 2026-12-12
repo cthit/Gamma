@@ -215,7 +215,7 @@ function Holders({ post }: { post: GetPostResponse }) {
                 className="grid grid-cols-[2.5rem_auto] grid-rows-2 items-center gap-x-3"
               >
                 <img
-                  src={userAvatarUrl(holder.userId)}
+                  src={userAvatarUrl(holder.userId, holder.avatarVersion)}
                   alt=""
                   width={40}
                   height={40}

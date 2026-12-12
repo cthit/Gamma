@@ -8,7 +8,6 @@ import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.app.common.Email.EmailValidator;
 import it.chalmers.gamma.app.common.UUIDValidator;
 import it.chalmers.gamma.app.directory.Yearbook;
-import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade;
 import it.chalmers.gamma.app.user.UserCreationFacade;
 import it.chalmers.gamma.app.user.UserFacade;
@@ -71,7 +70,6 @@ public class PeopleRpc implements PeopleServiceRpc {
   private final UserFacade userFacade;
   private final UserCreationFacade userCreationFacade;
   private final UserGdprTrainingFacade userGdprTrainingFacade;
-  private final ImageFacade imageFacade;
   private final SignInMethodsFacade signInMethodsFacade;
   private final Yearbook yearbook;
 
@@ -79,13 +77,11 @@ public class PeopleRpc implements PeopleServiceRpc {
       UserFacade userFacade,
       UserCreationFacade userCreationFacade,
       UserGdprTrainingFacade userGdprTrainingFacade,
-      ImageFacade imageFacade,
       SignInMethodsFacade signInMethodsFacade,
       Yearbook yearbook) {
     this.userFacade = userFacade;
     this.userCreationFacade = userCreationFacade;
     this.userGdprTrainingFacade = userGdprTrainingFacade;
-    this.imageFacade = imageFacade;
     this.signInMethodsFacade = signInMethodsFacade;
     this.yearbook = yearbook;
   }
@@ -99,6 +95,7 @@ public class PeopleRpc implements PeopleServiceRpc {
           ListedPerson.newBuilder()
               .setId(user.id().toString())
               .setNick(user.nick())
+              .setAvatarVersion(user.avatarVersion())
               .setFirstName(user.firstName())
               .setLastName(user.lastName())
               .setCid(user.cid())
@@ -121,20 +118,7 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Override
   public GetPersonResponse getPerson(GetPersonRequest request) {
     UUID id = userId(request.getId());
-    UserFacade.UserDTO user =
-        (isAdmin()
-                ? this.userFacade
-                    .getExtendedAsAdmin(id)
-                    .map(u ->
-                        new UserFacade.UserDTO(
-                            u.cid(),
-                            u.nick(),
-                            u.firstName(),
-                            u.lastName(),
-                            u.id(),
-                            u.acceptanceYear()))
-                : this.userFacade.get(id))
-            .orElseThrow(PeopleRpc::userNotFound);
+    UserFacade.UserDTO user = this.userFacade.get(id).orElseThrow(PeopleRpc::userNotFound);
 
     Yearbook.History history = this.yearbook.history(id);
     return GetPersonResponse.newBuilder()
@@ -143,7 +127,7 @@ public class PeopleRpc implements PeopleServiceRpc {
         .setFirstName(user.firstName())
         .setLastName(user.lastName())
         .setCid(user.cid())
-        .setAvatarVersion(this.imageFacade.getAvatarVersion(id))
+        .setAvatarVersion(user.avatarVersion())
         .addAllMemberships(
             history.memberships().stream()
                 .map(membership ->
@@ -165,6 +149,7 @@ public class PeopleRpc implements PeopleServiceRpc {
                     PersonMate.newBuilder()
                         .setUserId(mate.user().id().toString())
                         .setNick(mate.user().nick())
+                        .setAvatarVersion(mate.user().avatarVersion())
                         .setGroupId(mate.group().id().toString())
                         .setGroupName(mate.group().prettyName())
                         .setSuperGroupId(mate.group().superGroup().id().toString())
@@ -333,11 +318,6 @@ public class PeopleRpc implements PeopleServiceRpc {
 
   private static RpcException userNotFound() {
     return RpcException.notFound("The user was not found.");
-  }
-
-  private static boolean isAdmin() {
-    return AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn
-        && signedIn.isAdmin();
   }
 
   private static boolean isSignedInUser(UUID userId) {

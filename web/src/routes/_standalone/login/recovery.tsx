@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { EmailInput } from "@/components/private-email";
 import { FlagMessages, FooterLinks, StepHeading, THROTTLED } from "@/components/signin/parts";
 import { SignInCard } from "@/components/sign-in-card";
 import { useSearchFlags } from "@/components/signin/search";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, NativeForm } from "@/lib/forms";
 
@@ -34,7 +34,7 @@ function Recovery() {
         </p>
         <Field label="Cid or email">
           {(control) => (
-            <Input {...control} name="username" type="text" autoComplete="username" required />
+            <EmailInput {...control} name="username" type="text" autoComplete="username" required />
           )}
         </Field>
         <Field

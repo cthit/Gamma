@@ -1,6 +1,7 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { PrivateEmail } from "@/components/private-email";
 import { RegistrationLinkBad, RegistrationStopped } from "@/components/signin/messages";
 import { CodeField, FlagMessages, FormError, StepHeading } from "@/components/signin/parts";
 import { CancelRegistration } from "@/components/signin/registration";
@@ -132,8 +133,11 @@ function ConfirmEmail() {
           }}
         />
         <p>
-          Enter the six digit code we sent to <strong>{email}</strong>. Once your email is
-          confirmed, you fill in the rest of your account.
+          Enter the six digit code we sent to{" "}
+          <strong>
+            <PrivateEmail email={email} />
+          </strong>
+          . Once your email is confirmed, you fill in the rest of your account.
         </p>
         <p>
           Not the right email?{" "}
@@ -195,7 +199,7 @@ function ResendCode({ onResent }: { onResent: (message: Message) => void }) {
       <p>
         Didn't get the code, or need help? Contact{" "}
         <a className="link" href="mailto:ita@chalmers.it">
-          ita@chalmers.it
+          IT support
         </a>
         .
       </p>

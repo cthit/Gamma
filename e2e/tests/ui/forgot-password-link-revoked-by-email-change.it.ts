@@ -66,7 +66,7 @@ test("a reset link mailed to the old email stays revoked after an admin changes 
     .fill("password1337");
   await page.getByRole("button", { name: "Send confirmation link" }).click();
   await expect(
-    page.getByText(`We sent a confirmation link to ${newEmail}`),
+    page.getByText("We sent a confirmation link to your new email."),
   ).toBeVisible({ timeout: 10000 });
   await page.goto(
     await waitForMailLink(env.gotify, gamma.url, newEmail, "/me/confirm-email"),
@@ -115,7 +115,7 @@ test("a reset link mailed to the old email stops working once the user confirms 
     .fill("password1337");
   await page.getByRole("button", { name: "Send confirmation link" }).click();
   await expect(
-    page.getByText(`We sent a confirmation link to ${newEmail}`),
+    page.getByText("We sent a confirmation link to your new email."),
   ).toBeVisible({ timeout: 10000 });
 
   await page.goto(

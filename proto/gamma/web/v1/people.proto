@@ -51,6 +51,7 @@ message ListedPerson {
   string cid = 5;
   // The super groups whose current group they are in, by name. Alumni are left out.
   repeated PersonSuperGroup current_super_groups = 6;
+  string avatar_version = 7;
 }
 
 message PersonSuperGroup {
@@ -93,6 +94,7 @@ message PersonMate {
   string group_id = 3;
   string group_name = 4;
   string super_group_id = 5;
+  string avatar_version = 6;
 }
 
 message GetUserAccountRequest {
@@ -234,6 +236,7 @@ message PostHolder {
   string group_id = 3;
   // The group's years, such as "2025", or its name when it has none.
   string group_label = 4;
+  string avatar_version = 5;
 }
 
 message CreatePostRequest {

@@ -26,7 +26,11 @@ function EmailSent() {
       <p>
         If you're certain that you've entered your CID correctly but still haven't received the
         account activation email, it could be due to a rate limit. If you suspect this to be the
-        case, please contact ita@chalmers.it for further assistance.
+        case, please contact{" "}
+        <a className="link" href="mailto:ita@chalmers.it">
+          IT support
+        </a>{" "}
+        for further assistance.
       </p>
     </MessageCard>
   );

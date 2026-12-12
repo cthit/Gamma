@@ -19,7 +19,7 @@ test("a pending email change can't be confirmed once an admin has changed the em
     .fill("password1337");
   await page.getByRole("button", { name: "Send confirmation link" }).click();
   await expect(
-    page.getByText(`We sent a confirmation link to ${requestedEmail}`),
+    page.getByText("We sent a confirmation link to your new email."),
   ).toBeVisible({ timeout: 10000 });
   const link = await waitForMailLink(
     env.gotify,

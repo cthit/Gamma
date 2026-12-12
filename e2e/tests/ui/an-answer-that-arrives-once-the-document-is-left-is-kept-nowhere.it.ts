@@ -1,3 +1,4 @@
+import { confirmReset } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { articleByHeading } from "../../helpers/a11y";
@@ -70,10 +71,7 @@ test("a reset token whose answer arrives once the document is left is nowhere in
       answered();
     },
   );
-  page.once("dialog", (dialog) => {
-    void dialog.accept();
-  });
-  await page.getByRole("button", { name: "Reset token", exact: true }).click();
+  await confirmReset(page, "Reset token");
   await expect(
     page.getByRole("button", { name: "Reset token", exact: true }),
   ).toBeDisabled();

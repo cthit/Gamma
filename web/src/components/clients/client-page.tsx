@@ -3,6 +3,8 @@ import { createConnectQueryKey, useMutation, useSuspenseQuery } from "@connectrp
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Page } from "@/components/page";
+import { PrivateEmail } from "@/components/private-email";
+import { ConfirmButton } from "@/components/security/confirm-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -115,13 +117,6 @@ function ClientDetailsCard({
   const { keep, deliver } = useKeepOnPage();
 
   async function resetSecret({ shown }: ActionContext) {
-    if (
-      !window.confirm(
-        "Are you sure you want to reset the client secret? The old client secret will be immediately revoked.",
-      )
-    ) {
-      return;
-    }
     const page = shownPage();
     const { clientSecret } = await keep(reset, { id: client.id });
     deliver(shown(), onReset, {
@@ -185,9 +180,7 @@ function ClientDetailsCard({
                   <span aria-hidden className="text-muted-foreground">
                     {" · "}
                   </span>
-                  <a className="link" href={client.owner.mailto}>
-                    {client.owner.email}
-                  </a>
+                  <PrivateEmail email={client.owner.email} mailto={client.owner.mailto} />
                 </>
               ) : null}
             </KeyValue>
@@ -195,9 +188,14 @@ function ClientDetailsCard({
         </KeyValueList>
       </CardContent>
       <CardFooter>
-        <ActionButton variant="destructive" action={resetSecret}>
+        <ConfirmButton
+          title={<>Reset the client secret for {client.prettyName}?</>}
+          description="The current client secret stops working immediately. Copy the replacement before leaving this page and update any application that uses it."
+          confirm="Generate new client secret"
+          action={resetSecret}
+        >
           Reset client secret
-        </ActionButton>
+        </ConfirmButton>
         <ActionButton variant="destructive" action={deleteClient}>
           Delete
         </ActionButton>

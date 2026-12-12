@@ -31,9 +31,12 @@ public class InfoV1ApiController {
   }
 
   @GetMapping("/users/{id}")
-  public UserFacade.UserWithGroupsDTO getUser(@PathVariable("id") UUID id) {
-    return this.userFacade.getWithGroups(id).orElseThrow(UserNotFoundResponse::new);
+  public UserWithGroups getUser(@PathVariable("id") UUID id) {
+    var profile = this.userFacade.getWithGroups(id).orElseThrow(UserNotFoundResponse::new);
+    return new UserWithGroups(new BlobUser(profile.user()), profile.groups());
   }
+
+  public record UserWithGroups(BlobUser user, List<UserFacade.UserGroupDTO> groups) {}
 
   public record BlobItem(String type, List<BlobSuperGroupWithMembers> superGroups) {}
 

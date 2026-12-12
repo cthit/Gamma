@@ -49,6 +49,7 @@ public class AccountQueries {
       boolean recovery,
       boolean verification) {
     public GammaUser profile(boolean extended) {
+      var image = avatar == null ? null : new ImageUri(avatar);
       return new GammaUser(
           new UserId(id),
           new Cid(cid),
@@ -57,10 +58,8 @@ public class AccountQueries {
           new LastName(lastName),
           new AcceptanceYear(year),
           language,
-          extended
-              ? new UserExtended(
-                  new Email(email), version, locked, avatar == null ? null : new ImageUri(avatar))
-              : null);
+          extended ? new UserExtended(new Email(email), version, locked, image) : null,
+          extended ? null : ImageUri.userAvatarVersion(image));
     }
   }
 

@@ -1,3 +1,4 @@
+import { confirmReset } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import {
   issueAdminRecoveryLink,
@@ -150,10 +151,7 @@ test("a replacement admin recovery link invalidates the old link and links expir
 }) => {
   const oldLink = await issueAdminRecoveryLink(page, gamma, "jhalpert");
   const article = articleByHeading(page, "How the user signs in");
-  page.once("dialog", (d) => d.accept());
-  await article
-    .getByRole("button", { name: "Reset sign-in and generate recovery link" })
-    .click();
+  await confirmReset(page, "Reset sign-in");
   await expect(article.getByRole("code")).not.toHaveText(oldLink);
   const newLink = (await article.getByRole("code").innerText()).trim();
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -328,10 +326,7 @@ test("another admin can be demoted, recovered without email, and restored after 
     );
     await page.goto(`${gamma.url}/users/${targetId}`);
     const article = articleByHeading(page, "How the user signs in");
-    page.once("dialog", (d) => d.accept());
-    await article
-      .getByRole("button", { name: "Reset sign-in and generate recovery link" })
-      .click();
+    await confirmReset(page, "Reset sign-in");
     await expect(
       article.getByText("Remove this user's admin rights first", {
         exact: false,
@@ -340,10 +335,7 @@ test("another admin can be demoted, recovered without email, and restored after 
     await expect(article.getByRole("code")).toHaveCount(0);
     await setAdmin(false);
     await page.goto(`${gamma.url}/users/${targetId}`);
-    page.once("dialog", (d) => d.accept());
-    await article
-      .getByRole("button", { name: "Reset sign-in and generate recovery link" })
-      .click();
+    await confirmReset(page, "Reset sign-in");
     await expect(article.getByRole("code")).toBeVisible();
     const link = (await article.getByRole("code").innerText()).trim();
     // The old user session was revoked by recovery.

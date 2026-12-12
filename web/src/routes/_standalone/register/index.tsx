@@ -9,7 +9,7 @@ import { samePath } from "@/lib/rpc";
 import { secretRoute } from "@/lib/secret-route";
 
 const EMAIL_TAKEN =
-  "Please double check what you have entered. Please send an email to ita@chalmers.it if your issues persist.";
+  "Please double check what you have entered. Contact IT support if the problem persists.";
 
 /**
  * The registration link. It first asks for the email, then for the code mailed to it (see

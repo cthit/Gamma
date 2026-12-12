@@ -397,3 +397,19 @@
     @apply font-mono text-[0.9em] tracking-normal;
   }
 }
+
+input[data-private-email] {
+  -webkit-text-security: disc;
+}
+
+@supports not (-webkit-text-security: disc) {
+  input[data-private-email] {
+    caret-color: var(--color-foreground);
+    color: transparent;
+    text-shadow: 0 0 6px var(--color-foreground);
+  }
+
+  input[data-private-email]::selection {
+    color: transparent;
+  }
+}

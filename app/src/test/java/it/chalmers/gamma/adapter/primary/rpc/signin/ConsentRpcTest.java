@@ -95,7 +95,7 @@ class ConsentRpcTest {
             public Optional<UserFacade.UserDTO> getClientOwner(String clientId) {
               return Optional.of(
                   new UserFacade.UserDTO(
-                      "mscott", "Boss", "Michael", "Scott", UUID.randomUUID(), 2001));
+                      "mscott", "Boss", "Michael", "Scott", UUID.randomUUID(), 2001, "version"));
             }
 
             @Override

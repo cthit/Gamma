@@ -1,3 +1,4 @@
+import { confirmReset } from "../../helpers/credentials-dialog";
 import type { Dialog, Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
@@ -108,7 +109,7 @@ test("a reset of a token stays kept when another call on its page is answered wi
 
   // The token is reset, and the answer is still on its way.
   const releaseReset = await holdCalls(page, "ApiKeysService/ResetApiKeyToken");
-  await page.getByRole("button", { name: "Reset token", exact: true }).click();
+  await confirmReset(page, "Reset token");
   await expect(
     page.getByRole("button", { name: "Reset token", exact: true }),
   ).toBeDisabled();
@@ -128,7 +129,7 @@ test("a reset of a token stays kept when another call on its page is answered wi
   const settings = articleByHeading(page, "Info settings");
   await settings.getByRole("button", { name: "Add type", exact: true }).click();
   await settings.getByRole("button", { name: "Save", exact: true }).click();
-  await expect.poll(() => dialogs).toEqual(["confirm", "beforeunload"]);
+  await expect.poll(() => dialogs).toEqual(["beforeunload"]);
   await settle(page);
   expect(new URL(page.url()).pathname).toBe(path);
 

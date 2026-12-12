@@ -90,7 +90,7 @@ function PersonRow({ person }: { person: ListedPerson }) {
   return (
     <li className="group relative flex min-w-0 items-center gap-3 rounded-lg p-2.5 transition-colors duration-150 hover:bg-hover">
       <img
-        src={userAvatarUrl(person.id)}
+        src={userAvatarUrl(person.id, person.avatarVersion)}
         alt=""
         width={48}
         height={48}

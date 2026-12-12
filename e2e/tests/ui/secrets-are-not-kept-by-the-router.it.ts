@@ -35,7 +35,7 @@ test("the token of an email change is not kept by the router once its page is le
     .fill("password1337");
   await page.getByRole("button", { name: "Send confirmation link" }).click();
   await expect(
-    page.getByText(`We sent a confirmation link to ${newEmail}`),
+    page.getByText("We sent a confirmation link to your new email."),
   ).toBeVisible({ timeout: 10000 });
   const link = await waitForMailLink(
     env.gotify,
@@ -110,7 +110,7 @@ test("the token of an email change is nowhere in the router but its url once the
     .fill("password1337");
   await page.getByRole("button", { name: "Send confirmation link" }).click();
   await expect(
-    page.getByText(`We sent a confirmation link to ${newEmail}`),
+    page.getByText("We sent a confirmation link to your new email."),
   ).toBeVisible({ timeout: 10000 });
   const link = await waitForMailLink(
     env.gotify,

@@ -335,13 +335,8 @@ function EmailRecovery({ methods }: Methods) {
         <>
           <CardContent>
             <p>
-              If you forget your password or lose your passkeys, you can set up a new way to sign in
-              through a link mailed to you. Anyone who can read your email can do that too.
-            </p>
-            <p>
-              You can turn email recovery off. You then get a recovery key to get back in with
-              instead, which you must keep safe. If you lose it too, only an admin can let you back
-              in.
+              Anyone with access to your inbox can recover your account. If you turn this off, keep
+              your recovery key safe. Only an admin can help if you lose it too.
             </p>
           </CardContent>
           <CardFooter>

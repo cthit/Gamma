@@ -59,6 +59,7 @@ test("given a user-owned client when admin opens user clients page then the clie
   });
   await expect(row.getByRole("code")).toHaveText(clientId);
 
+  await row.getByRole("button", { name: "Show email" }).click();
   const rowEmailLink = row.getByRole("link", { name: ownerEmail });
   await expect(rowEmailLink).toBeVisible();
   await expect(rowEmailLink).toHaveAttribute("href", ownerMailto);
@@ -77,6 +78,7 @@ test("given a user-owned client when admin opens user clients page then the clie
     .filter({ has: page.getByRole("link", { name: "Big Tuna" }) });
   await expect(ownedBy).toBeVisible();
   await expect(ownedBy.getByRole("link", { name: "Big Tuna" })).toBeVisible();
+  await ownedBy.getByRole("button", { name: "Show email" }).click();
   const ownerEmailLink = ownedBy.getByRole("link", { name: ownerEmail });
   await expect(ownerEmailLink).toBeVisible();
   await expect(ownerEmailLink).toHaveAttribute("href", ownerMailto);

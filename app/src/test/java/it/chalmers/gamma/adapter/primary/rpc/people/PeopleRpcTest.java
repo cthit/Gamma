@@ -149,7 +149,6 @@ class PeopleRpcTest {
         new UserFacade(accessGuard, null, null, null, null, null, null, null, null),
         new UserCreationFacade(accessGuard, null, null, null, null, null, null, ""),
         new UserGdprTrainingFacade(accessGuard, null),
-        null,
         new SignInMethodsFacade(
             accessGuard,
             null,

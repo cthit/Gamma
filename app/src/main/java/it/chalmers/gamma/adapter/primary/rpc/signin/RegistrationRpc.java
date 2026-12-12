@@ -67,7 +67,7 @@ public class RegistrationRpc implements RegistrationServiceRpc {
   private static final String PENDING_REGISTRATION = RegistrationRpc.class.getName() + ".PENDING";
 
   private static final String NOT_UNIQUE =
-      "Please double check what you have entered. Please send an email to ita@chalmers.it if your issues persist.";
+      "Please double check what you have entered. Contact IT support if the problem persists.";
 
   private final UserCreationFacade userCreationFacade;
   private final SignInSetupSessions signInSetupSessions;
@@ -133,7 +133,7 @@ public class RegistrationRpc implements RegistrationServiceRpc {
       return StartRegistrationResponse.newBuilder().setBadLink(true).build();
     } catch (UserCreationFacade.TooManyRegistrationCodesException e) {
       throw RpcException.failedPrecondition(
-          "No more codes can be mailed for this registration link. Request a new registration link to try again, or contact ita@chalmers.it for help.");
+          "No more codes can be mailed for this registration link. Request a new registration link to try again, or contact IT support for help.");
     }
 
     HttpServletRequest http = RpcContext.request();

@@ -336,6 +336,7 @@ test("withdrawn unofficial-client contacts survive reload, can be dismissed and 
     page.getByRole("row").filter({ hasText: "Contact reminder client" }),
   ).toHaveCount(0);
   await page.reload();
+  await page.getByRole("button", { name: "Show email" }).click();
   await expect(
     page.getByRole("link", { name: "Email mscott@example.org" }),
   ).toBeVisible();
@@ -343,6 +344,7 @@ test("withdrawn unofficial-client contacts survive reload, can be dismissed and 
     "0",
   );
   await page.goto(`${gamma.url}/delete-your-account`);
+  await page.getByRole("button", { name: "Show email" }).click();
   await expect(
     page.getByRole("link", { name: "Email mscott@example.org" }),
   ).toBeVisible();
@@ -352,9 +354,7 @@ test("withdrawn unofficial-client contacts survive reload, can be dismissed and 
       name: "Dismiss contact reminder for Contact reminder client",
     })
     .click();
-  await expect(
-    page.getByRole("link", { name: "Email mscott@example.org" }),
-  ).toHaveCount(0);
+  await expect(page.getByText("mscott@example.org")).toHaveCount(0);
   expect(
     await sql(env, "SELECT count(*) FROM g_withdrawn_client_contact"),
   ).toBe("0");

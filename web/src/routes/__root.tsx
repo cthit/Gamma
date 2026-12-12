@@ -38,8 +38,11 @@ function ServerErrorPage({ error }: { error: ServerError }) {
     ) : error.kind === "no-access-to-client" ? (
       <MessagePage title="Missing access to client">
         <p>
-          You are missing access to authorize with this client. Please contact ita@chalmers.it if
-          you have any questions.
+          You are missing access to authorize with this client. Please contact{" "}
+          <a className="link" href="mailto:ita@chalmers.it">
+            IT support
+          </a>{" "}
+          if you have any questions.
         </p>
       </MessagePage>
     ) : (

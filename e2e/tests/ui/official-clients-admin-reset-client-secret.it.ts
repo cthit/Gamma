@@ -1,3 +1,4 @@
+import { confirmReset } from "../../helpers/credentials-dialog";
 import {
   expect,
   testWithDefaultGamma as test,
@@ -45,7 +46,6 @@ test("given an official client when an admin resets its secret then a new secret
   ).trim();
   expect(oldSecret.length).toBeGreaterThan(0);
 
-  page.once("dialog", async (dialog) => dialog.accept());
   await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -56,7 +56,7 @@ test("given an official client when an admin resets its secret then a new secret
         response.status() >= 200 &&
         response.status() < 400,
     ),
-    page.getByRole("button", { name: "Reset client secret" }).click(),
+    confirmReset(page, "Reset client secret"),
   ]);
 
   const newCredentialsArticle = articleByHeading(page, "Credentials");

@@ -44,7 +44,7 @@ function EmailCode() {
           <p>
             Can't get into your email, or need help getting into your account? Contact{" "}
             <a className="link" href="mailto:ita@chalmers.it">
-              ita@chalmers.it
+              IT support
             </a>
             .
           </p>

@@ -157,7 +157,7 @@ function Mates({ person }: { person: GetPersonResponse }) {
         {person.mates.map((mate) => (
           <li key={mate.userId} className="flex items-center gap-3">
             <img
-              src={userAvatarUrl(mate.userId)}
+              src={userAvatarUrl(mate.userId, mate.avatarVersion)}
               alt=""
               width={40}
               height={40}

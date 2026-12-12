@@ -73,6 +73,7 @@ public class SearchRpc implements SearchServiceRpc {
           SearchPerson.newBuilder()
               .setId(user.id().toString())
               .setNick(user.nick())
+              .setAvatarVersion(user.avatarVersion())
               .setFirstName(user.firstName())
               .setLastName(user.lastName())
               .setCid(user.cid()));

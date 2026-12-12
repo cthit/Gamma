@@ -87,7 +87,7 @@ export function MemberGrid({
           className="flex min-w-0 items-center gap-3 rounded-md p-2 transition-colors duration-150 hover:bg-hover"
         >
           <img
-            src={userAvatarUrl(member.userId)}
+            src={userAvatarUrl(member.userId, member.avatarVersion)}
             alt=""
             width={48}
             height={48}

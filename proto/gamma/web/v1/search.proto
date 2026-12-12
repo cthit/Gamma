@@ -29,6 +29,7 @@ message SearchPerson {
   string first_name = 3;
   string last_name = 4;
   string cid = 5;
+  string avatar_version = 6;
 }
 
 message SearchSuperGroup {

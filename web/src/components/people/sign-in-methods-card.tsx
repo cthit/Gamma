@@ -1,10 +1,10 @@
 import { useSuspenseQuery } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
-import { ActionButton } from "@/components/action-button";
 import { useKeepOnPage, useOneTimeCredentials } from "@/components/clients/one-time-credentials";
 import { Copyable } from "@/components/people/copyable";
 import { KeyValue, KeyValueRow } from "@/components/people/key-value";
 import { refreshPeople } from "@/components/people/queries";
+import { ConfirmButton } from "@/components/security/confirm-button";
 import { Callout } from "@/components/sign-in-card";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { PeopleService } from "@/gen/gamma/web/v1/people_pb";
@@ -38,11 +38,6 @@ export function SignInMethodsCard({ userId }: { userId: string }) {
   const { keep, deliver } = useKeepOnPage();
 
   async function resetSignIn({ shown }: ActionContext) {
-    if (
-      !window.confirm("Revoke this user's credentials and sessions and generate a recovery link?")
-    ) {
-      return;
-    }
     const page = shownPage();
     const { recoveryLink: link } = await keep(reset, { id: userId });
     deliver(shown(), setRecoveryLink, {
@@ -65,14 +60,10 @@ export function SignInMethodsCard({ userId }: { userId: string }) {
             <>
               <div role="status">
                 <Callout tone="success">
-                  The user's old credentials and sessions were revoked. Email recovery is off. Give
-                  the recovery link directly to the person whose identity you verified.
+                  Credentials and sessions revoked. Give this single-use link only to the verified
+                  user. It expires in 15 minutes. Email recovery is off.
                 </Callout>
               </div>
-              <p>
-                Single-use recovery link, valid for 15 minutes. Anyone with this link can recover
-                this account.
-              </p>
               <Copyable value={recoveryLink} label="recovery link" />
             </>
           ) : null}
@@ -94,26 +85,37 @@ export function SignInMethodsCard({ userId }: { userId: string }) {
                 : yesNo(methods?.emailRecovery ?? false)}
             </KeyValueRow>
           </KeyValue>
-          <p className="text-meta text-muted-foreground">
-            Verify the person's identity before recovering their account. This removes their
-            password, passkeys, authenticator app and recovery key, revokes their sessions, and
-            creates a single-use recovery link. Give the link directly to them through a trusted
-            channel. They do not need access to their old email. Email recovery stays off until they
-            verify a current address.
-          </p>
           {!account.self && account.locked && !reset.error ? (
             <p>Unlock this user before resetting how they sign in.</p>
           ) : null}
         </CardContent>
         {!account.self && !account.locked ? (
           <CardFooter>
-            <ActionButton
-              variant="destructive"
+            <ConfirmButton
+              title={<>Reset sign-in for {account.name}?</>}
+              description={
+                <>
+                  <span className="block font-medium text-foreground">
+                    Verify their identity before continuing.
+                  </span>
+                  <span className="mt-3 block">
+                    This signs them out everywhere and removes their password, passkeys,
+                    authenticator app and recovery key.
+                  </span>
+                  <span className="mt-3 block">
+                    Anyone with the link can recover this account within 15 minutes. Share it
+                    directly through a trusted channel. They won’t need their old inbox.
+                  </span>
+                  <span className="mt-3 block">
+                    Email recovery stays off until they verify an address and turn it on.
+                  </span>
+                </>
+              }
+              confirm="Generate recovery link"
               action={resetSignIn}
-              className="h-auto min-h-10 shrink py-2 text-center whitespace-normal"
             >
-              Reset sign-in and generate recovery link
-            </ActionButton>
+              Reset sign-in
+            </ConfirmButton>
           </CardFooter>
         ) : null}
       </Card>

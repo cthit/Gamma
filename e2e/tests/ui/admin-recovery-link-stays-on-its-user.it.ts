@@ -26,9 +26,7 @@ test("a recovery link an admin generated for one user is never shown on another 
   const card = articleByHeading(page, "How the user signs in");
   await expect(card).toBeVisible();
   await expect(card.getByRole("code")).toHaveCount(0);
-  await expect(
-    page.getByText(/^Single-use recovery link, valid for/),
-  ).toHaveCount(0);
+  await expect(card.getByRole("status")).toHaveCount(0);
   expect(await page.content()).not.toContain(token);
 
   // Nor on the first user's page, once left.

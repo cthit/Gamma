@@ -59,7 +59,7 @@ export function RegistrationStopped() {
       <p>
         Request a new registration link to start over. If you need help, contact{" "}
         <a className="link" href="mailto:ita@chalmers.it">
-          ita@chalmers.it
+          IT support
         </a>
         .
       </p>

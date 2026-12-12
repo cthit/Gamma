@@ -124,6 +124,7 @@ message GroupMember {
   string post_id = 5;
   string post_name = 6;
   string unofficial_post_name = 7;
+  string avatar_version = 8;
 }
 
 // What only admins see of a group, and what they edit it from.

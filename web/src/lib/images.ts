@@ -1,13 +1,13 @@
 /** Image urls carry the image's version, so that Gamma can let browsers cache them for a year. */
-export function userAvatarUrl(userId: string, version?: string) {
+export function userAvatarUrl(userId: string, version: string) {
   return withVersion(`/images/user/avatar/${encodeURIComponent(userId)}`, version);
 }
 
-export function groupAvatarUrl(groupId: string, version?: string) {
+export function groupAvatarUrl(groupId: string, version: string) {
   return withVersion(`/images/group/avatar/${encodeURIComponent(groupId)}`, version);
 }
 
-export function groupBannerUrl(groupId: string, version?: string) {
+export function groupBannerUrl(groupId: string, version: string) {
   return withVersion(`/images/group/banner/${encodeURIComponent(groupId)}`, version);
 }
 
@@ -19,7 +19,7 @@ export function superGroupBannerUrl(superGroupId: string) {
   return `/images/super-group/banner/${encodeURIComponent(superGroupId)}`;
 }
 
-function withVersion(url: string, version?: string) {
+function withVersion(url: string, version: string) {
   return version ? `${url}?v=${encodeURIComponent(version)}` : url;
 }
 

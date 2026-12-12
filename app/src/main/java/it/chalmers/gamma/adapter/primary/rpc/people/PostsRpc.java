@@ -99,6 +99,7 @@ public class PostsRpc implements PostServiceRpc {
                           PostHolder.newBuilder()
                               .setUserId(holder.user().id().toString())
                               .setNick(holder.user().nick())
+                              .setAvatarVersion(holder.user().avatarVersion())
                               .setGroupId(holder.group().id().toString())
                               .setGroupLabel(nullToEmpty(holder.group().yearsOrName()))
                               .build())

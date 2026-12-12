@@ -1,3 +1,4 @@
+import { confirmReset } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { articleByHeading, personWithText } from "../../helpers/a11y";
@@ -28,9 +29,7 @@ test("deleting a user while their sign-in is reset ends, on the page", async ({
   });
 
   const releaseReset = await holdCalls(page, "PeopleService/ResetSignIn");
-  await articleByHeading(page, "How the user signs in")
-    .getByRole("button", { name: "Reset sign-in and generate recovery link" })
-    .click();
+  await confirmReset(page, "Reset sign-in");
   const path = new URL(page.url()).pathname;
 
   const deleted = page.waitForResponse((response) =>

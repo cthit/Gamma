@@ -3,8 +3,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BadgeCheck } from "lucide-react";
 import { DataTable, DataTableColumns } from "@/components/data-table";
+import { DetailsDialog } from "@/components/details-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { Page } from "@/components/page";
+import { PrivateEmail } from "@/components/private-email";
 import { Section } from "@/components/section";
 import { ActionButton } from "@/components/action-button";
 import { TableBody, TableCell, TableRow } from "@/components/ui/table";
@@ -20,32 +22,31 @@ export function AcceptedClients() {
 
   return (
     <Page title="Your accepted clients" titleId="page-title" width="narrow">
-      <div className="flex flex-col gap-3 text-muted-foreground">
-        <p>
-          Here are the clients that you have agreed to share your data from Gamma with. You have the
-          right to retract that approval at any time. If you have any questions, please do not
-          hesitate to contact{" "}
-          <a className="link" href="mailto:ita@chalmers.it">
-            ita@chalmers.it
-          </a>
-          .
-        </p>
-        <p>
-          Retracting approval stops further access through that approval and asks Gamma's admins to
-          follow up on erasure at official clients. It does not erase copies a client already holds.
-          Erasure, where applicable, must happen without undue delay. Reapproving a client does not
-          cancel an outstanding erasure request.
-        </p>
-        <p>
-          For official clients, Gamma keeps your CID, user ID, client name and ID, reason and
-          request dates until admins resolve the request. On clearance it removes your CID and the
-          client name, and keeps the remaining identifiers, dates and clearing admin for 365 days to
-          track the handling of your request. These records are personal data.{" "}
-          <Link className="link" to="/privacy">
-            Read the privacy information
-          </Link>
-          .
-        </p>
+      <div className="grid justify-items-start gap-1 text-muted-foreground">
+        <p>You can withdraw access at any time. Clients may still hold copies of your data.</p>
+        <DetailsDialog title="What happens when I retract approval?">
+          <p>
+            Gamma stops further access and asks admins to follow up with official clients. Erasure,
+            where applicable, must happen without undue delay. Reapproval does not cancel a request.
+          </p>
+          <p>
+            For other clients, contact the owner directly. For help, contact{" "}
+            <a className="link" href="mailto:ita@chalmers.it">
+              IT support
+            </a>
+            .
+          </p>
+          <p>
+            For official clients, Gamma keeps your CID, user ID, client name and ID, reason and
+            request dates until admins resolve the request. On clearance it removes your CID and the
+            client name, and keeps the remaining identifiers, dates and clearing admin for 365 days
+            to track the handling of your request. These records are personal data.{" "}
+            <Link className="link" to="/privacy">
+              Read the privacy information
+            </Link>
+            .
+          </p>
+        </DetailsDialog>
       </div>
 
       {acceptedClients.length > 0 ? (
@@ -83,9 +84,7 @@ export function AcceptedClients() {
             {clientOwners.map((owner) => (
               <li key={owner.email}>
                 <strong>{owner.clients.join(", ")}</strong>:{" "}
-                <a className="link break-all" href={owner.mailto}>
-                  Email {owner.email}
-                </a>
+                <PrivateEmail email={owner.email} mailto={owner.mailto} prefix="Email " />
               </li>
             ))}
           </ul>

@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useId } from "react";
 import { ClientsTable } from "@/components/clients/clients-table";
 import { Page } from "@/components/page";
+import { PrivateEmail } from "@/components/private-email";
 import { TableCell } from "@/components/ui/table";
 import { ClientsService } from "@/gen/gamma/web/v1/clients_pb";
 import { ensureQuery } from "@/lib/query";
@@ -35,9 +36,7 @@ function UserClients() {
                           {ownerFullName}
                         </Link>
                         {ownerEmail ? (
-                          <a className="link text-meta [overflow-wrap:anywhere]" href={ownerMailto}>
-                            {ownerEmail}
-                          </a>
+                          <PrivateEmail email={ownerEmail} mailto={ownerMailto} />
                         ) : null}
                       </span>
                     </TableCell>

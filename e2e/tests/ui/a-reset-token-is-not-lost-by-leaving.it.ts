@@ -1,3 +1,4 @@
+import { confirmReset } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { articleByHeading } from "../../helpers/a11y";
@@ -33,8 +34,7 @@ test("an api key's page can't be left while its token is reset", async ({
   await expect(articleByHeading(page, "Credentials")).toHaveCount(0);
 
   const release = await holdCalls(page, "ApiKeysService/ResetApiKeyToken");
-  page.once("dialog", async (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Reset token", exact: true }).click();
+  await confirmReset(page, "Reset token");
   await expect(
     page.getByRole("button", { name: "Reset token", exact: true }),
   ).toBeDisabled();

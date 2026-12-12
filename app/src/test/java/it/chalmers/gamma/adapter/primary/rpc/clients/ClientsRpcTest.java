@@ -72,7 +72,7 @@ class ClientsRpcTest {
                   UUID.randomUUID(),
                   new ClientDTO.UserOwner(
                       new UserFacade.UserDTO(
-                          "cid", "nick", "First", "Last", UUID.randomUUID(), 2020))));
+                          "cid", "nick", "First", "Last", UUID.randomUUID(), 2020, "version"))));
         }
 
         @Override

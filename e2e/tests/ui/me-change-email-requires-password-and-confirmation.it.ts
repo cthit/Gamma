@@ -51,7 +51,7 @@ test("changing email needs the current password and only applies once the link m
 
   await requestEmailChange(page, newEmail, "password1337");
   await expect(
-    page.getByText(`We sent a confirmation link to ${newEmail}`),
+    page.getByText("We sent a confirmation link to your new email."),
   ).toBeVisible({ timeout: 10000 });
   // Nothing changes until the link is opened.
   await expect(articleByHeading(page, "Your information")).toContainText(

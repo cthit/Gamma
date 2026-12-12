@@ -120,7 +120,8 @@ class YearbookTest {
   }
 
   private static UserDTO user(String nick) {
-    return new UserDTO(nick.toLowerCase(), nick, "First", "Last", UUID.randomUUID(), 2020);
+    return new UserDTO(
+        nick.toLowerCase(), nick, "First", "Last", UUID.randomUUID(), 2020, "version");
   }
 
   private static PostDTO post(String name) {

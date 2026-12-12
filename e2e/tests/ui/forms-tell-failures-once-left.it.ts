@@ -1,3 +1,4 @@
+import { confirmReset } from "../../helpers/credentials-dialog";
 import type { Page, Route } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
@@ -238,10 +239,7 @@ test("a reset of how a user signs in that fails while the admin tries to leave t
     },
     { times: 1 },
   );
-  page.once("dialog", (dialog) => dialog.accept());
-  await articleByHeading(page, "How the user signs in")
-    .getByRole("button", { name: "Reset sign-in and generate recovery link" })
-    .click();
+  await confirmReset(page, "Reset sign-in");
   await calledGamma;
 
   // The admin can't leave the user while the reset is under way: the recovery link it makes is

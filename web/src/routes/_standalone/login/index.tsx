@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { EmailInput } from "@/components/private-email";
 import { useSearchFlags } from "@/components/signin/search";
 import { useState } from "react";
 import { Callout, SignInCard } from "@/components/sign-in-card";
@@ -124,7 +125,9 @@ function Login() {
       <Divider>or with your password</Divider>
       <NativeForm action="/login" className="flex flex-col gap-4">
         <Field label="Cid or email">
-          {(control) => <Input {...control} name="username" type="text" autoComplete="username" />}
+          {(control) => (
+            <EmailInput {...control} name="username" type="text" autoComplete="username" />
+          )}
         </Field>
         <Field label="Password">
           {(control) => (

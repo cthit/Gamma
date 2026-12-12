@@ -1,0 +1,80 @@
+import { articleByHeading, personWithText } from "../../helpers/a11y";
+import { login } from "../../helpers/auth";
+import { adminCredentials } from "../../helpers/gamma";
+import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
+
+test("the directory and search reuse the versioned profile avatar", async ({
+  page,
+  gamma,
+}) => {
+  await login(page, gamma.url, "dschrute", "password1337", "Assistant Manager");
+  await page.goto(`${gamma.url}/users`);
+  const person = personWithText(page, "jhalpert");
+  const avatar = person.getByRole("presentation");
+  await expect(avatar).toHaveAttribute(
+    "src",
+    /^\/images\/user\/avatar\/[a-f0-9-]+\?v=[a-f0-9]{16}$/,
+  );
+  const url = (await avatar.getAttribute("src")) ?? "";
+  const response = await page.request.get(gamma.url + url);
+  expect(response.headers()["cache-control"]).toContain("immutable");
+  expect(response.headers()["etag"]).toBe(`"${url.split("?v=")[1]}"`);
+  await person.getByRole("link").first().click();
+  await expect(
+    page.getByRole("heading", { name: "Big Tuna", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page
+    .getByRole("combobox", { name: "Search everywhere" })
+    .fill("jhalpert");
+  await expect(
+    page
+      .getByRole("option", { name: /Jim Halpert/ })
+      .first()
+      .getByRole("presentation"),
+  ).toHaveAttribute("src", url);
+});
+
+test("admin addresses are private and cancelling recovery does not reset anything", async ({
+  page,
+  gamma,
+}) => {
+  await page.clock.install();
+  const admin = adminCredentials(gamma);
+  await login(page, gamma.url, admin.cid, admin.password, "admin");
+  await page.goto(`${gamma.url}/users`);
+  await personWithText(page, "jhalpert").getByRole("link").first().click();
+  const details = articleByHeading(page, "User details");
+  const address = details.getByText("jhalpert@example.org", { exact: true });
+  await expect(address).toHaveCSS("filter", /blur/);
+  await details.getByRole("button", { name: "Show email" }).click();
+  await expect(address).toHaveCSS("filter", "none");
+  await page.clock.fastForward(15_000);
+  await expect(address).toHaveCSS("filter", /blur/);
+  await details.getByRole("button", { name: "Show email" }).click();
+  const resets: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith(".PeopleService/ResetSignIn")) {
+      resets.push(request.url());
+    }
+  });
+  await page
+    .getByRole("button", { name: "Reset sign-in", exact: true })
+    .click();
+  const dialog = page.getByRole("alertdialog", {
+    name: /Reset sign-in for .*Jim/,
+  });
+  await expect(dialog).toContainText("Verify their identity");
+  await expect(dialog).toContainText("15 minutes");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(address).toHaveCSS("filter", /blur/);
+  expect(resets).toHaveLength(0);
+  await details.getByRole("button", { name: "Edit user" }).click();
+  const field = page.getByLabel("Email", { exact: true });
+  await expect(field).toHaveCSS("-webkit-text-security", "disc");
+  await page.getByRole("button", { name: "Show email" }).click();
+  await expect(field).toHaveCSS("-webkit-text-security", "none");
+  await page.getByLabel("Nick", { exact: true }).focus();
+  await expect(field).toHaveCSS("-webkit-text-security", "disc");
+});

@@ -1,3 +1,4 @@
+import { confirmReset } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import {
@@ -38,8 +39,7 @@ for (const official of [false, true]) {
       (await exchangeCode(request, gamma.url, client, initial)).status(),
     ).toBe(200);
     await page.goto(`${gamma.url}/clients/${client.clientUid}`);
-    page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Reset client secret" }).click();
+    await confirmReset(page, "Reset client secret");
     const secret = articleByHeading(page, "Credentials")
       .getByRole("code")
       .first();

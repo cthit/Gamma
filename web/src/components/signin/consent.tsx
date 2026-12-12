@@ -1,4 +1,5 @@
 import { Check, ExternalLink } from "lucide-react";
+import { PrivateEmail } from "@/components/private-email";
 import { StepHeading } from "@/components/signin/parts";
 import { Callout, SignInCard } from "@/components/sign-in-card";
 import { Button } from "@/components/ui/button";
@@ -84,10 +85,7 @@ export function ConsentPage({
           {consent.owner.email ? (
             <p>
               If you have questions about it, email the owner at{" "}
-              <a className="link" href={consent.owner.mailto}>
-                {consent.owner.email}
-              </a>
-              .
+              <PrivateEmail email={consent.owner.email} mailto={consent.owner.mailto} />.
             </p>
           ) : null}
         </Callout>

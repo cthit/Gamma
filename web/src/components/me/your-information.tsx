@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActionButton } from "@/components/action-button";
+import { EmailInput, PrivateEmail } from "@/components/private-email";
 import { Button } from "@/components/ui/button";
 import { BusyScope } from "@/lib/busy-scope";
 import { useSecretMutation } from "@/lib/secret-mutation";
@@ -71,18 +72,18 @@ function Information({ me, onEdit }: { me: GetMeResponse; onEdit: (mode: Mode) =
             <div className="flex flex-col gap-2 rounded-md border border-warning-text/25 bg-warning-soft px-4 py-3 text-warning-text">
               <h3 className="font-semibold">Check your email address</h3>
               <p>
-                An admin recovered your account or changed your email. Make sure the email below is
-                one you can still access. Choose Change email to verify this address or enter a new
-                one if your old student email no longer works.
+                Choose Change email to verify this address or enter a new one. Email recovery stays
+                off until you verify an address and turn it on.
               </p>
-              <p>Email recovery stays off until you verify an address and choose to turn it on.</p>
             </div>
           ) : null}
           <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
             <Fact name="First name">{me.firstName}</Fact>
             <Fact name="Last name">{me.lastName}</Fact>
             <Fact name="Nick">{me.nick}</Fact>
-            <Fact name="Email">{me.email}</Fact>
+            <Fact name="Email">
+              <PrivateEmail email={me.email} />
+            </Fact>
             <Fact name="Acceptance year">{me.acceptanceYear}</Fact>
             <Fact name="Cid">
               <span className="mono">{me.cid}</span>
@@ -325,9 +326,7 @@ function EmailForm({ onClose }: { onClose: () => void }) {
 
   async function save(values: { newEmail: string; currentPassword: string }) {
     await request.mutateAsync(values);
-    toast.success(
-      `We sent a confirmation link to ${values.newEmail}. Your email changes once you open it.`,
-    );
+    toast.success("We sent a confirmation link to your new email. Open it to finish the change.");
   }
 
   return (
@@ -346,7 +345,7 @@ function EmailForm({ onClose }: { onClose: () => void }) {
       onSave={save}
     >
       <Field label="New email" error={errors.newEmail}>
-        {(control) => <Input {...control} name="newEmail" type="email" autoComplete="email" />}
+        {(control) => <EmailInput {...control} name="newEmail" type="email" autoComplete="email" />}
       </Field>
       {hasPassword ? (
         <Field label="Current password" error={errors.currentPassword}>

@@ -1,3 +1,4 @@
+import { confirmReset } from "../../helpers/credentials-dialog";
 import type { Dialog, Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
@@ -54,11 +55,9 @@ test("resetting a user's sign-in with an old sign-in goes to the confirm step wi
     { times: 1 },
   );
   const dialogs = dialogsOf(page);
-  await articleByHeading(page, "How the user signs in")
-    .getByRole("button", { name: "Reset sign-in and generate recovery link" })
-    .click();
+  await confirmReset(page, "Reset sign-in");
   await page.waitForURL((url) => url.pathname === "/login/confirm");
-  expect(dialogs).toEqual(["confirm"]);
+  expect(dialogs).toEqual([]);
 });
 
 test("resetting a user's sign-in with a token that is no longer the session's loads the page again without asking", async ({
@@ -82,17 +81,15 @@ test("resetting a user's sign-in with a token that is no longer the session's lo
     predicate: (frame) => frame === page.mainFrame(),
     timeout: 15000,
   });
-  await articleByHeading(page, "How the user signs in")
-    .getByRole("button", { name: "Reset sign-in and generate recovery link" })
-    .click();
+  await confirmReset(page, "Reset sign-in");
   await reloaded;
   expect(new URL(page.url()).pathname).toBe(path);
   const reset = articleByHeading(page, "How the user signs in").getByRole(
     "button",
-    { name: "Reset sign-in and generate recovery link" },
+    { name: "Reset sign-in" },
   );
   await expect(reset).toBeEnabled();
-  expect(dialogs).toEqual(["confirm"]);
+  expect(dialogs).toEqual([]);
   // Nothing was reset, and the page works: links lead elsewhere.
   await expect(
     articleByHeading(page, "How the user signs in").getByRole("code"),

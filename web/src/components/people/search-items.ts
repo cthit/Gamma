@@ -1,4 +1,5 @@
 import type { SearchGroup } from "@/gen/gamma/web/v1/search_pb";
+import { userAvatarUrl, groupAvatarUrl, groupBannerUrl } from "@/lib/images";
 import { fold, type SearchIndex } from "@/lib/search-index";
 
 export type ItemType = "people" | "groups" | "posts" | "pages" | "admin";
@@ -116,7 +117,7 @@ export function buildItems(index: SearchIndex): SearchItem[] {
       title: name,
       sub: [person.nick, person.cid, ...(now.get(person.id) ?? [])].join(" · "),
       keys: [name, person.firstName, person.lastName, person.nick, person.cid],
-      thumb: { kind: "avatar", src: `/images/user/avatar/${enc(person.id)}` },
+      thumb: { kind: "avatar", src: userAvatarUrl(person.id, person.avatarVersion) },
     });
   }
   for (const superGroup of index.superGroups) {
@@ -141,7 +142,7 @@ export function buildItems(index: SearchIndex): SearchItem[] {
       thumb: latest
         ? {
             kind: "patch",
-            src: `/images/group/avatar/${enc(latest.id)}?v=${enc(latest.avatarVersion)}`,
+            src: groupAvatarUrl(latest.id, latest.avatarVersion),
             old,
           }
         : { kind: "icon", text: "#" },
@@ -161,7 +162,7 @@ export function buildItems(index: SearchIndex): SearchItem[] {
         ],
         thumb: {
           kind: "banner",
-          src: `/images/group/banner/${enc(group.id)}?v=${enc(group.bannerVersion)}`,
+          src: groupBannerUrl(group.id, group.bannerVersion),
           old,
         },
         group: true,

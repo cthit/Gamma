@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { Page } from "@/components/page";
+import { PrivateEmail } from "@/components/private-email";
 import { rawSearch, useSearchParam } from "@/components/signin/search";
 import { loadSecretStep, useSecretStep } from "@/components/security/data";
 import { meQuery } from "@/components/me/queries";
@@ -47,7 +48,11 @@ function ConfirmEmail() {
     return (
       <MessageCard title="Your email has been changed" actions={<GoHome />}>
         <p>
-          Your email is now <strong>{changedTo}</strong>.
+          Your email is now{" "}
+          <strong>
+            <PrivateEmail email={changedTo} />
+          </strong>
+          .
         </p>
       </MessageCard>
     );
@@ -80,7 +85,11 @@ function ConfirmEmail() {
         }
       >
         <p>
-          Your email will be changed to <strong>{change.newEmail}</strong>.
+          Your email will be changed to{" "}
+          <strong>
+            <PrivateEmail email={change.newEmail} />
+          </strong>
+          .
         </p>
       </MessageCard>
     </RpcForm>
