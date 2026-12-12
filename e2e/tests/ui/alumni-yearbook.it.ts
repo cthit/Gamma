@@ -1,3 +1,4 @@
+import { sql } from "../../helpers/sql";
 import type { Page } from "@playwright/test";
 import { login } from "../../helpers/auth";
 import { adminCredentials } from "../../helpers/gamma";
@@ -140,4 +141,45 @@ test("admins can correct alumni links and existing clients can omit the link fie
   });
   expect(await rpcErrorCode(stale)).toBe("aborted");
   expect((await edition(page, url, alumni)).alumniOf?.id).toBe(current);
+});
+
+test("long yearbooks offer distinct, shareable jumps that focus the selected roster", async ({
+  page,
+  gamma,
+  env,
+}) => {
+  await sql(
+    env.postgres,
+    `
+    INSERT INTO g_group(group_id,e_name,pretty_name,super_group_id,created_at,updated_at,version,year_start)
+    SELECT md5('history'||n)::uuid,'history'||n,
+      CASE n WHEN 2009 THEN 'Spring' WHEN 2010 THEN 'Autumn' ELSE 'digIT' END,
+      '${alumni}',now(),now(),1,greatest(n,2010)
+    FROM generate_series(2009,2020) AS n
+  `,
+  );
+  await page.setViewportSize({ width: 320, height: 640 });
+  await login(page, gamma.url, "dschrute", "password1337", "Assistant Manager");
+  await page.goto(gamma.url + "/super-groups/" + current);
+  const picker = page.getByRole("combobox", { name: "Choose a year" });
+  const choices = picker.getByRole("option");
+  await expect(choices).toHaveCount(15);
+  await expect(choices.filter({ hasText: /2010.*Spring/ })).toHaveCount(1);
+  await expect(choices.filter({ hasText: /2010.*Autumn/ })).toHaveCount(1);
+  const [id] = await picker.selectOption({ label: "2013" });
+  const section = page
+    .getByRole("region")
+    .filter({ has: page.getByRole("heading", { name: "2013", exact: true }) });
+  await expect(section).toBeFocused();
+  await expect(section).toBeInViewport();
+  await expect(page).toHaveURL((url) => url.hash.slice(1) === id);
+  await page.reload();
+  await expect(section).toBeInViewport();
+  await picker.selectOption({ label: "2019" });
+  await expect(
+    page.getByRole("heading", { name: "2019", exact: true }),
+  ).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
 });

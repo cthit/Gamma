@@ -116,7 +116,7 @@ function SuperGroupPage() {
 
       {terms.length > 0 ? (
         <div className="flex flex-col">
-          {terms.map(({ group, archive }) => (
+          {terms.map(({ group, archive, label }) => (
             <section
               key={group.id}
               id={`g-${group.id}`}
@@ -137,7 +137,7 @@ function SuperGroupPage() {
                     params={{ id: group.id }}
                     className="hover:text-primary-text hover:underline"
                   >
-                    <GroupName name={period(group)} />
+                    <GroupName name={label} />
                   </Link>
                 </h3>
                 {archive && data.alumni.length > 1 ? (
@@ -192,8 +192,10 @@ function YearNavigation({ terms }: { terms: ReturnType<typeof yearbookTerms> }) 
           value=""
           onChange={(event) => {
             const target = document.getElementById(event.currentTarget.value);
-            target?.focus({ preventScroll: true });
-            target?.scrollIntoView({ block: "start" });
+            if (!target) return;
+            window.location.hash = target.id;
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: "start" });
           }}
         >
           <NativeSelectOption value="" disabled>
@@ -232,18 +234,23 @@ function yearbookTerms(data: GetSuperGroupResponse) {
   if (linked.length) {
     terms.sort((a, b) => (b.group.yearStart ?? 0) - (a.group.yearStart ?? 0));
   }
-  const occurrences = new Map<string, number>();
+  const years = new Set<string>();
+  const repeated = new Set<string>();
   for (const { group } of terms) {
     const year = period(group);
-    occurrences.set(year, (occurrences.get(year) ?? 0) + 1);
+    if (years.has(year)) repeated.add(year);
+    years.add(year);
   }
-  return terms.map(({ group, archive }) => {
-    const year = period(group);
-    const label =
-      occurrences.get(year) === 1
-        ? year
-        : [year, archive?.prettyName ?? group.prettyName].join(" · ");
-    return { group, archive, label };
+  const occurrences = new Map<string, number>();
+  return terms.map((term) => {
+    const year = period(term.group);
+    const name =
+      repeated.has(year) && term.group.prettyName !== year
+        ? [year, term.group.prettyName].join(" · ")
+        : year;
+    const count = (occurrences.get(name) ?? 0) + 1;
+    occurrences.set(name, count);
+    return { ...term, label: count === 1 ? name : `${name} (${count})` };
   });
 }
 
