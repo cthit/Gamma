@@ -138,12 +138,41 @@ export async function startGammaInstance(
   env: GammaEnvironment,
   options: GammaStartOptions = {},
 ): Promise<GammaInstance> {
+  for (let attempt = 1; ; attempt++) {
+    const port = await findFreePort();
+    try {
+      return await startGammaOnPort(env, options, port);
+    } catch (error) {
+      if (attempt >= 3 || !portAlreadyBound(error, port)) throw error;
+      console.warn(
+        "Docker could not bind the selected port. Trying another port.",
+      );
+    }
+  }
+}
+
+function portAlreadyBound(error: unknown, port: number): boolean {
+  if (!(error instanceof Error)) return false;
+  const message = error.message;
+  return (
+    message.includes(":" + String(port)) &&
+    /failed to bind host port|port is already allocated|ports are not available/i.test(
+      message,
+    ) &&
+    /address already in use|port is already allocated/i.test(message)
+  );
+}
+
+async function startGammaOnPort(
+  env: GammaEnvironment,
+  options: GammaStartOptions,
+  hostPort: number,
+): Promise<GammaInstance> {
   const localhostTlsFilesAvailable = await ensureLocalhostTlsFiles();
 
   const instanceId = instanceCounter++;
   console.log(`Starting Gamma instance ${instanceId}...`);
 
-  const hostPort = await findFreePort();
   const browserOrigin = `https://localhost:${hostPort}`;
 
   let adminCid: string | undefined;
@@ -162,6 +191,7 @@ export async function startGammaInstance(
     REDIS_HOST: "redis",
     REDIS_PORT: "6379",
     SERVER_PORT: "8080",
+    JAVA_TOOL_OPTIONS: "-XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1",
     GOTIFY_KEY: "123abc",
     GOTIFY_BASE_URL: "http://gotify:80",
     ADMIN_SETUP: "true",
