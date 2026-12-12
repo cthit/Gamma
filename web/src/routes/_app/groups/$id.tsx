@@ -1,3 +1,4 @@
+import { GroupName } from "@/components/groups/group-name";
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
@@ -86,7 +87,7 @@ function GroupPage() {
     <Page
       width="narrow"
       back={{ to: "/groups", label: "Groups" }}
-      title={group.prettyName}
+      title={<GroupName name={group.prettyName} />}
       titleId="group-name"
       leading={<GroupAvatar groupId={group.id} avatarVersion={group.avatarVersion} size={56} />}
       description={
@@ -96,7 +97,7 @@ function GroupPage() {
           hash={`g-${group.id}`}
           className="font-medium hover:text-primary-text hover:underline"
         >
-          {superGroup.prettyName}
+          <GroupName name={superGroup.prettyName} />
         </Link>
       }
     >
@@ -322,10 +323,12 @@ function GroupDetails({
               <Copyable value={group.id} label="group id" />
             </KeyValueRow>
             <KeyValueRow name="Name">{admin?.name}</KeyValueRow>
-            <KeyValueRow name="Pretty name">{group.prettyName}</KeyValueRow>
+            <KeyValueRow name="Pretty name">
+              <GroupName name={group.prettyName} />
+            </KeyValueRow>
             <KeyValueRow name="Super group">
               <Link to="/super-groups/$id" params={{ id: superGroup.id }} className="link">
-                {superGroup.prettyName}
+                <GroupName name={superGroup.prettyName} />
               </Link>
             </KeyValueRow>
           </KeyValue>

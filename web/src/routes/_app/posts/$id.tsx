@@ -1,3 +1,5 @@
+import { GroupName } from "@/components/groups/group-name";
+import { fadedImage, GroupAvatar } from "@/components/groups/yearbook";
 import { ConfirmButton } from "@/components/confirm-button";
 import { PersonAvatar } from "@/components/directory-images";
 import { Code } from "@connectrpc/connect";
@@ -19,11 +21,9 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { PostService, type GetPostResponse } from "@/gen/gamma/web/v1/people_pb";
 import { failuresShownInPlaceButStale } from "@/lib/failures";
 import { FieldError } from "@/lib/forms";
-import { groupAvatarUrl } from "@/lib/images";
 import { errorMessage, fieldErrors, hasCode } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 import { useSession } from "@/lib/session";
-import { cn } from "@/lib/utils";
 import { RouteError } from "@/components/route-error";
 
 export const Route = createFileRoute("/_app/posts/$id")({
@@ -192,30 +192,27 @@ function Holders({ post }: { post: GetPostResponse }) {
       {post.holders.map((row) => (
         <li
           key={row.superGroupId}
-          className="grid grid-cols-1 items-center gap-3 px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:gap-5"
+          className="grid grid-cols-1 items-center gap-2 px-3 py-3 sm:px-4 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:gap-5"
         >
           <Link
             to="/super-groups/$id"
             params={{ id: row.superGroupId }}
             className="flex min-w-0 items-center gap-3 text-heading break-words hover:text-primary-text hover:underline"
           >
-            <img
-              src={groupAvatarUrl(row.latestGroupId, row.latestGroupAvatarVersion)}
-              alt=""
-              width={40}
-              height={40}
-              className={cn(
-                "size-10 shrink-0 rounded-full border bg-muted object-cover",
-                row.alumni && "grayscale-85 sepia-30",
-              )}
+            <GroupAvatar
+              groupId={row.latestGroupId}
+              avatarVersion={row.latestGroupAvatarVersion}
+              size={40}
+              lazy
+              className={row.alumni ? fadedImage : ""}
             />
-            <span>{row.superGroupName}</span>
+            <GroupName name={row.superGroupName} />
           </Link>
-          <ul className="flex flex-wrap gap-x-6 gap-y-3">
+          <ul className="flex flex-wrap gap-x-4 gap-y-2">
             {row.holders.map((holder) => (
               <li
                 key={`${holder.groupId}-${holder.userId}`}
-                className="grid grid-cols-[2.5rem_auto] grid-rows-2 items-center gap-x-3"
+                className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-2 wrap-break-word"
               >
                 <PersonAvatar
                   id={holder.userId}
@@ -228,7 +225,7 @@ function Holders({ post }: { post: GetPostResponse }) {
                 <Link
                   to="/users/$id"
                   params={{ id: holder.userId }}
-                  className="inline-flex min-h-6 items-center justify-self-start font-semibold hover:text-primary-text hover:underline"
+                  className="inline-flex max-w-full min-h-6 items-center justify-self-start font-semibold hover:text-primary-text hover:underline"
                 >
                   {holder.nick}
                 </Link>
@@ -236,9 +233,9 @@ function Holders({ post }: { post: GetPostResponse }) {
                   to="/super-groups/$id"
                   params={{ id: row.superGroupId }}
                   hash={`g-${holder.groupId}`}
-                  className="inline-flex min-h-6 items-center justify-self-start text-meta text-muted-foreground tabular-nums hover:text-foreground hover:underline"
+                  className="inline-flex max-w-full min-h-6 items-center justify-self-start text-meta text-muted-foreground tabular-nums hover:text-foreground hover:underline"
                 >
-                  {holder.groupLabel}
+                  <GroupName name={holder.groupLabel} />
                 </Link>
               </li>
             ))}

@@ -312,11 +312,11 @@
 
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  --spacing-header: 4.25rem;
-  --spacing-nav: 16rem;
+  --spacing-header: 3.75rem;
+  --spacing-nav: 14.5rem;
   /* The two widths of a page: lists and tables use the content width, forms and details narrow. */
-  --container-content: 76rem;
-  --container-narrow: 56rem;
+  --container-content: 88rem;
+  --container-narrow: 64rem;
   --container-card: 44rem;
 }
 

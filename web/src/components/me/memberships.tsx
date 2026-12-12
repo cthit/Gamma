@@ -1,3 +1,5 @@
+import { GroupName } from "@/components/groups/group-name";
+import { useDirectoryList } from "@/components/use-directory-list";
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, linkOptions } from "@tanstack/react-router";
@@ -22,8 +24,10 @@ import { cn } from "@/lib/utils";
 
 /** Every group you have been in, newest first, with your own name for each post. */
 export function Memberships({ me }: { me: GetMeResponse }) {
+  const list = useDirectoryList(me.memberships.length, "posts");
   return (
     <SettingsSection
+      aside={list.toggle}
       title="Your groups"
       titleId="me-groups"
       description={
@@ -39,11 +43,12 @@ export function Memberships({ me }: { me: GetMeResponse }) {
           <p>You&apos;re not in a group yet.</p>
         </EmptyState>
       ) : (
-        <ol aria-labelledby="me-groups" className="divide-y">
-          {me.memberships.map((membership) => (
+        <ol id={list.id} aria-labelledby="me-groups" className="divide-y">
+          {me.memberships.map((membership, index) => (
             <Membership
               key={`${membership.groupId}/${membership.postId}`}
               membership={membership}
+              hidden={index >= list.visible}
             />
           ))}
         </ol>
@@ -52,31 +57,31 @@ export function Memberships({ me }: { me: GetMeResponse }) {
   );
 }
 
-function Membership({ membership }: { membership: MyMembership }) {
+function Membership({ membership, hidden }: { membership: MyMembership; hidden: boolean }) {
   const group = linkOptions({
     to: "/super-groups/$id",
     params: { id: membership.superGroupId },
     hash: `g-${membership.groupId}`,
   });
   return (
-    <li className="flex items-center gap-4 px-5 py-3 sm:px-6">
+    <li hidden={hidden} className="flex min-w-0 items-center gap-3 px-3 py-2 sm:px-4">
       <Link {...group} tabIndex={-1} aria-hidden className="flex-none">
         <GroupCover
           id={membership.groupId}
           version={membership.bannerVersion}
           lazy
           className={cn(
-            "aspect-[3/2] w-18 rounded-md border",
+            "aspect-[3/2] w-14 sm:w-16 rounded-md border",
             membership.alumni && "grayscale-[0.85] sepia-[0.3] contrast-[0.95]",
           )}
         />
       </Link>
-      <div className="grid min-w-0 flex-1 gap-0.5">
+      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
         <Link
           {...group}
-          className="justify-self-start font-semibold break-words hover:text-primary-text hover:underline"
+          className="min-h-6 max-w-full justify-self-start font-semibold wrap-break-word hover:text-primary-text hover:underline"
         >
-          {membership.groupName}
+          <GroupName name={membership.groupName} />
         </Link>
         <OwnPostName membership={membership} />
       </div>
@@ -151,7 +156,7 @@ function OwnPostName({ membership }: { membership: MyMembership }) {
       >
         {membership.postName}
       </Link>
-      <span className="relative -ml-2 flex max-w-72 min-w-0 flex-[1_1_12rem]">
+      <span className="relative -ml-2 flex max-w-72 min-w-0 flex-[1_1_8rem]">
         <Pencil
           aria-hidden
           className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-muted-foreground group-focus-within:hidden"

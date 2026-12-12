@@ -69,7 +69,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <main
               id="main"
               tabIndex={-1}
-              className="mx-auto flex w-full min-w-0 max-w-content flex-col gap-6 px-4 pt-5 pb-12 outline-none sm:px-6 sm:pt-7 lg:px-8 lg:pt-8 xl:px-10"
+              className="mx-auto flex w-full min-w-0 max-w-content flex-col gap-6 px-3 pt-4 pb-8 outline-none sm:px-5 sm:pt-5 lg:px-6 lg:pt-6"
             >
               {children}
             </main>
@@ -150,7 +150,7 @@ function Navigation({
   const { user } = useSession();
   const adminHeadingId = useId();
   return (
-    <nav id={id} aria-label="Main" className="flex min-h-full flex-col gap-5 px-3 py-4 lg:py-5">
+    <nav id={id} aria-label="Main" className="flex min-h-full flex-col gap-4 px-2.5 py-3 lg:py-4">
       <ul className="flex flex-col gap-0.5">
         {directoryLinks.map((item) => (
           <NavLink key={item.to} item={item} onNavigate={onNavigate} />
@@ -268,7 +268,7 @@ function ActionRequired() {
           : "border-warning-text/20 bg-warning-soft text-warning-text",
       )}
     >
-      <div className="mx-auto flex max-w-content items-start gap-2.5 px-4 py-2.5 text-meta sm:items-center sm:px-6 lg:px-8 xl:px-10">
+      <div className="mx-auto flex max-w-content items-start gap-2.5 px-3 py-2 text-meta sm:items-center sm:px-5 lg:px-6">
         <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 sm:mt-0" />
         <div className="flex min-w-0 grow flex-col items-start gap-x-4 gap-y-1 sm:flex-row sm:items-center">
           <div className="flex grow flex-wrap items-baseline gap-x-2">

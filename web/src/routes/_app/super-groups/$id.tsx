@@ -1,3 +1,4 @@
+import { GroupName } from "@/components/groups/group-name";
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
@@ -61,7 +62,7 @@ function SuperGroupPage() {
     <Page
       width="narrow"
       back={{ to: "/groups", label: "Groups", search: { ...filters } }}
-      title={superGroup.prettyName}
+      title={<GroupName name={superGroup.prettyName} />}
       titleId="sg-name"
       description={
         superGroup.enDescription ? (
@@ -92,7 +93,7 @@ function SuperGroupPage() {
                     href={`#g-${group.id}`}
                     className="inline-flex h-10 items-center rounded-md px-3 text-sm font-medium text-muted-foreground tabular-nums transition-colors duration-150 hover:bg-card hover:text-foreground sm:h-8"
                   >
-                    {period(group)}
+                    <GroupName name={period(group)} />
                   </a>
                 </li>
               ))}
@@ -108,7 +109,7 @@ function SuperGroupPage() {
               key={group.id}
               id={`g-${group.id}`}
               aria-label={group.prettyName}
-              className="flex scroll-mt-[calc(var(--spacing-header)+4.5rem)] flex-col gap-4 py-8 not-first:border-t first:pt-2"
+              className="flex scroll-mt-[calc(var(--spacing-header)+4.5rem)] flex-col gap-3 py-5 not-first:border-t first:pt-0"
             >
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <GroupAvatar
@@ -117,13 +118,13 @@ function SuperGroupPage() {
                   size={40}
                   lazy
                 />
-                <h3 className="min-w-0 flex-1 text-heading break-words tabular-nums">
+                <h3 className="min-w-0 flex-1 text-heading wrap-break-word tabular-nums">
                   <Link
                     to="/groups/$id"
                     params={{ id: group.id }}
                     className="hover:text-primary-text hover:underline"
                   >
-                    {period(group)}
+                    <GroupName name={period(group)} />
                   </Link>
                 </h3>
                 <MemberCount group={group} />

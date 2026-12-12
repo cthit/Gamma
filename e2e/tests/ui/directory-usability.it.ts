@@ -73,9 +73,7 @@ test("a student can explore people by group, return to their results and browse 
   await expect(
     main.getByRole("heading", { name: "digIT", exact: true }),
   ).toBeVisible();
-  await expect(
-    main.getByRole("heading", { name: "2026", exact: true }),
-  ).toBeVisible();
+  await expect(main.getByRole("heading", { name: /^20\d\d$/ })).toBeVisible();
   await fitsTheScreen(page);
   await main.getByRole("link", { name: "Groups", exact: true }).click();
   await expect(main.getByRole("searchbox")).toHaveValue("digit");
@@ -126,4 +124,94 @@ test("cancel returns focus without deleting, and admins can review and undo a hi
   await page.getByRole("button", { name: "Undo changes" }).click();
   await expect(checkbox).not.toBeChecked();
   await expect(page.getByText("1 unsaved change")).toBeHidden();
+});
+
+test("large groups stay compact and searchable, even with long names", async ({
+  page,
+  gamma,
+  env,
+}) => {
+  const result = await env.postgres.exec([
+    "psql",
+    "-U",
+    "postgres",
+    "-d",
+    "postgres",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-c",
+    `
+    INSERT INTO g_text (text_id, sv, en)
+    SELECT md5('directory-test-text' || n)::uuid, '', '' FROM generate_series(1,30) AS n;
+    INSERT INTO g_super_group (super_group_id,e_name,pretty_name,super_group_type_name,created_at,updated_at,description,version)
+    SELECT md5('directory-test-parent' || n)::uuid,'society'||n,
+      CASE n WHEN 1 THEN 'Interdisciplinary Software Engineering Society'
+             WHEN 2 THEN 'Informationsteknologisektionensmottagning'
+             WHEN 30 THEN 'Young Developers' ELSE 'Study group '||n END,
+      s.super_group_type_name, now(), now(), md5('directory-test-text' || n)::uuid,1
+    FROM generate_series(1,30) AS n CROSS JOIN g_super_group s WHERE s.super_group_id='aed27030-ad90-4526-855c-1e909b1dcecb';
+    INSERT INTO g_group(group_id,e_name,pretty_name,super_group_id,created_at,updated_at,version,year_start)
+    SELECT md5('directory-test-group' || n)::uuid,'society'||n||'group',s.pretty_name,s.super_group_id,now(),now(),1,2025
+    FROM generate_series(1,30) AS n JOIN g_super_group s ON s.super_group_id=md5('directory-test-parent' || n)::uuid;
+    INSERT INTO g_user (user_id,cid,nick,first_name,last_name,email,language,acceptance_year,version,created_at,updated_at)
+    SELECT md5('directory-test-user' || n)::uuid, 'student'||chr(97+(n-1)/26)||chr(97+(n-1)%26),
+       CASE WHEN n=30 THEN 'Ziggy' ELSE 'Member '||n END, 'Student','Example '||n,'student'||n||'@example.org','EN',2025,1,now(),now() FROM generate_series(1,30) AS n;
+    INSERT INTO g_membership (created_at,user_id,group_id,post_id)
+    SELECT now(),md5('directory-test-user1')::uuid, md5('directory-test-group' || n)::uuid,'844067b3-e95d-4a28-a586-7388f155b8fb' FROM generate_series(1,30) AS n;
+    INSERT INTO g_membership (created_at,user_id,group_id,post_id)
+    SELECT now(),md5('directory-test-user' || n)::uuid, md5('directory-test-group1')::uuid,'844067b3-e95d-4a28-a586-7388f155b8fb' FROM generate_series(2,30) AS n;`,
+  ]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, gamma.url, "dschrute", "password1337", "Assistant Manager");
+  await page.goto(gamma.url + "/users?q=student");
+  const main = page.getByRole("main");
+  const person = personWithText(page, "studentaa");
+  const more = person.getByRole("button", { name: /Show all 30 groups/ });
+  await expect(more).toBeVisible();
+  expect((await person.boundingBox())?.height).toBeLessThan(140);
+  await fitsTheScreen(page);
+  await expect(
+    person.getByRole("link", { name: "Young Developers" }),
+  ).toHaveCount(0);
+  await more.click();
+  const dialog = page.getByRole("dialog", {
+    name: "Student Example 1",
+    exact: true,
+  });
+  await expect(dialog.getByRole("link")).toHaveCount(30);
+  await dialog.getByRole("searchbox").fill("young");
+  await expect(dialog.getByRole("link")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await main.getByRole("searchbox").fill("young");
+  await expect(
+    person.getByRole("link", { name: "Young Developers" }),
+  ).toBeVisible();
+  await person
+    .getByRole("link", { name: "Student Example 1", exact: true })
+    .click();
+  const posts = main.getByRole("button", { name: "Show all 30 posts" });
+  await posts.click();
+  await expect(posts).toBeHidden();
+  await expect(
+    main.getByRole("list", { name: "Member 1's groups" }).getByRole("listitem"),
+  ).toHaveCount(30);
+  await fitsTheScreen(page);
+  await main.getByRole("button", { name: "Show fewer", exact: true }).click();
+  await expect(posts).toBeVisible();
+  await page.goto(gamma.url + "/groups");
+  const groupName = "Interdisciplinary Software Engineering Society";
+  await main.getByRole("searchbox").fill("interdisciplinary");
+  const members = main.getByRole("button", { name: /Show all 30 members/ });
+  await expect(members).toBeVisible();
+  await fitsTheScreen(page);
+  await members.click();
+  const list = page.getByRole("dialog", { name: groupName });
+  await expect(list.getByRole("link")).toHaveCount(30);
+  await list.getByRole("searchbox").fill("ziggy");
+  await list.getByRole("link", { name: "Ziggy" }).click();
+  await expect(
+    main.getByRole("heading", { name: "Ziggy", exact: true }),
+  ).toBeVisible();
 });

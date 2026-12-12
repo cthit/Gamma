@@ -36,7 +36,7 @@ export function Page({
   return (
     <div
       className={cn(
-        "flex w-full min-w-0 flex-col gap-5 sm:gap-6",
+        "flex w-full min-w-0 flex-col gap-4 sm:gap-5",
         width === "narrow" && "max-w-narrow",
         className,
       )}
@@ -98,12 +98,12 @@ export function PageHeader({
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 items-center gap-4">
           {leading}
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <h2 id={titleId} className="text-title wrap-anywhere">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2 id={titleId} className="text-title wrap-break-word">
               {title}
             </h2>
             {description ? (
-              <div className="max-w-prose text-sm leading-6 text-muted-foreground">
+              <div className="min-w-0 max-w-prose text-sm leading-5 wrap-break-word text-muted-foreground">
                 {description}
               </div>
             ) : null}

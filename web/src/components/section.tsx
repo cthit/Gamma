@@ -24,7 +24,7 @@ export function Section({
 }) {
   const Heading = level === 2 ? "h2" : "h3";
   return (
-    <section aria-labelledby={titleId} className={cn("flex flex-col gap-3", className)}>
+    <section aria-labelledby={titleId} className={cn("flex flex-col gap-2", className)}>
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-col gap-0.5">
           <Heading id={titleId} className="text-heading">
@@ -65,7 +65,7 @@ export function SettingsSection({
     <article
       aria-labelledby={titleId}
       className={cn(
-        "grid gap-3 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:gap-7 xl:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]",
+        "grid gap-3 md:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] md:gap-5 xl:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]",
         className,
       )}
     >
@@ -93,7 +93,7 @@ export function SettingsSection({
 /** Sections of a settings page, separated by rules on wide screens. */
 export function SettingsSections({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-8 md:gap-0 md:divide-y md:[&>*]:py-8 md:[&>*:first-child]:pt-0 md:[&>*:last-child]:pb-0">
+    <div className="flex flex-col gap-5 md:gap-0 md:divide-y md:[&>*]:py-5 md:[&>*:first-child]:pt-0 md:[&>*:last-child]:pb-0">
       {children}
     </div>
   );

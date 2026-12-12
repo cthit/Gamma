@@ -1,3 +1,4 @@
+import { DirectoryPreview } from "@/components/directory-preview";
 import { peopleFilters, type PeopleFilters } from "@/lib/directory";
 import { PersonAvatar } from "@/components/directory-images";
 import { useSuspenseQuery } from "@connectrpc/connect-query";
@@ -154,7 +155,7 @@ function People() {
     >
       <ul
         aria-label="People"
-        className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3"
+        className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-2"
       >
         {shown.map((person) => (
           <PersonRow key={person.id} person={person} filters={filters} />
@@ -187,41 +188,34 @@ function People() {
 
 function PersonRow({ person, filters }: { person: ListedPerson; filters: PeopleFilters }) {
   return (
-    <li className="group relative flex min-w-0 items-center gap-3.5 rounded-lg border bg-card p-3 shadow-card transition-[border-color,box-shadow] duration-150 focus-within:border-primary hover:border-primary/40 hover:shadow-raised sm:p-4">
+    <li className="group relative flex min-w-0 items-center gap-3 rounded-lg border bg-card px-3 py-2.5 shadow-card transition-[border-color,box-shadow] duration-150 focus-within:border-primary hover:border-primary/40 hover:shadow-raised">
       <PersonAvatar
         id={person.id}
         version={person.avatarVersion}
         name={[person.firstName, person.lastName].join(" ")}
-        size={48}
+        size={40}
         lazy
       />
-      <div className="grid min-w-0 flex-1 gap-0.5">
+      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
         <Link
           to="/users/$id"
           params={{ id: person.id }}
           state={{ peopleFilters: filters }}
-          className="wrap-anywhere rounded-xs font-semibold group-hover:text-primary-text after:absolute after:inset-0 after:rounded-lg after:content-['']"
+          className="rounded-xs text-[0.9375rem] leading-5 font-semibold wrap-break-word group-hover:text-primary-text after:absolute after:inset-0 after:rounded-lg after:content-['']"
         >
           {person.firstName} {person.lastName}
         </Link>
-        <span className="flex flex-wrap items-baseline gap-x-2 text-meta wrap-anywhere text-muted-foreground">
-          <span>{person.nick}</span>
+        <span className="flex flex-wrap items-baseline gap-x-2 text-meta wrap-break-word text-muted-foreground">
+          <span className="min-w-0">{person.nick}</span>
           <span className="mono">{person.cid}</span>
         </span>
-        {person.currentSuperGroups.length > 0 ? (
-          <span className="pointer-events-none relative z-10 mt-1 flex flex-wrap gap-1 text-xs font-medium">
-            {person.currentSuperGroups.map((superGroup) => (
-              <Link
-                key={superGroup.id}
-                to="/super-groups/$id"
-                params={{ id: superGroup.id }}
-                className="pointer-events-auto inline-flex min-h-6 items-center rounded-md bg-primary-soft px-2 wrap-anywhere text-primary-text hover:underline"
-              >
-                {superGroup.name}
-              </Link>
-            ))}
-          </span>
-        ) : null}
+        <DirectoryPreview
+          kind="groups"
+          owner={[person.firstName, person.lastName].join(" ")}
+          entries={person.currentSuperGroups}
+          query={filters.q ?? ""}
+          selected={filters.group}
+        />
       </div>
     </li>
   );

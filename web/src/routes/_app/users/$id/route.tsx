@@ -1,3 +1,5 @@
+import { GroupName } from "@/components/groups/group-name";
+import { useDirectoryList } from "@/components/use-directory-list";
 import { PersonAvatar, GroupCover } from "@/components/directory-images";
 import { Code } from "@connectrpc/connect";
 import { useSuspenseQuery } from "@connectrpc/connect-query";
@@ -90,75 +92,85 @@ function Person() {
         <Outlet />
       )}
 
-      <Section title="Groups" titleId="person-groups" level={3}>
-        <Memberships person={person} />
-      </Section>
+      <Memberships person={person} />
       <Mates person={person} />
     </Page>
   );
 }
 
 function Memberships({ person }: { person: GetPersonResponse }) {
-  if (person.memberships.length === 0) {
-    return <p className="text-muted-foreground">{person.nick} hasn't been in a group yet.</p>;
-  }
+  const list = useDirectoryList(person.memberships.length, "posts");
   return (
-    <ol aria-label={`${person.nick}'s groups`} className="grid gap-3 sm:grid-cols-2">
-      {person.memberships.map((membership) => {
-        const group = groupLink(membership.superGroupId, membership.groupId);
-        return (
-          <li
-            key={`${membership.groupId}-${membership.postId}`}
-            className="flex min-w-0 items-center gap-3 rounded-lg border bg-card p-3 shadow-card sm:gap-4"
-          >
-            <Link {...group} tabIndex={-1} aria-hidden className="shrink-0">
-              <GroupCover
-                id={membership.groupId}
-                version={membership.groupBannerVersion}
-                lazy
-                className={cn(
-                  "aspect-[3/2] w-24 rounded-md border",
-                  membership.alumni && "grayscale-85 sepia-30 contrast-95",
-                )}
-              />
-            </Link>
-            <div className="grid min-w-0 flex-1 gap-0.5">
-              <Link
-                {...group}
-                className="justify-self-start text-heading break-words hover:text-primary-text hover:underline"
+    <Section title="Groups" titleId="person-groups" level={3} actions={list.toggle}>
+      {person.memberships.length === 0 ? (
+        <p className="text-muted-foreground">{person.nick} hasn't been in a group yet.</p>
+      ) : (
+        <ol
+          id={list.id}
+          aria-label={`${person.nick}'s groups`}
+          className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-2"
+        >
+          {person.memberships.slice(0, list.visible).map((membership) => {
+            const group = groupLink(membership.superGroupId, membership.groupId);
+            return (
+              <li
+                key={`${membership.groupId}-${membership.postId}`}
+                className="flex min-w-0 items-center gap-3 rounded-lg border bg-card p-2.5 shadow-card"
               >
-                {membership.groupName}
-              </Link>
-              <span className="text-meta">
-                <Link
-                  to="/posts/$id"
-                  params={{ id: membership.postId }}
-                  className="font-medium text-primary-text hover:underline"
-                >
-                  {membership.postName}
+                <Link {...group} tabIndex={-1} aria-hidden className="shrink-0">
+                  <GroupCover
+                    id={membership.groupId}
+                    version={membership.groupBannerVersion}
+                    lazy
+                    className={cn(
+                      "aspect-[3/2] w-16 rounded-md border",
+                      membership.alumni && "grayscale-85 sepia-30 contrast-95",
+                    )}
+                  />
                 </Link>
-                {membership.unofficialPostName ? (
-                  <span className="ml-1.5 [overflow-wrap:anywhere] text-muted-foreground">
-                    {membership.unofficialPostName}
+                <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
+                  <Link
+                    {...group}
+                    className="max-w-full min-h-6 justify-self-start font-semibold leading-6 wrap-break-word text-balance hover:text-primary-text hover:underline"
+                  >
+                    <GroupName name={membership.groupName} />
+                  </Link>
+                  <span className="text-meta wrap-break-word">
+                    <Link
+                      to="/posts/$id"
+                      params={{ id: membership.postId }}
+                      className="inline-flex min-h-6 items-center font-medium text-primary-text hover:underline"
+                    >
+                      {membership.postName}
+                    </Link>
+                    {membership.unofficialPostName ? (
+                      <span className="ml-1.5 [overflow-wrap:anywhere] text-muted-foreground">
+                        {membership.unofficialPostName}
+                      </span>
+                    ) : null}
                   </span>
-                ) : null}
-              </span>
-            </div>
-          </li>
-        );
-      })}
-    </ol>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </Section>
   );
 }
 
 function Mates({ person }: { person: GetPersonResponse }) {
+  const list = useDirectoryList(person.mates.length, "people");
   if (person.mates.length === 0) {
     return null;
   }
   return (
-    <Section title="In groups with" titleId="mates-title" level={3}>
-      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {person.mates.map((mate) => (
+    <Section title="In groups with" titleId="mates-title" level={3} actions={list.toggle}>
+      <ul
+        id={list.id}
+        className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-2"
+      >
+        {person.mates.slice(0, list.visible).map((mate) => (
           <li
             key={mate.userId}
             className="group relative flex min-w-0 items-center gap-3 rounded-lg border bg-card px-3 py-2.5 shadow-card transition-colors hover:border-primary/40"
@@ -170,24 +182,24 @@ function Mates({ person }: { person: GetPersonResponse }) {
               size={40}
               lazy
             />
-            <span className="grid min-w-0">
+            <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
               <Link
                 to="/users/$id"
                 params={{ id: mate.userId }}
-                className="inline-flex min-h-6 items-center justify-self-start font-semibold wrap-anywhere group-hover:text-primary-text after:absolute after:inset-0 after:rounded-lg after:content-['']"
+                className="max-w-full min-h-6 justify-self-start font-semibold leading-6 wrap-break-word group-hover:text-primary-text after:absolute after:inset-0 after:rounded-lg after:content-['']"
               >
                 {mate.nick}
               </Link>
               {mate.firstName || mate.lastName ? (
-                <span className="text-meta wrap-anywhere text-muted-foreground">
+                <span className="text-meta wrap-break-word text-muted-foreground">
                   {mate.firstName} {mate.lastName}
                 </span>
               ) : null}
               <Link
                 {...groupLink(mate.superGroupId, mate.groupId)}
-                className="relative inline-flex min-h-6 items-center justify-self-start text-meta font-medium wrap-anywhere text-primary-text hover:underline"
+                className="relative min-h-6 max-w-full justify-self-start text-meta font-medium wrap-break-word text-primary-text hover:underline"
               >
-                {mate.groupName}
+                <GroupName name={mate.groupName} />
               </Link>
             </span>
           </li>
