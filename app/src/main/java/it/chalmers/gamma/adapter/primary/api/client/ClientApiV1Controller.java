@@ -3,10 +3,10 @@ package it.chalmers.gamma.adapter.primary.api.client;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.client.ClientApprovalFacade;
 import it.chalmers.gamma.app.client.ClientAuthorityFacade;
+import it.chalmers.gamma.app.directory.GroupCatalog;
 import it.chalmers.gamma.app.directory.GroupSummary;
 import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
-import it.chalmers.gamma.app.group.GroupFacade;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.UserFacade;
@@ -28,19 +28,19 @@ public class ClientApiV1Controller {
 
   private final UserFacade userFacade;
   private final ClientApprovalFacade approvals;
-  private final GroupFacade groupFacade;
+  private final GroupCatalog catalog;
   private final SuperGroupFacade superGroupFacade;
   private final ClientAuthorityFacade clientAuthorityFacade;
 
   public ClientApiV1Controller(
       UserFacade userFacade,
       ClientApprovalFacade approvals,
-      GroupFacade groupFacade,
+      GroupCatalog catalog,
       SuperGroupFacade superGroupFacade,
       ClientAuthorityFacade clientAuthorityFacade) {
     this.userFacade = userFacade;
     this.approvals = approvals;
-    this.groupFacade = groupFacade;
+    this.catalog = catalog;
     this.superGroupFacade = superGroupFacade;
     this.clientAuthorityFacade = clientAuthorityFacade;
   }
@@ -125,7 +125,7 @@ public class ClientApiV1Controller {
 
   @GetMapping("/groups")
   List<ClientV1Group> getGroups() {
-    return this.groupFacade.getAll().stream().map(ClientV1Group::new).toList();
+    return catalog.groups().stream().map(ClientV1Group::new).toList();
   }
 
   @GetMapping("/superGroups")

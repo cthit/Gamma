@@ -5,7 +5,6 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
-import it.chalmers.gamma.app.directory.GroupSummary;
 import it.chalmers.gamma.app.group.domain.*;
 import it.chalmers.gamma.app.post.domain.PostId;
 import it.chalmers.gamma.app.post.domain.PostRepository;
@@ -14,12 +13,8 @@ import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.user.domain.Name;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
-import java.time.Year;
-import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -183,61 +178,6 @@ public class GroupFacade {
       throw new GroupNotFoundRuntimeException();
     }
   }
-
-  public boolean groupWithNameAlreadyExists(UUID id, String name) {
-    accessGuard.require(isSignedIn());
-
-    Optional<Group> maybeGroup = this.groupRepository.get(new Name(name));
-
-    return maybeGroup.filter(group -> !group.id().value().equals(id)).isPresent();
-  }
-
-  public List<GroupSummary> getAll() {
-    accessGuard.requireEither(isSignedIn(), isClientApi());
-
-    return this.groupRepository.getAll().stream().map(GroupSummary::new).toList();
-  }
-
-  public Optional<GroupSummary> get(UUID id) {
-    accessGuard.requireEither(isSignedIn());
-
-    return this.groupRepository.get(new GroupId(id)).map(GroupSummary::new);
-  }
-
-  /**
-   * What a new group in the super group probably looks like: named like its newest group, with the
-   * same kind of years, for this year, or for next year when the super group already has this
-   * year's group. Empty when the super group has no groups yet.
-   */
-  public Optional<NewGroupSuggestion> suggestNext(UUID superGroupId) {
-    accessGuard.require(isAdmin());
-
-    List<Group> groups = this.groupRepository.getAllBySuperGroup(new SuperGroupId(superGroupId));
-    List<GroupYears> taken = groups.stream().flatMap(group -> group.years().stream()).toList();
-    int thisYear = Year.now(SWEDEN).getValue();
-    return groups.stream()
-        .max(
-            Comparator.comparingInt((Group group) ->
-                    GroupYears.yearOf(
-                        group.years().map(GroupYears::start).orElse(null), group.createdAt()))
-                .thenComparing(Group::createdAt))
-        .map(latest -> {
-          Optional<GroupYears> next =
-              latest.years().map(like -> GroupYears.suggestedYears(like, taken, thisYear));
-          return new NewGroupSuggestion(
-              next.map(years ->
-                      GroupYears.nextName(latest.name().value(), latest.years().get(), years))
-                  .orElse(null),
-              latest.prettyName().value(),
-              next.map(GroupYears::start).orElse(null),
-              next.map(GroupYears::end).orElse(null));
-        });
-  }
-
-  private static final ZoneId SWEDEN = ZoneId.of("Europe/Stockholm");
-
-  public record NewGroupSuggestion(
-      String name, String prettyName, Integer yearStart, Integer yearEnd) {}
 
   public record NewGroup(
       String name, String prettyName, Integer yearStart, Integer yearEnd, UUID superGroup) {}

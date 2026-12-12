@@ -6,6 +6,7 @@ import it.chalmers.gamma.adapter.secondary.jdbc.accountscaffold.JdbcAccountScaff
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.ApiKeyRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.settings.ApiKeySettingsRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryQueries;
+import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcGroupQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcInfoQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.group.*;
 import it.chalmers.gamma.adapter.secondary.jdbc.outbox.NotificationOutbox;
@@ -329,6 +330,24 @@ class JdbcRepositoriesTest {
     assertEquals(
         List.of("cover.jpg", "new.jpg", "old.jpg"),
         db.queryForList("SELECT image_uri FROM g_image_removal ORDER BY image_uri", String.class));
+  }
+
+  @Test
+  void groupCatalogProjectsHeadersAndTermsWithoutRepeatingAssignments() {
+    var catalog = new JdbcGroupQueries(db);
+    assertTrue(catalog.exists(group.id()));
+    assertFalse(catalog.exists(GroupId.generate()));
+    assertEquals(group.id(), catalog.named(group.name()).orElseThrow());
+    assertTrue(catalog.named(new Name("missing")).isEmpty());
+    assertEquals(
+        List.of(
+            new JdbcDirectoryQueries(db).group(group.id().value(), false).orElseThrow().group()),
+        catalog.groups());
+    var terms = catalog.terms(group.superGroup().id());
+    assertEquals(1, terms.size());
+    assertEquals(group.prettyName().value(), terms.getFirst().prettyName());
+    assertEquals(group.years(), terms.getFirst().years());
+    assertTrue(catalog.terms(SuperGroupId.generate()).isEmpty());
   }
 
   @Test

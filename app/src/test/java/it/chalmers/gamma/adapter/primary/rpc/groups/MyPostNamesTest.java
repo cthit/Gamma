@@ -284,7 +284,7 @@ class MyPostNamesTest {
   }
 
   private static GroupsRpc rpc(GroupFacade groups) {
-    return new GroupsRpc(null, groups, null, null, null, DataSize.ofMegabytes(2));
+    return new GroupsRpc(null, groups, null, null, null, null, DataSize.ofMegabytes(2));
   }
 
   private static RpcException fails(RpcCode code, Executable call) {

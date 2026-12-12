@@ -8,10 +8,7 @@ import com.google.protobuf.ByteString;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
-import it.chalmers.gamma.app.directory.GroupRoster;
-import it.chalmers.gamma.app.directory.GroupSummary;
-import it.chalmers.gamma.app.directory.Yearbook;
-import it.chalmers.gamma.app.group.GroupFacade;
+import it.chalmers.gamma.app.directory.GroupCatalog;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupId;
 import it.chalmers.gamma.app.group.domain.GroupMember;
@@ -277,25 +274,17 @@ class GroupImagesTest {
                   }
                   default -> throw new AssertionError(name);
                 });
-    GroupFacade groupFacade =
-        new GroupFacade(
-            new AccessGuard(new AuthenticationExtractor(), null), groups, null, null, null) {
+    var catalog =
+        new GroupCatalog(null, null) {
           @Override
-          public Optional<GroupSummary> get(UUID id) {
-            return Optional.of(new GroupSummary(GroupImagesTest.this.group));
-          }
-        };
-    Yearbook yearbook =
-        new Yearbook(null, null) {
-          @Override
-          public Optional<GroupRoster> group(UUID groupId) {
-            return Optional.of(new GroupRoster(GroupImagesTest.this.group));
+          public boolean exists(UUID id) {
+            return groupId.equals(id);
           }
         };
     ImageFacade imageFacade =
         new ImageFacade(
             new AccessGuard(new AuthenticationExtractor(), null), images, groups, null, null);
-    return new GroupsRpc(yearbook, groupFacade, null, null, imageFacade, DataSize.ofMegabytes(2));
+    return new GroupsRpc(null, null, catalog, null, null, imageFacade, DataSize.ofMegabytes(2));
   }
 
   private Group group(List<GroupMember> members, Optional<ImageUri> banner) {

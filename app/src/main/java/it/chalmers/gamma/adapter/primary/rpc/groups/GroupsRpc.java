@@ -6,6 +6,7 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.adapter.secondary.image.ImageFile;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
+import it.chalmers.gamma.app.directory.GroupCatalog;
 import it.chalmers.gamma.app.directory.GroupRoster;
 import it.chalmers.gamma.app.directory.RosterEntry;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
@@ -75,6 +76,7 @@ public class GroupsRpc implements GroupsServiceRpc {
           + " saved. Reload the page to see it, then make your changes again.";
 
   private final GroupFacade groupFacade;
+  private final GroupCatalog catalog;
   private final Yearbook yearbook;
   private final SuperGroupFacade superGroupFacade;
   private final PostFacade postFacade;
@@ -84,11 +86,13 @@ public class GroupsRpc implements GroupsServiceRpc {
   public GroupsRpc(
       Yearbook yearbook,
       GroupFacade groupFacade,
+      GroupCatalog catalog,
       SuperGroupFacade superGroupFacade,
       PostFacade postFacade,
       ImageFacade imageFacade,
       @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
     this.groupFacade = groupFacade;
+    this.catalog = catalog;
     this.yearbook = yearbook;
     this.superGroupFacade = superGroupFacade;
     this.postFacade = postFacade;
@@ -226,7 +230,7 @@ public class GroupsRpc implements GroupsServiceRpc {
             .orElseThrow(() -> RpcException.notFound("Super group not found"));
     SuggestNextGroupResponse.Builder response =
         SuggestNextGroupResponse.newBuilder().setYearKind(GroupForm.kindOf(null, null));
-    this.groupFacade
+    catalog
         .suggestNext(superGroupId)
         .ifPresent(next -> {
           response
@@ -269,7 +273,7 @@ public class GroupsRpc implements GroupsServiceRpc {
   /** The form, once its fields are valid and its name is not another group's. */
   private GroupForm checked(UUID id, GroupFields fields) {
     GroupForm form = GroupForm.of(fields);
-    if (form.errors().isEmpty() && this.groupFacade.groupWithNameAlreadyExists(id, form.name())) {
+    if (form.errors().isEmpty() && catalog.nameTaken(id, form.name())) {
       form.errors().add("name", "Group with name already exists");
     }
     form.errors().throwIfAny();
@@ -452,7 +456,7 @@ public class GroupsRpc implements GroupsServiceRpc {
   private UUID existingGroup(String id) {
     UUID groupId =
         GroupsSupport.parseId(id).orElseThrow(() -> RpcException.notFound("Group not found"));
-    if (this.groupFacade.get(groupId).isEmpty()) {
+    if (!catalog.exists(groupId)) {
       throw RpcException.notFound("Group not found");
     }
     return groupId;
