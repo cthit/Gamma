@@ -1,7 +1,7 @@
 package it.chalmers.gamma.adapter.primary.rpc.admin;
 
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.rpc.v1.AdminPageUser;
 import java.util.Collection;
 import java.util.Comparator;
@@ -16,13 +16,12 @@ final class AdminPageUsers {
   private AdminPageUsers() {}
 
   /** Everyone, the checked first, then by nick. */
-  static List<AdminPageUser> of(List<UserFacade.UserDTO> users, Collection<UUID> checked) {
+  static List<AdminPageUser> of(List<PublicProfile> users, Collection<UUID> checked) {
     Set<UUID> checkedIds = Set.copyOf(checked);
     return users.stream()
         .sorted(
-            Comparator.<UserFacade.UserDTO, Boolean>comparing(
-                    user -> !checkedIds.contains(user.id()))
-                .thenComparing(UserFacade.UserDTO::nick, String.CASE_INSENSITIVE_ORDER))
+            Comparator.<PublicProfile, Boolean>comparing(user -> !checkedIds.contains(user.id()))
+                .thenComparing(PublicProfile::nick, String.CASE_INSENSITIVE_ORDER))
         .map(user ->
             AdminPageUser.newBuilder()
                 .setId(user.id().toString())

@@ -1,8 +1,8 @@
 package it.chalmers.gamma.security;
 
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
-import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.ClientUid;
+import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
 import it.chalmers.gamma.app.user.ProfileVisibility;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.bootstrap.BootstrapAuthenticated;
@@ -26,12 +26,12 @@ public class UserAccessGuard implements ProfileVisibility {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(UserAccessGuard.class);
 
-  private final ClientRepository clientRepository;
+  private final ClientApprovalsRepository approvals;
   private final GammaAuthorizationRepository authorizations;
 
   public UserAccessGuard(
-      ClientRepository clientRepository, GammaAuthorizationRepository authorizations) {
-    this.clientRepository = clientRepository;
+      ClientApprovalsRepository approvals, GammaAuthorizationRepository authorizations) {
+    this.approvals = approvals;
     this.authorizations = authorizations;
   }
 
@@ -70,7 +70,7 @@ public class UserAccessGuard implements ProfileVisibility {
                       OAuth2TokenType.ACCESS_TOKEN))
               .filter(grant -> grant.getAccessToken() != null && grant.getAccessToken().isActive())
               .filter(grant ->
-                  this.clientRepository.isApprovedByUser(
+                  this.approvals.isApprovedByUser(
                       userId, ClientUid.valueOf(grant.getRegisteredClientId())))
               .isPresent();
     }
@@ -152,7 +152,7 @@ public class UserAccessGuard implements ProfileVisibility {
                   + apiAuthenticationPrincipal.get());
         }
 
-        return clientRepository.isApprovedByUser(
+        return approvals.isApprovedByUser(
             userId, apiAuthenticationPrincipal.getClient().get().clientUid());
       }
     }
@@ -167,7 +167,7 @@ public class UserAccessGuard implements ProfileVisibility {
 
       var clientUid = ClientUid.valueOf(client.getId());
 
-      return clientRepository.isApprovedByUser(userId, clientUid);
+      return approvals.isApprovedByUser(userId, clientUid);
     }
 
     return false;

@@ -5,7 +5,7 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.app.common.PrettyName.PrettyNameValidator;
 import it.chalmers.gamma.app.common.TextValue.TextValueValidator;
-import it.chalmers.gamma.app.group.GroupFacade;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupType.SuperGroupTypeValidator;
@@ -33,11 +33,11 @@ import org.springframework.stereotype.Component;
 public class SuperGroupsRpc implements SuperGroupsServiceRpc {
 
   private final SuperGroupFacade superGroupFacade;
-  private final GroupFacade groupFacade;
+  private final Yearbook yearbook;
 
-  public SuperGroupsRpc(SuperGroupFacade superGroupFacade, GroupFacade groupFacade) {
+  public SuperGroupsRpc(SuperGroupFacade superGroupFacade, Yearbook yearbook) {
     this.superGroupFacade = superGroupFacade;
-    this.groupFacade = groupFacade;
+    this.yearbook = yearbook;
   }
 
   @Override
@@ -56,7 +56,7 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
                     .setType(superGroup.type())
                     .setEnDescription(GroupsSupport.nullToEmpty(superGroup.enDescription())));
 
-    this.groupFacade.getAllBySuperGroup(superGroup.id()).stream()
+    this.yearbook.groups(superGroup.id()).stream()
         .sorted(SuperGroupTypes.NEWEST_LAST.reversed())
         .forEach(group ->
             response.addGroups(

@@ -1,9 +1,9 @@
 package it.chalmers.gamma.adapter.primary.rpc.directory;
 
-import it.chalmers.gamma.app.group.GroupFacade;
+import it.chalmers.gamma.app.directory.DirectoryQueries;
+import it.chalmers.gamma.app.directory.DirectorySearch;
 import it.chalmers.gamma.app.post.PostFacade;
-import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.rpc.v1.GetSearchIndexRequest;
 import it.chalmers.gamma.rpc.v1.GetSearchIndexResponse;
 import it.chalmers.gamma.rpc.v1.SearchGroup;
@@ -12,48 +12,29 @@ import it.chalmers.gamma.rpc.v1.SearchPerson;
 import it.chalmers.gamma.rpc.v1.SearchPost;
 import it.chalmers.gamma.rpc.v1.SearchServiceRpc;
 import it.chalmers.gamma.rpc.v1.SearchSuperGroup;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
-import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
 public class SearchRpc implements SearchServiceRpc {
 
-  private final UserFacade userFacade;
-  private final GroupFacade groupFacade;
-  private final SuperGroupFacade superGroupFacade;
-  private final PostFacade postFacade;
+  private final DirectorySearch search;
 
-  public SearchRpc(
-      UserFacade userFacade,
-      GroupFacade groupFacade,
-      SuperGroupFacade superGroupFacade,
-      PostFacade postFacade) {
-    this.userFacade = userFacade;
-    this.groupFacade = groupFacade;
-    this.superGroupFacade = superGroupFacade;
-    this.postFacade = postFacade;
+  public SearchRpc(DirectorySearch search) {
+    this.search = search;
   }
 
   @Override
   public GetSearchIndexResponse getSearchIndex(GetSearchIndexRequest request) {
-    GetSearchIndexResponse.Builder index = GetSearchIndexResponse.newBuilder();
-    boolean admin = false;
-    if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication user) {
-      admin = user.isAdmin();
-      index.setMe(user.gammaUser().id().value().toString()).setAdmin(admin);
-    }
-
-    Map<UUID, List<GroupFacade.GroupWithMembersDTO>> groupsBySuperGroup =
-        this.groupFacade.getAllWithMembers().stream()
-            .collect(Collectors.groupingBy(group -> group.superGroup().id()));
-
-    for (SuperGroupFacade.SuperGroupDTO superGroup : this.superGroupFacade.getAll()) {
+    var result = search.load();
+    var data = result.index();
+    var index =
+        GetSearchIndexResponse.newBuilder().setMe(result.me().toString()).setAdmin(result.admin());
+    var groupsBySuperGroup =
+        data.groups().stream().collect(Collectors.groupingBy(row -> row.group().superGroup().id()));
+    for (var superGroup : data.superGroups()) {
       index.addSuperGroups(
           SearchSuperGroup.newBuilder()
               .setId(superGroup.id().toString())
@@ -63,12 +44,11 @@ public class SearchRpc implements SearchServiceRpc {
               .setDescription(nullToEmpty(superGroup.enDescription()))
               .addAllGroups(
                   groupsBySuperGroup.getOrDefault(superGroup.id(), List.of()).stream()
-                      .sorted(SuperGroupTypes.NEWEST_LAST.reversed())
                       .map(SearchRpc::group)
                       .toList()));
     }
 
-    for (UserFacade.UserDTO user : this.userFacade.getAll()) {
+    for (PublicProfile user : data.people()) {
       index.addPeople(
           SearchPerson.newBuilder()
               .setId(user.id().toString())
@@ -80,8 +60,8 @@ public class SearchRpc implements SearchServiceRpc {
     }
 
     // Only admins see the email prefix of a post, as on the post's page.
-    boolean showEmailPrefix = admin;
-    this.postFacade.getAll().stream()
+    boolean showEmailPrefix = result.admin();
+    data.posts().stream()
         .sorted(Comparator.comparingInt(PostFacade.PostDTO::order))
         .forEach(post -> {
           SearchPost.Builder searchPost =
@@ -98,7 +78,8 @@ public class SearchRpc implements SearchServiceRpc {
     return index.build();
   }
 
-  private static SearchGroup group(GroupFacade.GroupWithMembersDTO group) {
+  private static SearchGroup group(DirectoryQueries.SearchGroup row) {
+    var group = row.group();
     SearchGroup.Builder builder =
         SearchGroup.newBuilder()
             .setId(group.id().toString())
@@ -113,13 +94,12 @@ public class SearchRpc implements SearchServiceRpc {
     if (group.yearEnd() != null) {
       builder.setYearEnd(group.yearEnd());
     }
-    group
-        .groupMembers()
+    row.members()
         .forEach(member ->
             builder.addMembers(
                 SearchMember.newBuilder()
-                    .setUserId(member.user().id().toString())
-                    .setPostId(member.post().id().toString())
+                    .setUserId(member.userId().toString())
+                    .setPostId(member.postId().toString())
                     .setUnofficialPostName(nullToEmpty(member.unofficialPostName()))));
     return builder.build();
   }

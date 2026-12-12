@@ -268,9 +268,7 @@ class DeletingWhatIsStillUsedTest {
     var db = new DeleteQueries(Map.of("existsById_Post_Id", held), failure);
     return new PostsRpc(
         new PostFacade(
-            new AccessGuard(new AuthenticationExtractor(), null),
-            new PostRepositoryAdapter(db),
-            null),
+            new AccessGuard(new AuthenticationExtractor(), null), new PostRepositoryAdapter(db)),
         null);
   }
 

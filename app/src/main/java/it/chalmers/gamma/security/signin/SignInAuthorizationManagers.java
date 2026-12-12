@@ -2,6 +2,7 @@ package it.chalmers.gamma.security.signin;
 
 import it.chalmers.gamma.app.signin.SignInSetupCompletion;
 import it.chalmers.gamma.app.signin.SignInSetupRecoveryKey;
+import it.chalmers.gamma.app.signin.domain.SignInState;
 import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
 import it.chalmers.gamma.security.signin.SignInRequirements.UserSignInMethods;
 import java.time.Duration;
@@ -85,18 +86,19 @@ public class SignInAuthorizationManagers {
   }
 
   private boolean mayAddPasskeyDuringSetup(SignInSetupAuthenticationToken setup) {
-    if (!isSetupStillAllowed(setup)
-        || this.setupCompletion.isDone(setup.getPrincipal())
-        || this.setupRecoveryKey.isNeeded(setup.getPrincipal())) {
-      return false;
-    }
-    if (setup.getPrincipal().reason() != SignInSetupAuthentication.Reason.EMAIL) {
-      return true;
-    }
-    return !this.signInRequirements
-        .of(setup.getName())
-        .map(UserSignInMethods::hasTotp)
-        .orElse(true);
+    if (!isSetupStillAllowed(setup)) return false;
+    var principal = setup.getPrincipal();
+    boolean done = this.setupCompletion.isDone(principal);
+    boolean needsKey = !done && this.setupRecoveryKey.isNeeded(principal);
+    boolean passwordOnly =
+        !done
+            && !needsKey
+            && principal.reason() == SignInSetupAuthentication.Reason.EMAIL
+            && this.signInRequirements
+                .of(setup.getName())
+                .map(UserSignInMethods::hasTotp)
+                .orElse(true);
+    return SignInState.Setup.resume(done, needsKey, passwordOnly).registerPasskey().isPresent();
   }
 
   public boolean mayAddPasskeyNow(Authentication authentication) {
@@ -175,7 +177,13 @@ public class SignInAuthorizationManagers {
   }
 
   public static boolean needsEmailCode(UserSignInMethods user) {
-    return !user.admin() && user.hasPassword() && !user.hasTotp();
+    return requirement(user, false) == SignInState.Requirement.PASSWORD_AND_EMAIL;
+  }
+
+  private static SignInState.Requirement requirement(
+      UserSignInMethods user, boolean enrollingFirstPasskey) {
+    return SignInState.Requirement.forSession(
+        user.admin(), user.hasPassword(), user.hasTotp(), enrollingFirstPasskey);
   }
 
   private <T> @Nullable AuthorizationResult authorize(
@@ -220,18 +228,15 @@ public class SignInAuthorizationManagers {
       boolean signInLikeNonAdmin) {
     AllRequiredFactorsAuthorizationManager<T> passkey = require(validity, SignInFactors.PASSKEY);
 
-    if ((user.admin() && !signInLikeNonAdmin) || !user.hasPassword()) {
-      return passkey;
-    }
-
-    AllRequiredFactorsAuthorizationManager<T> password;
-    if (user.hasTotp()) {
-      password = require(validity, SignInFactors.PASSWORD, SignInFactors.TOTP);
-    } else if (needsEmailCode(user)) {
-      password = require(validity, SignInFactors.PASSWORD, SignInFactors.EMAIL);
-    } else {
-      password = require(validity, SignInFactors.PASSWORD);
-    }
+    var requirement = requirement(user, signInLikeNonAdmin);
+    AllRequiredFactorsAuthorizationManager<T> password =
+        switch (requirement) {
+          case PASSKEY -> passkey;
+          case PASSWORD_AND_TOTP -> require(validity, SignInFactors.PASSWORD, SignInFactors.TOTP);
+          case PASSWORD_AND_EMAIL -> require(validity, SignInFactors.PASSWORD, SignInFactors.EMAIL);
+          case ADMIN_ENROLLMENT -> require(validity, SignInFactors.PASSWORD);
+        };
+    if (requirement == SignInState.Requirement.PASSKEY) return passkey;
 
     List<AllRequiredFactorsAuthorizationManager<T>> options = new ArrayList<>();
     boolean passwordFirst =

@@ -27,3 +27,11 @@ subprojects {
         }
     }
 }
+
+def applicationClasses = files(["application", "identity", "directory", "oauth-clients", "consent", "data-deletion"].collect {
+    project(":$it").sourceSets.main.output.classesDirs
+})
+project(":application").tasks.named("test", Test) {
+    inputs.files(applicationClasses)
+    systemProperty "gamma.application.classes", applicationClasses.asPath
+}

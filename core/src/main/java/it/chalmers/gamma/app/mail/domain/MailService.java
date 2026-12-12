@@ -11,5 +11,7 @@ public interface MailService {
    */
   void sendSecurityNotification(String email, String subject, String body);
 
+  void sendCode(String email, String subject, String body);
+
   boolean sendSystemMail(String email, String subject, String body);
 }

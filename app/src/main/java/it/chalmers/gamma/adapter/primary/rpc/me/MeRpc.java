@@ -12,6 +12,7 @@ import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.image.domain.ImageService;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.user.MeFacade;
+import it.chalmers.gamma.app.user.PersonalProfile;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
 import it.chalmers.gamma.app.user.UserPasswords;
 import it.chalmers.gamma.app.user.domain.FirstName.FirstNameValidator;
@@ -96,7 +97,7 @@ public class MeRpc implements MeServiceRpc {
 
   @Override
   public GetMeResponse getMe(GetMeRequest request) {
-    MeFacade.MeDTO me = this.meFacade.getMe();
+    PersonalProfile me = this.meFacade.getMe();
     String avatarVersion = this.imageFacade.getAvatarVersion(me.id());
 
     GetMeResponse.Builder response =

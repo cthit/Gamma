@@ -26,19 +26,7 @@ public interface ClientRepository {
 
   Optional<Client> get(ClientId clientId);
 
-  void addClientApproval(UserId userId, ClientUid clientUid);
-
-  boolean isApprovedByUser(UserId userId, ClientUid clientUid);
-
-  List<Client> getClientsByUserApproved(UserId id);
-
-  void deleteUserApproval(ClientUid clientUid, UserId userId);
-
-  void rememberWithdrawnContact(UserId userId, ClientUid clientUid);
-
-  void dismissWithdrawnContact(UserId userId, ClientUid clientUid);
-
-  List<Client> getWithdrawnContacts(UserId userId);
+  List<Client> getAllByIds(List<ClientUid> ids);
 
   Optional<Email> getUserOwnerEmail(ClientUid clientUid);
 

@@ -12,7 +12,7 @@ import it.chalmers.gamma.app.client.ClientFacade;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.rpc.v1.ClientAuthorityMembers;
 import it.chalmers.gamma.rpc.v1.CreateClientAuthorityRequest;
 import it.chalmers.gamma.rpc.v1.CreateMyClientRequest;
@@ -71,7 +71,7 @@ class ClientsRpcTest {
               client(
                   UUID.randomUUID(),
                   new ClientDTO.UserOwner(
-                      new UserFacade.UserDTO(
+                      new PublicProfile(
                           "cid", "nick", "First", "Last", UUID.randomUUID(), 2020, "version"))));
         }
 

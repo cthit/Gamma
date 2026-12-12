@@ -12,11 +12,11 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class GotifyMailService implements MailService {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(GotifyMailService.class);
-  private final GotifyMailClient client;
+  private final MailQueue queue;
   private final ThrottlingService throttlingService;
 
-  public GotifyMailService(GotifyMailClient client, ThrottlingService throttlingService) {
-    this.client = client;
+  public GotifyMailService(MailQueue queue, ThrottlingService throttlingService) {
+    this.queue = queue;
     this.throttlingService = throttlingService;
   }
 
@@ -34,17 +34,22 @@ public class GotifyMailService implements MailService {
       return;
     }
 
-    this.client.send(email, subject, body);
+    this.queue.submit(MailQueue.Kind.LINK, email, subject, body);
+  }
+
+  @Override
+  public void sendCode(String email, String subject, String body) {
+    this.queue.submit(MailQueue.Kind.CODE, email, subject, body);
   }
 
   @Override
   public boolean sendSystemMail(String email, String subject, String body) {
-    return this.client.send(email, subject, body);
+    return this.queue.submit(MailQueue.Kind.DIGEST, email, subject, body);
   }
 
   @Override
   public void sendSecurityNotification(String email, String subject, String body) {
-    this.client.send(email, subject, body);
+    this.queue.submit(MailQueue.Kind.ALERT, email, subject, body);
   }
 
   private static String clientIp() {

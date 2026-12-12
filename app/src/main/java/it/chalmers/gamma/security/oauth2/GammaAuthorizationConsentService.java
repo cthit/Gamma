@@ -4,9 +4,9 @@ import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.ClientUserOwner;
-import it.chalmers.gamma.app.datadeletion.DataDeletionRecorder;
+import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
+import it.chalmers.gamma.app.consent.ClientApprovals;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -24,17 +24,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class GammaAuthorizationConsentService implements OAuth2AuthorizationConsentService {
 
   private final Logger LOGGER = LoggerFactory.getLogger(GammaAuthorizationConsentService.class);
+  private final ClientApprovalsRepository approvals;
   private final ClientRepository clientRepository;
-  private final DataDeletionRecorder dataDeletionRecorder;
-  private final UserRepository userRepository;
+  private final ClientApprovals consent;
 
   public GammaAuthorizationConsentService(
       ClientRepository clientRepository,
-      DataDeletionRecorder dataDeletionRecorder,
-      UserRepository userRepository) {
+      ClientApprovalsRepository approvals,
+      ClientApprovals consent) {
     this.clientRepository = clientRepository;
-    this.dataDeletionRecorder = dataDeletionRecorder;
-    this.userRepository = userRepository;
+    this.approvals = approvals;
+    this.consent = consent;
   }
 
   @Override
@@ -71,10 +71,7 @@ public class GammaAuthorizationConsentService implements OAuth2AuthorizationCons
     }
 
     UserId userId = UserId.valueOf(authorizationConsent.getPrincipalName());
-    this.userRepository.lockForUpdate(userId);
-    this.clientRepository.addClientApproval(userId, client.clientUid());
-    this.clientRepository.dismissWithdrawnContact(userId, client.clientUid());
-    this.dataDeletionRecorder.recordReApproval(userId, client.clientUid());
+    this.consent.grant(userId, client.clientUid());
   }
 
   @Override
@@ -85,7 +82,7 @@ public class GammaAuthorizationConsentService implements OAuth2AuthorizationCons
 
   @Override
   public OAuth2AuthorizationConsent findById(String registeredClientId, String principalName) {
-    if (this.clientRepository.isApprovedByUser(
+    if (this.approvals.isApprovedByUser(
         UserId.valueOf(principalName), ClientUid.valueOf(registeredClientId))) {
       Optional<Client> maybeClient =
           this.clientRepository.get(ClientUid.valueOf(registeredClientId));

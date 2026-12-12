@@ -69,6 +69,7 @@ class PasswordResetThrottleTest {
             null,
             null,
             null,
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
             "https://gamma.example.org")
         .startResetPasswordProcess("tester");
 

@@ -4,6 +4,7 @@ import it.chalmers.gamma.adapter.primary.api.NotFoundResponse;
 import it.chalmers.gamma.app.group.GroupFacade;
 import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.UserFacade;
 import java.util.List;
 import java.util.UUID;
@@ -85,7 +86,7 @@ public class InfoV1ApiController {
 
   public record BlobUser(
       String cid, String nick, String firstName, String lastName, UUID id, int acceptanceYear) {
-    public BlobUser(UserFacade.UserDTO user) {
+    public BlobUser(PublicProfile user) {
       this(
           user.cid(),
           user.nick(),

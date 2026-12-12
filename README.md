@@ -268,8 +268,8 @@ Flyway migrations live in `app/src/main/resources/db/migration/`. Migration file
 
 ### Changing persistence
 
-1. Put the operation on the repository interface in the owning domain under `core/`. Use typed identifiers and return domain values.
-2. Implement it with Spring JDBC in `jdbc/src/main/java/it/chalmers/gamma/adapter/secondary/jdbc/`. Bind values as parameters. Keep each write and its version or lock check in the same transaction. Translate known database constraints into the corresponding domain failures.
+1. For a write, put the operation on the repository interface in the owning domain. Use typed identifiers and return domain values. Give a read its own query and return the smallest view the caller needs.
+2. Implement it with Spring JDBC under the context’s `adapter/secondary/jdbc/` package. Bind values as parameters. Keep each write and its version or lock check in the same transaction. Translate known database constraints into the corresponding domain failures.
 3. Exercise the repository against PostgreSQL with `./gradlew :jdbc:test`. The tests use Testcontainers and the same Flyway migrations as the running application.
 
 An example is a group edit. `Group.revise` preserves the group's identity, creation time, images and roster. `GroupRepositoryAdapter` locks the row, checks the version again and applies the changes returned by `Group.rosterChangesSince`. A membership is identified by its user and post within the group. One member may hold several posts.
@@ -278,7 +278,7 @@ Only an administrator can replace the full roster through `GroupFacade`. A membe
 
 ### Adding a new REST endpoint
 
-1. Add the use case to the matching package under `application/src/main/java/it/chalmers/gamma/app/`.
+1. Add the use case under `it.chalmers.gamma.app` in the context that owns the rule.
 2. Create an adapter in the Boot module under `adapter/primary/api/` (`@RestController` with request/response DTOs).
 3. Wire in the facade and use `AccessGuard` for authorization.
 4. Add E2E tests in `e2e/tests/api/`.
@@ -293,40 +293,55 @@ Only an administrator can replace the full roster through `GroupFacade`. A membe
 
 ## Architecture
 
-Gamma ships as one Spring Boot application. Four Gradle projects separate the domain rules from the code that runs them. The arrows show compile dependencies.
+Gamma runs as one Spring Boot application. Each of the five business modules owns its use cases and persistence adapters. Start with the module that decides whether a change is allowed.
 
-```text
-:app ───► :jdbc ───► :application ───► :core
-  └───────────────────────▲
-```
-
-| Module | Responsibility | Start here |
+| Context | Rules and entry points | Storage |
 | --- | --- | --- |
-| [core](core/src/main/java/it/chalmers/gamma/app) | Plain Java aggregates, value objects, validation and repository contracts. No production dependencies. | [Group](core/src/main/java/it/chalmers/gamma/app/group/domain/Group.java) |
-| [application](application/src/main/java/it/chalmers/gamma/app) | Spring services coordinate transactions, check the caller and combine domain operations. | [GroupFacade](application/src/main/java/it/chalmers/gamma/app/group/GroupFacade.java) |
-| [jdbc](jdbc/src/main/java/it/chalmers/gamma/adapter/secondary/jdbc) | PostgreSQL queries, row mapping, locks and atomic writes using Spring JDBC. | [GroupRepositoryAdapter](jdbc/src/main/java/it/chalmers/gamma/adapter/secondary/jdbc/group/GroupRepositoryAdapter.java) |
-| [app](app/src/main/java/it/chalmers/gamma) | Spring Boot configuration, security, REST, Connect, Redis, mail, images and startup. | [GammaApplication](app/src/main/java/it/chalmers/gamma/GammaApplication.java) |
+| [Identity](identity/src/main/java/it/chalmers/gamma) | Accounts, password changes, passkeys, recovery, administrator access and profile editing. Start with `SignInState`, `SignInMethodsFacade` or `MeFacade`. | Account and credential repositories, pending registrations |
+| [Directory](directory/src/main/java/it/chalmers/gamma) | Membership and group edits in `GroupFacade`. Read views in `Yearbook` and `DirectorySearch`. | Groups, posts, image references and `JdbcDirectoryQueries` |
+| [OAuth Clients](oauth-clients/src/main/java/it/chalmers/gamma) | Client ownership, scopes, registration and API keys. | Client and API key repositories, Redis authorizations |
+| [Consent](consent/src/main/java/it/chalmers/gamma) | `ClientApprovals` coordinates grants, withdrawals, contact reminders and the effect on deletion requests. | Approval and reminder writes, approved people queries |
+| [Data Deletion](data-deletion/src/main/java/it/chalmers/gamma) | `DeletionOverview`, `DataDeletionRecorder` and `DataDeletionDigestService` track requests, reapproval, clearance and reminders. | Deletion requests and retention |
 
-A package under `it.chalmers.gamma.app` can span two modules. For example, `group.domain` belongs to `core` and `group.GroupFacade` belongs to `application`. The Java package names also preserve the identity of existing serialized session types.
+Identity uses Directory and Data Deletion. OAuth Clients uses Directory. Consent uses Data Deletion. Keep the reverse dependencies out of the build. When a use case needs another context’s data, prefer a narrow interface or a dedicated read projection.
 
-### Where to change a rule
+Four projects support the contexts.
 
-| Area | Start here | Boundary |
-| --- | --- | --- |
-| Identity | `user/MeFacade`, `UserPasswords`, `DeleteAccount` | Profile and avatar edits, password changes and account deletion have separate entry points. Credential checks run under the sign-in lock. |
-| Directory | `directory/Yearbook` | Combines people, groups and posts for reads. The group model owns membership, the post model owns email prefixes, and the user model owns the avatar reference. |
-| Consent | `consent/ClientApprovals` | Records a withdrawal before removing the approval and revoking the grant. The OAuth2 adapter owns token handling. |
-| Data deletion | `datadeletion/DeletionOverview`, `DataDeletionRecorder` | The overview groups contacts for both account deletion and the approved clients page. The recorder tracks requests for official clients. |
+- [core](core/src/main/java/it/chalmers/gamma/app) contains shared plain Java aggregates, typed identifiers, validation and contracts. Its production code needs only `java.base`. [Group](core/src/main/java/it/chalmers/gamma/app/group/domain/Group.java) defines roster changes independently of Spring.
+- [application](application/src/main/java/it/chalmers/gamma/app) supplies shared caller checks, throttling and ports such as `CurrentActor` and `AuthorizationRevocations`.
+- [jdbc](jdbc/src/main/java/it/chalmers/gamma/adapter/secondary/jdbc) supplies common row mapping, secret handling and the notification outbox. Its integration tests exercise the context repositories together on PostgreSQL.
+- [app](app/src/main/java/it/chalmers/gamma) wires Spring Boot, security, REST, Connect, scheduling, external delivery and Flyway. Keep existing session class names stable when moving files between modules.
 
-Keep invariants and repository interfaces in the owning `domain/` package. Coordinate work across domains in an application service. For example, a membership may reference a post, so a post must be usable without importing the group model. Keep `common/` and `validation/` independent of individual features.
+Run `./gradlew :core:test :application:test :identity:test` for fast feedback. The core tests check domain dependencies and the public profile shape. The application boundary test inspects compiled application classes from all five contexts for direct transport, persistence or security dependencies.
 
-Inject dependencies through constructors. Define external operations where the application uses them. For example, `ThrottleCounters` hides Redis keys and expiry, and `AuthorizationRevocations` hides Spring Authorization Server token types. Run `./gradlew :core:test :application:test` to check the rules without starting Docker or building the UI. The boundary tests detect cycles between domain packages and dependencies on outer packages.
+### Following a directory request
 
-### Following a request
+1. After origin and security checks, Spring MVC routes `PeopleService/GetPerson` through `RpcDispatcher`. `RpcCodec` supports protobuf and JSON. `RpcExceptionAdvice` maps failures for this controller.
+2. `PeopleRpc` asks `Yearbook` for a profile and history. `AccessGuard.requireUser()` requires a fully signed-in caller and supplies the caller’s visibility level.
+3. `JdbcDirectoryQueries` uses `EXISTS` to select the person’s groups before reading visible teammates. Current rosters use `DISTINCT ON` to select the newest term per supergroup. Post holders and search have dedicated queries. These reads skip credential loading and aggregate reconstruction.
+4. `PublicProfileRows` selects only the seven fields needed by `PublicProfile`, which has no email property. `PersonalProfile` and `AdminProfile` are independent types behind separate access checks. The UI also masks addresses on authorized screens.
 
-1. Opening a person in the directory calls `PeopleService/GetPerson`. After origin and security checks, Spring MVC routes the call to `RpcDispatcher`. `RpcCodec` handles binary protobuf or JSON. `RpcExceptionAdvice` maps failures for this controller only, not for REST or OAuth2.
-2. `PeopleRpc` maps the wire messages. `Yearbook.history` asks `GroupFacade` for the person's groups. The facade uses its injected `AccessGuard` to require a fully signed-in user. `CurrentActor` keeps partial sign-in and credential setup separate from full access.
-3. `GroupRepositoryAdapter.getAllByMember` selects matching groups with `EXISTS`. Filtering the fetched roster itself would lose teammates. `AccountQueries` applies the caller’s profile visibility rules before `Yearbook` orders memberships and picks the newest shared group for each teammate.
+For writes, load and lock the affected aggregate. [GroupRepositoryAdapter](directory/src/main/java/it/chalmers/gamma/adapter/secondary/jdbc/group/GroupRepositoryAdapter.java) checks the expected version before applying roster changes. A partial roster is never a replacement roster.
+
+### Sign-in transitions
+
+[SignInState](identity/src/main/java/it/chalmers/gamma/app/signin/domain/SignInState.java) represents sign-in methods, setup progress, recovery permissions and required factors. Read stored facts again under the sign-in lock before a credential change. Map a refused transition to the existing use-case error.
+
+- A member can exchange a last passkey for a password. Removing it outright requires another way to sign in. The separate administrator guard protects the last usable administrator.
+- Only an unlocked member can enter administrator recovery. The recovery link starts restricted setup with email recovery disabled. A required replacement key must be saved before choosing a sign-in method. Completed setup cannot be used a second time.
+- Email recovery with an authenticator requires password setup. Administrators normally need a passkey. First enrollment has its own factor policy.
+
+### Delivery and cleanup
+
+Flyway V19 adds `g_notification_outbox` and extends the existing `g_image_removal` queue to group avatars and banners. No additional service or environment variable is required.
+
+A database change and its queued notification commit together. Messages submitted outside a database transaction are persisted before the first send. Redis operations remain separate from PostgreSQL. Payloads use AES-GCM with a purpose-specific key derived from the existing master secret and are bound to the delivery ID. Restore the master secret with the database.
+
+Workers lease due messages with `FOR UPDATE SKIP LOCKED`. A lease lasts two minutes. Failed attempts back off from five seconds to fifteen minutes. Codes and links expire after ten minutes in the queue, alerts and daily digests after one day. Acknowledgment clears the payload. The delivery ID stays until expiry to suppress duplicate submissions, including a second digest for the same recipient and local day.
+
+Every HTTP attempt carries the same `Idempotency-Key` for that delivery. If a mail provider accepts a request and its response is lost, the provider must honor this key to suppress a duplicate. The worker retries until acknowledgment or expiry.
+
+Image removal is keyed by URI. The worker rechecks live references before unlinking, treats an absent file as success and retries failed deletes after five minutes. A rolled-back replacement leaves the original image in place.
 
 ## Testing
 

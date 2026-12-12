@@ -1,10 +1,12 @@
 package it.chalmers.gamma.adapter.primary.api.client;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.client.ClientApprovalFacade;
 import it.chalmers.gamma.app.client.ClientAuthorityFacade;
 import it.chalmers.gamma.app.group.GroupFacade;
 import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.UserFacade;
 import java.util.List;
 import java.util.Optional;
@@ -23,16 +25,19 @@ public class ClientApiV1Controller {
   public static final String URI = "/api/client/v1";
 
   private final UserFacade userFacade;
+  private final ClientApprovalFacade approvals;
   private final GroupFacade groupFacade;
   private final SuperGroupFacade superGroupFacade;
   private final ClientAuthorityFacade clientAuthorityFacade;
 
   public ClientApiV1Controller(
       UserFacade userFacade,
+      ClientApprovalFacade approvals,
       GroupFacade groupFacade,
       SuperGroupFacade superGroupFacade,
       ClientAuthorityFacade clientAuthorityFacade) {
     this.userFacade = userFacade;
+    this.approvals = approvals;
     this.groupFacade = groupFacade;
     this.superGroupFacade = superGroupFacade;
     this.clientAuthorityFacade = clientAuthorityFacade;
@@ -76,7 +81,7 @@ public class ClientApiV1Controller {
 
   record ClientV1User(
       String cid, String nick, String firstName, String lastName, UUID id, int acceptanceYear) {
-    ClientV1User(UserFacade.UserDTO user) {
+    ClientV1User(PublicProfile user) {
       this(
           user.cid(),
           user.nick(),
@@ -128,12 +133,12 @@ public class ClientApiV1Controller {
 
   @GetMapping("/users")
   List<ClientV1User> getUsersForClient() {
-    return this.userFacade.getAllByClientAccepting().stream().map(ClientV1User::new).toList();
+    return this.approvals.getAllByClientAccepting().stream().map(ClientV1User::new).toList();
   }
 
   @GetMapping("/users/{id}")
   ClientV1User getUser(@PathVariable("id") UUID id) {
-    Optional<UserFacade.UserDTO> maybeUser;
+    Optional<PublicProfile> maybeUser;
 
     try {
       maybeUser = this.userFacade.get(id);

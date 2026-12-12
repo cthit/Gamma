@@ -115,6 +115,7 @@ class PasswordResetRpcTest {
           null,
           null,
           null,
+          null,
           "https://gamma.example");
     }
 

@@ -15,10 +15,11 @@ import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.datadeletion.DataDeletionFacade;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRecipientRepository;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestRepository;
+import it.chalmers.gamma.app.directory.DirectoryQueries;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.throttling.ThrottleCounters;
 import it.chalmers.gamma.app.throttling.ThrottlingManagementFacade;
-import it.chalmers.gamma.app.user.UserFacade;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
 import it.chalmers.gamma.app.user.activation.ActivationCodeFacade;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
@@ -463,9 +464,8 @@ class AdminRpcsTest {
         new ThrottlingManagementFacade(accessGuard(), fake(ThrottleCounters.class)));
   }
 
-  private UserFacade users() {
-    return new UserFacade(
-        accessGuard(), fake(UserRepository.class), null, null, null, null, null, null, null);
+  private Yearbook users() {
+    return new Yearbook(accessGuard(), fake(DirectoryQueries.class));
   }
 
   private interface Answer {

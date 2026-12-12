@@ -147,7 +147,16 @@ class PeopleRpcTest {
     AccessGuard accessGuard = new AccessGuard(new AuthenticationExtractor(), null);
     return new PeopleRpc(
         new UserFacade(accessGuard, null, null, null, null, null, null, null, null),
-        new UserCreationFacade(accessGuard, null, null, null, null, null, null, ""),
+        new UserCreationFacade(
+            accessGuard,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
+            ""),
         new UserGdprTrainingFacade(accessGuard, null),
         new SignInMethodsFacade(
             accessGuard,

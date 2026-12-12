@@ -3,6 +3,7 @@ package it.chalmers.gamma.security.oauth2;
 import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.ClientUid;
+import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
 import it.chalmers.gamma.app.client.domain.restriction.ClientRestriction;
 import it.chalmers.gamma.app.group.domain.GroupRepository;
 import it.chalmers.gamma.app.group.domain.UserMembership;
@@ -31,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class GammaAuthorizationService implements OAuth2AuthorizationService {
 
   private final GammaAuthorizationRepository gammaAuthorizationRepository;
+  private final ClientApprovalsRepository approvals;
   private final ClientRepository clientRepository;
   private final GroupRepository groupRepository;
   private final SignInAuthorizationManagers signIn;
@@ -39,11 +41,13 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
   public GammaAuthorizationService(
       GammaAuthorizationRepository gammaAuthorizationRepository,
       ClientRepository clientRepository,
+      ClientApprovalsRepository approvals,
       GroupRepository groupRepository,
       UserRepository userRepository,
       SignInAuthorizationManagers signIn) {
     this.gammaAuthorizationRepository = gammaAuthorizationRepository;
     this.clientRepository = clientRepository;
+    this.approvals = approvals;
     this.groupRepository = groupRepository;
     this.userRepository = userRepository;
     this.signIn = signIn;
@@ -159,7 +163,7 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
   }
 
   private boolean isApproved(OAuth2Authorization authorization) {
-    return this.clientRepository.isApprovedByUser(
+    return this.approvals.isApprovedByUser(
         UserId.valueOf(authorization.getPrincipalName()),
         ClientUid.valueOf(authorization.getRegisteredClientId()));
   }

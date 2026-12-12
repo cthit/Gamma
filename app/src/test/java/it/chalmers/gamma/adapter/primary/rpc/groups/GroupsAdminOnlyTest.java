@@ -36,7 +36,8 @@ import org.springframework.util.unit.DataSize;
 class GroupsAdminOnlyTest {
 
   // No facades: a call that gets past the admin check fails on them instead.
-  private final GroupsRpc groups = new GroupsRpc(null, null, null, null, DataSize.ofMegabytes(2));
+  private final GroupsRpc groups =
+      new GroupsRpc(null, null, null, null, null, DataSize.ofMegabytes(2));
   private final SuperGroupTypesRpc types = new SuperGroupTypesRpc(null);
 
   @AfterEach

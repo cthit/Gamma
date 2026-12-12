@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.ApiKeyRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.settings.ApiKeySettingsRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.group.*;
+import it.chalmers.gamma.adapter.secondary.jdbc.outbox.NotificationOutbox;
+import it.chalmers.gamma.adapter.secondary.jdbc.secret.MasterSecret;
 import it.chalmers.gamma.adapter.secondary.jdbc.signin.UserRecoveryKeyRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.supergroup.SuperGroupRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.*;
@@ -23,6 +26,7 @@ import it.chalmers.gamma.app.user.ProfileVisibility;
 import it.chalmers.gamma.app.user.SessionRevocations;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import org.flywaydb.core.Flyway;
@@ -33,6 +37,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -68,6 +73,8 @@ class JdbcRepositoriesTest {
     db = new JdbcTemplate(source);
     context.registerBean(JdbcTemplate.class, () -> db);
     context.registerBean(JdbcTransactionManager.class, () -> new JdbcTransactionManager(source));
+    context.registerBean(MasterSecret.class, () -> new MasterSecret(new byte[MasterSecret.BYTES]));
+    context.register(NotificationOutbox.class);
     context.registerBean(BCryptPasswordEncoder.class, () -> new BCryptPasswordEncoder(4));
     context.registerBean(SessionRevocations.class, () -> id -> {});
     context.registerBean(
@@ -121,7 +128,8 @@ class JdbcRepositoriesTest {
   @BeforeEach
   void seed() throws Exception {
     admin = true;
-    db.execute("TRUNCATE g_text, g_user, g_super_group_type CASCADE");
+    db.execute(
+        "TRUNCATE g_text, g_user, g_super_group_type,g_image_removal,g_notification_outbox CASCADE");
     db.update(
         "INSERT INTO g_super_group_type(super_group_type_name,created_at) VALUES(?,now())",
         type.value());
@@ -174,6 +182,129 @@ class JdbcRepositoriesTest {
 
   private UnofficialPostNameChange rename(Post position, String from) {
     return new UnofficialPostNameChange(position.id(), from, new UnofficialPostName("Captain"));
+  }
+
+  @Test
+  void publicProjectionsExcludeLockedPeopleButRetainTheirVisibleTeammates() {
+    var queries = new JdbcDirectoryQueries(db);
+    assertTrue(queries.person(hidden.value(), false).isEmpty());
+    assertTrue(queries.history(hidden.value(), false).isEmpty());
+    var alice = queries.person(user.value(), false).orElseThrow();
+    assertEquals(List.of(alice), queries.people(false));
+    var current = queries.current(false).getFirst();
+    assertEquals(List.of(alice), current.groupMembers().stream().map(m -> m.user()).toList());
+    assertEquals(current, queries.group(group.id().value(), false).orElseThrow());
+    assertEquals(2, queries.group(group.id().value(), true).orElseThrow().groupMembers().size());
+    assertTrue(queries.group(UUID.randomUUID(), true).isEmpty());
+    assertEquals(List.of(current), queries.history(user.value(), false));
+    assertEquals(List.of(current), queries.yearbook(group.superGroup().id().value(), false));
+    assertEquals(List.of(current), queries.holders(post.id().value(), false));
+    assertEquals(2, queries.history(hidden.value(), true).getFirst().groupMembers().size());
+    var publicIndex = queries.search(false);
+    assertEquals(List.of(alice), publicIndex.people());
+    assertEquals(1, publicIndex.groups().getFirst().members().size());
+    assertEquals(user.value(), publicIndex.groups().getFirst().members().getFirst().userId());
+    assertNull(publicIndex.posts().getFirst().emailPrefix());
+    var adminIndex = queries.search(true);
+    assertEquals(2, adminIndex.people().size());
+    assertEquals(2, adminIndex.groups().getFirst().members().size());
+    assertEquals(post.emailPrefix().value(), adminIndex.posts().getFirst().emailPrefix());
+  }
+
+  @Test
+  void currentRostersUseTheTermBeforeCreationTimeAndKeepEmptyGroups() {
+    var queries = new JdbcDirectoryQueries(db);
+    var root =
+        Group.create(
+            new Name("digit-older"),
+            new PrettyName("digIT"),
+            Optional.of(GroupYears.single(2001)),
+            group.superGroup());
+    groups.save(root);
+    assertEquals(group.id().value(), queries.current(false).getFirst().id());
+    db.update("UPDATE g_group SET year_start=2100 WHERE e_name='digit-older'");
+    assertTrue(queries.current(false).getFirst().groupMembers().isEmpty());
+    assertEquals(2, queries.yearbook(group.superGroup().id().value(), false).size());
+    assertEquals(1, queries.history(user.value(), false).size());
+  }
+
+  @Test
+  void notificationAndAccountChangeCommitOrRollBackTogether() {
+    var outbox = context.getBean(NotificationOutbox.class);
+    var tx = new TransactionTemplate(context.getBean(JdbcTransactionManager.class));
+    var id = UUID.randomUUID();
+    tx.executeWithoutResult(status -> {
+      users.setLocked(user, true);
+      outbox.enqueue(id, "confidential@example.org", Duration.ofMinutes(10));
+      status.setRollbackOnly();
+    });
+    assertFalse(users.isLocked(user));
+    assertTrue(outbox.next().isEmpty());
+    assertTrue(outbox.enqueue(id, "confidential@example.org", Duration.ofMinutes(10)));
+    var claim = outbox.next().orElseThrow();
+    assertFalse(claim.ciphertext().contains("example.org"));
+    assertEquals("confidential@example.org", outbox.payload(claim));
+    assertThrows(
+        IllegalStateException.class,
+        () ->
+            outbox.payload(new NotificationOutbox.Claim(UUID.randomUUID(), 1, claim.ciphertext())));
+    outbox.acknowledge(claim);
+    assertFalse(outbox.enqueue(id, "duplicate", Duration.ofMinutes(10)));
+    assertTrue(outbox.claim(id).isEmpty());
+    assertNull(
+        db.queryForObject(
+            "SELECT payload FROM g_notification_outbox WHERE delivery_id=?", String.class, id));
+  }
+
+  @Test
+  void onlyOneWorkerCanClaimAndAStaleWorkerCannotAcknowledgeARetry() throws Exception {
+    var outbox = context.getBean(NotificationOutbox.class);
+    var id = UUID.randomUUID();
+    outbox.enqueue(id, "retry", Duration.ofMinutes(5));
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var start = new CountDownLatch(1);
+      Callable<Optional<NotificationOutbox.Claim>> take =
+          () -> {
+            start.await();
+            return outbox.next();
+          };
+      var a = pool.submit(take);
+      var b = pool.submit(take);
+      start.countDown();
+      var attempts = List.of(a.get(5, TimeUnit.SECONDS), b.get(5, TimeUnit.SECONDS));
+      assertEquals(1, attempts.stream().filter(Optional::isPresent).count());
+      var first = attempts.stream().flatMap(Optional::stream).findFirst().orElseThrow();
+      outbox.retry(first);
+      assertTrue(outbox.next().isEmpty());
+      db.update("UPDATE g_notification_outbox SET retry_after=now()");
+      var second = outbox.claim(id).orElseThrow();
+      assertEquals(2, second.attempt());
+      outbox.acknowledge(first);
+      db.update("UPDATE g_notification_outbox SET retry_after=now()");
+      assertEquals(3, outbox.next().orElseThrow().attempt());
+      db.update("UPDATE g_notification_outbox SET retry_after=now(),expires_at=now()");
+      assertTrue(outbox.next().isEmpty());
+      assertEquals(1, outbox.expire());
+    }
+  }
+
+  @Test
+  void groupImagesAreQueuedOnlyOnCommitIncludingCascadeDeletes() throws Exception {
+    groups.setAvatarUri(group.id(), Optional.of(new ImageUri("old.jpg")), g -> {});
+    groups.setBannerUri(group.id(), Optional.of(new ImageUri("cover.jpg")), g -> {});
+    new TransactionTemplate(context.getBean(JdbcTransactionManager.class))
+        .executeWithoutResult(status -> {
+          assertDoesNotThrow(() -> groups.setAvatarUri(group.id(), Optional.empty(), g -> {}));
+          status.setRollbackOnly();
+        });
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM g_image_removal", Integer.class));
+    groups.setAvatarUri(group.id(), Optional.of(new ImageUri("new.jpg")), g -> {});
+    assertEquals(
+        List.of("old.jpg"), db.queryForList("SELECT image_uri FROM g_image_removal", String.class));
+    groups.delete(group.id());
+    assertEquals(
+        List.of("cover.jpg", "new.jpg", "old.jpg"),
+        db.queryForList("SELECT image_uri FROM g_image_removal ORDER BY image_uri", String.class));
   }
 
   @Test

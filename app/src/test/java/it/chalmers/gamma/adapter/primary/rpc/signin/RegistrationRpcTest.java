@@ -175,7 +175,7 @@ class RegistrationRpcTest {
     private boolean created;
 
     Registrations() {
-      super(null, null, null, null, null, null, null, "https://gamma.example");
+      super(null, null, null, null, null, null, null, null, "https://gamma.example");
     }
 
     @Override

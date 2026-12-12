@@ -30,7 +30,7 @@ class GotifyMailClient {
     this.restClient = RestClient.builder().requestFactory(requestFactory).build();
   }
 
-  boolean send(String email, String subject, String body) {
+  boolean send(java.util.UUID deliveryId, String email, String subject, String body) {
     record Request(String to, String from, String subject, String body) {}
 
     try {
@@ -38,13 +38,14 @@ class GotifyMailClient {
           .post()
           .uri(this.endpoint)
           .header(HttpHeaders.AUTHORIZATION, this.authorization)
+          .header("Idempotency-Key", deliveryId.toString())
           .contentType(MediaType.APPLICATION_JSON)
           .body(new Request(email, "no-reply@chalmers.it", subject, body))
           .retrieve()
           .toBodilessEntity();
       return true;
     } catch (RestClientException e) {
-      LOGGER.error(e.getMessage());
+      LOGGER.warn("Mail delivery {} failed", deliveryId);
       return false;
     }
   }

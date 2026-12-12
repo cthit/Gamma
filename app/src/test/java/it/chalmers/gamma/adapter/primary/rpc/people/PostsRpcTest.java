@@ -9,7 +9,6 @@ import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.common.Text;
 import it.chalmers.gamma.app.directory.Yearbook;
-import it.chalmers.gamma.app.group.domain.GroupRepository;
 import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.post.domain.EmailPrefix;
 import it.chalmers.gamma.app.post.domain.Order;
@@ -135,20 +134,17 @@ class PostsRpcTest {
                           new EmailPrefix("styrit"),
                           new Order(0)));
                 });
-    GroupRepository groups =
-        (GroupRepository)
-            Proxy.newProxyInstance(
-                GroupRepository.class.getClassLoader(),
-                new Class<?>[] {GroupRepository.class},
-                (proxy, method, args) -> {
-                  if (!method.getName().equals("getAllByPost")) {
-                    throw new AssertionError("Unexpected call: " + method.getName());
-                  }
-                  return List.of();
-                });
     PostFacade postFacade =
-        new PostFacade(new AccessGuard(new AuthenticationExtractor(), null), posts, groups);
-    return new PostsRpc(postFacade, new Yearbook(null, null, postFacade));
+        new PostFacade(new AccessGuard(new AuthenticationExtractor(), null), posts);
+    return new PostsRpc(
+        postFacade,
+        new Yearbook(null, null) {
+          @Override
+          public List<HolderRow> holders(UUID id) {
+            assertEquals(POST_ID, id);
+            return List.of();
+          }
+        });
   }
 
   private static void signIn(boolean admin) {

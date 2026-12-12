@@ -14,6 +14,7 @@ import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.image.domain.Image;
 import it.chalmers.gamma.app.user.MeFacade;
+import it.chalmers.gamma.app.user.PersonalProfile;
 import it.chalmers.gamma.app.user.UserPasswords;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.emailchange.UserEmailChangeFacade;
@@ -243,7 +244,7 @@ class MeRpcTest {
     }
 
     @Override
-    public MeDTO getMe() {
+    public PersonalProfile getMe() {
       return fail("Not needed");
     }
 

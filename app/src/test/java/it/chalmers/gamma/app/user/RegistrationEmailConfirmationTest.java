@@ -89,7 +89,7 @@ class RegistrationEmailConfirmationTest {
         stub(
             MailService.class,
             (name, args) -> {
-              assertEquals("sendSecurityNotification", name);
+              assertEquals("sendCode", name);
               this.mails.add(new String[] {(String) args[0], (String) args[2]});
               return null;
             });
@@ -142,6 +142,7 @@ class RegistrationEmailConfirmationTest {
             throttling,
             allowList,
             pendingRegistrations,
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
             "https://gamma.example.org");
   }
 

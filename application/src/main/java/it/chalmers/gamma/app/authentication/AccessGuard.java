@@ -6,6 +6,7 @@ import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.ClientUserOwner;
+import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.time.Instant;
@@ -100,11 +101,12 @@ public class AccessGuard {
     return (actor, clients) -> actor == null;
   }
 
-  public static AccessChecker userHasAcceptedClient(UserId id) {
+  public static AccessChecker userHasAcceptedClient(
+      UserId id, ClientApprovalsRepository approvals) {
     return (actor, clients) ->
         actor instanceof Actor.Api api
             && api.getClient()
-                .filter(client -> clients.isApprovedByUser(id, client.clientUid()))
+                .filter(client -> approvals.isApprovedByUser(id, client.clientUid()))
                 .isPresent();
   }
 

@@ -8,7 +8,9 @@ import com.google.protobuf.ByteString;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.group.GroupFacade;
+import it.chalmers.gamma.app.group.GroupFacade.GroupWithMembersDTO;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupId;
 import it.chalmers.gamma.app.group.domain.GroupMember;
@@ -105,15 +107,7 @@ class GroupImagesTest {
     }
     rpc().removeGroupImage(remove(GroupImageKind.GROUP_IMAGE_KIND_BANNER));
 
-    // The banner it replaced is deleted, and so is the one removed.
-    assertEquals(
-        List.of(
-            "avatar new.png",
-            "banner new.png",
-            "removed banner.png",
-            "banner none",
-            "removed banner.png"),
-        this.written);
+    assertEquals(List.of("avatar new.png", "banner new.png", "banner none"), this.written);
   }
 
   @Test
@@ -289,15 +283,17 @@ class GroupImagesTest {
           public Optional<GroupDTO> get(UUID id) {
             return Optional.of(new GroupDTO(GroupImagesTest.this.group));
           }
-
+        };
+    Yearbook yearbook =
+        new Yearbook(null, null) {
           @Override
-          public Optional<GroupWithMembersDTO> getWithMembers(UUID groupId) {
+          public Optional<GroupWithMembersDTO> group(UUID groupId) {
             return Optional.of(new GroupWithMembersDTO(GroupImagesTest.this.group));
           }
         };
     ImageFacade imageFacade =
         new ImageFacade(new AccessGuard(new AuthenticationExtractor(), null), images, groups, null);
-    return new GroupsRpc(groupFacade, null, null, imageFacade, DataSize.ofMegabytes(2));
+    return new GroupsRpc(yearbook, groupFacade, null, null, imageFacade, DataSize.ofMegabytes(2));
   }
 
   private Group group(List<GroupMember> members, Optional<ImageUri> banner) {

@@ -104,7 +104,11 @@ class GotifyMailServiceTest {
         });
     this.server.start();
     String url = "http://127.0.0.1:" + this.server.getAddress().getPort() + "/api";
-    return new GotifyMailService(new GotifyMailClient("test-key", url), this.limit);
+    var client = new GotifyMailClient("test-key", url);
+    return new GotifyMailService(
+        (kind, email, subject, body) ->
+            client.send(java.util.UUID.randomUUID(), email, subject, body),
+        this.limit);
   }
 
   private static class Limit extends ThrottlingService {

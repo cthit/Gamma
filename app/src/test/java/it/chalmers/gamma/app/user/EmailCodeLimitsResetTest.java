@@ -152,6 +152,7 @@ class EmailCodeLimitsResetTest {
             event -> {},
             this.totpCodes,
             this.emailCodes,
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
             "https://gamma.example.org")
         .useTokenToSetUpPasskey(PasswordResetToken.generate().value());
 

@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.chalmers.gamma.app.client.ClientFacade;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.rpc.v1.Consent;
 import it.chalmers.gamma.rpc.v1.ConsentClientOwner;
 import it.chalmers.gamma.rpc.v1.GetConsentRequest;
@@ -92,9 +92,9 @@ class ConsentRpcTest {
             }
 
             @Override
-            public Optional<UserFacade.UserDTO> getClientOwner(String clientId) {
+            public Optional<PublicProfile> getClientOwner(String clientId) {
               return Optional.of(
-                  new UserFacade.UserDTO(
+                  new PublicProfile(
                       "mscott", "Boss", "Michael", "Scott", UUID.randomUUID(), 2001, "version"));
             }
 

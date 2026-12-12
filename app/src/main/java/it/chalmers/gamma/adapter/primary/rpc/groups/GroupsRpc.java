@@ -6,6 +6,7 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.adapter.secondary.image.ImageFile;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.group.GroupFacade;
 import it.chalmers.gamma.app.group.domain.UnofficialPostName.UnofficialPostNameValidator;
 import it.chalmers.gamma.app.image.ImageFacade;
@@ -71,18 +72,21 @@ public class GroupsRpc implements GroupsServiceRpc {
           + " saved. Reload the page to see it, then make your changes again.";
 
   private final GroupFacade groupFacade;
+  private final Yearbook yearbook;
   private final SuperGroupFacade superGroupFacade;
   private final PostFacade postFacade;
   private final ImageFacade imageFacade;
   private final DataSize maxImageSize;
 
   public GroupsRpc(
+      Yearbook yearbook,
       GroupFacade groupFacade,
       SuperGroupFacade superGroupFacade,
       PostFacade postFacade,
       ImageFacade imageFacade,
       @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
     this.groupFacade = groupFacade;
+    this.yearbook = yearbook;
     this.superGroupFacade = superGroupFacade;
     this.postFacade = postFacade;
     this.imageFacade = imageFacade;
@@ -92,7 +96,7 @@ public class GroupsRpc implements GroupsServiceRpc {
   @Override
   public GetGroupsOverviewResponse getGroupsOverview(GetGroupsOverviewRequest request) {
     Map<UUID, GroupFacade.GroupWithMembersDTO> newest =
-        this.groupFacade.getAllWithMembers().stream()
+        this.yearbook.current().stream()
             .collect(
                 Collectors.toMap(
                     group -> group.superGroup().id(),
@@ -100,7 +104,7 @@ public class GroupsRpc implements GroupsServiceRpc {
                     (a, b) -> SuperGroupTypes.NEWEST_LAST.compare(a, b) >= 0 ? a : b));
 
     GetGroupsOverviewResponse.Builder overview = GetGroupsOverviewResponse.newBuilder();
-    this.superGroupFacade.getAll().stream()
+    this.yearbook.superGroups().stream()
         .sorted(
             Comparator.comparingInt((SuperGroupFacade.SuperGroupDTO superGroup) ->
                     SuperGroupTypes.rank(superGroup.type()))
@@ -147,7 +151,7 @@ public class GroupsRpc implements GroupsServiceRpc {
   public GetGroupResponse getGroup(GetGroupRequest request) {
     GroupFacade.GroupWithMembersDTO group =
         GroupsSupport.parseId(request.getId())
-            .flatMap(this.groupFacade::getWithMembers)
+            .flatMap(this.yearbook::group)
             .orElseThrow(() -> RpcException.notFound("Group not found"));
 
     GetGroupResponse.Builder response = GetGroupResponse.newBuilder().setGroup(group(group));
@@ -197,7 +201,7 @@ public class GroupsRpc implements GroupsServiceRpc {
   public GetGroupFormOptionsResponse getGroupFormOptions(GetGroupFormOptionsRequest request) {
     GroupsSupport.requireAdmin();
     GetGroupFormOptionsResponse.Builder options = GetGroupFormOptionsResponse.newBuilder();
-    this.superGroupFacade.getAll().stream()
+    this.yearbook.superGroups().stream()
         .sorted(
             Comparator.comparing(superGroup -> superGroup.prettyName().toLowerCase(Locale.ROOT)))
         .forEach(superGroup -> options.addSuperGroups(GroupsSupport.superGroupRef(superGroup)));

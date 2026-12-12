@@ -9,6 +9,8 @@ import it.chalmers.gamma.app.common.Email.EmailValidator;
 import it.chalmers.gamma.app.common.UUIDValidator;
 import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade;
+import it.chalmers.gamma.app.user.AdminProfile;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.UserCreationFacade;
 import it.chalmers.gamma.app.user.UserFacade;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
@@ -90,7 +92,7 @@ public class PeopleRpc implements PeopleServiceRpc {
   public ListPeopleResponse listPeople(ListPeopleRequest request) {
     ListPeopleResponse.Builder response = ListPeopleResponse.newBuilder();
     for (Yearbook.Person person : this.yearbook.people()) {
-      UserFacade.UserDTO user = person.user();
+      PublicProfile user = person.user();
       response.addPeople(
           ListedPerson.newBuilder()
               .setId(user.id().toString())
@@ -118,7 +120,7 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Override
   public GetPersonResponse getPerson(GetPersonRequest request) {
     UUID id = userId(request.getId());
-    UserFacade.UserDTO user = this.userFacade.get(id).orElseThrow(PeopleRpc::userNotFound);
+    PublicProfile user = this.yearbook.person(id).orElseThrow(PeopleRpc::userNotFound);
 
     Yearbook.History history = this.yearbook.history(id);
     return GetPersonResponse.newBuilder()
@@ -161,8 +163,7 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Override
   public GetUserAccountResponse getUserAccount(GetUserAccountRequest request) {
     UUID id = userId(request.getId());
-    UserFacade.UserExtendedDTO user =
-        this.userFacade.getExtendedAsAdmin(id).orElseThrow(PeopleRpc::userNotFound);
+    AdminProfile user = this.userFacade.getExtendedAsAdmin(id).orElseThrow(PeopleRpc::userNotFound);
     var signInMethods = this.signInMethodsFacade.getForUser(id);
     return GetUserAccountResponse.newBuilder()
         .setId(user.id().toString())
@@ -186,7 +187,7 @@ public class PeopleRpc implements PeopleServiceRpc {
 
   @Override
   public GetUserForEditResponse getUserForEdit(GetUserForEditRequest request) {
-    UserFacade.UserExtendedDTO user =
+    AdminProfile user =
         this.userFacade
             .getExtendedAsAdmin(userId(request.getId()))
             .orElseThrow(PeopleRpc::userNotFound);

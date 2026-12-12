@@ -4,14 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.group.GroupFacade;
 import it.chalmers.gamma.app.group.GroupFacade.GroupMemberDTO;
 import it.chalmers.gamma.app.group.GroupFacade.GroupWithMembersDTO;
-import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.post.PostFacade.PostDTO;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade.SuperGroupDTO;
-import it.chalmers.gamma.app.user.UserFacade;
-import it.chalmers.gamma.app.user.UserFacade.UserDTO;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import java.time.Instant;
 import java.util.List;
@@ -20,9 +17,9 @@ import org.junit.jupiter.api.Test;
 
 class YearbookTest {
 
-  private static final UserDTO JIM = user("Big Tuna");
-  private static final UserDTO PAM = user("Pam-Pam");
-  private static final UserDTO DWIGHT = user("Assistant Manager");
+  private static final PublicProfile JIM = user("Big Tuna");
+  private static final PublicProfile PAM = user("Pam-Pam");
+  private static final PublicProfile DWIGHT = user("Assistant Manager");
   private static final PostDTO CHAIR = post("Chairman");
   private static final PostDTO TREASURER = post("Treasurer");
 
@@ -41,35 +38,17 @@ class YearbookTest {
   void currentGroupsAreTheNewestOfEachSuperGroupThatIsNotAlumni() {
     SuperGroupDTO board = superGroup("The Board", "board");
     GroupWithMembersDTO board24 = group(board, 2024, member(PAM, CHAIR), member(PAM, TREASURER));
-    GroupFacade groups =
-        new GroupFacade(null, null, null, null, null) {
-          @Override
-          public List<GroupWithMembersDTO> getAllWithMembers() {
-            return List.of(board24, STYRIT_23, OLD_22, STYRIT_24);
-          }
-        };
-    UserFacade users =
-        new UserFacade(null, null, null, null, null, null, null, null, null) {
-          @Override
-          public List<UserDTO> getAll() {
-            return List.of(PAM, JIM, DWIGHT);
-          }
-        };
-
     assertEquals(
         List.of(
             new Yearbook.Person(DWIGHT, List.of(STYRIT)),
             new Yearbook.Person(JIM, List.of()),
             new Yearbook.Person(PAM, List.of(STYRIT, board))),
-        new Yearbook(groups, users, null).people());
+        Yearbook.people(List.of(PAM, JIM, DWIGHT), List.of(board24, STYRIT_23, OLD_22, STYRIT_24)));
   }
 
   @Test
   void historyRequiresSignInBeforeReadingGroups() {
-    GroupFacade groups =
-        new GroupFacade(
-            new AccessGuard(new AuthenticationExtractor(), null), null, null, null, null);
-    Yearbook yearbook = new Yearbook(groups, null, null);
+    Yearbook yearbook = new Yearbook(new AccessGuard(new AuthenticationExtractor(), null), null);
     assertThrows(AccessGuard.AccessDeniedException.class, () -> yearbook.history(PAM.id()));
   }
 
@@ -77,16 +56,7 @@ class YearbookTest {
   void historyIsNewestFirstWithEachMateOnceInTheNewestSharedGroup() {
     GroupWithMembersDTO older =
         group(OLD, 2022, member(PAM, CHAIR), member(PAM, TREASURER), member(JIM, CHAIR));
-    GroupFacade groups =
-        new GroupFacade(null, null, null, null, null) {
-          @Override
-          public List<GroupWithMembersDTO> getAllByMember(UUID userId) {
-            assertEquals(PAM.id(), userId);
-            return List.of(STYRIT_23, older, STYRIT_24);
-          }
-        };
-
-    Yearbook.History pam = new Yearbook(groups, null, null).history(PAM.id());
+    Yearbook.History pam = Yearbook.history(PAM.id(), List.of(STYRIT_23, older, STYRIT_24));
     assertEquals(
         List.of(
             new Yearbook.Membership(STYRIT_24, member(PAM, CHAIR)),
@@ -101,15 +71,7 @@ class YearbookTest {
 
   @Test
   void holdersAreBySuperGroupTheMostRecentFirst() {
-    PostFacade posts =
-        new PostFacade(null, null, null) {
-          @Override
-          public List<GroupWithMembersDTO> getPostUsages(UUID postId) {
-            assertEquals(CHAIR.id(), postId);
-            return ALL;
-          }
-        };
-    List<Yearbook.HolderRow> chairs = new Yearbook(null, null, posts).holders(CHAIR.id());
+    List<Yearbook.HolderRow> chairs = Yearbook.holders(CHAIR.id(), ALL);
     assertEquals(2, chairs.size());
     assertEquals(STYRIT, chairs.get(0).superGroup());
     assertEquals(STYRIT_24, chairs.get(0).latest());
@@ -119,8 +81,8 @@ class YearbookTest {
     assertEquals(List.of(new Yearbook.Holder(JIM, OLD_22)), chairs.get(1).holders());
   }
 
-  private static UserDTO user(String nick) {
-    return new UserDTO(
+  private static PublicProfile user(String nick) {
+    return new PublicProfile(
         nick.toLowerCase(), nick, "First", "Last", UUID.randomUUID(), 2020, "version");
   }
 
@@ -132,7 +94,7 @@ class YearbookTest {
     return new SuperGroupDTO(UUID.randomUUID(), 0, name, name, type, "", "");
   }
 
-  private static GroupMemberDTO member(UserDTO user, PostDTO post) {
+  private static GroupMemberDTO member(PublicProfile user, PostDTO post) {
     return new GroupMemberDTO(user, post, "");
   }
 

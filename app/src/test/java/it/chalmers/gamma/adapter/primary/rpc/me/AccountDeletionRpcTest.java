@@ -49,7 +49,7 @@ class AccountDeletionRpcTest {
       };
 
   private final ClientApprovals approvals =
-      new ClientApprovals(null, null, null, null) {
+      new ClientApprovals(null, null, null, null, null, null) {
         @Override
         public void deleteUserApproval(UUID clientUid) {
           deleted.add("approval " + clientUid);

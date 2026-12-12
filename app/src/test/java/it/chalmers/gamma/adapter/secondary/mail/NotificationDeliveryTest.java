@@ -1,0 +1,81 @@
+package it.chalmers.gamma.adapter.secondary.mail;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.sun.net.httpserver.HttpServer;
+import it.chalmers.gamma.adapter.secondary.jdbc.outbox.NotificationOutbox;
+import it.chalmers.gamma.adapter.secondary.jdbc.secret.MasterSecret;
+import java.net.InetSocketAddress;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.json.JsonMapper;
+
+class NotificationDeliveryTest {
+  @Test
+  void aFailedDigestIsRetriedWithTheSameKeyAndAcknowledgedOnlyOnce() throws Exception {
+    var keys = new CopyOnWriteArrayList<String>();
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/mail",
+        exchange -> {
+          try (exchange) {
+            exchange.getRequestBody().readAllBytes();
+            keys.add(exchange.getRequestHeaders().getFirst("Idempotency-Key"));
+            exchange.sendResponseHeaders(keys.size() == 1 ? 503 : 204, -1);
+          }
+        });
+    server.start();
+    try (var postgres = new PostgreSQLContainer("postgres:16")) {
+      postgres.start();
+      var source =
+          new DriverManagerDataSource(
+              postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+      Flyway.configure().dataSource(source).load().migrate();
+      var db = new JdbcTemplate(source);
+      var secret = new MasterSecret(new byte[MasterSecret.BYTES]);
+      var client =
+          new GotifyMailClient("test-key", "http://127.0.0.1:" + server.getAddress().getPort());
+      var queue =
+          new NotificationDelivery(
+              new NotificationOutbox(db, secret),
+              client,
+              JsonMapper.builder().build(),
+              secret,
+              "UTC");
+      var tx = new TransactionTemplate(new JdbcTransactionManager(source));
+      tx.executeWithoutResult(status -> {
+        assertTrue(queue.submit(MailQueue.Kind.DIGEST, "owner@example.org", "digest", "private"));
+        assertTrue(keys.isEmpty());
+        status.setRollbackOnly();
+      });
+      queue.drain();
+      assertTrue(keys.isEmpty());
+      tx.executeWithoutResult(status -> {
+        assertTrue(queue.submit(MailQueue.Kind.DIGEST, "owner@example.org", "digest", "private"));
+        assertTrue(keys.isEmpty());
+      });
+      String id =
+          db.queryForObject("SELECT delivery_id::text FROM g_notification_outbox", String.class);
+      queue.drain();
+      assertEquals(List.of(id), keys);
+      assertEquals(
+          1,
+          db.update(
+              "UPDATE g_notification_outbox SET retry_after=now() WHERE payload IS NOT NULL AND retry_after>now()"));
+      queue.drain();
+      assertFalse(queue.submit(MailQueue.Kind.DIGEST, "owner@example.org", "digest", "private"));
+      queue.drain();
+      assertEquals(List.of(id, id), keys);
+      assertNull(db.queryForObject("SELECT payload FROM g_notification_outbox", String.class));
+    } finally {
+      server.stop(0);
+    }
+  }
+}

@@ -13,14 +13,17 @@ def webDir = rootProject.file("web")
 dependencies {
     implementation project(":application")
     implementation project(":jdbc")
+    implementation project(":identity")
+    implementation project(":directory")
+    implementation project(":oauth-clients")
+    implementation project(":consent")
+    implementation project(":data-deletion")
     testImplementation "org.springframework:spring-test"
+    testImplementation "org.testcontainers:testcontainers-postgresql:2.0.5"
+    testImplementation "org.flywaydb:flyway-core"
     testImplementation "org.postgresql:postgresql:42.7.15"
     testImplementation "com.eatthepath:java-otp:1.0.0"
-    // Tests that run the whole of Gamma start PostgreSQL and Redis like the dev services do.
-    testRuntimeOnly(
-            "org.testcontainers:testcontainers:2.0.5",
-            "org.testcontainers:testcontainers-postgresql:2.0.5",
-    )
+
     implementation(
             // Spring Boot
             "org.springframework.boot:spring-boot-starter-jdbc",
