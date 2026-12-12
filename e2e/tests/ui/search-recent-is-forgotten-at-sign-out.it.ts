@@ -74,6 +74,7 @@ test("the next person to sign in doesn't see what was looked up in a session tha
 }) => {
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
   await lookUpDwight(page);
+  await page.goto("about:blank");
   await page.context().clearCookies();
 
   await login(page, gamma.url, "pbeesly", "password1337", "Pam-Pam");
