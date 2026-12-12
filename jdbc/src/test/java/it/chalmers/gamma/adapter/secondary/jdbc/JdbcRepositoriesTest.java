@@ -192,14 +192,14 @@ class JdbcRepositoriesTest {
     var alice = queries.person(user.value(), false).orElseThrow();
     assertEquals(List.of(alice), queries.people(false));
     var current = queries.current(false).getFirst();
-    assertEquals(List.of(alice), current.groupMembers().stream().map(m -> m.user()).toList());
+    assertEquals(List.of(alice), current.members().stream().map(m -> m.user()).toList());
     assertEquals(current, queries.group(group.id().value(), false).orElseThrow());
-    assertEquals(2, queries.group(group.id().value(), true).orElseThrow().groupMembers().size());
+    assertEquals(2, queries.group(group.id().value(), true).orElseThrow().members().size());
     assertTrue(queries.group(UUID.randomUUID(), true).isEmpty());
     assertEquals(List.of(current), queries.history(user.value(), false));
     assertEquals(List.of(current), queries.yearbook(group.superGroup().id().value(), false));
     assertEquals(List.of(current), queries.holders(post.id().value(), false));
-    assertEquals(2, queries.history(hidden.value(), true).getFirst().groupMembers().size());
+    assertEquals(2, queries.history(hidden.value(), true).getFirst().members().size());
     var publicIndex = queries.search(false);
     assertEquals(List.of(alice), publicIndex.people());
     assertEquals(1, publicIndex.groups().getFirst().members().size());
@@ -221,9 +221,9 @@ class JdbcRepositoriesTest {
             Optional.of(GroupYears.single(2001)),
             group.superGroup());
     groups.save(root);
-    assertEquals(group.id().value(), queries.current(false).getFirst().id());
+    assertEquals(group.id().value(), queries.current(false).getFirst().group().id());
     db.update("UPDATE g_group SET year_start=2100 WHERE e_name='digit-older'");
-    assertTrue(queries.current(false).getFirst().groupMembers().isEmpty());
+    assertTrue(queries.current(false).getFirst().members().isEmpty());
     assertEquals(2, queries.yearbook(group.superGroup().id().value(), false).size());
     assertEquals(1, queries.history(user.value(), false).size());
   }
@@ -315,15 +315,16 @@ class JdbcRepositoriesTest {
 
   @Test
   void byMemberReturnsTheEntireVisibleRoster() {
-    assertEquals(2, groups.getAllByMember(user).getFirst().groupMembers().size());
-    admin = false;
-    assertEquals(1, groups.getAllByMember(user).getFirst().groupMembers().size());
+    var directory = new JdbcDirectoryQueries(db);
+    assertEquals(2, directory.history(user.value(), true).getFirst().members().size());
+    assertEquals(1, directory.history(user.value(), false).getFirst().members().size());
   }
 
   @Test
   void byPostReturnsOneGroupEvenWithTwoHolders() {
-    assertEquals(1, groups.getAllByPost(post.id()).size());
-    assertEquals(2, groups.getAllByPost(post.id()).getFirst().groupMembers().size());
+    var holders = new JdbcDirectoryQueries(db).holders(post.id().value(), true);
+    assertEquals(1, holders.size());
+    assertEquals(2, holders.getFirst().members().size());
   }
 
   @Test
@@ -366,8 +367,15 @@ class JdbcRepositoriesTest {
     groups.save(group.withGroupMembers(List.of(member(user, post), member(user, other))));
     assertEquals(
         List.of(other, post), reload().groupMembers().stream().map(GroupMember::post).toList());
-    assertEquals(2, groups.getAllByUser(user).size());
-    assertTrue(groups.getAllByUser(hidden).isEmpty());
+    var directory = new JdbcDirectoryQueries(db);
+    var memberships = directory.memberships(user);
+    assertEquals(2, memberships.size());
+    assertEquals(
+        Set.of(other.id().value(), post.id().value()),
+        Set.copyOf(memberships.stream().map(m -> m.post().id()).toList()));
+    assertEquals(Set.of(group.superGroup().id()), directory.superGroupsOf(user));
+    assertTrue(directory.memberships(hidden).isEmpty());
+    assertTrue(directory.superGroupsOf(hidden).isEmpty());
   }
 
   @Test
@@ -392,7 +400,8 @@ class JdbcRepositoriesTest {
     admin = true;
     assertEquals(2, reload().groupMembers().size());
     assertEquals(
-        UnofficialPostName.none(), groups.getAllByUser(hidden).getFirst().unofficialPostName());
+        UnofficialPostName.none().value(),
+        new JdbcDirectoryQueries(db).memberships(hidden).getFirst().unofficialPostName());
   }
 
   @Test

@@ -5,6 +5,7 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.app.common.PrettyName.PrettyNameValidator;
 import it.chalmers.gamma.app.common.TextValue.TextValueValidator;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
@@ -42,7 +43,7 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
 
   @Override
   public GetSuperGroupResponse getSuperGroup(GetSuperGroupRequest request) {
-    SuperGroupFacade.SuperGroupDTO superGroup =
+    SuperGroupSummary superGroup =
         GroupsSupport.parseId(request.getId())
             .flatMap(this.superGroupFacade::get)
             .orElseThrow(() -> RpcException.notFound("Super group not found"));
@@ -58,7 +59,8 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
 
     this.yearbook.groups(superGroup.id()).stream()
         .sorted(SuperGroupTypes.NEWEST_LAST.reversed())
-        .forEach(group -> {
+        .forEach(roster -> {
+          var group = roster.group();
           var entry =
               YearbookGroup.newBuilder()
                   .setId(group.id().toString())
@@ -66,7 +68,7 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
                   .setYearsOrName(group.yearsOrName())
                   .setAvatarVersion(group.avatarVersion())
                   .setBannerVersion(group.bannerVersion())
-                  .addAllMembers(group.groupMembers().stream().map(GroupsSupport::member).toList());
+                  .addAllMembers(roster.members().stream().map(GroupsSupport::member).toList());
           if (group.yearStart() != null) entry.setYearStart(group.yearStart());
           if (group.yearEnd() != null) entry.setYearEnd(group.yearEnd());
           response.addGroups(entry);

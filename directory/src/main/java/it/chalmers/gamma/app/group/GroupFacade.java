@@ -5,19 +5,15 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
+import it.chalmers.gamma.app.directory.GroupSummary;
 import it.chalmers.gamma.app.group.domain.*;
-import it.chalmers.gamma.app.image.domain.ImageUri;
-import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.post.domain.PostId;
 import it.chalmers.gamma.app.post.domain.PostRepository;
-import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
-import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.domain.Name;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
-import java.time.Instant;
 import java.time.Year;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -26,15 +22,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class GroupFacade {
-
-  private static final Logger LOGGER = LoggerFactory.getLogger(GroupFacade.class);
 
   private final AccessGuard accessGuard;
   private final GroupRepository groupRepository;
@@ -200,16 +192,16 @@ public class GroupFacade {
     return maybeGroup.filter(group -> !group.id().value().equals(id)).isPresent();
   }
 
-  public List<GroupDTO> getAll() {
+  public List<GroupSummary> getAll() {
     accessGuard.requireEither(isSignedIn(), isClientApi());
 
-    return this.groupRepository.getAll().stream().map(GroupDTO::new).toList();
+    return this.groupRepository.getAll().stream().map(GroupSummary::new).toList();
   }
 
-  public Optional<GroupDTO> get(UUID id) {
+  public Optional<GroupSummary> get(UUID id) {
     accessGuard.requireEither(isSignedIn());
 
-    return this.groupRepository.get(new GroupId(id)).map(GroupDTO::new);
+    return this.groupRepository.get(new GroupId(id)).map(GroupSummary::new);
   }
 
   /**
@@ -260,99 +252,6 @@ public class GroupFacade {
       UUID superGroup) {}
 
   public record ShallowMember(UUID userId, UUID postId, String unofficialPostName) {}
-
-  public record GroupMemberDTO(
-      PublicProfile user, PostFacade.PostDTO post, String unofficialPostName) {
-    public GroupMemberDTO(GroupMember groupMember) {
-      this(
-          new PublicProfile(groupMember.user()),
-          new PostFacade.PostDTO(groupMember.post()),
-          groupMember.unofficialPostName().value());
-    }
-  }
-
-  /**
-   * {@code prettyName} is the name people see, with the years ("digIT 25"). {@code baseName} is the
-   * name without them ("digIT"), and {@code years} is just the years ("25", "24/25"), or null.
-   */
-  public record GroupDTO(
-      UUID id,
-      String name,
-      String prettyName,
-      String baseName,
-      Integer yearStart,
-      Integer yearEnd,
-      String years,
-      SuperGroupFacade.SuperGroupDTO superGroup,
-      int version,
-      Instant createdAt,
-      String avatarVersion,
-      String bannerVersion) {
-    public GroupDTO(Group group) {
-      this(
-          group.id().value(),
-          group.name().value(),
-          group.displayName(),
-          group.prettyName().value(),
-          group.years().map(GroupYears::start).orElse(null),
-          group.years().map(GroupYears::end).orElse(null),
-          group.years().map(GroupYears::label).orElse(null),
-          new SuperGroupFacade.SuperGroupDTO(group.superGroup()),
-          group.version(),
-          group.createdAt(),
-          avatarVersionOf(group),
-          bannerVersionOf(group));
-    }
-  }
-
-  /** See {@link GroupDTO} for the name fields. */
-  public record GroupWithMembersDTO(
-      UUID id,
-      int version,
-      String name,
-      String prettyName,
-      String baseName,
-      Integer yearStart,
-      Integer yearEnd,
-      String years,
-      List<GroupMemberDTO> groupMembers,
-      SuperGroupFacade.SuperGroupDTO superGroup,
-      Instant createdAt,
-      String avatarVersion,
-      String bannerVersion) {
-    public GroupWithMembersDTO(Group group) {
-      this(
-          group.id().value(),
-          group.version(),
-          group.name().value(),
-          group.displayName(),
-          group.prettyName().value(),
-          group.years().map(GroupYears::start).orElse(null),
-          group.years().map(GroupYears::end).orElse(null),
-          group.years().map(GroupYears::label).orElse(null),
-          group.groupMembers().stream().map(GroupMemberDTO::new).toList(),
-          new SuperGroupFacade.SuperGroupDTO(group.superGroup()),
-          group.createdAt(),
-          avatarVersionOf(group),
-          bannerVersionOf(group));
-    }
-
-    /**
-     * The years if the group has any, otherwise its name: how it's told apart in its super group.
-     */
-    public String yearsOrName() {
-      return years != null ? years : baseName;
-    }
-  }
-
-  /** Identifies the group's avatar image in urls ({@code ?v=}), so a new image is never cached. */
-  private static String avatarVersionOf(Group group) {
-    return group.avatarUri().orElse(ImageUri.defaultGroupAvatar()).version();
-  }
-
-  private static String bannerVersionOf(Group group) {
-    return group.bannerUri().orElse(ImageUri.defaultGroupBanner()).version();
-  }
 
   public static class UserNotFoundRuntimeException extends RuntimeException {}
 

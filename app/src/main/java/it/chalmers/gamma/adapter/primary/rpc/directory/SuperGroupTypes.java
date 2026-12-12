@@ -1,7 +1,7 @@
 package it.chalmers.gamma.adapter.primary.rpc.directory;
 
+import it.chalmers.gamma.app.directory.GroupRoster;
 import it.chalmers.gamma.app.directory.Yearbook;
-import it.chalmers.gamma.app.group.GroupFacade;
 import java.util.Comparator;
 import java.util.Locale;
 
@@ -11,8 +11,7 @@ public final class SuperGroupTypes {
   private SuperGroupTypes() {}
 
   /** Groups by their year, then by when they were created, oldest first. */
-  public static final Comparator<GroupFacade.GroupWithMembersDTO> NEWEST_LAST =
-      Yearbook.NEWEST_LAST;
+  public static final Comparator<GroupRoster> NEWEST_LAST = Yearbook.NEWEST_LAST;
 
   public static boolean isAlumni(String type) {
     return Yearbook.isAlumni(type);

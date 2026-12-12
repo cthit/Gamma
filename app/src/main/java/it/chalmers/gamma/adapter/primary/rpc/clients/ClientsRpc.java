@@ -13,6 +13,8 @@ import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
 import it.chalmers.gamma.app.common.PrettyName.PrettyNameValidator;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.common.TextValue.TextValueValidator;
+import it.chalmers.gamma.app.directory.PostSummary;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.user.AdminProfile;
@@ -469,14 +471,14 @@ public class ClientsRpc implements ClientsServiceRpc {
         .build();
   }
 
-  private static ClientSuperGroup superGroup(SuperGroupFacade.SuperGroupDTO superGroup) {
+  private static ClientSuperGroup superGroup(SuperGroupSummary superGroup) {
     return ClientSuperGroup.newBuilder()
         .setId(superGroup.id().toString())
         .setPrettyName(superGroup.prettyName())
         .build();
   }
 
-  private static ClientPost post(PostFacade.PostDTO post) {
+  private static ClientPost post(PostSummary post) {
     return ClientPost.newBuilder().setId(post.id().toString()).setEnName(post.enName()).build();
   }
 

@@ -1,8 +1,8 @@
 package it.chalmers.gamma.adapter.primary.rpc.groups;
 
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
-import it.chalmers.gamma.app.group.GroupFacade;
-import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
+import it.chalmers.gamma.app.directory.RosterEntry;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.rpc.v1.GroupMember;
 import it.chalmers.gamma.rpc.v1.SuperGroupRef;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
@@ -47,7 +47,7 @@ final class GroupsSupport {
         : null;
   }
 
-  static GroupMember member(GroupFacade.GroupMemberDTO member) {
+  static GroupMember member(RosterEntry member) {
     return GroupMember.newBuilder()
         .setUserId(member.user().id().toString())
         .setNick(member.user().nick())
@@ -60,7 +60,7 @@ final class GroupsSupport {
         .build();
   }
 
-  static SuperGroupRef superGroupRef(SuperGroupFacade.SuperGroupDTO superGroup) {
+  static SuperGroupRef superGroupRef(SuperGroupSummary superGroup) {
     return SuperGroupRef.newBuilder()
         .setId(superGroup.id().toString())
         .setPrettyName(superGroup.prettyName())

@@ -5,15 +5,12 @@ import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
 import it.chalmers.gamma.app.client.domain.restriction.ClientRestriction;
-import it.chalmers.gamma.app.group.domain.GroupRepository;
-import it.chalmers.gamma.app.group.domain.UserMembership;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
+import it.chalmers.gamma.app.directory.MembershipQueries;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.security.signin.SignInAuthorizationManagers;
 import java.security.Principal;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Optional;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authorization.AuthorizationResult;
@@ -34,7 +31,7 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
   private final GammaAuthorizationRepository gammaAuthorizationRepository;
   private final ClientApprovalsRepository approvals;
   private final ClientRepository clientRepository;
-  private final GroupRepository groupRepository;
+  private final MembershipQueries memberships;
   private final SignInAuthorizationManagers signIn;
   private final UserRepository userRepository;
 
@@ -42,13 +39,13 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
       GammaAuthorizationRepository gammaAuthorizationRepository,
       ClientRepository clientRepository,
       ClientApprovalsRepository approvals,
-      GroupRepository groupRepository,
+      MembershipQueries memberships,
       UserRepository userRepository,
       SignInAuthorizationManagers signIn) {
     this.gammaAuthorizationRepository = gammaAuthorizationRepository;
     this.clientRepository = clientRepository;
     this.approvals = approvals;
-    this.groupRepository = groupRepository;
+    this.memberships = memberships;
     this.userRepository = userRepository;
     this.signIn = signIn;
   }
@@ -62,37 +59,34 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
     try {
       this.userRepository.lockSignInMethods(userId);
     } catch (UserRepository.UserNotFoundException e) {
-      throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
+      throw invalidGrant();
     }
-    if (!isSignInValid(authorization)
-        || !this.userRepository.isActive(userId)
-        || !this.clientRepository.lockForAuthorization(
-            ClientUid.valueOf(authorization.getRegisteredClientId()))
-        || this.clientRepository
-            .get(ClientUid.valueOf(authorization.getRegisteredClientId()))
-            .isEmpty()
-        || ((authorization.getAccessToken() != null
-                || authorization.getToken(OAuth2AuthorizationCode.class) != null)
-            && !isApproved(authorization))
-        || (authorization.getAccessToken() != null
-            && this.gammaAuthorizationRepository.findById(authorization.getId()).isEmpty())) {
-      throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
+    if (!isSignInValid(authorization) || !this.userRepository.isActive(userId)) {
+      throw invalidGrant();
+    }
+    ClientUid id = ClientUid.valueOf(authorization.getRegisteredClientId());
+    if (!clientRepository.lockForAuthorization(id)) throw invalidGrant();
+    Client client = clientRepository.get(id).orElseThrow(GammaAuthorizationService::invalidGrant);
+    if ((authorization.getAccessToken() != null
+            || authorization.getToken(OAuth2AuthorizationCode.class) != null)
+        && !approvals.isApprovedByUser(userId, id)) {
+      throw invalidGrant();
+    }
+    if (authorization.getAccessToken() != null
+        && gammaAuthorizationRepository.findById(authorization.getId()).isEmpty()) {
+      throw invalidGrant();
     }
     Authentication authentication = authorization.getAttribute(Principal.class.getName());
-
     if (authentication != null && authentication.isAuthenticated()) {
-      Client client =
-          this.clientRepository
-              .get(ClientUid.valueOf(authorization.getRegisteredClientId()))
-              .orElseThrow();
-
-      // If the client has no restrictions, then any user can sign in.
-      if (client.restrictions().isPresent()
-          && !client.restrictions().get().superGroups().isEmpty()
-          && !userPassesRestriction(
-              client.restrictions().get(), UserId.valueOf(authentication.getName()))) {
-        throw new UserNotAllowedRuntimeException();
-      }
+      client
+          .restrictions()
+          .filter(ClientRestriction::requiresMembership)
+          .ifPresent(restriction -> {
+            if (!restriction.allows(
+                memberships.superGroupsOf(UserId.valueOf(authentication.getName())))) {
+              throw new UserNotAllowedRuntimeException();
+            }
+          });
     }
 
     OAuth2Authorization authorizationToSave = authorization;
@@ -112,17 +106,8 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
     gammaAuthorizationRepository.save(authorizationToSave);
   }
 
-  private boolean userPassesRestriction(ClientRestriction restriction, UserId userId) {
-    List<UserMembership> memberships = this.groupRepository.getAllByUser(userId);
-    List<SuperGroupId> userSuperGroups =
-        memberships.stream()
-            .map(UserMembership::group)
-            .map(group -> group.superGroup().id())
-            .distinct()
-            .toList();
-
-    return restriction.superGroups().stream()
-        .anyMatch(superGroup -> userSuperGroups.contains(superGroup.id()));
+  private static OAuth2AuthenticationException invalidGrant() {
+    return new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
   }
 
   @Override

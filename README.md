@@ -1,5 +1,9 @@
 # Gamma
 
+> **The Pragmatic Programmer**
+
+Keep a rule close to the data it protects. Prove it with a failing example. Leave the next change easier to make.
+
 Gamma is a **membership and identity management system** built for [Chalmers IT student division](https://chalmers.it). It serves as the central directory for members, groups, OAuth2 clients, and API keys.
 
 - **Language:** Java 25
@@ -293,7 +297,7 @@ Only an administrator can replace the full roster through `GroupFacade`. A membe
 
 ## Architecture
 
-Gamma runs as one Spring Boot application. Each of the five business modules owns its use cases and persistence adapters. Start with the module that decides whether a change is allowed.
+Gamma runs as one Spring Boot application. We use domain-driven design (DDD) to divide the work into five bounded contexts. Each context owns its use cases and persistence adapters. Start with the context that decides whether a change is allowed.
 
 | Context | Rules and entry points | Storage |
 | --- | --- | --- |
@@ -313,6 +317,14 @@ Four projects support the contexts.
 - [app](app/src/main/java/it/chalmers/gamma) wires Spring Boot, security, REST, Connect, scheduling, external delivery and Flyway. Keep existing session class names stable when moving files between modules.
 
 Run `./gradlew :core:test :application:test :identity:test` for fast feedback. The core tests check domain dependencies and the public profile shape. The application boundary test inspects compiled application classes from all five contexts for direct transport, persistence or security dependencies.
+
+### Reads and writes
+
+Gamma uses command query responsibility segregation (CQRS) where a screen or integration needs a different shape of data from a write. Both paths use the same PostgreSQL tables. A committed change is available to the next query without waiting for a background projection.
+
+- On the write path, start with the action and its invariants. A group can reject a duplicate assignment and a stale version before the repository applies a roster change.
+- On the read path, start with the fields the caller may see. A directory card uses public profile data. A membership list needs one row per assignment. A client restriction needs only the distinct supergroup IDs. None of those reads requires credentials or the other members of the group.
+- Keep external delivery separate. The outbox retries notifications and cleanup after commit. It never grants access or decides the result of a command.
 
 ### Following a directory request
 

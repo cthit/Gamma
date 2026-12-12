@@ -8,7 +8,8 @@ import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
-import it.chalmers.gamma.app.group.GroupFacade;
+import it.chalmers.gamma.app.directory.RosterEntry;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupRepository;
 import it.chalmers.gamma.app.supergroup.domain.*;
@@ -90,16 +91,16 @@ public class SuperGroupFacade {
                 .map(Group::bannerUri)
                 .map(Optional::isPresent)
                 .reduce(false, (a, b) -> a || b);
-        List<GroupFacade.GroupMemberDTO> members =
+        List<RosterEntry> members =
             groups.stream()
                 .flatMap(group -> group.groupMembers().stream())
-                .map(GroupFacade.GroupMemberDTO::new)
+                .map(RosterEntry::new)
                 .sorted(Comparator.comparingInt(member -> member.post().order()))
                 .toList();
 
         superGroupsOutput.add(
             new SuperGroupWithMembersDTO(
-                new SuperGroupDTO(superGroup), hasBanner, hasAvatar, members));
+                new SuperGroupSummary(superGroup), hasBanner, hasAvatar, members));
       }
 
       output.add(new SuperGroupTypeDTO(type.value(), superGroupsOutput));
@@ -109,10 +110,10 @@ public class SuperGroupFacade {
   }
 
   public record SuperGroupWithMembersDTO(
-      SuperGroupDTO superGroup,
+      SuperGroupSummary superGroup,
       boolean hasBanner,
       boolean hasAvatar,
-      List<GroupFacade.GroupMemberDTO> members) {}
+      List<RosterEntry> members) {}
 
   public record SuperGroupTypeDTO(String type, List<SuperGroupWithMembersDTO> superGroups) {}
 
@@ -165,24 +166,26 @@ public class SuperGroupFacade {
     }
   }
 
-  public List<SuperGroupDTO> getAll() {
+  public List<SuperGroupSummary> getAll() {
     accessGuard.requireEither(isAdmin(), isClientApi(), isSignedIn());
 
-    return this.superGroupRepository.getAll().stream().map(SuperGroupDTO::new).toList();
+    return this.superGroupRepository.getAll().stream().map(SuperGroupSummary::new).toList();
   }
 
-  public List<SuperGroupDTO> getAllSuperGroupsByType(String superGroupType) {
+  public List<SuperGroupSummary> getAllSuperGroupsByType(String superGroupType) {
     accessGuard.require(isAdmin());
 
     return this.superGroupRepository.getAllByType(new SuperGroupType(superGroupType)).stream()
-        .map(SuperGroupDTO::new)
+        .map(SuperGroupSummary::new)
         .toList();
   }
 
-  public Optional<SuperGroupDTO> get(UUID superGroupId) {
+  public Optional<SuperGroupSummary> get(UUID superGroupId) {
     accessGuard.require(isSignedIn());
 
-    return this.superGroupRepository.get(new SuperGroupId(superGroupId)).map(SuperGroupDTO::new);
+    return this.superGroupRepository
+        .get(new SuperGroupId(superGroupId))
+        .map(SuperGroupSummary::new);
   }
 
   public record NewSuperGroup(
@@ -200,26 +203,6 @@ public class SuperGroupFacade {
       String type,
       String svDescription,
       String enDescription) {}
-
-  public record SuperGroupDTO(
-      UUID id,
-      int version,
-      String name,
-      String prettyName,
-      String type,
-      String svDescription,
-      String enDescription) {
-    public SuperGroupDTO(SuperGroup superGroup) {
-      this(
-          superGroup.id().value(),
-          superGroup.version(),
-          superGroup.name().value(),
-          superGroup.prettyName().value(),
-          superGroup.type().value(),
-          superGroup.description().sv().value(),
-          superGroup.description().en().value());
-    }
-  }
 
   public static class SuperGroupNotFoundException extends Exception {}
 

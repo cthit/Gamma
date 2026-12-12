@@ -12,7 +12,6 @@ import it.chalmers.gamma.app.group.domain.GroupMember;
 import it.chalmers.gamma.app.group.domain.GroupRepository;
 import it.chalmers.gamma.app.group.domain.GroupYears;
 import it.chalmers.gamma.app.group.domain.UnofficialPostName;
-import it.chalmers.gamma.app.group.domain.UserMembership;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.post.domain.PostId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
@@ -26,7 +25,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
@@ -124,46 +122,6 @@ public class GroupRepositoryAdapter implements GroupRepository {
   @Override
   public List<Group> getAllBySuperGroup(SuperGroupId id) {
     return groups(" WHERE g.super_group_id=?", id.value());
-  }
-
-  @Override
-  public List<Group> getAllByPost(PostId post) {
-    return groups(
-        " WHERE EXISTS(SELECT 1 FROM g_membership held WHERE held.group_id=g.group_id AND held.post_id=?)",
-        post.value());
-  }
-
-  @Override
-  public List<Group> getAllByMember(UserId user) {
-    return groups(
-        " WHERE EXISTS(SELECT 1 FROM g_membership held WHERE held.group_id=g.group_id AND held.user_id=?)",
-        user.value());
-  }
-
-  @Override
-  public List<UserMembership> getAllByUser(UserId id) {
-    Map<UUID, Group> byId = new HashMap<>();
-    for (var group : getAllByMember(id)) byId.put(group.id().value(), group);
-    return db
-        .query(
-            "SELECT m.group_id,m.unofficial_post_name,"
-                + PostRepositoryAdapter.COLUMNS
-                + " FROM g_membership m JOIN ("
-                + PostRepositoryAdapter.FROM
-                + ") ON p.post_id=m.post_id WHERE m.user_id=?",
-            (r, n) -> {
-              Group group = byId.get(uuid(r, "group_id"));
-              return group == null
-                  ? null
-                  : new UserMembership(
-                      PostRepositoryAdapter.read(r, n),
-                      group,
-                      new UnofficialPostName(r.getString("unofficial_post_name")));
-            },
-            id.value())
-        .stream()
-        .filter(Objects::nonNull)
-        .toList();
   }
 
   @Override

@@ -10,6 +10,7 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.app.common.UUIDValidator;
+import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.post.domain.EmailPrefix.EmailPrefixValidator;
@@ -58,7 +59,7 @@ public class PostsRpc implements PostServiceRpc {
     return ListPostsResponse.newBuilder()
         .addAllPosts(
             this.postFacade.getAll().stream()
-                .sorted(Comparator.comparingInt(PostFacade.PostDTO::order))
+                .sorted(Comparator.comparingInt(PostSummary::order))
                 .map(post ->
                     ListedPost.newBuilder()
                         .setId(post.id().toString())
@@ -73,7 +74,7 @@ public class PostsRpc implements PostServiceRpc {
   @Override
   public GetPostResponse getPost(GetPostRequest request) {
     UUID id = postId(request.getId());
-    PostFacade.PostDTO post = this.postFacade.get(id).orElseThrow(PostsRpc::postNotFound);
+    PostSummary post = this.postFacade.get(id).orElseThrow(PostsRpc::postNotFound);
 
     GetPostResponse.Builder response =
         GetPostResponse.newBuilder()

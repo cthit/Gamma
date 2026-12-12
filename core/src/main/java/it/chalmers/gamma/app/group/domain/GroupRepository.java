@@ -81,12 +81,6 @@ public interface GroupRepository {
 
   List<Group> getAllBySuperGroup(SuperGroupId superGroupId);
 
-  List<Group> getAllByPost(PostId postId);
-
-  List<Group> getAllByMember(UserId userId);
-
-  List<UserMembership> getAllByUser(UserId userId);
-
   Optional<Group> get(GroupId groupId);
 
   Optional<Group> get(Name name);

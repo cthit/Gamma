@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 class ApplicationBoundaryTest {
@@ -35,6 +36,24 @@ class ApplicationBoundaryTest {
         }
       }
     }
+    assertTrue(violations.isEmpty(), () -> String.join("\n", violations));
+  }
+
+  @Test
+  void directoryReadModelsAreIndependentOfWriteServicesAndRepositories() throws Exception {
+    var writes = Pattern.compile("it/chalmers/gamma/app/[\\w/]+(?:Facade|Repository)\\b");
+    var violations = new ArrayList<String>();
+    int checked = 0;
+    for (var path : applicationClasses()) {
+      if (!path.getParent().endsWith("app/directory")) continue;
+      checked++;
+      for (var entry : ClassFile.of().parse(path).constantPool()) {
+        if (entry instanceof Utf8Entry text && writes.matcher(text.stringValue()).find()) {
+          violations.add(path.getFileName() + " -> " + text.stringValue());
+        }
+      }
+    }
+    assertTrue(checked > 0);
     assertTrue(violations.isEmpty(), () -> String.join("\n", violations));
   }
 

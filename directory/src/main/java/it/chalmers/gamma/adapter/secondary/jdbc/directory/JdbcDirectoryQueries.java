@@ -4,14 +4,17 @@ import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.user.PublicProfileRows;
 import it.chalmers.gamma.app.directory.DirectoryQueries;
-import it.chalmers.gamma.app.group.GroupFacade.GroupDTO;
-import it.chalmers.gamma.app.group.GroupFacade.GroupMemberDTO;
-import it.chalmers.gamma.app.group.GroupFacade.GroupWithMembersDTO;
+import it.chalmers.gamma.app.directory.GroupRoster;
+import it.chalmers.gamma.app.directory.GroupSummary;
+import it.chalmers.gamma.app.directory.MembershipQueries;
+import it.chalmers.gamma.app.directory.PostSummary;
+import it.chalmers.gamma.app.directory.RosterEntry;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.group.domain.GroupYears;
 import it.chalmers.gamma.app.image.domain.ImageUri;
-import it.chalmers.gamma.app.post.PostFacade.PostDTO;
-import it.chalmers.gamma.app.supergroup.SuperGroupFacade.SuperGroupDTO;
+import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.domain.UserId;
 import java.sql.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @Transactional(readOnly = true)
-public class JdbcDirectoryQueries implements DirectoryQueries {
+public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries {
   private final JdbcTemplate db;
 
   public JdbcDirectoryQueries(JdbcTemplate db) {
@@ -78,6 +81,53 @@ public class JdbcDirectoryQueries implements DirectoryQueries {
           """;
 
   @Override
+  public List<Membership> memberships(UserId user) {
+    return db.query(
+        "SELECT "
+            + HEADER
+            + """
+            ,m.unofficial_post_name,p.post_id,p.version AS post_version,p.email_prefix,p.post_order,
+            pt.sv AS post_sv,pt.en AS post_en
+            """
+            + GROUPS
+            + """
+            JOIN g_membership m ON m.group_id=g.group_id
+            JOIN g_post p ON p.post_id=m.post_id
+            JOIN g_text pt ON pt.text_id=p.post_name
+            WHERE m.user_id=?
+            """,
+        (r, n) ->
+            new Membership(
+                header(r),
+                post(r, r.getString("email_prefix")),
+                r.getString("unofficial_post_name")),
+        user.value());
+  }
+
+  @Override
+  public Set<SuperGroupId> superGroupsOf(UserId user) {
+    return Set.copyOf(
+        db.query(
+            """
+            SELECT DISTINCT g.super_group_id
+            FROM g_membership m JOIN g_group g USING(group_id)
+            WHERE m.user_id=?
+            """,
+            (r, n) -> new SuperGroupId(uuid(r, "super_group_id")),
+            user.value()));
+  }
+
+  private static PostSummary post(ResultSet r, String emailPrefix) throws SQLException {
+    return new PostSummary(
+        uuid(r, "post_id"),
+        r.getInt("post_version"),
+        r.getString("post_sv"),
+        r.getString("post_en"),
+        emailPrefix,
+        r.getInt("post_order"));
+  }
+
+  @Override
   public List<PublicProfile> people(boolean admin) {
     return db.query(PEOPLE, PublicProfileRows::profile, admin);
   }
@@ -88,18 +138,18 @@ public class JdbcDirectoryQueries implements DirectoryQueries {
   }
 
   @Override
-  public List<SuperGroupDTO> superGroups() {
+  public List<SuperGroupSummary> superGroups() {
     return db.query(
         "SELECT " + SUPER_GROUP + " FROM " + SUPER_FROM, JdbcDirectoryQueries::superGroup);
   }
 
   @Override
-  public Optional<GroupWithMembersDTO> group(UUID id, boolean admin) {
+  public Optional<GroupRoster> group(UUID id, boolean admin) {
     return rosters(" WHERE g.group_id=?", admin, id).stream().findFirst();
   }
 
   @Override
-  public List<GroupWithMembersDTO> current(boolean admin) {
+  public List<GroupRoster> current(boolean admin) {
     return rosters(
         " WHERE g.group_id IN (SELECT DISTINCT ON (g.super_group_id) g.group_id FROM g_group g ORDER BY g.super_group_id,"
             + NEWEST
@@ -108,7 +158,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries {
   }
 
   @Override
-  public List<GroupWithMembersDTO> history(UUID user, boolean admin) {
+  public List<GroupRoster> history(UUID user, boolean admin) {
     return rosters(
         """
         WHERE EXISTS (SELECT 1 FROM g_membership own JOIN g_user person USING(user_id)
@@ -120,35 +170,22 @@ public class JdbcDirectoryQueries implements DirectoryQueries {
   }
 
   @Override
-  public List<GroupWithMembersDTO> holders(UUID post, boolean admin) {
+  public List<GroupRoster> holders(UUID post, boolean admin) {
     return rosters(" WHERE m.post_id=?", admin, post);
   }
 
   @Override
-  public List<GroupWithMembersDTO> yearbook(UUID superGroup, boolean admin) {
+  public List<GroupRoster> yearbook(UUID superGroup, boolean admin) {
     return rosters(" WHERE g.super_group_id=?", admin, superGroup);
   }
 
-  private record Roster(GroupDTO group, List<GroupMemberDTO> members) {
-    GroupWithMembersDTO view() {
-      return new GroupWithMembersDTO(
-          group.id(),
-          group.version(),
-          group.name(),
-          group.prettyName(),
-          group.baseName(),
-          group.yearStart(),
-          group.yearEnd(),
-          group.years(),
-          List.copyOf(members),
-          group.superGroup(),
-          group.createdAt(),
-          group.avatarVersion(),
-          group.bannerVersion());
+  private record Roster(GroupSummary group, List<RosterEntry> members) {
+    GroupRoster view() {
+      return new GroupRoster(group, members);
     }
   }
 
-  private List<GroupWithMembersDTO> rosters(String filter, Object... args) {
+  private List<GroupRoster> rosters(String filter, Object... args) {
     Map<UUID, Roster> rows = new LinkedHashMap<>();
     db.query(
         ROSTER + filter + " ORDER BY " + NEWEST + ",p.post_order",
@@ -157,18 +194,11 @@ public class JdbcDirectoryQueries implements DirectoryQueries {
               var id = uuid(r, "group_id");
               if (!rows.containsKey(id)) rows.put(id, new Roster(header(r), new ArrayList<>()));
               if (uuid(r, "user_id") != null) {
-                var post =
-                    new PostDTO(
-                        uuid(r, "post_id"),
-                        r.getInt("post_version"),
-                        r.getString("post_sv"),
-                        r.getString("post_en"),
-                        null,
-                        r.getInt("post_order"));
+                var post = post(r, null);
                 rows.get(id)
                     .members()
                     .add(
-                        new GroupMemberDTO(
+                        new RosterEntry(
                             PublicProfileRows.profile(r, 0),
                             post,
                             r.getString("unofficial_post_name")));
@@ -205,7 +235,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries {
             FROM g_post p JOIN g_text pt ON pt.text_id=p.post_name ORDER BY p.post_order
             """,
             (r, n) ->
-                new PostDTO(
+                new PostSummary(
                     uuid(r, "post_id"),
                     r.getInt("version"),
                     r.getString("sv"),
@@ -222,8 +252,8 @@ public class JdbcDirectoryQueries implements DirectoryQueries {
         posts);
   }
 
-  private static SuperGroupDTO superGroup(ResultSet r, int row) throws SQLException {
-    return new SuperGroupDTO(
+  private static SuperGroupSummary superGroup(ResultSet r, int row) throws SQLException {
+    return new SuperGroupSummary(
         uuid(r, "super_group_id"),
         r.getInt("super_version"),
         r.getString("super_name"),
@@ -233,12 +263,12 @@ public class JdbcDirectoryQueries implements DirectoryQueries {
         r.getString("super_en"));
   }
 
-  private static GroupDTO header(ResultSet r) throws SQLException {
+  private static GroupSummary header(ResultSet r) throws SQLException {
     var start = r.getObject("year_start", Integer.class);
     var end = r.getObject("year_end", Integer.class);
     var years = GroupYears.of(start, end);
     String base = r.getString("pretty_name");
-    return new GroupDTO(
+    return new GroupSummary(
         uuid(r, "group_id"),
         r.getString("e_name"),
         GroupYears.displayName(base, years),

@@ -8,9 +8,10 @@ import com.google.protobuf.ByteString;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
+import it.chalmers.gamma.app.directory.GroupRoster;
+import it.chalmers.gamma.app.directory.GroupSummary;
 import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.group.GroupFacade;
-import it.chalmers.gamma.app.group.GroupFacade.GroupWithMembersDTO;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupId;
 import it.chalmers.gamma.app.group.domain.GroupMember;
@@ -280,15 +281,15 @@ class GroupImagesTest {
         new GroupFacade(
             new AccessGuard(new AuthenticationExtractor(), null), groups, null, null, null) {
           @Override
-          public Optional<GroupDTO> get(UUID id) {
-            return Optional.of(new GroupDTO(GroupImagesTest.this.group));
+          public Optional<GroupSummary> get(UUID id) {
+            return Optional.of(new GroupSummary(GroupImagesTest.this.group));
           }
         };
     Yearbook yearbook =
         new Yearbook(null, null) {
           @Override
-          public Optional<GroupWithMembersDTO> group(UUID groupId) {
-            return Optional.of(new GroupWithMembersDTO(GroupImagesTest.this.group));
+          public Optional<GroupRoster> group(UUID groupId) {
+            return Optional.of(new GroupRoster(GroupImagesTest.this.group));
           }
         };
     ImageFacade imageFacade =

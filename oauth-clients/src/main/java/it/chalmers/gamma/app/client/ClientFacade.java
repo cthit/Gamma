@@ -14,7 +14,7 @@ import it.chalmers.gamma.app.client.domain.restriction.ClientRestrictionId;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
-import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.user.PublicProfile;
@@ -236,9 +236,7 @@ public class ClientFacade {
             .restrictions()
             .map(clientRestriction ->
                 new ClientDTO.ClientRestrictionDTO(
-                    clientRestriction.superGroups().stream()
-                        .map(SuperGroupFacade.SuperGroupDTO::new)
-                        .toList()))
+                    clientRestriction.superGroups().stream().map(SuperGroupSummary::new).toList()))
             .orElse(null),
         convert(client.owner()));
   }
@@ -262,7 +260,7 @@ public class ClientFacade {
       ClientRestrictionDTO restriction,
       Owner owner) {
 
-    public record ClientRestrictionDTO(List<SuperGroupFacade.SuperGroupDTO> superGroups) {}
+    public record ClientRestrictionDTO(List<SuperGroupSummary> superGroups) {}
 
     public sealed interface Owner permits OfficialOwner, UserOwner {}
 

@@ -10,10 +10,10 @@ import it.chalmers.gamma.app.client.domain.authority.AuthorityName;
 import it.chalmers.gamma.app.client.domain.authority.AuthoritySuperGroupPost;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
-import it.chalmers.gamma.app.post.PostFacade;
+import it.chalmers.gamma.app.directory.PostSummary;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.post.domain.PostId;
 import it.chalmers.gamma.app.post.domain.PostRepository;
-import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroup;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
@@ -201,7 +201,7 @@ public class ClientAuthorityFacade {
   public record ClientAuthorityDTO(
       UUID clientUid,
       String authorityName,
-      List<SuperGroupFacade.SuperGroupDTO> superGroups,
+      List<SuperGroupSummary> superGroups,
       List<SuperGroupPostDTO> superGroupPosts,
       List<PublicProfile> users) {
 
@@ -209,19 +209,18 @@ public class ClientAuthorityFacade {
       this(
           authority.client().clientUid().value(),
           authority.name().value(),
-          authority.superGroups().stream().map(SuperGroupFacade.SuperGroupDTO::new).toList(),
+          authority.superGroups().stream().map(SuperGroupSummary::new).toList(),
           authority.superGroupPosts().stream().map(SuperGroupPostDTO::new).toList(),
           authority.users().stream().map(PublicProfile::new).toList());
     }
   }
 
-  public record SuperGroupPostDTO(
-      SuperGroupFacade.SuperGroupDTO superGroup, PostFacade.PostDTO post) {
+  public record SuperGroupPostDTO(SuperGroupSummary superGroup, PostSummary post) {
 
     public SuperGroupPostDTO(AuthoritySuperGroupPost superGroupPost) {
       this(
-          new SuperGroupFacade.SuperGroupDTO(superGroupPost.superGroup()),
-          new PostFacade.PostDTO(superGroupPost.post()));
+          new SuperGroupSummary(superGroupPost.superGroup()),
+          new PostSummary(superGroupPost.post()));
     }
   }
 

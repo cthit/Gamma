@@ -6,7 +6,8 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcContext;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.secondary.image.ImageFile;
 import it.chalmers.gamma.app.common.Email.EmailValidator;
-import it.chalmers.gamma.app.group.GroupFacade;
+import it.chalmers.gamma.app.directory.GroupSummary;
+import it.chalmers.gamma.app.directory.MembershipQueries.Membership;
 import it.chalmers.gamma.app.group.domain.GroupYears;
 import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.image.domain.ImageService;
@@ -64,8 +65,8 @@ public class MeRpc implements MeServiceRpc {
   private static final String CONFIRM_SIGN_IN = "/login/confirm";
 
   /** Newest group first, by the year it is for, then by when it was made. */
-  private static final Comparator<MeFacade.MyMembership> NEWEST_FIRST =
-      Comparator.comparingInt((MeFacade.MyMembership membership) ->
+  private static final Comparator<Membership> NEWEST_FIRST =
+      Comparator.comparingInt((Membership membership) ->
               GroupYears.yearOf(membership.group().yearStart(), membership.group().createdAt()))
           .thenComparing(membership -> membership.group().createdAt())
           .reversed();
@@ -118,7 +119,7 @@ public class MeRpc implements MeServiceRpc {
     me.groups().stream()
         .sorted(NEWEST_FIRST)
         .forEach(membership -> {
-          GroupFacade.GroupDTO group = membership.group();
+          GroupSummary group = membership.group();
           response.addMemberships(
               MyMembership.newBuilder()
                   .setGroupId(group.id().toString())

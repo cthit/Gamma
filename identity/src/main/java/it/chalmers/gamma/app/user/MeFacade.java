@@ -2,20 +2,16 @@ package it.chalmers.gamma.app.user;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.Actor;
-import it.chalmers.gamma.app.group.GroupFacade;
-import it.chalmers.gamma.app.group.domain.GroupRepository;
-import it.chalmers.gamma.app.group.domain.UserMembership;
+import it.chalmers.gamma.app.directory.MembershipQueries;
 import it.chalmers.gamma.app.image.domain.Image;
 import it.chalmers.gamma.app.image.domain.ImageService;
 import it.chalmers.gamma.app.image.domain.ImageUri;
-import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.user.domain.FirstName;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.Language;
 import it.chalmers.gamma.app.user.domain.LastName;
 import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.UserRepository;
-import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -28,17 +24,17 @@ public class MeFacade {
 
   private final AccessGuard accessGuard;
   private final UserRepository userRepository;
-  private final GroupRepository groupRepository;
+  private final MembershipQueries memberships;
   private final ImageService imageService;
 
   public MeFacade(
       AccessGuard accessGuard,
       UserRepository userRepository,
-      GroupRepository groupRepository,
+      MembershipQueries memberships,
       ImageService imageService) {
     this.accessGuard = accessGuard;
     this.userRepository = userRepository;
-    this.groupRepository = groupRepository;
+    this.memberships = memberships;
     this.imageService = imageService;
   }
 
@@ -49,8 +45,7 @@ public class MeFacade {
     GammaUser user = signedIn.gammaUser();
     boolean isAdmin = signedIn.isAdmin();
 
-    List<MyMembership> groups =
-        this.groupRepository.getAllByUser(user.id()).stream().map(MyMembership::new).toList();
+    var groups = memberships.memberships(user.id());
 
     return new PersonalProfile(
         user, groups, isAdmin, this.userRepository.emailRecoveryRequiresVerification(user.id()));
@@ -103,16 +98,6 @@ public class MeFacade {
       // Physical removal is queued transactionally by the avatar-row trigger.
     }
     return ImageUri.defaultUserAvatar().version();
-  }
-
-  public record MyMembership(
-      PostFacade.PostDTO post, GroupFacade.GroupDTO group, String unofficialPostName) {
-    public MyMembership(UserMembership userMembership) {
-      this(
-          new PostFacade.PostDTO(userMembership.post()),
-          new GroupFacade.GroupDTO(userMembership.group()),
-          userMembership.unofficialPostName().value());
-    }
   }
 
   public record UpdateMe(String nick, String firstName, String lastName, String language) {}

@@ -1,8 +1,9 @@
 package it.chalmers.gamma.adapter.primary.api.info;
 
 import it.chalmers.gamma.adapter.primary.api.NotFoundResponse;
-import it.chalmers.gamma.app.group.GroupFacade;
-import it.chalmers.gamma.app.post.PostFacade;
+import it.chalmers.gamma.app.directory.PostSummary;
+import it.chalmers.gamma.app.directory.RosterEntry;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.UserFacade;
@@ -64,7 +65,7 @@ public class InfoV1ApiController {
       String svDescription,
       String enDescription) {
 
-    public BlobSuperGroup(SuperGroupFacade.SuperGroupDTO superGroup) {
+    public BlobSuperGroup(SuperGroupSummary superGroup) {
       this(
           superGroup.id(),
           superGroup.name(),
@@ -76,7 +77,7 @@ public class InfoV1ApiController {
   }
 
   public record BlobGroupMember(BlobUser user, BlobPost post, String unofficialPostName) {
-    public BlobGroupMember(GroupFacade.GroupMemberDTO groupMember) {
+    public BlobGroupMember(RosterEntry groupMember) {
       this(
           new BlobUser(groupMember.user()),
           new BlobPost(groupMember.post()),
@@ -98,7 +99,7 @@ public class InfoV1ApiController {
   }
 
   public record BlobPost(UUID id, String svName, String enName, String emailPrefix) {
-    public BlobPost(PostFacade.PostDTO post) {
+    public BlobPost(PostSummary post) {
       this(post.id(), post.svName(), post.enName(), post.emailPrefix());
     }
   }

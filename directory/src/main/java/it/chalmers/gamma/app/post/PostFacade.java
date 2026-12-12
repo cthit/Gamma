@@ -5,6 +5,7 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.isSignedIn;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Text;
+import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.post.domain.EmailPrefix;
 import it.chalmers.gamma.app.post.domain.Order;
 import it.chalmers.gamma.app.post.domain.Post;
@@ -69,16 +70,16 @@ public class PostFacade {
     this.postRepository.delete(new PostId(postId));
   }
 
-  public Optional<PostDTO> get(UUID postId) {
+  public Optional<PostSummary> get(UUID postId) {
     this.accessGuard.require(isSignedIn());
 
-    return this.postRepository.get(new PostId(postId)).map(PostDTO::new);
+    return this.postRepository.get(new PostId(postId)).map(PostSummary::new);
   }
 
-  public List<PostDTO> getAll() {
+  public List<PostSummary> getAll() {
     this.accessGuard.require(isSignedIn());
 
-    return this.postRepository.getAll().stream().map(PostDTO::new).toList();
+    return this.postRepository.getAll().stream().map(PostSummary::new).toList();
   }
 
   @Transactional
@@ -112,17 +113,4 @@ public class PostFacade {
 
   public record UpdatePost(
       UUID postId, int version, String svText, String enText, String emailPrefix) {}
-
-  public record PostDTO(
-      UUID id, int version, String svName, String enName, String emailPrefix, int order) {
-    public PostDTO(Post post) {
-      this(
-          post.id().value(),
-          post.version(),
-          post.name().sv().value(),
-          post.name().en().value(),
-          post.emailPrefix().value(),
-          post.order().value());
-    }
-  }
 }

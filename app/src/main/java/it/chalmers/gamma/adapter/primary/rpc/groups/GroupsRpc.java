@@ -6,6 +6,9 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.adapter.secondary.image.ImageFile;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
+import it.chalmers.gamma.app.directory.GroupRoster;
+import it.chalmers.gamma.app.directory.RosterEntry;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.group.GroupFacade;
 import it.chalmers.gamma.app.group.domain.UnofficialPostName.UnofficialPostNameValidator;
@@ -95,19 +98,19 @@ public class GroupsRpc implements GroupsServiceRpc {
 
   @Override
   public GetGroupsOverviewResponse getGroupsOverview(GetGroupsOverviewRequest request) {
-    Map<UUID, GroupFacade.GroupWithMembersDTO> newest =
+    Map<UUID, GroupRoster> newest =
         this.yearbook.current().stream()
             .collect(
                 Collectors.toMap(
-                    group -> group.superGroup().id(),
-                    group -> group,
+                    roster -> roster.group().superGroup().id(),
+                    roster -> roster,
                     (a, b) -> SuperGroupTypes.NEWEST_LAST.compare(a, b) >= 0 ? a : b));
 
     GetGroupsOverviewResponse.Builder overview = GetGroupsOverviewResponse.newBuilder();
     this.yearbook.superGroups().stream()
         .sorted(
-            Comparator.comparingInt((SuperGroupFacade.SuperGroupDTO superGroup) ->
-                    SuperGroupTypes.rank(superGroup.type()))
+            Comparator.comparingInt(
+                    (SuperGroupSummary superGroup) -> SuperGroupTypes.rank(superGroup.type()))
                 .thenComparing(superGroup -> superGroup.prettyName().toLowerCase(Locale.ROOT)))
         .forEach(superGroup -> {
           OverviewSuperGroup.Builder card =
@@ -115,7 +118,7 @@ public class GroupsRpc implements GroupsServiceRpc {
                   .setId(superGroup.id().toString())
                   .setPrettyName(superGroup.prettyName())
                   .setType(superGroup.type());
-          GroupFacade.GroupWithMembersDTO latest = newest.get(superGroup.id());
+          GroupRoster latest = newest.get(superGroup.id());
           if (latest != null) {
             card.setLatest(overviewGroup(latest));
           }
@@ -132,14 +135,15 @@ public class GroupsRpc implements GroupsServiceRpc {
     return overview.build();
   }
 
-  private static OverviewGroup overviewGroup(GroupFacade.GroupWithMembersDTO group) {
+  private static OverviewGroup overviewGroup(GroupRoster roster) {
+    var group = roster.group();
     OverviewGroup.Builder builder =
         OverviewGroup.newBuilder()
             .setId(group.id().toString())
             .setAvatarVersion(group.avatarVersion())
             .setBannerVersion(group.bannerVersion());
     Map<UUID, String> people = new LinkedHashMap<>();
-    group.groupMembers().stream()
+    roster.members().stream()
         .sorted(Comparator.comparingInt(member -> member.post().order()))
         .forEach(member -> people.putIfAbsent(member.user().id(), member.user().nick()));
     people.forEach(
@@ -149,17 +153,18 @@ public class GroupsRpc implements GroupsServiceRpc {
 
   @Override
   public GetGroupResponse getGroup(GetGroupRequest request) {
-    GroupFacade.GroupWithMembersDTO group =
+    GroupRoster roster =
         GroupsSupport.parseId(request.getId())
             .flatMap(this.yearbook::group)
             .orElseThrow(() -> RpcException.notFound("Group not found"));
 
-    GetGroupResponse.Builder response = GetGroupResponse.newBuilder().setGroup(group(group));
+    var group = roster.group();
+    GetGroupResponse.Builder response = GetGroupResponse.newBuilder().setGroup(group(roster));
 
     UUID me = GroupsSupport.signedInUserId();
     boolean admin = GroupsSupport.isAdmin();
     boolean member = false;
-    for (GroupFacade.GroupMemberDTO groupMember : group.groupMembers()) {
+    for (RosterEntry groupMember : roster.members()) {
       if (groupMember.user().id().equals(me)) {
         member = true;
         response.addMyPosts(GroupsSupport.member(groupMember));
@@ -182,13 +187,14 @@ public class GroupsRpc implements GroupsServiceRpc {
     return response.build();
   }
 
-  private static Group group(GroupFacade.GroupWithMembersDTO group) {
+  private static Group group(GroupRoster roster) {
+    var group = roster.group();
     return Group.newBuilder()
         .setId(group.id().toString())
         .setPrettyName(group.prettyName())
         .setYearsOrName(group.yearsOrName())
         .setSuperGroup(GroupsSupport.superGroupRef(group.superGroup()))
-        .addAllMembers(group.groupMembers().stream().map(GroupsSupport::member).toList())
+        .addAllMembers(roster.members().stream().map(GroupsSupport::member).toList())
         .setAvatarVersion(group.avatarVersion())
         .setBannerVersion(group.bannerVersion())
         .setHasAvatar(!group.avatarVersion().equals(ImageUri.defaultGroupAvatar().version()))

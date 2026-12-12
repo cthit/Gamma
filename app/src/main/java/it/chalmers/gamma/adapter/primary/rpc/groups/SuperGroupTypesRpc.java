@@ -2,6 +2,7 @@ package it.chalmers.gamma.adapter.primary.rpc.groups;
 
 import it.chalmers.gamma.adapter.primary.rpc.FieldErrors;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupType.SuperGroupTypeValidator;
@@ -39,7 +40,7 @@ public class SuperGroupTypesRpc implements SuperGroupTypesServiceRpc {
   @Override
   public GetSuperGroupTypeResponse getSuperGroupType(GetSuperGroupTypeRequest request) {
     String type = request.getType();
-    List<SuperGroupFacade.SuperGroupDTO> superGroups;
+    List<SuperGroupSummary> superGroups;
     try {
       superGroups = this.superGroupFacade.getAllSuperGroupsByType(type);
     } catch (SuperGroupRepository.TypeNotFoundRuntimeException | IllegalArgumentException e) {

@@ -11,6 +11,7 @@ import it.chalmers.gamma.app.client.ClientAuthorityFacade;
 import it.chalmers.gamma.app.client.ClientFacade;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.rpc.v1.ClientAuthorityMembers;
@@ -121,7 +122,7 @@ class ClientsRpcTest {
   private final SuperGroupFacade superGroups =
       new SuperGroupFacade(null, null, null, null, null) {
         @Override
-        public List<SuperGroupDTO> getAll() {
+        public List<SuperGroupSummary> getAll() {
           return List.of();
         }
       };

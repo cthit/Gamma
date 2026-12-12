@@ -3,8 +3,10 @@ package it.chalmers.gamma.adapter.primary.api.client;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.client.ClientApprovalFacade;
 import it.chalmers.gamma.app.client.ClientAuthorityFacade;
+import it.chalmers.gamma.app.directory.GroupSummary;
+import it.chalmers.gamma.app.directory.PostSummary;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.group.GroupFacade;
-import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.UserFacade;
@@ -50,7 +52,7 @@ public class ClientApiV1Controller {
       String type,
       String svDescription,
       String enDescription) {
-    ClientV1SuperGroup(SuperGroupFacade.SuperGroupDTO superGroup) {
+    ClientV1SuperGroup(SuperGroupSummary superGroup) {
       this(
           superGroup.id(),
           superGroup.name(),
@@ -62,7 +64,7 @@ public class ClientApiV1Controller {
   }
 
   record ClientV1Post(UUID id, int version, String svName, String enName) {
-    public ClientV1Post(PostFacade.PostDTO post) {
+    public ClientV1Post(PostSummary post) {
       this(post.id(), post.version(), post.svName(), post.enName());
     }
   }
@@ -93,7 +95,7 @@ public class ClientApiV1Controller {
   }
 
   record ClientV1Group(UUID id, String name, String prettyName, ClientV1SuperGroup superGroup) {
-    ClientV1Group(GroupFacade.GroupDTO group) {
+    ClientV1Group(GroupSummary group) {
       this(
           group.id(), group.name(), group.prettyName(), new ClientV1SuperGroup(group.superGroup()));
     }

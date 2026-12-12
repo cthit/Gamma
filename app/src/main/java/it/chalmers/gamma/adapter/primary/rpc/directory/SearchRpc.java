@@ -2,7 +2,7 @@ package it.chalmers.gamma.adapter.primary.rpc.directory;
 
 import it.chalmers.gamma.app.directory.DirectoryQueries;
 import it.chalmers.gamma.app.directory.DirectorySearch;
-import it.chalmers.gamma.app.post.PostFacade;
+import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.rpc.v1.GetSearchIndexRequest;
 import it.chalmers.gamma.rpc.v1.GetSearchIndexResponse;
@@ -62,7 +62,7 @@ public class SearchRpc implements SearchServiceRpc {
     // Only admins see the email prefix of a post, as on the post's page.
     boolean showEmailPrefix = result.admin();
     data.posts().stream()
-        .sorted(Comparator.comparingInt(PostFacade.PostDTO::order))
+        .sorted(Comparator.comparingInt(PostSummary::order))
         .forEach(post -> {
           SearchPost.Builder searchPost =
               SearchPost.newBuilder()

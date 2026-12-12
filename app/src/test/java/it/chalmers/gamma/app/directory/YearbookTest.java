@@ -4,10 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.group.GroupFacade.GroupMemberDTO;
-import it.chalmers.gamma.app.group.GroupFacade.GroupWithMembersDTO;
-import it.chalmers.gamma.app.post.PostFacade.PostDTO;
-import it.chalmers.gamma.app.supergroup.SuperGroupFacade.SuperGroupDTO;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import java.time.Instant;
@@ -20,24 +16,24 @@ class YearbookTest {
   private static final PublicProfile JIM = user("Big Tuna");
   private static final PublicProfile PAM = user("Pam-Pam");
   private static final PublicProfile DWIGHT = user("Assistant Manager");
-  private static final PostDTO CHAIR = post("Chairman");
-  private static final PostDTO TREASURER = post("Treasurer");
+  private static final PostSummary CHAIR = post("Chairman");
+  private static final PostSummary TREASURER = post("Treasurer");
 
-  private static final SuperGroupDTO STYRIT = superGroup("styrIT", "committee");
-  private static final SuperGroupDTO OLD = superGroup("Old boys", "Alumni");
+  private static final SuperGroupSummary STYRIT = superGroup("styrIT", "committee");
+  private static final SuperGroupSummary OLD = superGroup("Old boys", "Alumni");
 
-  private static final GroupWithMembersDTO STYRIT_23 =
+  private static final GroupRoster STYRIT_23 =
       group(STYRIT, 2023, member(JIM, CHAIR), member(PAM, TREASURER));
-  private static final GroupWithMembersDTO STYRIT_24 =
+  private static final GroupRoster STYRIT_24 =
       group(STYRIT, 2024, member(PAM, CHAIR), member(DWIGHT, TREASURER));
-  private static final GroupWithMembersDTO OLD_22 = group(OLD, 2022, member(JIM, CHAIR));
+  private static final GroupRoster OLD_22 = group(OLD, 2022, member(JIM, CHAIR));
 
-  private static final List<GroupWithMembersDTO> ALL = List.of(STYRIT_23, OLD_22, STYRIT_24);
+  private static final List<GroupRoster> ALL = List.of(STYRIT_23, OLD_22, STYRIT_24);
 
   @Test
   void currentGroupsAreTheNewestOfEachSuperGroupThatIsNotAlumni() {
-    SuperGroupDTO board = superGroup("The Board", "board");
-    GroupWithMembersDTO board24 = group(board, 2024, member(PAM, CHAIR), member(PAM, TREASURER));
+    SuperGroupSummary board = superGroup("The Board", "board");
+    GroupRoster board24 = group(board, 2024, member(PAM, CHAIR), member(PAM, TREASURER));
     assertEquals(
         List.of(
             new Yearbook.Person(DWIGHT, List.of(STYRIT)),
@@ -54,18 +50,20 @@ class YearbookTest {
 
   @Test
   void historyIsNewestFirstWithEachMateOnceInTheNewestSharedGroup() {
-    GroupWithMembersDTO older =
+    GroupRoster older =
         group(OLD, 2022, member(PAM, CHAIR), member(PAM, TREASURER), member(JIM, CHAIR));
     Yearbook.History pam = Yearbook.history(PAM.id(), List.of(STYRIT_23, older, STYRIT_24));
     assertEquals(
         List.of(
-            new Yearbook.Membership(STYRIT_24, member(PAM, CHAIR)),
-            new Yearbook.Membership(STYRIT_23, member(PAM, TREASURER)),
-            new Yearbook.Membership(older, member(PAM, CHAIR)),
-            new Yearbook.Membership(older, member(PAM, TREASURER))),
+            new Yearbook.Membership(STYRIT_24.group(), member(PAM, CHAIR)),
+            new Yearbook.Membership(STYRIT_23.group(), member(PAM, TREASURER)),
+            new Yearbook.Membership(older.group(), member(PAM, CHAIR)),
+            new Yearbook.Membership(older.group(), member(PAM, TREASURER))),
         pam.memberships());
     assertEquals(
-        List.of(new Yearbook.Mate(DWIGHT, STYRIT_24), new Yearbook.Mate(JIM, STYRIT_23)),
+        List.of(
+            new Yearbook.Mate(DWIGHT, STYRIT_24.group()),
+            new Yearbook.Mate(JIM, STYRIT_23.group())),
         pam.mates());
   }
 
@@ -74,11 +72,13 @@ class YearbookTest {
     List<Yearbook.HolderRow> chairs = Yearbook.holders(CHAIR.id(), ALL);
     assertEquals(2, chairs.size());
     assertEquals(STYRIT, chairs.get(0).superGroup());
-    assertEquals(STYRIT_24, chairs.get(0).latest());
+    assertEquals(STYRIT_24.group(), chairs.get(0).latest());
     assertEquals(
-        List.of(new Yearbook.Holder(PAM, STYRIT_24), new Yearbook.Holder(JIM, STYRIT_23)),
+        List.of(
+            new Yearbook.Holder(PAM, STYRIT_24.group()),
+            new Yearbook.Holder(JIM, STYRIT_23.group())),
         chairs.get(0).holders());
-    assertEquals(List.of(new Yearbook.Holder(JIM, OLD_22)), chairs.get(1).holders());
+    assertEquals(List.of(new Yearbook.Holder(JIM, OLD_22.group())), chairs.get(1).holders());
   }
 
   private static PublicProfile user(String nick) {
@@ -86,33 +86,33 @@ class YearbookTest {
         nick.toLowerCase(), nick, "First", "Last", UUID.randomUUID(), 2020, "version");
   }
 
-  private static PostDTO post(String name) {
-    return new PostDTO(UUID.randomUUID(), 0, name, name, "", 0);
+  private static PostSummary post(String name) {
+    return new PostSummary(UUID.randomUUID(), 0, name, name, "", 0);
   }
 
-  private static SuperGroupDTO superGroup(String name, String type) {
-    return new SuperGroupDTO(UUID.randomUUID(), 0, name, name, type, "", "");
+  private static SuperGroupSummary superGroup(String name, String type) {
+    return new SuperGroupSummary(UUID.randomUUID(), 0, name, name, type, "", "");
   }
 
-  private static GroupMemberDTO member(PublicProfile user, PostDTO post) {
-    return new GroupMemberDTO(user, post, "");
+  private static RosterEntry member(PublicProfile user, PostSummary post) {
+    return new RosterEntry(user, post, "");
   }
 
-  private static GroupWithMembersDTO group(
-      SuperGroupDTO superGroup, int year, GroupMemberDTO... members) {
-    return new GroupWithMembersDTO(
-        UUID.randomUUID(),
-        0,
-        superGroup.name() + year,
-        superGroup.prettyName() + " " + year,
-        superGroup.prettyName(),
-        year,
-        null,
-        String.valueOf(year),
-        List.of(members),
-        superGroup,
-        Instant.parse(year + "-01-01T00:00:00Z"),
-        "",
-        "");
+  private static GroupRoster group(SuperGroupSummary superGroup, int year, RosterEntry... members) {
+    var summary =
+        new GroupSummary(
+            UUID.randomUUID(),
+            superGroup.name() + year,
+            superGroup.prettyName() + " " + year,
+            superGroup.prettyName(),
+            year,
+            null,
+            String.valueOf(year),
+            superGroup,
+            0,
+            Instant.parse(year + "-01-01T00:00:00Z"),
+            "",
+            "");
+    return new GroupRoster(summary, List.of(members));
   }
 }

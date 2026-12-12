@@ -9,10 +9,9 @@ import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.datadeletion.DataDeletionRecorder;
-import it.chalmers.gamma.app.group.GroupFacade;
-import it.chalmers.gamma.app.group.domain.GroupRepository;
-import it.chalmers.gamma.app.group.domain.UserMembership;
-import it.chalmers.gamma.app.post.PostFacade;
+import it.chalmers.gamma.app.directory.GroupSummary;
+import it.chalmers.gamma.app.directory.MembershipQueries;
+import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
@@ -32,7 +31,7 @@ public class UserFacade {
 
   private final AccessGuard accessGuard;
   private final UserRepository userRepository;
-  private final GroupRepository groupRepository;
+  private final MembershipQueries memberships;
   private final ClientApprovalsRepository clientApprovalsRepository;
   private final DataDeletionRecorder dataDeletionRecorder;
   private final EmailChangeRepository emailChangeRepository;
@@ -43,7 +42,7 @@ public class UserFacade {
   public UserFacade(
       AccessGuard accessGuard,
       UserRepository userRepository,
-      GroupRepository groupRepository,
+      MembershipQueries memberships,
       ClientApprovalsRepository clientApprovalsRepository,
       DataDeletionRecorder dataDeletionRecorder,
       EmailChangeRepository emailChangeRepository,
@@ -52,7 +51,7 @@ public class UserFacade {
       UsableAdminGuard usableAdminGuard) {
     this.accessGuard = accessGuard;
     this.userRepository = userRepository;
-    this.groupRepository = groupRepository;
+    this.memberships = memberships;
     this.clientApprovalsRepository = clientApprovalsRepository;
     this.dataDeletionRecorder = dataDeletionRecorder;
     this.emailChangeRepository = emailChangeRepository;
@@ -83,7 +82,9 @@ public class UserFacade {
   }
 
   private List<UserGroupDTO> getUserGroups(UserId userId) {
-    return this.groupRepository.getAllByUser(userId).stream().map(UserGroupDTO::new).toList();
+    return this.memberships.memberships(userId).stream()
+        .map(m -> new UserGroupDTO(m.group(), m.post()))
+        .toList();
   }
 
   @Transactional
@@ -175,13 +176,7 @@ public class UserFacade {
     return null;
   }
 
-  public record UserGroupDTO(GroupFacade.GroupDTO group, PostFacade.PostDTO post) {
-    public UserGroupDTO(UserMembership userMembership) {
-      this(
-          new GroupFacade.GroupDTO(userMembership.group()),
-          new PostFacade.PostDTO(userMembership.post()));
-    }
-  }
+  public record UserGroupDTO(GroupSummary group, PostSummary post) {}
 
   public record UserWithGroupsDTO(PublicProfile user, List<UserGroupDTO> groups) {}
 
