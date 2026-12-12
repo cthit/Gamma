@@ -19,7 +19,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { ActionButton } from "@/components/action-button";
+import { ConfirmButton } from "@/components/confirm-button";
 import { Button } from "@/components/ui/button";
 import { useBusyScope } from "@/lib/busy";
 import { BusyScope } from "@/lib/busy-scope";
@@ -128,8 +128,8 @@ function DataDeletion() {
               columns={["Email", { label: "Actions", hidden: true, className: "w-0" }]}
             />
             <TableBody>
-              {data.recipients.map((recipient) => (
-                <RecipientRow key={recipient} email={recipient} />
+              {data.recipients.map((recipient, index) => (
+                <RecipientRow key={recipient} email={recipient} position={index + 1} />
               ))}
             </TableBody>
           </DataTable>
@@ -277,7 +277,7 @@ function OpenRequestRow({ request }: { request: OpenDataDeletionRequest }) {
   );
 }
 
-function RecipientRow({ email }: { email: string }) {
+function RecipientRow({ email, position }: { email: string; position: number }) {
   const refresh = useRefresh();
   const remove = useMutation(DataDeletionService.method.removeDataDeletionRecipient, {
     onSettled: refresh,
@@ -288,14 +288,23 @@ function RecipientRow({ email }: { email: string }) {
         <PrivateEmail email={email} />
       </TableCell>
       <TableCell className="text-right">
-        <ActionButton
-          variant="secondary"
+        <ConfirmButton
+          title="Remove this recipient?"
+          description={
+            <>
+              <span className="mb-2 block">
+                This address will stop receiving daily deletion reminders.
+              </span>
+              <PrivateEmail email={email} />
+            </>
+          }
+          triggerVariant="secondary"
           size="sm"
-          aria-label={`Remove ${email}`}
+          confirm="Remove"
           action={() => remove.mutateAsync({ email })}
         >
-          Remove
-        </ActionButton>
+          Remove<span className="sr-only"> recipient {position}</span>
+        </ConfirmButton>
       </TableCell>
     </TableRow>
   );

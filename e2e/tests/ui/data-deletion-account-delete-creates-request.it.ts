@@ -163,7 +163,7 @@ test("given a user that approved clients when deleting the account then the admi
   await page.getByLabel("Email", { exact: true }).fill("dpo@example.org");
   await page.getByRole("button", { name: "Add" }).click();
   await expect(
-    page.getByRole("button", { name: "Remove dpo@example.org" }),
+    page.getByRole("button", { name: "Remove recipient 1", exact: true }),
   ).toBeVisible({ timeout: 10000 });
   await expect(
     page.getByRole("heading", { name: "Action required" }),
@@ -192,4 +192,14 @@ test("given a user that approved clients when deleting the account then the admi
   await expect(cleared).toContainText("by admin 'admin' admin");
   await expect(page.getByText("jhalpert", { exact: true })).toHaveCount(0);
   await expect(page.getByText(officialName)).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Remove recipient 1", exact: true })
+    .click();
+  await page
+    .getByRole("alertdialog", { name: "Remove this recipient?" })
+    .getByRole("button", { name: "Remove", exact: true })
+    .click();
+  await expect(
+    page.getByText("No one gets the email. Add at least one address."),
+  ).toBeVisible();
 });
