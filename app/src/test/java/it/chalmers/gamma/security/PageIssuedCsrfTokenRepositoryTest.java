@@ -59,7 +59,7 @@ class PageIssuedCsrfTokenRepositoryTest {
   }
 
   @Test
-  void aPageIsHandedTheSameTokenEachTimeItAsks() throws Exception {
+  void theSessionKeepsOneStoredTokenHoweverOftenAPageAsks() throws Exception {
     MockHttpSession session = new MockHttpSession();
 
     send(SESSION_RPC, session, null);
@@ -68,6 +68,20 @@ class PageIssuedCsrfTokenRepositoryTest {
 
     assertNotNull(stored);
     assertEquals(stored, storedToken(session));
+  }
+
+  @Test
+  void aSignInStillClearsTheStoredToken() throws Exception {
+    MockHttpSession session = new MockHttpSession();
+    send(SESSION_RPC, session, null);
+    assertNotNull(storedToken(session));
+    MockHttpServletRequest signIn = new MockHttpServletRequest("POST", "/login");
+    signIn.setSession(session);
+
+    new PageIssuedCsrfTokenRepository(SecurityFiltersConfig.checkedForCsrf())
+        .saveToken(null, signIn, new MockHttpServletResponse());
+
+    assertNull(storedToken(session));
   }
 
   private Object storedToken(MockHttpSession session) {
