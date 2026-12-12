@@ -14,6 +14,7 @@ import it.chalmers.gamma.app.user.domain.UserId;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
@@ -60,7 +61,7 @@ public class ClientAuthorityRepositoryAdapter implements ClientAuthorityReposito
   }
 
   @Override
-  public void save(Authority authority) {
+  public void save(Authority authority, List<UserId> previousUsers) {
     var id = authority.client().value();
     var name = authority.name().value();
     if (one(
@@ -71,17 +72,20 @@ public class ClientAuthorityRepositoryAdapter implements ClientAuthorityReposito
             name)
         .isEmpty()) throw new ClientAuthorityNotFoundRuntimeException();
     try {
-      var visible = visibleUsers(id, name);
-      if (!visible.isEmpty()) {
+      var removed = new HashSet<>(previousUsers);
+      removed.removeAll(authority.users());
+      if (!removed.isEmpty()) {
         db.update(
             "DELETE FROM g_client_authority_user WHERE client_uid=? AND authority_name=? AND user_id = ANY (?)",
             id,
             name,
-            visible.toArray(UUID[]::new));
+            removed.stream().map(UserId::value).toArray(UUID[]::new));
       }
-      for (var user : authority.users())
+      var added = new HashSet<>(authority.users());
+      added.removeAll(previousUsers);
+      for (var user : added)
         db.update(
-            "INSERT INTO g_client_authority_user(client_uid,authority_name,user_id,created_at) VALUES(?,?,?,now())",
+            "INSERT INTO g_client_authority_user(client_uid,authority_name,user_id,created_at) VALUES(?,?,?,now()) ON CONFLICT DO NOTHING",
             id,
             name,
             user.value());
@@ -111,24 +115,6 @@ public class ClientAuthorityRepositoryAdapter implements ClientAuthorityReposito
         throw new NotCompleteClientAuthorityException();
       throw e;
     }
-  }
-
-  private List<UUID> visibleUsers(UUID id, String name) {
-    var visible = new ArrayList<UUID>();
-    db.query(
-        """
-        SELECT u.user_id,u.locked FROM g_client_authority_user au
-        JOIN g_user u USING(user_id)
-        WHERE au.client_uid=? AND au.authority_name=?
-        """,
-        row -> {
-          var user = new UserId(uuid(row, "user_id"));
-          if (visibility.haveAccessToUser(user, row.getBoolean("locked")))
-            visible.add(user.value());
-        },
-        id,
-        name);
-    return visible;
   }
 
   @Override

@@ -145,7 +145,8 @@ public class ClientBootstrap {
                         new SuperGroupId(superGroupPost.superGroupId()),
                         new PostId(superGroupPost.postId())))
                 .toList(),
-            orEmpty(mockAuthority.userIds()).stream().map(UserId::new).toList()));
+            orEmpty(mockAuthority.userIds()).stream().map(UserId::new).toList()),
+        List.of());
   }
 
   private static <T> List<T> orEmpty(List<T> list) {

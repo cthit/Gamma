@@ -102,7 +102,7 @@ public class ClientAuthorityFacade {
                 .toList(),
             distinct(members.userIds()).stream().map(UserId::new).toList());
     details(List.of(updated)).validate(updated);
-    clientAuthorityRepository.save(updated);
+    clientAuthorityRepository.save(updated, current.users());
   }
 
   private AuthorityDetails details(List<Authority> authorities) {

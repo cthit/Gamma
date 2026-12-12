@@ -908,7 +908,8 @@ class JdbcRepositoriesTest {
     roles.create(client, empty);
     roles.create(other, staff);
     roles.save(
-        new Authority(client, staff, List.of(parent), List.of(position), List.of(user, hidden)));
+        new Authority(client, staff, List.of(parent), List.of(position), List.of(user, hidden)),
+        List.of());
 
     admin = false;
     assertEquals(Set.of(staff, empty), Set.copyOf(roles.names(client)));
@@ -921,12 +922,28 @@ class JdbcRepositoriesTest {
     var editable = roles.get(client, staff).orElseThrow();
     assertEquals(
         new Authority(client, staff, List.of(parent), List.of(position), List.of(user)), editable);
-    roles.save(editable.reassign(List.of(), List.of(), List.of()));
+    roles.save(editable.reassign(List.of(), List.of(), List.of()), editable.users());
     assertTrue(roles.get(client, staff).orElseThrow().users().isEmpty());
     admin = true;
     assertEquals(
         new Authority(client, staff, List.of(), List.of(), List.of(hidden)),
         roles.get(client, staff).orElseThrow());
+  }
+
+  @Test
+  void unlockingSomeoneDuringARoleEditDoesNotRemoveTheirUnseenGrant() throws Exception {
+    var roles = context.getBean(ClientAuthorityRepository.class);
+    var client = client("Owned", user);
+    var staff = new AuthorityName("staff");
+    roles.create(client, staff);
+    roles.save(
+        new Authority(client, staff, List.of(), List.of(), List.of(user, hidden)), List.of());
+    admin = false;
+    var visible = roles.get(client, staff).orElseThrow();
+    assertEquals(List.of(user), visible.users());
+    db.update("UPDATE g_user SET locked=false WHERE user_id=?", hidden.value());
+    roles.save(visible.reassign(List.of(), List.of(), List.of()), visible.users());
+    assertEquals(List.of(hidden), roles.get(client, staff).orElseThrow().users());
   }
 
   @Test

@@ -13,7 +13,7 @@ public interface ClientAuthorityRepository {
   void delete(ClientUid clientUid, AuthorityName authorityName)
       throws ClientAuthorityNotFoundException;
 
-  void save(Authority authority)
+  void save(Authority authority, List<UserId> previousUsers)
       throws ClientAuthorityNotFoundRuntimeException, NotCompleteClientAuthorityException;
 
   void lockChanges();
