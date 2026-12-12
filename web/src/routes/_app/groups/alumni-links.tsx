@@ -1,3 +1,4 @@
+import { hasPendingSuggestion } from "@/components/groups/alumni";
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
@@ -49,7 +50,7 @@ function AlumniLinksPage() {
   const separate: AlumniLink[] = [];
   for (const link of data.links) {
     if (link.status.case === "linked") linked.push(link);
-    else if (link.status.case === "suggestion" && !link.status.value.dismissed) pending.push(link);
+    else if (hasPendingSuggestion(link)) pending.push(link);
     else separate.push(link);
   }
 
@@ -204,7 +205,7 @@ function Evidence({ suggestion }: { suggestion: AlumniSuggestion }) {
   const label = terms === 1 ? "1 past term" : `${terms} past terms`;
   return (
     <p className="text-sm wrap-break-word text-muted-foreground">
-      {years} · {label} · {names.join(", ")}
+      {years} · {label} {names.length === 1 ? "named" : "using the names"} {names.join(", ")}
     </p>
   );
 }

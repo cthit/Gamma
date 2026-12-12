@@ -270,7 +270,9 @@ test("a suggestion is optional, reversible and cannot be accepted from a stale r
     "invalid_argument",
   );
   await page.goto(url + "/groups?type=alumni");
-  await page.getByRole("link", { name: "Alumni links", exact: true }).click();
+  const links = page.getByRole("link", { name: "Alumni links", exact: true });
+  await expect(links).toHaveAccessibleDescription("4 suggested links");
+  await links.click();
   const main = page.getByRole("main");
   const row = main.getByRole("article", { name: "didIT", exact: true });
   await expect(row).toContainText("1 past term");
@@ -328,5 +330,6 @@ test("a suggestion is optional, reversible and cannot be accepted from a stale r
   await expect(
     main.getByRole("link", { name: "Alumni", exact: true }),
   ).toHaveAttribute("aria-current", "page");
+  await expect(links).toHaveAccessibleDescription("3 suggested links");
   expect((await edition(page, url, alumni)).alumniOf?.id).toBe(current);
 });

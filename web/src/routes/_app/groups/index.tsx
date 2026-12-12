@@ -2,14 +2,14 @@ import { GroupName } from "@/components/groups/group-name";
 import { DirectoryPreview } from "@/components/directory-preview";
 import { groupFilters } from "@/lib/directory";
 import { GroupCover } from "@/components/directory-images";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { GroupsService } from "@/gen/gamma/web/v1/groups_pb";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Link2, Plus, SearchX } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
-import { groupsOverviewQuery } from "@/components/groups/queries";
-import { isAlumni } from "@/components/groups/alumni";
+import { alumniLinksQuery, groupsOverviewQuery } from "@/components/groups/queries";
+import { hasPendingSuggestion, isAlumni } from "@/components/groups/alumni";
 import { fadedImage, GroupAvatar } from "@/components/groups/yearbook";
 import { Page } from "@/components/page";
 import { SearchInput, SegmentedNav, segmentClass, Toolbar } from "@/components/toolbar";
@@ -32,6 +32,12 @@ function GroupsPage() {
   const navigate = Route.useNavigate();
   const { data } = useSuspenseQuery(groupsOverviewQuery());
   const admin = useSession().user?.admin ?? false;
+  const { data: count = 0 } = useQuery({
+    ...alumniLinksQuery(),
+    enabled: admin,
+    select: ({ links }) => links.filter(hasPendingSuggestion).length,
+  });
+  const suggestions = count === 1 ? "1 suggested link" : `${count} suggested links`;
   const [query, setQuery] = useState(q ?? "");
   function search(value: string) {
     setQuery(value);
@@ -72,9 +78,19 @@ function GroupsPage() {
             <Button asChild variant="secondary">
               <Link
                 to="/groups/alumni-links"
+                aria-description={count > 0 ? suggestions : undefined}
+                title={count > 0 ? suggestions : undefined}
                 state={{ groupFilters: groupFilters({ q: query, type }) }}
               >
-                <Link2 aria-hidden />
+                <span aria-hidden className="inline-flex min-w-5 items-center justify-center">
+                  {count > 0 ? (
+                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-soft px-1 text-xs font-semibold text-primary-text">
+                      {count}
+                    </span>
+                  ) : (
+                    <Link2 />
+                  )}
+                </span>
                 Alumni links
               </Link>
             </Button>
