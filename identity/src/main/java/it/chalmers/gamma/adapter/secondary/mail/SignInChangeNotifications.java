@@ -1,6 +1,8 @@
 package it.chalmers.gamma.adapter.secondary.mail;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.user.AccountQueries;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.SignInChanged;
 import it.chalmers.gamma.app.signin.TotpCodesGuessed;
@@ -55,6 +57,9 @@ public class SignInChangeNotifications {
   @EventListener
   public void emailChangedByAdmin(EmailChangedByAdmin change) {
     String previous = change.previousEmail().value();
+    String owner = change.userId().value().toString();
+    this.mail.cancelChallenge(new Challenge(Flow.PASSWORD_RESET, owner));
+    this.mail.cancelChallenge(new Challenge(Flow.EMAIL_CHANGE, owner));
     this.users
         .findById(change.userId().value())
         .ifPresent(user -> {

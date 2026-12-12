@@ -23,7 +23,7 @@ import {
   SuperGroupFormFields,
   type SuperGroupFormState,
 } from "@/components/groups/super-group-form";
-import { isAlumni, superGroupFields } from "@/components/groups/alumni";
+import { isAlumni, superGroupEdit } from "@/components/groups/alumni";
 import { GroupAvatar } from "@/components/directory-images";
 import { GroupBanner, MemberGrid } from "@/components/groups/yearbook";
 import { Page } from "@/components/page";
@@ -354,18 +354,23 @@ function EditSuperGroup({ data, onDone }: { data: GetSuperGroupResponse; onDone:
     meta: fieldFailuresShownInPlace,
   });
   const [version] = useState(admin?.version ?? 0);
+  const [loadedAlumniOf] = useState(data.alumniOf?.id ?? "");
   const [state, setState] = useState<SuperGroupFormState>(() => ({
     name: admin?.name ?? "",
     prettyName: superGroup.prettyName,
     svDescription: admin?.svDescription ?? "",
     enDescription: superGroup.enDescription,
     type: superGroup.type,
-    alumniOf: data.alumniOf?.id ?? "",
+    alumniOf: loadedAlumniOf,
   }));
   const errors = fieldErrors<keyof SuperGroupFormState>(update.error);
 
   async function save() {
-    await update.mutateAsync({ id: superGroup.id, version, superGroup: superGroupFields(state) });
+    await update.mutateAsync({
+      id: superGroup.id,
+      version,
+      superGroup: superGroupEdit(state, loadedAlumniOf),
+    });
     await invalidateGroups(queryClient);
     toast.success("Super group updated");
   }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
+import it.chalmers.gamma.app.mail.domain.MailPurpose;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
@@ -27,6 +28,7 @@ class GotifyMailServiceTest {
   private final List<Delivery> deliveries = new CopyOnWriteArrayList<>();
   private final JsonMapper json = JsonMapper.builder().build();
   private final Limit limit = new Limit();
+  private final List<Challenge> cancelled = new CopyOnWriteArrayList<>();
   private HttpServer server;
 
   @AfterEach
@@ -52,6 +54,7 @@ class GotifyMailServiceTest {
     mail.sendChallenge(challenge, "user@example.org", "blocked", "body");
 
     assertEquals(2, this.limit.calls);
+    assertEquals(List.of(challenge, challenge), this.cancelled);
     assertEquals(
         List.of(
             new Delivery(
@@ -117,8 +120,17 @@ class GotifyMailServiceTest {
     String url = "http://127.0.0.1:" + this.server.getAddress().getPort() + "/api";
     var client = new GotifyMailClient("test-key", url);
     return new GotifyMailService(
-        (kind, email, subject, body) ->
-            client.send(java.util.UUID.randomUUID(), email, subject, body),
+        new MailQueue() {
+          @Override
+          public boolean submit(MailPurpose kind, String email, String subject, String body) {
+            return client.send(java.util.UUID.randomUUID(), email, subject, body);
+          }
+
+          @Override
+          public void cancel(Challenge challenge) {
+            GotifyMailServiceTest.this.cancelled.add(challenge);
+          }
+        },
         this.limit);
   }
 

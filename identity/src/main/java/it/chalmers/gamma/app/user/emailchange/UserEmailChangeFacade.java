@@ -134,6 +134,9 @@ public class UserEmailChangeFacade {
       throw new InvalidTokenException();
     }
 
+    this.mailService.cancelChallenge(
+        new Challenge(Flow.PASSWORD_RESET, me.id().value().toString()));
+
     LOGGER.info("User {} confirmed a change of their email", me.id().value());
 
     sendChangedNotificationMail(me, oldEmail, change.newEmail());

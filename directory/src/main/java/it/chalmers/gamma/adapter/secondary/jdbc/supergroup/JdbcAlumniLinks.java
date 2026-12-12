@@ -11,6 +11,7 @@ import java.sql.SQLException;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class JdbcAlumniLinks implements AlumniLinks.Store {
@@ -60,8 +61,14 @@ public class JdbcAlumniLinks implements AlumniLinks.Store {
   }
 
   @Override
+  @Transactional
   public void review(Review review) {
     boolean connect = review.decision() == Decision.CONNECT;
+    for (var group : List.of(review.alumni(), review.current()))
+      db.query(
+          "SELECT 1 FROM g_super_group WHERE super_group_id=? FOR NO KEY UPDATE",
+          (row, n) -> null,
+          group.value());
     requireUpdated(
         db.update(
             """

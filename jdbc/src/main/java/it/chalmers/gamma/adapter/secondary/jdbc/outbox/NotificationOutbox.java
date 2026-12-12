@@ -49,6 +49,11 @@ public class NotificationOutbox {
         seconds(lifetime));
   }
 
+  @Transactional
+  public void cancel(UUID challengeId) {
+    db.update("DELETE FROM g_notification_outbox WHERE challenge_id=?", challengeId);
+  }
+
   private static long seconds(Duration lifetime) {
     if (lifetime.toSeconds() <= 0)
       throw new IllegalArgumentException("Expected a positive lifetime");

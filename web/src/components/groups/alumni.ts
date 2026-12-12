@@ -11,3 +11,11 @@ export function isAlumni(type: string) {
 export function superGroupFields<T extends { type: string; alumniOf: string }>(state: T) {
   return isAlumni(state.type) ? state : { ...state, alumniOf: "" };
 }
+
+export function superGroupEdit<T extends { type: string; alumniOf: string }>(
+  state: T,
+  loadedAlumniOf: string,
+) {
+  const { alumniOf, ...fields } = superGroupFields(state);
+  return alumniOf === loadedAlumniOf ? fields : { ...fields, alumniOf };
+}

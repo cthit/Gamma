@@ -14,6 +14,7 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,13 +36,18 @@ public class EmailSignInCodes extends WrongCodeLimit {
   private final ThrottlingService throttling;
   private final UserRepository userRepository;
   private final MailService mailService;
+  private final IssuedCodes issuedCodes;
 
   public EmailSignInCodes(
-      ThrottlingService throttling, UserRepository userRepository, MailService mailService) {
+      ThrottlingService throttling,
+      UserRepository userRepository,
+      MailService mailService,
+      IssuedCodes issuedCodes) {
     super(throttling, "sign-in-email-code", MAX_WRONG_CODES_PER_DAY);
     this.throttling = throttling;
     this.userRepository = userRepository;
     this.mailService = mailService;
+    this.issuedCodes = issuedCodes;
   }
 
   public Optional<SentCode> send(UserId userId, String sessionId) {
@@ -56,7 +62,13 @@ public class EmailSignInCodes extends WrongCodeLimit {
       return Optional.empty();
     }
 
-    SentCode sent = SentCode.generate();
+    SentCode candidate = SentCode.generate();
+    SentCode sent =
+        this.issuedCodes.issue("sign-in:" + userId.value() + ":" + sessionId, candidate);
+    if (!sent.equals(candidate)) {
+      this.throttling.uncount(mailKey(userId));
+      return Optional.of(sent);
+    }
     this.mailService.sendChallenge(
         new Challenge(Flow.SIGN_IN, sessionId),
         email.get(),
@@ -114,7 +126,9 @@ public class EmailSignInCodes extends WrongCodeLimit {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     public static SentCode generate() {
-      return new SentCode("%06d".formatted(RANDOM.nextInt(1_000_000)), Instant.now());
+      return new SentCode(
+          "%06d".formatted(RANDOM.nextInt(1_000_000)),
+          Instant.now().truncatedTo(ChronoUnit.MILLIS));
     }
 
     public boolean isExpired(Instant now) {

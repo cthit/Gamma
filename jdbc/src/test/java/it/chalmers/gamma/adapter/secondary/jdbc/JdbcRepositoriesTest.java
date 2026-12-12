@@ -20,6 +20,7 @@ import it.chalmers.gamma.adapter.secondary.jdbc.group.*;
 import it.chalmers.gamma.adapter.secondary.jdbc.outbox.NotificationOutbox;
 import it.chalmers.gamma.adapter.secondary.jdbc.secret.MasterSecret;
 import it.chalmers.gamma.adapter.secondary.jdbc.signin.UserRecoveryKeyRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.supergroup.JdbcAlumniLinks;
 import it.chalmers.gamma.adapter.secondary.jdbc.supergroup.SuperGroupRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.*;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.admin.AdminRepositoryAdapter;
@@ -38,6 +39,7 @@ import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
 import it.chalmers.gamma.app.post.domain.*;
 import it.chalmers.gamma.app.post.domain.Order;
+import it.chalmers.gamma.app.supergroup.AlumniLinks;
 import it.chalmers.gamma.app.supergroup.domain.*;
 import it.chalmers.gamma.app.user.ProfileVisibility;
 import it.chalmers.gamma.app.user.PublicProfile;
@@ -128,7 +130,8 @@ class JdbcRepositoriesTest {
         ApiKeySettingsRepositoryAdapter.class,
         AdminRepositoryAdapter.class,
         UserRecoveryKeyRepositoryAdapter.class,
-        UserPasswordResetRepositoryAdapter.class);
+        UserPasswordResetRepositoryAdapter.class,
+        JdbcAlumniLinks.class);
     context.refresh();
     users = context.getBean(UserRepository.class);
     posts = context.getBean(PostRepository.class);
@@ -276,6 +279,76 @@ class JdbcRepositoriesTest {
   }
 
   @Test
+  void anApprovalWaitsForAnEditOfTheCurrentGroupAndIsRefusedOnceItsNameNoLongerMatches()
+      throws Exception {
+    db.update(
+        "INSERT INTO g_super_group_type(super_group_type_name,created_at) VALUES('alumni',now())");
+    var alumni = SuperGroupId.generate();
+    parents.save(
+        new SuperGroup(
+            alumni,
+            0,
+            new Name("didit"),
+            new PrettyName("didIT"),
+            new SuperGroupType("alumni"),
+            new Text()));
+    groups.save(
+        Group.create(
+            new Name("digit-01"),
+            new PrettyName("digIT"),
+            Optional.of(GroupYears.single(2001)),
+            alumni));
+    var links = context.getBean(AlumniLinks.Store.class);
+    var entry =
+        links.list().stream()
+            .filter(listed -> listed.alumni().id().equals(alumni))
+            .findFirst()
+            .orElseThrow();
+    var suggestion = assertInstanceOf(AlumniLinks.Suggestion.class, entry.status());
+    var review =
+        new AlumniLinks.Review(
+            alumni,
+            entry.alumni().version(),
+            suggestion.current().id(),
+            suggestion.current().version(),
+            AlumniLinks.Decision.CONNECT);
+    var current = parents.get(suggestion.current().id()).orElseThrow();
+    var renamed = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var transaction = new TransactionTemplate(context.getBean(JdbcTransactionManager.class));
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var edit =
+          pool.submit(() ->
+              transaction.execute(status -> {
+                parents.save(
+                    new SuperGroup(
+                        current.id(),
+                        current.version(),
+                        current.name(),
+                        new PrettyName("New name"),
+                        current.type(),
+                        current.description(),
+                        current.alumniOf()));
+                renamed.countDown();
+                try {
+                  return release.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                  throw new IllegalStateException(interrupted);
+                }
+              }));
+      assertTrue(renamed.await(5, TimeUnit.SECONDS));
+      var approval = pool.submit(() -> links.review(review));
+      assertThrows(TimeoutException.class, () -> approval.get(500, TimeUnit.MILLISECONDS));
+      release.countDown();
+      assertEquals(true, edit.get(10, TimeUnit.SECONDS));
+      var refused =
+          assertThrows(ExecutionException.class, () -> approval.get(10, TimeUnit.SECONDS));
+      assertInstanceOf(StaleDomainObjectException.class, refused.getCause());
+    }
+    assertTrue(parents.get(alumni).orElseThrow().alumniOf().isEmpty());
+  }
+
+  @Test
   void badAlumniTargetsCannotLeaveHalfCreatedGroupsOrDescriptions() {
     db.update(
         "INSERT INTO g_super_group_type(super_group_type_name,created_at) VALUES('alumni',now())");
@@ -385,6 +458,28 @@ class JdbcRepositoriesTest {
     outbox.acknowledge(current);
     assertFalse(outbox.isCurrent(current));
     assertTrue(outbox.next().isEmpty());
+  }
+
+  @Test
+  void aCancelledChallengeIsNeitherDeliveredNorRetriedAndCanBeIssuedAgain() {
+    var outbox = context.getBean(NotificationOutbox.class);
+    var key = UUID.randomUUID();
+    var other = UUID.randomUUID();
+    var revoked = UUID.randomUUID();
+    var lifetime = Duration.ofMinutes(10);
+    outbox.replace(key, revoked, "revoked", lifetime);
+    outbox.replace(other, UUID.randomUUID(), "unrelated", lifetime);
+    var claimed = outbox.claim(revoked).orElseThrow();
+
+    outbox.cancel(key);
+
+    assertFalse(outbox.isCurrent(claimed));
+    outbox.retry(claimed);
+    assertEquals("unrelated", outbox.payload(outbox.next().orElseThrow()));
+    assertTrue(outbox.next().isEmpty());
+    var reissued = UUID.randomUUID();
+    outbox.replace(key, reissued, "current", lifetime);
+    assertEquals("current", outbox.payload(outbox.claim(reissued).orElseThrow()));
   }
 
   @Test
@@ -814,6 +909,44 @@ class JdbcRepositoriesTest {
     posts.save(sorted.getLast());
     assertThrows(StaleDomainObjectException.class, () -> posts.saveAll(sorted.reversed()));
     assertEquals(sorted.getFirst(), posts.get(sorted.getFirst().id()).orElseThrow());
+  }
+
+  @Test
+  void aTakenCidOrEmailIsReportedAsSuchAndLeavesTheAccountsUnchanged() {
+    var sameCid =
+        new GammaUser(
+            UserId.generate(),
+            new Cid("alice"),
+            new Nick("other"),
+            new FirstName("Test"),
+            new LastName("Person"),
+            new AcceptanceYear(2020),
+            Language.EN,
+            new UserExtended(new Email("other@example.org"), 0, false, null));
+    var sameEmail =
+        new GammaUser(
+            UserId.generate(),
+            new Cid("carol"),
+            new Nick("carol"),
+            new FirstName("Test"),
+            new LastName("Person"),
+            new AcceptanceYear(2020),
+            Language.EN,
+            new UserExtended(new Email("alice@example.org"), 0, false, null));
+
+    assertThrows(UserRepository.CidAlreadyInUseException.class, () -> users.create(sameCid, null));
+    assertThrows(
+        UserRepository.EmailAlreadyInUseException.class, () -> users.create(sameEmail, null));
+    assertThrows(
+        UserRepository.EmailAlreadyInUseException.class,
+        () ->
+            users.setEmail(hidden, new Email("bruno@example.org"), new Email("alice@example.org")));
+
+    assertEquals(2, db.queryForObject("SELECT count(*) FROM g_user", Integer.class));
+    assertEquals(
+        "bruno@example.org",
+        db.queryForObject(
+            "SELECT email FROM g_user WHERE user_id=?", String.class, hidden.value()));
   }
 
   @Test

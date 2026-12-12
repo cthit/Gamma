@@ -61,8 +61,7 @@ class NotificationDelivery implements MailQueue {
             : UUID.randomUUID();
     var payload = json.writeValueAsString(new Message(email, subject, body));
     if (purpose instanceof Challenge challenge) {
-      var key = identifier(challengeKey, challenge.flow().name() + "|" + challenge.scope());
-      outbox.replace(key, id, payload, Duration.ofMinutes(10));
+      outbox.replace(key(challenge), id, payload, Duration.ofMinutes(10));
     } else if (!outbox.enqueue(id, payload, Duration.ofDays(1))) {
       return false;
     }
@@ -70,6 +69,15 @@ class NotificationDelivery implements MailQueue {
       outbox.claim(id).ifPresent(this::deliver);
     }
     return true;
+  }
+
+  @Override
+  public void cancel(Challenge challenge) {
+    outbox.cancel(key(challenge));
+  }
+
+  private UUID key(Challenge challenge) {
+    return identifier(challengeKey, challenge.flow().name() + "|" + challenge.scope());
   }
 
   private static UUID identifier(SecretKey key, String identity) {

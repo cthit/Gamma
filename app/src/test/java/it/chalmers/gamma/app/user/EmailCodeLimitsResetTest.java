@@ -49,7 +49,8 @@ class EmailCodeLimitsResetTest {
           EmailCodeLimitsResetTest.this.resets.add(key);
         }
       };
-  private final EmailSignInCodes emailCodes = new EmailSignInCodes(this.throttling, null, null);
+  private final EmailSignInCodes emailCodes =
+      new EmailSignInCodes(this.throttling, null, null, null);
   private final TotpCodeLimit totpCodes = new TotpCodeLimit(this.throttling, event -> {});
 
   @AfterEach

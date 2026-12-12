@@ -30,6 +30,12 @@ public class GotifyMailService implements MailService {
           case EMAIL_CHANGE, ACTIVATION, PASSWORD_RESET -> canSendLink();
         };
     if (allowed) this.queue.submit(challenge, email, subject, body);
+    else this.queue.cancel(challenge);
+  }
+
+  @Override
+  public void cancelChallenge(Challenge challenge) {
+    this.queue.cancel(challenge);
   }
 
   private boolean canSendLink() {

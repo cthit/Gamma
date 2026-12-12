@@ -6,7 +6,7 @@ import {
   waitForMailLink,
   waitForSignInCode,
 } from "../../helpers/mail";
-import { csrfTokenOf } from "../../helpers/a11y";
+import { csrfTokenOf, formValuesOf } from "../../helpers/a11y";
 import {
   issueAdminRecoveryLink,
   saveSetupRecoveryKey,
@@ -80,6 +80,43 @@ test("a password alone doesn't sign in an account without an authenticator app",
     maxRedirects: 0,
   });
   expect(reused.headers()["location"]).toContain("/login/email?expired");
+});
+
+test("the email step opened several times at once mails one code, and that code signs in", async ({
+  page,
+  gamma,
+}) => {
+  const before = await signInCodeCount(gamma.url, "jhalpert@example.org");
+  await page.goto(`${gamma.url}/login`);
+  await page.getByLabel("Cid or email", { exact: true }).fill("jhalpert");
+  await page.getByLabel("Password", { exact: true }).fill("password1337");
+  const form = await formValuesOf(
+    page.getByRole("button", { name: "Login", exact: true }),
+  );
+  const password = await page.request.post(`${gamma.url}/login`, {
+    form,
+    maxRedirects: 0,
+  });
+  expect(password.status()).toBe(302);
+  expect(password.headers()["location"]).not.toContain("/login?");
+
+  const loads = await Promise.all(
+    [1, 2, 3, 4].map(() => page.request.get(`${gamma.url}/login/email`)),
+  );
+  expect(loads.map((load) => load.status())).toEqual([200, 200, 200, 200]);
+  const code = await waitForSignInCode(
+    gamma.url,
+    before,
+    "jhalpert@example.org",
+  );
+
+  await page.goto(`${gamma.url}/login/email`);
+  await page.getByLabel("Six digit code", { exact: true }).fill(code);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByText("Hey, Big Tuna!")).toBeVisible();
+  expect(await signInCodeCount(gamma.url, "jhalpert@example.org")).toBe(
+    before + 1,
+  );
 });
 
 test("a browser that entered the code is only remembered when it chooses to be", async ({

@@ -46,6 +46,8 @@ class RegistrationEmailConfirmationTest {
   private final List<String> usedTokens = new ArrayList<>();
   private final Map<String, Long> counts = new HashMap<>();
   private final Map<String, PendingRegistration> stored = new HashMap<>();
+  private final Map<String, SentCode> justIssued = new HashMap<>();
+  private final List<Challenge> cancelled = new ArrayList<>();
   private Optional<Object> existingAccount = Optional.empty();
   private boolean tokenValid = true;
   private Instant linkExpiresAt = Instant.now().plus(Duration.ofMinutes(15));
@@ -88,6 +90,10 @@ class RegistrationEmailConfirmationTest {
         stub(
             MailService.class,
             (name, args) -> {
+              if (name.equals("cancelChallenge")) {
+                this.cancelled.add((Challenge) args[0]);
+                return null;
+              }
               assertEquals("sendChallenge", name);
               this.challenges.add((Challenge) args[0]);
               this.mails.add(new String[] {(String) args[1], (String) args[3]});
@@ -142,6 +148,7 @@ class RegistrationEmailConfirmationTest {
             throttling,
             allowList,
             pendingRegistrations,
+            (scope, candidate) -> this.justIssued.getOrDefault(scope, candidate),
             org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
             "https://gamma.example.org");
   }
@@ -298,6 +305,33 @@ class RegistrationEmailConfirmationTest {
         () -> this.facade.confirmRegistrationEmail(id, firstCode));
     this.facade.confirmRegistrationEmail(id, secondCode);
     assertTrue(this.stored.get(id).emailConfirmed());
+  }
+
+  @Test
+  void aResendOvertakenByAnotherKeepsTheCodeThatWasMailed() throws Exception {
+    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    allowResendNow(id);
+    this.facade.resendRegistrationCode(id);
+    String mailed = mailedCode();
+    long counted = this.counts.values().stream().mapToLong(Long::longValue).sum();
+    this.justIssued.put("registration:" + id, this.stored.get(id).code());
+    allowResendNow(id);
+
+    this.facade.resendRegistrationCode(id);
+
+    assertEquals(2, this.mails.size());
+    assertEquals(counted, this.counts.values().stream().mapToLong(Long::longValue).sum());
+    this.facade.confirmRegistrationEmail(id, mailed);
+    assertTrue(this.stored.get(id).emailConfirmed());
+  }
+
+  @Test
+  void anAbandonedRegistrationWithdrawsItsUndeliveredCode() throws Exception {
+    String id = this.facade.startRegistration(TOKEN, EMAIL);
+
+    this.facade.discardRegistration(id);
+
+    assertEquals(List.of(new Challenge(Flow.REGISTRATION, id)), this.cancelled);
   }
 
   @Test

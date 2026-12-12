@@ -15,6 +15,7 @@ import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
+import it.chalmers.gamma.app.signin.IssuedCodes;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationToken;
@@ -52,6 +53,7 @@ public class UserCreationFacade {
   private final ThrottlingService throttlingService;
   private final AllowListRepository allowListRepository;
   private final PendingRegistrationRepository pendingRegistrations;
+  private final IssuedCodes issuedCodes;
   private final TransactionOperations transactions;
   private final String baseUrl;
 
@@ -63,8 +65,10 @@ public class UserCreationFacade {
       ThrottlingService throttlingService,
       AllowListRepository allowListRepository,
       PendingRegistrationRepository pendingRegistrations,
+      IssuedCodes issuedCodes,
       TransactionOperations transactions,
       @Value("${application.base-url}") String baseUrl) {
+    this.issuedCodes = issuedCodes;
     this.transactions = transactions;
     this.accessGuard = accessGuard;
     this.mailService = mailService;
@@ -258,18 +262,23 @@ public class UserCreationFacade {
   public void discardRegistration(String id) {
     this.accessGuard.require(isNotSignedIn());
 
-    this.pendingRegistrations.delete(id);
+    forget(id);
   }
 
   public void cancelRegistration(String id) {
     this.accessGuard.require(isNotSignedIn());
 
     this.pendingRegistrations.get(id).ifPresent(pending -> endRegistration(id, pending));
+    forget(id);
+  }
+
+  private void forget(String id) {
     this.pendingRegistrations.delete(id);
+    this.mailService.cancelChallenge(new Challenge(Flow.REGISTRATION, id));
   }
 
   private void endRegistration(String id, PendingRegistration pending) {
-    this.pendingRegistrations.delete(id);
+    forget(id);
     UserActivationToken token = new UserActivationToken(pending.token());
     if (!this.userActivationRepository.isTokenValid(token)) {
       return;
@@ -288,7 +297,7 @@ public class UserCreationFacade {
     if (pending.isPresent()
         && !this.userActivationRepository.isTokenValid(
             new UserActivationToken(pending.get().token()))) {
-      this.pendingRegistrations.delete(id);
+      forget(id);
       return Optional.empty();
     }
     return pending;
@@ -306,7 +315,12 @@ public class UserCreationFacade {
       throw new TooManyRegistrationCodesException();
     }
 
-    SentCode sent = SentCode.generate();
+    SentCode candidate = SentCode.generate();
+    SentCode sent = this.issuedCodes.issue("registration:" + id, candidate);
+    if (!sent.equals(candidate)) {
+      this.throttlingService.uncount(key);
+      return sent;
+    }
     this.mailService.sendChallenge(
         new Challenge(Flow.REGISTRATION, id),
         email.value(),

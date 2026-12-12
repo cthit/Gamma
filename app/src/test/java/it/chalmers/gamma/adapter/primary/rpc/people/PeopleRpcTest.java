@@ -153,6 +153,7 @@ class PeopleRpcTest {
             null,
             null,
             null,
+            null,
             org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
             ""),
         new UserGdprTrainingFacade(accessGuard, null),

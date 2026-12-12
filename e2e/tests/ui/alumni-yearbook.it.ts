@@ -199,6 +199,29 @@ test("admins can correct alumni links and existing clients can omit the link fie
   });
   expect(await rpcErrorCode(stale)).toBe("aborted");
   expect((await edition(page, url, alumni)).alumniOf?.id).toBe(current);
+
+  await page.goto(url + "/super-groups/" + alumni);
+  await edit.click();
+  await main
+    .getByRole("textbox", { name: "English description", exact: true })
+    .fill("Former members");
+  const [unrelated] = await Promise.all([
+    page.waitForRequest((request) => request.url().endsWith(update)),
+    save.click(),
+  ]);
+  await expect(edit).toBeVisible();
+  expect(unrelated.postDataBuffer()?.includes(current)).toBe(false);
+  expect((await edition(page, url, alumni)).alumniOf?.id).toBe(current);
+
+  await edit.click();
+  await link.selectOption("");
+  const [removal] = await Promise.all([
+    page.waitForRequest((request) => request.url().endsWith(update)),
+    save.click(),
+  ]);
+  await expect(edit).toBeVisible();
+  expect(removal.postDataBuffer()?.includes("Former members")).toBe(true);
+  expect((await edition(page, url, alumni)).alumniOf).toBeUndefined();
 });
 
 test("long yearbooks offer distinct, shareable jumps that focus the selected roster", async ({

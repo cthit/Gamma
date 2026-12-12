@@ -44,6 +44,7 @@ public class UserRepositoryAdapter implements UserRepository {
   }
 
   @Override
+  @Transactional(rollbackFor = {CidAlreadyInUseException.class, EmailAlreadyInUseException.class})
   public void create(GammaUser user, UnencryptedPassword password)
       throws CidAlreadyInUseException, EmailAlreadyInUseException {
     var extra = user.extended();
@@ -265,6 +266,7 @@ public class UserRepositoryAdapter implements UserRepository {
   }
 
   @Override
+  @Transactional(rollbackFor = EmailAlreadyInUseException.class)
   public void setEmail(UserId id, Email current, Email next)
       throws EmailAlreadyInUseException, EmailChangedException {
     try {
