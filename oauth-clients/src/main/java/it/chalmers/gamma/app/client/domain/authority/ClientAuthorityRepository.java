@@ -18,6 +18,8 @@ public interface ClientAuthorityRepository {
 
   void lockChanges();
 
+  List<AuthorityName> names(ClientUid clientUid);
+
   List<Authority> getAllByClient(ClientUid clientUid);
 
   List<AuthorityName> getAllByUser(ClientUid clientUid, UserId userId);

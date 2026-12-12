@@ -78,6 +78,8 @@ class AccessGuardTest {
     var client = ClientUid.generate();
     var accepted =
         userHasAcceptedClient(me.id(), (user, uid) -> user.equals(me.id()) && uid.equals(client));
+    actor = new Api(id, ApiKeyType.ACCOUNT_SCAFFOLD, Optional.of(client));
+    assertThrows(AccessDeniedException.class, () -> guard.require(accepted));
     actor = new Api(id, ApiKeyType.CLIENT, Optional.empty());
     assertThrows(AccessDeniedException.class, guard::requireClient);
     assertThrows(AccessDeniedException.class, () -> guard.require(accepted));

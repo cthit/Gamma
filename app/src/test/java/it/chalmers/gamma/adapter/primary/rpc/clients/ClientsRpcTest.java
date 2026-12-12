@@ -88,7 +88,7 @@ class ClientsRpcTest {
       };
 
   private final ClientAuthorityFacade authorities =
-      new ClientAuthorityFacade(null, null, null, null, null) {
+      new ClientAuthorityFacade(null, null, null, null) {
         @Override
         public void create(UUID clientUid, String name, AuthorityMembers members)
             throws ClientAuthorityRepository.ClientAuthorityAlreadyExistsException,

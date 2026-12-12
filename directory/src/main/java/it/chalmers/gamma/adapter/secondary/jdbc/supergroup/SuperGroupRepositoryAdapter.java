@@ -29,15 +29,14 @@ public class SuperGroupRepositoryAdapter implements SuperGroupRepository {
     this.db = db;
   }
 
-  public static final String COLUMNS =
+  private static final String SELECT =
       """
-      s.super_group_id,s.version AS super_version,s.e_name AS super_name,s.pretty_name AS super_pretty,
-      s.super_group_type_name,s.alumni_of,st.sv AS super_sv,st.en AS super_en
+      SELECT s.super_group_id,s.version AS super_version,s.e_name AS super_name,s.pretty_name AS super_pretty,
+             s.super_group_type_name,s.alumni_of,st.sv AS super_sv,st.en AS super_en
+      FROM g_super_group s JOIN g_text st ON st.text_id=s.description
       """;
-  public static final String FROM = " g_super_group s JOIN g_text st ON st.text_id=s.description ";
-  private static final String SELECT = "SELECT " + COLUMNS + " FROM " + FROM;
 
-  public static SuperGroup read(ResultSet r, int n) throws SQLException {
+  private static SuperGroup read(ResultSet r, int n) throws SQLException {
     return new SuperGroup(
         new SuperGroupId(uuid(r, "super_group_id")),
         r.getInt("super_version"),

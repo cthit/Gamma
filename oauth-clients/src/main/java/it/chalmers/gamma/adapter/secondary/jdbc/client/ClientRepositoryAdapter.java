@@ -4,7 +4,6 @@ import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.Texts;
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.ApiKeyRepositoryAdapter;
-import it.chalmers.gamma.adapter.secondary.jdbc.supergroup.SuperGroupRepositoryAdapter;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyRepository;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyToken;
@@ -23,6 +22,7 @@ import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
 import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
+import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -54,6 +54,8 @@ public class ClientRepositoryAdapter implements ClientRepository {
       SELECT c.client_uid, c.client_id, c.client_secret, c.redirect_uri, c.pretty_name, c.official,
              c.created_by, t.sv, t.en, cr.restriction_id,
              ARRAY(SELECT scope FROM g_client_scope cs WHERE cs.client_uid = c.client_uid) AS scopes,
+             ARRAY(SELECT super_group_id FROM g_client_restriction_super_group rg
+                   WHERE rg.restriction_id = cr.client_uid) AS restricted_groups,
              %s
         FROM g_client c
         JOIN g_text t ON t.text_id = c.description
@@ -80,20 +82,15 @@ public class ClientRepositoryAdapter implements ClientRepository {
         r.getBoolean("official")
             ? new ClientOwnerOfficial()
             : new ClientUserOwner(new UserId(uuid(r, "created_by"))),
-        restriction == null ? null : restriction(id, restriction));
+        restriction == null ? null : restriction(r, restriction));
   }
 
-  private ClientRestriction restriction(UUID client, UUID restriction) {
-    var groups =
-        db.query(
-            "SELECT "
-                + SuperGroupRepositoryAdapter.COLUMNS
-                + " FROM "
-                + SuperGroupRepositoryAdapter.FROM
-                + " JOIN g_client_restriction_super_group rg ON rg.super_group_id=s.super_group_id WHERE rg.restriction_id=?",
-            SuperGroupRepositoryAdapter::read,
-            client);
-    return new ClientRestriction(new ClientRestrictionId(restriction), groups);
+  private static ClientRestriction restriction(ResultSet row, UUID restriction)
+      throws SQLException {
+    var groups = (UUID[]) row.getArray("restricted_groups").getArray();
+    return new ClientRestriction(
+        new ClientRestrictionId(restriction),
+        Arrays.stream(groups).map(SuperGroupId::new).toList());
   }
 
   @Override
@@ -138,7 +135,7 @@ public class ClientRepositoryAdapter implements ClientRepository {
               db.update(
                   "INSERT INTO g_client_restriction_super_group(restriction_id,super_group_id,created_at) VALUES(?,?,now())",
                   id,
-                  group.id().value());
+                  group.value());
           });
     } catch (DataIntegrityViolationException e) {
       if (violates(e, "g_client_created_by_fkey")) throw new UserNotFoundRuntimeException();

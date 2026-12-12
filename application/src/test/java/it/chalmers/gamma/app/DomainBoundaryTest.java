@@ -22,13 +22,17 @@ class DomainBoundaryTest {
   private static final Pattern APPLICATION_TYPE = Pattern.compile(APP + "([\\w$/]+)");
 
   @Test
-  void groupWritesUseIdentifiersForOtherAggregates() throws Exception {
+  void writeModelsUseIdentifiersForOtherAggregates() throws Exception {
     var aggregate =
         Pattern.compile(
-            APP + "(?:user/domain/GammaUser|post/domain/Post|supergroup/domain/SuperGroup)\\b");
+            APP
+                + "(?:user/domain/GammaUser|user/PublicProfile|post/domain/Post|supergroup/domain/SuperGroup)\\b");
     var checked = new HashSet<String>();
     for (Path path : applicationClasses()) {
-      if (!path.getParent().endsWith("group/domain")) continue;
+      var folder = path.getParent();
+      if (!folder.endsWith("group/domain")
+          && !folder.endsWith("client/domain/authority")
+          && !folder.endsWith("client/domain/restriction")) continue;
       checked.add(path.getFileName().toString());
       for (var entry : ClassFile.of().parse(path).constantPool()) {
         if (entry instanceof Utf8Entry text) {
@@ -38,7 +42,14 @@ class DomainBoundaryTest {
         }
       }
     }
-    assertTrue(checked.containsAll(List.of("Group.class", "GroupMember.class")));
+    assertTrue(
+        checked.containsAll(
+            List.of(
+                "Group.class",
+                "GroupMember.class",
+                "Authority.class",
+                "AuthoritySuperGroupPost.class",
+                "ClientRestriction.class")));
   }
 
   @Test
@@ -94,10 +105,7 @@ class DomainBoundaryTest {
   private static String domainContext(String type) {
     if (type.equals("Tokens") || type.startsWith("Tokens$")) return "common";
     String context = type.split("/", 2)[0];
-    return type.contains("/domain/")
-            || type.equals("user/PublicProfile")
-            || context.equals("common")
-            || context.equals("validation")
+    return type.contains("/domain/") || context.equals("common") || context.equals("validation")
         ? context
         : null;
   }

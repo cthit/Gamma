@@ -9,49 +9,40 @@ import it.chalmers.gamma.app.client.domain.authority.AuthorityName;
 import it.chalmers.gamma.app.client.domain.authority.AuthoritySuperGroupPost;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
+import it.chalmers.gamma.app.directory.DirectoryReferences;
 import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.post.domain.PostId;
-import it.chalmers.gamma.app.post.domain.PostRepository;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroup;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.PublicProfiles;
 import it.chalmers.gamma.app.user.domain.UserId;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ClientAuthorityFacade {
 
-  private static final Logger LOGGER = LoggerFactory.getLogger(ClientAuthorityFacade.class);
-
   private final AccessGuard accessGuard;
   private final ClientAuthorityRepository clientAuthorityRepository;
   private final PublicProfiles profiles;
-  private final SuperGroupRepository superGroupRepository;
-  private final PostRepository postRepository;
+  private final DirectoryReferences directory;
 
   public ClientAuthorityFacade(
       AccessGuard accessGuard,
       ClientAuthorityRepository clientAuthorityRepository,
       PublicProfiles profiles,
-      SuperGroupRepository superGroupRepository,
-      PostRepository postRepository) {
+      DirectoryReferences directory) {
     this.accessGuard = accessGuard;
     this.clientAuthorityRepository = clientAuthorityRepository;
     this.profiles = profiles;
-    this.superGroupRepository = superGroupRepository;
-    this.postRepository = postRepository;
+    this.directory = directory;
   }
 
   @Transactional(rollbackFor = Exception.class)
@@ -64,10 +55,7 @@ public class ClientAuthorityFacade {
 
     AuthorityName authorityName = new AuthorityName(name);
     this.clientAuthorityRepository.create(uid, authorityName);
-    Authority authority =
-        this.clientAuthorityRepository
-            .get(uid, authorityName)
-            .orElseThrow(ClientAuthorityRepository.ClientAuthorityNotFoundRuntimeException::new);
+    var authority = new Authority(uid, authorityName, List.of(), List.of(), List.of());
     save(authority, members);
   }
 
@@ -103,41 +91,29 @@ public class ClientAuthorityFacade {
     save(authority, members);
   }
 
-  private void save(Authority authority, AuthorityMembers members)
-      throws SuperGroupNotFoundException, PostNotFoundException, UserNotFoundException {
-    List<SuperGroup> superGroups = new ArrayList<>();
-    for (UUID superGroupId : distinct(members.superGroupIds())) {
-      superGroups.add(getSuperGroup(superGroupId));
-    }
-
-    List<AuthoritySuperGroupPost> superGroupPosts = new ArrayList<>();
-    for (SuperGroupPostIds superGroupPost : distinct(members.superGroupPosts())) {
-      superGroupPosts.add(
-          new AuthoritySuperGroupPost(
-              getSuperGroup(superGroupPost.superGroupId()),
-              this.postRepository
-                  .get(new PostId(superGroupPost.postId()))
-                  .orElseThrow(PostNotFoundException::new)));
-    }
-
-    List<PublicProfile> users = new ArrayList<>();
-    for (UUID userId : distinct(members.userIds())) {
-      users.add(profiles.publicProfile(new UserId(userId)).orElseThrow(UserNotFoundException::new));
-    }
-
-    this.clientAuthorityRepository.save(authority.reassign(superGroups, superGroupPosts, users));
+  private void save(Authority current, AuthorityMembers members) throws MemberNotFoundException {
+    var updated =
+        current.reassign(
+            distinct(members.superGroupIds()).stream().map(SuperGroupId::new).toList(),
+            distinct(members.superGroupPosts()).stream()
+                .map(pair ->
+                    new AuthoritySuperGroupPost(
+                        new SuperGroupId(pair.superGroupId()), new PostId(pair.postId())))
+                .toList(),
+            distinct(members.userIds()).stream().map(UserId::new).toList());
+    details(List.of(updated)).validate(updated);
+    clientAuthorityRepository.save(updated);
   }
 
-  private SuperGroup getSuperGroup(UUID superGroupId) throws SuperGroupNotFoundException {
-    return this.superGroupRepository
-        .get(new SuperGroupId(superGroupId))
-        .orElseThrow(SuperGroupNotFoundException::new);
+  private AuthorityDetails details(List<Authority> authorities) {
+    return AuthorityDetails.load(authorities, directory, profiles);
   }
 
   private static <T> List<T> distinct(List<T> values) {
     return values.stream().filter(Objects::nonNull).distinct().toList();
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public List<ClientAuthorityDTO> getAll(UUID clientUid) {
     ClientUid uid = new ClientUid(clientUid);
 
@@ -145,16 +121,14 @@ public class ClientAuthorityFacade {
 
     var authorities = this.clientAuthorityRepository.getAllByClient(uid);
 
-    return authorities.stream().map(ClientAuthorityDTO::new).toList();
+    var details = details(authorities);
+    return authorities.stream().map(details::describe).toList();
   }
 
   public List<String> getClientAuthorities() {
     ClientUid client = accessGuard.requireClient();
 
-    return this.clientAuthorityRepository.getAllByClient(client).stream()
-        .map(Authority::name)
-        .map(AuthorityName::value)
-        .toList();
+    return this.clientAuthorityRepository.names(client).stream().map(AuthorityName::value).toList();
   }
 
   public List<String> getUserAuthorities(UUID userId) {
@@ -165,6 +139,7 @@ public class ClientAuthorityFacade {
         .toList();
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Optional<ClientAuthorityDTO> getClientAuthority(String name) {
     ClientUid client = accessGuard.requireClient();
     AuthorityName authorityName;
@@ -175,7 +150,9 @@ public class ClientAuthorityFacade {
       return Optional.empty();
     }
 
-    return this.clientAuthorityRepository.get(client, authorityName).map(ClientAuthorityDTO::new);
+    return this.clientAuthorityRepository
+        .get(client, authorityName)
+        .map(authority -> details(List.of(authority)).describe(authority));
   }
 
   public record ClientAuthorityDTO(
@@ -183,26 +160,9 @@ public class ClientAuthorityFacade {
       String authorityName,
       List<SuperGroupSummary> superGroups,
       List<SuperGroupPostDTO> superGroupPosts,
-      List<PublicProfile> users) {
+      List<PublicProfile> users) {}
 
-    public ClientAuthorityDTO(Authority authority) {
-      this(
-          authority.client().value(),
-          authority.name().value(),
-          authority.superGroups().stream().map(SuperGroupSummary::new).toList(),
-          authority.superGroupPosts().stream().map(SuperGroupPostDTO::new).toList(),
-          authority.users());
-    }
-  }
-
-  public record SuperGroupPostDTO(SuperGroupSummary superGroup, PostSummary post) {
-
-    public SuperGroupPostDTO(AuthoritySuperGroupPost superGroupPost) {
-      this(
-          new SuperGroupSummary(superGroupPost.superGroup()),
-          new PostSummary(superGroupPost.post()));
-    }
-  }
+  public record SuperGroupPostDTO(SuperGroupSummary superGroup, PostSummary post) {}
 
   public record AuthorityMembers(
       List<UUID> superGroupIds, List<SuperGroupPostIds> superGroupPosts, List<UUID> userIds) {
@@ -215,13 +175,13 @@ public class ClientAuthorityFacade {
 
     static AuthorityMembers of(Authority authority) {
       return new AuthorityMembers(
-          authority.superGroups().stream().map(superGroup -> superGroup.id().value()).toList(),
+          authority.superGroups().stream().map(SuperGroupId::value).toList(),
           authority.superGroupPosts().stream()
               .map(superGroupPost ->
                   new SuperGroupPostIds(
-                      superGroupPost.superGroup().id().value(), superGroupPost.post().id().value()))
+                      superGroupPost.superGroup().value(), superGroupPost.post().value()))
               .toList(),
-          authority.users().stream().map(PublicProfile::id).toList());
+          authority.users().stream().map(UserId::value).toList());
     }
 
     boolean sameAs(AuthorityMembers other) {

@@ -7,7 +7,13 @@ import it.chalmers.gamma.app.user.ProfileQueries;
 import it.chalmers.gamma.app.user.ProfileVisibility;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.domain.UserId;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -22,20 +28,26 @@ public class JdbcProfileQueries implements ProfileQueries {
   }
 
   @Override
-  public Optional<PublicProfile> publicProfile(UserId id) {
-    return one(
-        db,
-        "SELECT "
-            + PublicProfileRows.PERSON
-            + """
-            ,u.locked FROM g_user u LEFT JOIN g_user_avatar_uri a USING(user_id)
-            WHERE u.user_id=?
-            """,
-        (row, n) ->
-            visibility.haveAccessToUser(id, row.getBoolean("locked"))
-                ? PublicProfileRows.profile(row, n)
-                : null,
-        id.value());
+  public Map<UserId, PublicProfile> publicProfiles(Set<UserId> ids) {
+    if (ids.isEmpty()) return Map.of();
+    return db
+        .query(
+            "SELECT "
+                + PublicProfileRows.PERSON
+                + """
+                ,u.locked FROM g_user u LEFT JOIN g_user_avatar_uri a USING(user_id)
+                WHERE u.user_id = ANY (?)
+                """,
+            (row, n) ->
+                visibility.haveAccessToUser(
+                        new UserId(uuid(row, "user_id")), row.getBoolean("locked"))
+                    ? PublicProfileRows.profile(row, n)
+                    : null,
+            (Object) ids.stream().map(UserId::value).toArray(UUID[]::new))
+        .stream()
+        .filter(Objects::nonNull)
+        .collect(
+            Collectors.toUnmodifiableMap(profile -> new UserId(profile.id()), Function.identity()));
   }
 
   @Override

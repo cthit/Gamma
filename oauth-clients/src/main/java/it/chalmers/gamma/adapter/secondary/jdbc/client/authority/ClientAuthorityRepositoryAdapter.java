@@ -2,20 +2,20 @@ package it.chalmers.gamma.adapter.secondary.jdbc.client.authority;
 
 import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 
-import it.chalmers.gamma.adapter.secondary.jdbc.group.PostRepositoryAdapter;
-import it.chalmers.gamma.adapter.secondary.jdbc.supergroup.SuperGroupRepositoryAdapter;
-import it.chalmers.gamma.adapter.secondary.jdbc.user.PublicProfileRows;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.authority.Authority;
 import it.chalmers.gamma.app.client.domain.authority.AuthorityName;
 import it.chalmers.gamma.app.client.domain.authority.AuthoritySuperGroupPost;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
+import it.chalmers.gamma.app.post.domain.PostId;
+import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.ProfileVisibility;
-import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.domain.UserId;
-import java.util.Comparator;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.postgresql.util.PSQLException;
@@ -71,18 +71,20 @@ public class ClientAuthorityRepositoryAdapter implements ClientAuthorityReposito
             name)
         .isEmpty()) throw new ClientAuthorityNotFoundRuntimeException();
     try {
-      for (var user : visibleUsers(id, name))
+      var visible = visibleUsers(id, name);
+      if (!visible.isEmpty()) {
         db.update(
-            "DELETE FROM g_client_authority_user WHERE client_uid=? AND authority_name=? AND user_id=?",
+            "DELETE FROM g_client_authority_user WHERE client_uid=? AND authority_name=? AND user_id = ANY (?)",
             id,
             name,
-            user.id());
+            visible.toArray(UUID[]::new));
+      }
       for (var user : authority.users())
         db.update(
             "INSERT INTO g_client_authority_user(client_uid,authority_name,user_id,created_at) VALUES(?,?,?,now())",
             id,
             name,
-            user.id());
+            user.value());
       db.update(
           "DELETE FROM g_client_authority_super_group WHERE client_uid=? AND authority_name=?",
           id,
@@ -92,7 +94,7 @@ public class ClientAuthorityRepositoryAdapter implements ClientAuthorityReposito
             "INSERT INTO g_client_authority_super_group(client_uid,authority_name,super_group_id,created_at) VALUES(?,?,?,now())",
             id,
             name,
-            group.id().value());
+            group.value());
       db.update(
           "DELETE FROM g_client_authority_super_group_post WHERE client_uid=? AND authority_name=?",
           id,
@@ -102,8 +104,8 @@ public class ClientAuthorityRepositoryAdapter implements ClientAuthorityReposito
             "INSERT INTO g_client_authority_super_group_post(client_uid,authority_name,super_group_id,post_id,created_at) VALUES(?,?,?,?,now())",
             id,
             name,
-            entry.superGroup().id().value(),
-            entry.post().id().value());
+            entry.superGroup().value(),
+            entry.post().value());
     } catch (DataIntegrityViolationException e) {
       if (e.getMostSpecificCause() instanceof PSQLException pg && "23503".equals(pg.getSQLState()))
         throw new NotCompleteClientAuthorityException();
@@ -111,91 +113,95 @@ public class ClientAuthorityRepositoryAdapter implements ClientAuthorityReposito
     }
   }
 
-  private List<PublicProfile> visibleUsers(UUID id, String name) {
-    return db
-        .query(
-            "SELECT "
-                + PublicProfileRows.PERSON
-                + """
-                ,u.locked FROM g_client_authority_user au
-                JOIN g_user u USING(user_id)
-                LEFT JOIN g_user_avatar_uri a USING(user_id)
-                WHERE au.client_uid=? AND au.authority_name=?
-                """,
-            (r, n) ->
-                visibility.haveAccessToUser(new UserId(uuid(r, "user_id")), r.getBoolean("locked"))
-                    ? PublicProfileRows.profile(r, n)
-                    : null,
-            id,
-            name)
-        .stream()
-        .filter(Objects::nonNull)
-        .toList();
+  private List<UUID> visibleUsers(UUID id, String name) {
+    var visible = new ArrayList<UUID>();
+    db.query(
+        """
+        SELECT u.user_id,u.locked FROM g_client_authority_user au
+        JOIN g_user u USING(user_id)
+        WHERE au.client_uid=? AND au.authority_name=?
+        """,
+        row -> {
+          var user = new UserId(uuid(row, "user_id"));
+          if (visibility.haveAccessToUser(user, row.getBoolean("locked")))
+            visible.add(user.value());
+        },
+        id,
+        name);
+    return visible;
   }
 
-  private Authority read(ClientUid client, AuthorityName authority) {
-    var id = client.value();
-    var name = authority.value();
-    var groups =
-        db.query(
-            "SELECT "
-                + SuperGroupRepositoryAdapter.COLUMNS
-                + " FROM "
-                + SuperGroupRepositoryAdapter.FROM
-                + " JOIN g_client_authority_super_group ag ON ag.super_group_id=s.super_group_id WHERE ag.client_uid=? AND ag.authority_name=?",
-            SuperGroupRepositoryAdapter::read,
-            id,
-            name);
-    groups.sort(
-        Comparator.comparing(group -> group.prettyName().value(), String.CASE_INSENSITIVE_ORDER));
-    var posts =
-        db.query(
-            "SELECT "
-                + SuperGroupRepositoryAdapter.COLUMNS
-                + ","
-                + PostRepositoryAdapter.COLUMNS
-                + " FROM "
-                + SuperGroupRepositoryAdapter.FROM
-                + " JOIN g_client_authority_super_group_post ap ON ap.super_group_id=s.super_group_id JOIN ("
-                + PostRepositoryAdapter.FROM
-                + ") ON p.post_id=ap.post_id WHERE ap.client_uid=? AND ap.authority_name=?",
-            (r, n) ->
-                new AuthoritySuperGroupPost(
-                    SuperGroupRepositoryAdapter.read(r, n), PostRepositoryAdapter.read(r, n)),
-            id,
-            name);
-    posts.sort(
-        Comparator.comparing(
-                (AuthoritySuperGroupPost entry) -> entry.superGroup().prettyName().value())
-            .thenComparing(entry -> entry.post().order().value()));
-    return new Authority(
-        client,
-        authority,
-        groups,
-        posts,
-        visibleUsers(id, name).stream()
-            .sorted(Comparator.comparing(PublicProfile::nick, String.CASE_INSENSITIVE_ORDER))
-            .toList());
+  @Override
+  public List<AuthorityName> names(ClientUid id) {
+    return db.query(
+        "SELECT authority_name FROM g_client_authority WHERE client_uid=?",
+        (row, n) -> AuthorityName.valueOf(row.getString("authority_name")),
+        id.value());
   }
 
   @Override
   public List<Authority> getAllByClient(ClientUid id) {
-    var names =
-        db.queryForList(
-            "SELECT authority_name FROM g_client_authority WHERE client_uid=?",
-            String.class,
-            id.value());
-    return names.stream().map(name -> read(id, AuthorityName.valueOf(name))).toList();
+    return read(id, "", id.value());
   }
 
   @Override
   public Optional<Authority> get(ClientUid id, AuthorityName name) {
-    if (!exists(
-        db,
-        "SELECT 1 FROM g_client_authority WHERE client_uid=? AND authority_name=?",
-        id.value(),
-        name.value())) return Optional.empty();
-    return Optional.of(read(id, name));
+    return read(id, " AND a.authority_name=?", id.value(), name.value()).stream().findFirst();
+  }
+
+  private List<Authority> read(ClientUid id, String filter, Object... parameters) {
+    var members = new LinkedHashMap<AuthorityName, Members>();
+    db.query(
+        """
+        WITH assignments AS (
+          SELECT client_uid,authority_name,super_group_id,NULL::uuid AS post_id,NULL::uuid AS user_id
+          FROM g_client_authority_super_group
+          UNION ALL
+          SELECT client_uid,authority_name,super_group_id,post_id,NULL
+          FROM g_client_authority_super_group_post
+          UNION ALL
+          SELECT client_uid,authority_name,NULL,NULL,user_id
+          FROM g_client_authority_user
+        )
+        SELECT a.authority_name,m.super_group_id,m.post_id,m.user_id,u.locked
+        FROM g_client_authority a
+        LEFT JOIN assignments m USING(client_uid,authority_name)
+        LEFT JOIN g_user u ON u.user_id=m.user_id
+        WHERE a.client_uid=?
+        """
+            + filter,
+        row -> {
+          var name = AuthorityName.valueOf(row.getString("authority_name"));
+          members.computeIfAbsent(name, ignored -> new Members()).add(row, visibility);
+        },
+        parameters);
+    return members.entrySet().stream()
+        .map(entry -> entry.getValue().authority(id, entry.getKey()))
+        .toList();
+  }
+
+  private static final class Members {
+    private final List<SuperGroupId> groups = new ArrayList<>();
+    private final List<AuthoritySuperGroupPost> posts = new ArrayList<>();
+    private final List<UserId> people = new ArrayList<>();
+
+    void add(ResultSet row, ProfileVisibility visibility) throws SQLException {
+      UUID user = uuid(row, "user_id");
+      UUID group = uuid(row, "super_group_id");
+      UUID post = uuid(row, "post_id");
+      if (user != null) {
+        var id = new UserId(user);
+        if (visibility.haveAccessToUser(id, row.getBoolean("locked"))) people.add(id);
+      } else if (post != null) {
+        posts.add(new AuthoritySuperGroupPost(new SuperGroupId(group), new PostId(post)));
+      } else if (group != null) {
+        groups.add(new SuperGroupId(group));
+      }
+    }
+
+    Authority authority(ClientUid client, AuthorityName name) {
+      return new Authority(client, name, groups, posts, people);
+    }
   }
 
   @Override

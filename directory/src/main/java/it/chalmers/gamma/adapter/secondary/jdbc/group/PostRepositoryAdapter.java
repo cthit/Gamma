@@ -29,12 +29,13 @@ public class PostRepositoryAdapter implements PostRepository {
     this.db = db;
   }
 
-  public static final String COLUMNS =
-      "p.post_id,p.version AS post_version,p.email_prefix,p.post_order,pt.sv AS post_sv,pt.en AS post_en ";
-  public static final String FROM = " g_post p JOIN g_text pt ON pt.text_id=p.post_name ";
-  private static final String SELECT = "SELECT " + COLUMNS + " FROM " + FROM;
+  private static final String SELECT =
+      """
+      SELECT p.post_id,p.version AS post_version,p.email_prefix,p.post_order,pt.sv AS post_sv,pt.en AS post_en
+      FROM g_post p JOIN g_text pt ON pt.text_id=p.post_name
+      """;
 
-  public static Post read(ResultSet r, int n) throws SQLException {
+  private static Post read(ResultSet r, int n) throws SQLException {
     return new Post(
         new PostId(uuid(r, "post_id")),
         r.getInt("post_version"),

@@ -14,14 +14,17 @@ import it.chalmers.gamma.app.client.domain.restriction.ClientRestrictionId;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
+import it.chalmers.gamma.app.directory.DirectoryReferences;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.PublicProfiles;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,19 +36,19 @@ public class ClientFacade {
 
   private final AccessGuard accessGuard;
   private final ClientRepository clientRepository;
-  private final SuperGroupRepository superGroupRepository;
+  private final DirectoryReferences directory;
   private final PublicProfiles profiles;
   private final PasswordEncoder passwordEncoder;
 
   public ClientFacade(
       AccessGuard accessGuard,
       ClientRepository clientRepository,
-      SuperGroupRepository superGroupRepository,
+      DirectoryReferences directory,
       PublicProfiles profiles,
       PasswordEncoder passwordEncoder) {
     this.accessGuard = accessGuard;
     this.clientRepository = clientRepository;
-    this.superGroupRepository = superGroupRepository;
+    this.directory = directory;
     this.profiles = profiles;
     this.passwordEncoder = passwordEncoder;
   }
@@ -102,10 +105,7 @@ public class ClientFacade {
       restrictions =
           new ClientRestriction(
               ClientRestrictionId.generate(),
-              newClient.restrictions.superGroups.stream()
-                  .map(superGroupId ->
-                      this.superGroupRepository.get(new SuperGroupId(superGroupId)).orElseThrow())
-                  .toList());
+              newClient.restrictions.superGroups.stream().map(SuperGroupId::new).toList());
     }
 
     Client client =
@@ -121,10 +121,11 @@ public class ClientFacade {
             clientOwner,
             restrictions);
 
+    var created = describe(List.of(client)).getFirst();
     this.clientRepository.create(client);
 
     return new CreatedClientDTO(
-        createDTO(client),
+        created,
         generatedClientSecret.rawSecret(),
         generatedApiKeyToken == null ? null : generatedApiKeyToken.rawToken());
   }
@@ -146,19 +147,19 @@ public class ClientFacade {
 
     this.accessGuard.requireEither(isAdmin(), ownerOfClient(uid));
 
-    return this.clientRepository.get(uid).map(this::createDTO);
+    return this.clientRepository.get(uid).map(client -> describe(List.of(client)).getFirst());
   }
 
   public List<ClientDTO> getAll() {
     this.accessGuard.require(isAdmin());
 
-    return this.clientRepository.getAll().stream().map(this::createDTO).toList();
+    return describe(this.clientRepository.getAll());
   }
 
   public List<ClientDTO> getAllMyClients() {
     var user = accessGuard.requireUser().userId();
 
-    return this.clientRepository.getAllUserClients(user).stream().map(this::createDTO).toList();
+    return describe(this.clientRepository.getAllUserClients(user));
   }
 
   public String resetClientSecret(UUID clientUid) {
@@ -217,7 +218,25 @@ public class ClientFacade {
 
   public record CreatedClientDTO(ClientDTO client, String clientSecret, String apiKeyToken) {}
 
-  private ClientDTO createDTO(Client client) {
+  private List<ClientDTO> describe(List<Client> clients) {
+    var groupIds = new HashSet<SuperGroupId>();
+    var ownerIds = new HashSet<UserId>();
+    for (Client client : clients) {
+      client.restrictions().ifPresent(restriction -> groupIds.addAll(restriction.superGroups()));
+      if (client.owner() instanceof ClientUserOwner(UserId id)) ownerIds.add(id);
+    }
+    var groups = directory.superGroups(groupIds);
+    var owners = profiles.publicProfiles(ownerIds);
+    if (!groups.keySet().containsAll(groupIds) || !owners.keySet().containsAll(ownerIds)) {
+      throw new NoSuchElementException();
+    }
+    return clients.stream().map(client -> createDTO(client, groups, owners)).toList();
+  }
+
+  private static ClientDTO createDTO(
+      Client client,
+      Map<SuperGroupId, SuperGroupSummary> groups,
+      Map<UserId, PublicProfile> owners) {
     return new ClientDTO(
         client.clientUid().value(),
         client.clientId().value(),
@@ -230,16 +249,16 @@ public class ClientFacade {
             .restrictions()
             .map(clientRestriction ->
                 new ClientDTO.ClientRestrictionDTO(
-                    clientRestriction.superGroups().stream().map(SuperGroupSummary::new).toList()))
+                    clientRestriction.superGroups().stream().map(groups::get).toList()))
             .orElse(null),
-        convert(client.owner()));
+        convert(client.owner(), owners));
   }
 
-  private ClientDTO.Owner convert(ClientOwner clientOwner) {
+  private static ClientDTO.Owner convert(
+      ClientOwner clientOwner, Map<UserId, PublicProfile> owners) {
     return switch (clientOwner) {
       case ClientOwnerOfficial() -> new ClientDTO.OfficialOwner();
-      case ClientUserOwner(UserId userId) ->
-          new ClientDTO.UserOwner(profiles.publicProfile(userId).orElseThrow());
+      case ClientUserOwner(UserId userId) -> new ClientDTO.UserOwner(owners.get(userId));
     };
   }
 

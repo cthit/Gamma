@@ -96,6 +96,7 @@ public class AccessGuard {
   public static AccessChecker userHasAcceptedClient(UserId id, ClientGrants approvals) {
     return (actor, clients) ->
         actor instanceof Actor.Api api
+            && api.keyType() == ApiKeyType.CLIENT
             && api.clientUid().filter(client -> approvals.isApprovedByUser(id, client)).isPresent();
   }
 

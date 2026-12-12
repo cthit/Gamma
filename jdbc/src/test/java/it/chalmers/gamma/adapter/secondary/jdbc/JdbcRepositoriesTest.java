@@ -5,11 +5,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import it.chalmers.gamma.adapter.secondary.jdbc.accountscaffold.JdbcAccountScaffold;
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.ApiKeyRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.settings.ApiKeySettingsRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.client.ClientRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.JdbcClientOwnership;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.approvals.ClientApprovalsRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.approvals.JdbcApprovedClients;
+import it.chalmers.gamma.adapter.secondary.jdbc.client.authority.ClientAuthorityRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.datadeletion.JdbcDeletionClients;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryQueries;
+import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryReferences;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcGroupQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcInfoQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.group.*;
@@ -21,7 +24,9 @@ import it.chalmers.gamma.adapter.secondary.jdbc.user.*;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.admin.AdminRepositoryAdapter;
 import it.chalmers.gamma.app.apikey.domain.*;
 import it.chalmers.gamma.app.apikey.domain.settings.*;
-import it.chalmers.gamma.app.client.domain.ClientUid;
+import it.chalmers.gamma.app.client.domain.*;
+import it.chalmers.gamma.app.client.domain.authority.*;
+import it.chalmers.gamma.app.client.domain.restriction.*;
 import it.chalmers.gamma.app.common.*;
 import it.chalmers.gamma.app.consent.ApprovedClients;
 import it.chalmers.gamma.app.datadeletion.DeletionClients;
@@ -113,6 +118,8 @@ class JdbcRepositoriesTest {
         Transactions.class,
         AccountQueries.class,
         UserRepositoryAdapter.class,
+        ClientAuthorityRepositoryAdapter.class,
+        ClientRepositoryAdapter.class,
         GroupRepositoryAdapter.class,
         PostRepositoryAdapter.class,
         SuperGroupRepositoryAdapter.class,
@@ -845,6 +852,80 @@ class JdbcRepositoriesTest {
         owner == null,
         owner == null ? null : owner.value());
     return id;
+  }
+
+  @Test
+  void roleEditsPreserveInvisibleMembersAndSeparateAssignmentsByClientAndName() throws Exception {
+    var roles = context.getBean(ClientAuthorityRepository.class);
+    var client = client("Official", null);
+    var other = client("Other", user);
+    var staff = new AuthorityName("staff");
+    var empty = new AuthorityName("empty");
+    var parent = group.superGroupId();
+    var position = new AuthoritySuperGroupPost(parent, post.id());
+    roles.create(client, staff);
+    roles.create(client, empty);
+    roles.create(other, staff);
+    roles.save(
+        new Authority(client, staff, List.of(parent), List.of(position), List.of(user, hidden)));
+
+    admin = false;
+    assertEquals(Set.of(staff, empty), Set.copyOf(roles.names(client)));
+    assertEquals(2, roles.getAllByClient(client).size());
+    assertEquals(
+        new Authority(client, empty, List.of(), List.of(), List.of()),
+        roles.get(client, empty).orElseThrow());
+    assertEquals(Optional.empty(), roles.get(other, empty));
+    assertTrue(roles.get(other, staff).orElseThrow().users().isEmpty());
+    var editable = roles.get(client, staff).orElseThrow();
+    assertEquals(
+        new Authority(client, staff, List.of(parent), List.of(position), List.of(user)), editable);
+    roles.save(editable.reassign(List.of(), List.of(), List.of()));
+    assertTrue(roles.get(client, staff).orElseThrow().users().isEmpty());
+    admin = true;
+    assertEquals(
+        new Authority(client, staff, List.of(), List.of(), List.of(hidden)),
+        roles.get(client, staff).orElseThrow());
+  }
+
+  @Test
+  void clientRestrictionsRoundTripOnlyTheirOwnGroupIdentifiers() {
+    var clients = context.getBean(ClientRepository.class);
+    var id = ClientUid.generate();
+    var parent = group.superGroupId();
+    var restrictions = new ClientRestriction(ClientRestrictionId.generate(), List.of(parent));
+    clients.create(
+        new Client(
+            id,
+            ClientId.generate(),
+            new ClientSecret("{bcrypt}$unused"),
+            new ClientRedirectUrl("https://example.org/callback"),
+            new PrettyName("Official"),
+            new Text(),
+            List.of(Scope.PROFILE),
+            null,
+            new ClientOwnerOfficial(),
+            restrictions));
+    assertEquals(Optional.of(restrictions), clients.get(id).orElseThrow().restrictions());
+    assertTrue(clients.getAll().getFirst().restrictions().orElseThrow().allows(Set.of(parent)));
+  }
+
+  @Test
+  void clientReferenceLookupsReturnOnlyRequestedVisibleDirectoryEntries() {
+    var entries = new JdbcDirectoryReferences(db);
+    var profiles = new JdbcProfileQueries(db, context.getBean(ProfileVisibility.class));
+    var parent = group.superGroupId();
+    var groups = entries.superGroups(Set.of(parent, SuperGroupId.generate()));
+    var posts = entries.posts(Set.of(post.id(), PostId.generate()));
+    assertEquals(Set.of(parent), groups.keySet());
+    assertEquals("digIT", groups.get(parent).prettyName());
+    assertEquals(Set.of(post.id()), posts.keySet());
+    assertEquals(post.emailPrefix().value(), posts.get(post.id()).emailPrefix());
+    admin = false;
+    var ids = Set.of(user, hidden, UserId.generate());
+    assertEquals(Set.of(user), profiles.publicProfiles(ids).keySet());
+    admin = true;
+    assertEquals(Set.of(user, hidden), profiles.publicProfiles(ids).keySet());
   }
 
   @Test
