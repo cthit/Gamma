@@ -23,7 +23,7 @@ const execFileAsync = promisify(execFile);
 function assetFailureRecorder(failures: string[]) {
   return (response: Response) => {
     if (
-      ["script", "stylesheet", "image"].includes(
+      ["script", "stylesheet", "image", "font"].includes(
         response.request().resourceType(),
       ) &&
       response.status() !== 200
@@ -141,7 +141,17 @@ test("a cold Gamma serves the login page and its assets", async ({
       page.getByLabel("Cid or email", { exact: true }),
     ).toBeVisible();
     await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
-    expect(pending.size).toBe(0);
+    await expect
+      .poll(async () => ({
+        ...(await page.evaluate(() => ({
+          fonts: document.fonts.status,
+          missingImages: Array.from(document.images)
+            .filter((image) => !image.complete || !image.naturalWidth)
+            .map((image) => image.src),
+        }))),
+        pending: [...pending].map((request) => new URL(request.url()).pathname),
+      }))
+      .toEqual({ fonts: "loaded", missingImages: [], pending: [] });
     expect(failures).toEqual([]);
   } finally {
     try {
