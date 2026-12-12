@@ -26,7 +26,7 @@ public class ImageRemovalJob {
     this.paths = paths;
   }
 
-  @Scheduled(fixedDelay = 10000, initialDelay = 1000)
+  @Scheduled(fixedDelay = 10000, initialDelay = 1000, scheduler = "imageScheduler")
   @Transactional
   public void removeQueuedImages() {
     for (String uri :
@@ -49,7 +49,7 @@ public class ImageRemovalJob {
     }
   }
 
-  @Scheduled(fixedDelay = 3600000, initialDelay = 60000)
+  @Scheduled(fixedDelay = 3600000, initialDelay = 60000, scheduler = "imageScheduler")
   public void queueLegacyOrphanImages() {
     Instant before = Instant.now().minus(1, ChronoUnit.DAYS);
     try (var uploads = this.paths.uploadsBefore(before)) {
