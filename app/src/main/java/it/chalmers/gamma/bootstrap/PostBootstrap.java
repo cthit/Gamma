@@ -1,7 +1,7 @@
 package it.chalmers.gamma.bootstrap;
 
 import it.chalmers.gamma.app.common.Text;
-import it.chalmers.gamma.app.group.domain.EmailPrefix;
+import it.chalmers.gamma.app.post.domain.EmailPrefix;
 import it.chalmers.gamma.app.post.domain.Order;
 import it.chalmers.gamma.app.post.domain.Post;
 import it.chalmers.gamma.app.post.domain.PostId;

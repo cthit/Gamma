@@ -1,6 +1,7 @@
 package it.chalmers.gamma.app.user.domain;
 
 import it.chalmers.gamma.app.common.Id;
+import it.chalmers.gamma.app.common.UserIdentifier;
 import java.util.Objects;
 import java.util.UUID;
 

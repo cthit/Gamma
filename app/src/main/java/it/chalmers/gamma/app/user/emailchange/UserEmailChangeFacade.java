@@ -5,8 +5,8 @@ import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
+import it.chalmers.gamma.app.user.CurrentPassword;
 import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.UnencryptedPassword;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository.EmailChange;
@@ -77,7 +77,7 @@ public class UserEmailChangeFacade {
       throw new TooManyRequestsException();
     }
 
-    if (hasPassword && !isCurrentPassword(me, currentPassword)) {
+    if (hasPassword && !CurrentPassword.matches(userRepository, me.id(), currentPassword)) {
       throw new PasswordIncorrectException();
     }
 
@@ -151,18 +151,6 @@ public class UserEmailChangeFacade {
     sendChangedNotificationMail(me, oldEmail, change.newEmail());
 
     return change.newEmail().value();
-  }
-
-  private boolean isCurrentPassword(GammaUser me, String candidate) {
-    UnencryptedPassword password;
-    try {
-      password = new UnencryptedPassword(candidate);
-    } catch (IllegalArgumentException e) {
-      // Too short or empty to be a valid password, so it can't be the current one.
-      return false;
-    }
-
-    return this.userRepository.checkPassword(me.id(), password);
   }
 
   private GammaUser lockSignedInUser() {

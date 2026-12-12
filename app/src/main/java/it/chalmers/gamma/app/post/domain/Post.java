@@ -1,7 +1,6 @@
 package it.chalmers.gamma.app.post.domain;
 
 import it.chalmers.gamma.app.common.Text;
-import it.chalmers.gamma.app.group.domain.EmailPrefix;
 import java.util.Objects;
 
 public record Post(PostId id, int version, Text name, EmailPrefix emailPrefix, Order order) {

@@ -3,7 +3,7 @@ package it.chalmers.gamma.adapter.primary.rpc.session;
 import it.chalmers.gamma.adapter.primary.rpc.RpcContext;
 import it.chalmers.gamma.app.datadeletion.DataDeletionFacade;
 import it.chalmers.gamma.app.image.ImageFacade;
-import it.chalmers.gamma.app.user.MeFacade;
+import it.chalmers.gamma.app.user.UserPasswords;
 import it.chalmers.gamma.rpc.v1.DataDeletionActionRequired;
 import it.chalmers.gamma.rpc.v1.GetSessionRequest;
 import it.chalmers.gamma.rpc.v1.GetSessionResponse;
@@ -19,17 +19,17 @@ import org.springframework.util.unit.DataSize;
 @Component
 public class SessionRpc implements SessionServiceRpc {
 
-  private final MeFacade meFacade;
+  private final UserPasswords passwords;
   private final ImageFacade imageFacade;
   private final DataDeletionFacade dataDeletionFacade;
   private final DataSize maxImageSize;
 
   public SessionRpc(
-      MeFacade meFacade,
+      UserPasswords passwords,
       ImageFacade imageFacade,
       DataDeletionFacade dataDeletionFacade,
       @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
-    this.meFacade = meFacade;
+    this.passwords = passwords;
     this.imageFacade = imageFacade;
     this.dataDeletionFacade = dataDeletionFacade;
     this.maxImageSize = maxImageSize;
@@ -56,7 +56,7 @@ public class SessionRpc implements SessionServiceRpc {
               .setNick(user.nick().value())
               .setCid(user.cid().value())
               .setAdmin(signedIn.isAdmin())
-              .setHasPassword(this.meFacade.hasPassword())
+              .setHasPassword(this.passwords.hasPassword())
               .setAvatarVersion(this.imageFacade.getAvatarVersion(user.id().value())));
 
       if (signedIn.isAdmin()) {

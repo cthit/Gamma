@@ -7,9 +7,9 @@ import it.chalmers.gamma.adapter.secondary.jpa.supergroup.SuperGroupJpaRepositor
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.common.Text;
-import it.chalmers.gamma.app.group.domain.EmailPrefix;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupId;
+import it.chalmers.gamma.app.post.domain.EmailPrefix;
 import it.chalmers.gamma.app.post.domain.Order;
 import it.chalmers.gamma.app.post.domain.Post;
 import it.chalmers.gamma.app.post.domain.PostId;

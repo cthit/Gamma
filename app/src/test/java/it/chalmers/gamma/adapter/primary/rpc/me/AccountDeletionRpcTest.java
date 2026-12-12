@@ -7,12 +7,11 @@ import static it.chalmers.gamma.adapter.primary.rpc.me.MeRpcTestSupport.signInAn
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
-import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.user.MeFacade;
+import it.chalmers.gamma.app.consent.ClientApprovals;
+import it.chalmers.gamma.app.user.DeleteAccount;
 import it.chalmers.gamma.rpc.v1.DeleteAccountRequest;
 import it.chalmers.gamma.rpc.v1.DismissContactReminderRequest;
 import it.chalmers.gamma.rpc.v1.RetractApprovalRequest;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -35,21 +34,8 @@ class AccountDeletionRpcTest {
     clear();
   }
 
-  private final MeFacade meFacade =
-      new MeFacade(
-          new AccessGuard(new AuthenticationExtractor(), null),
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null) {
+  private final DeleteAccount deletion =
+      new DeleteAccount(null, null, null, null, null, null) {
         @Override
         public void deleteMe(String password, boolean clientDataDeleted) {
           if (!password.equals("password1337")) {
@@ -60,7 +46,10 @@ class AccountDeletionRpcTest {
           }
           deleted.add(password);
         }
+      };
 
+  private final ClientApprovals approvals =
+      new ClientApprovals(null, null, null, null) {
         @Override
         public void deleteUserApproval(UUID clientUid) {
           deleted.add("approval " + clientUid);
@@ -72,7 +61,7 @@ class AccountDeletionRpcTest {
         }
       };
 
-  private final AccountDeletionRpc rpc = new AccountDeletionRpc(this.meFacade, this.signIn);
+  private final AccountDeletionRpc rpc = new AccountDeletionRpc(this.deletion, null, this.signIn);
 
   @Test
   void aWrongPasswordDeletesNothing() {
@@ -111,7 +100,7 @@ class AccountDeletionRpcTest {
 
   @Test
   void approvalsAndRemindersAreFoundByTheirClient() {
-    AcceptedClientsRpc clients = new AcceptedClientsRpc(this.meFacade);
+    AcceptedClientsRpc clients = new AcceptedClientsRpc(this.approvals, null);
     UUID client = UUID.randomUUID();
 
     clients.retractApproval(

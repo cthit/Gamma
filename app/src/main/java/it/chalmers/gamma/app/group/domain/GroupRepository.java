@@ -6,7 +6,6 @@ import it.chalmers.gamma.app.post.domain.PostId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.domain.Name;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserMembership;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;

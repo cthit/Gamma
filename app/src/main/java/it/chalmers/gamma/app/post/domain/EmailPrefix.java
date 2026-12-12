@@ -1,4 +1,4 @@
-package it.chalmers.gamma.app.group.domain;
+package it.chalmers.gamma.app.post.domain;
 
 import static it.chalmers.gamma.app.validation.ValidationHelper.*;
 

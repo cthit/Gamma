@@ -1,7 +1,7 @@
 package it.chalmers.gamma.adapter.primary.rpc.me;
 
 import it.chalmers.gamma.adapter.primary.web.MailtoLink;
-import it.chalmers.gamma.app.user.MeFacade;
+import it.chalmers.gamma.app.datadeletion.DeletionOverview;
 import it.chalmers.gamma.rpc.v1.ClientOwnerContact;
 import java.util.List;
 
@@ -13,7 +13,7 @@ final class ClientOwnerContacts {
 
   private ClientOwnerContacts() {}
 
-  static List<ClientOwnerContact> of(MeFacade.AccountDeletionOverviewDTO overview) {
+  static List<ClientOwnerContact> of(DeletionOverview.Overview overview) {
     return overview.unofficialClientOwners().stream()
         .map(owner ->
             ClientOwnerContact.newBuilder()
@@ -30,8 +30,7 @@ final class ClientOwnerContacts {
     return "Delete my data from " + String.join(", ", clients);
   }
 
-  private static String body(
-      MeFacade.AccountDeletionOverviewDTO me, MeFacade.UnofficialClientOwnerDTO owner) {
+  private static String body(DeletionOverview.Overview me, DeletionOverview.ClientOwner owner) {
     String clients = String.join(", ", owner.clients());
     return """
     %s

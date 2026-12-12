@@ -12,6 +12,7 @@ import it.chalmers.gamma.app.image.domain.ImageService;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.user.MeFacade;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
+import it.chalmers.gamma.app.user.UserPasswords;
 import it.chalmers.gamma.app.user.domain.FirstName.FirstNameValidator;
 import it.chalmers.gamma.app.user.domain.Language;
 import it.chalmers.gamma.app.user.domain.LastName.LastNameValidator;
@@ -68,6 +69,7 @@ public class MeRpc implements MeServiceRpc {
           .reversed();
 
   private final MeFacade meFacade;
+  private final UserPasswords passwords;
   private final UserEmailChangeFacade userEmailChangeFacade;
   private final UserGdprTrainingFacade userGdprTrainingFacade;
   private final ImageFacade imageFacade;
@@ -76,12 +78,14 @@ public class MeRpc implements MeServiceRpc {
 
   public MeRpc(
       MeFacade meFacade,
+      UserPasswords passwords,
       UserEmailChangeFacade userEmailChangeFacade,
       UserGdprTrainingFacade userGdprTrainingFacade,
       ImageFacade imageFacade,
       CurrentSignIn currentSignIn,
       @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
     this.meFacade = meFacade;
+    this.passwords = passwords;
     this.userEmailChangeFacade = userEmailChangeFacade;
     this.userGdprTrainingFacade = userGdprTrainingFacade;
     this.imageFacade = imageFacade;
@@ -205,16 +209,16 @@ public class MeRpc implements MeServiceRpc {
         .throwIfAny();
 
     try {
-      this.meFacade.updatePassword(
-          new MeFacade.UpdatePassword(
+      this.passwords.updatePassword(
+          new UserPasswords.UpdatePassword(
               request.getCurrentPassword(),
               request.getNewPassword(),
               request.getConfirmNewPassword()));
     } catch (IllegalArgumentException e) {
       throw RpcException.invalidField("newPassword", e.getMessage());
-    } catch (MeFacade.NewPasswordNotConfirmedException e) {
+    } catch (UserPasswords.NewPasswordNotConfirmedException e) {
       throw RpcException.invalidField("confirmNewPassword", "Passwords were not the same");
-    } catch (MeFacade.PasswordIncorrectException e) {
+    } catch (UserPasswords.PasswordIncorrectException e) {
       throw RpcException.invalidField("currentPassword", "Passwords not correct");
     }
 

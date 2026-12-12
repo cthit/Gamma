@@ -1,7 +1,5 @@
-package it.chalmers.gamma.app.user.domain;
+package it.chalmers.gamma.app.group.domain;
 
-import it.chalmers.gamma.app.group.domain.Group;
-import it.chalmers.gamma.app.group.domain.UnofficialPostName;
 import it.chalmers.gamma.app.post.domain.Post;
 import java.util.Objects;
 

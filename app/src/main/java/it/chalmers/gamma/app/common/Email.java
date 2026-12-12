@@ -2,7 +2,6 @@ package it.chalmers.gamma.app.common;
 
 import static it.chalmers.gamma.app.validation.ValidationHelper.*;
 
-import it.chalmers.gamma.app.user.domain.UserIdentifier;
 import it.chalmers.gamma.app.validation.ValidationResult;
 import it.chalmers.gamma.app.validation.Validator;
 import java.io.Serializable;

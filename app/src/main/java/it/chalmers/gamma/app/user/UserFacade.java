@@ -12,6 +12,7 @@ import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.datadeletion.DataDeletionRecorder;
 import it.chalmers.gamma.app.group.GroupFacade;
 import it.chalmers.gamma.app.group.domain.GroupRepository;
+import it.chalmers.gamma.app.group.domain.UserMembership;
 import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.domain.*;

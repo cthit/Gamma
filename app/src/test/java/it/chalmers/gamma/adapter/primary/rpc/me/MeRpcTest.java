@@ -14,6 +14,7 @@ import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.image.domain.Image;
 import it.chalmers.gamma.app.user.MeFacade;
+import it.chalmers.gamma.app.user.UserPasswords;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.emailchange.UserEmailChangeFacade;
 import it.chalmers.gamma.rpc.v1.ChangePasswordRequest;
@@ -106,15 +107,15 @@ class MeRpcTest {
 
   @Test
   void aWrongCurrentPasswordKeepsTheSession() {
-    MeFacade me =
-        new StubMeFacade() {
+    UserPasswords passwords =
+        new UserPasswords(null, null, null, null, null, null) {
           @Override
           public void updatePassword(UpdatePassword updatePassword)
               throws PasswordIncorrectException {
             throw new PasswordIncorrectException();
           }
         };
-    MeRpc rpc = rpc(me);
+    MeRpc rpc = rpc(meFacade(), null, passwords);
 
     assertEquals(
         "Passwords not correct",
@@ -130,15 +131,15 @@ class MeRpcTest {
 
   @Test
   void changingThePasswordEndsTheSession() {
-    List<MeFacade.UpdatePassword> changes = new ArrayList<>();
-    MeFacade me =
-        new StubMeFacade() {
+    List<UserPasswords.UpdatePassword> changes = new ArrayList<>();
+    UserPasswords passwords =
+        new UserPasswords(null, null, null, null, null, null) {
           @Override
           public void updatePassword(UpdatePassword updatePassword) {
             changes.add(updatePassword);
           }
         };
-    MeRpc rpc = rpc(me);
+    MeRpc rpc = rpc(meFacade(), null, passwords);
 
     assertEquals(
         List.of("newPassword", "confirmNewPassword"),
@@ -159,7 +160,8 @@ class MeRpcTest {
             .build());
     assertEquals(
         List.of(
-            new MeFacade.UpdatePassword("password1337", "new-password-1337", "new-password-1337")),
+            new UserPasswords.UpdatePassword(
+                "password1337", "new-password-1337", "new-password-1337")),
         changes);
     assertEquals(1, this.signIn.ended);
   }
@@ -189,7 +191,7 @@ class MeRpcTest {
             throw new InvalidTokenException();
           }
         };
-    MeRpc rpc = rpc(meFacade(), emails);
+    MeRpc rpc = rpc(meFacade(), emails, null);
 
     assertEquals(
         List.of("newEmail"),
@@ -219,10 +221,10 @@ class MeRpcTest {
   }
 
   private MeRpc rpc(MeFacade me) {
-    return rpc(me, null);
+    return rpc(me, null, null);
   }
 
-  private MeRpc rpc(MeFacade me, UserEmailChangeFacade emails) {
+  private MeRpc rpc(MeFacade me, UserEmailChangeFacade emails, UserPasswords passwords) {
     ImageFacade images =
         new ImageFacade(new AccessGuard(new AuthenticationExtractor(), null), null, null, null) {
           @Override
@@ -230,27 +232,14 @@ class MeRpcTest {
             return "read again";
           }
         };
-    return new MeRpc(me, emails, null, images, this.signIn, DataSize.ofKilobytes(2));
+    return new MeRpc(me, passwords, emails, null, images, this.signIn, DataSize.ofKilobytes(2));
   }
 
   /** Records the changes it is asked to make. */
   private class StubMeFacade extends MeFacade {
 
     StubMeFacade() {
-      super(
-          new AccessGuard(new AuthenticationExtractor(), null),
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null);
+      super(new AccessGuard(new AuthenticationExtractor(), null), null, null, null);
     }
 
     @Override

@@ -1,7 +1,7 @@
 package it.chalmers.gamma.adapter.secondary.jpa.user;
 
 import it.chalmers.gamma.app.image.domain.ImageUri;
-import it.chalmers.gamma.app.image.domain.UserAvatarRepository;
+import it.chalmers.gamma.app.user.domain.UserAvatarRepository;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.Optional;
 import java.util.UUID;

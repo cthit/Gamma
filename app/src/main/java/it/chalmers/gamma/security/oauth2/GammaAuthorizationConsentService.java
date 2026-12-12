@@ -79,7 +79,7 @@ public class GammaAuthorizationConsentService implements OAuth2AuthorizationCons
 
   @Override
   public void remove(OAuth2AuthorizationConsent authorizationConsent) {
-    // Use instead MeFacade.deleteUserApproval
+    // Use instead ClientApprovals.deleteUserApproval
     throw new UnsupportedOperationException();
   }
 

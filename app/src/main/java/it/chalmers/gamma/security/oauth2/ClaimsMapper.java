@@ -1,8 +1,8 @@
 package it.chalmers.gamma.security.oauth2;
 
 import it.chalmers.gamma.app.image.domain.ImageUri;
-import it.chalmers.gamma.app.image.domain.UserAvatarRepository;
 import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.domain.UserAvatarRepository;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.util.HashMap;

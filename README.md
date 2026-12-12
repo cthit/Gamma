@@ -296,7 +296,7 @@ Wait for successful application startup. Flyway applies the migrations to the de
 
 ## Architecture
 
-Gamma runs as one Spring Boot application. Controllers translate requests, application services coordinate use cases, and Spring Data repositories and other adapters handle I/O. Dependencies point toward `app/`: a service can ask for the current caller or revoke an authorization without importing a servlet, security context, or Redis client.
+Gamma runs as one Spring Boot application. Controllers translate requests, application services coordinate use cases, and Spring Data repositories and other adapters handle I/O. Dependencies point toward `app/`. A service can ask for the current caller or revoke an authorization without importing a servlet, security context, or Redis client.
 
 ```
 app/src/main/java/it/chalmers/gamma/
@@ -323,8 +323,12 @@ app/src/main/java/it/chalmers/gamma/
 │   ├── post/                      # Post/role management
 │   ├── apikey/                    # API key management
 │   ├── client/                    # OAuth2 client management
+│   ├── consent/                   # User approvals and withdrawn contacts
+│   ├── datadeletion/              # Deletion requests and owner contacts
 │   ├── oauth2/                    # Authorization revocation interface
 │   ├── authentication/            # Caller types and access checks
+│   ├── signin/                    # Sign-in steps, recovery and factors
+│   ├── accountscaffold/           # Account provisioning
 │   ├── admin/                     # Admin operations
 │   ├── image/                     # Image domain
 │   ├── mail/                      # Mail domain
@@ -337,13 +341,24 @@ app/src/main/java/it/chalmers/gamma/
     └── oauth2/                    # Authorization Server services, claims and clients
 ```
 
+### Where to change a rule
+
+| Area | Start here | Boundary |
+| --- | --- | --- |
+| Identity | `user/MeFacade`, `UserPasswords`, `DeleteAccount` | Profile and avatar edits, password changes and account deletion have separate entry points. Credential checks run under the sign-in lock. |
+| Directory | `directory/Yearbook` | Combines people, groups and posts for reads. The group model owns membership, the post model owns email prefixes, and the user model owns the avatar reference. |
+| Consent | `consent/ClientApprovals` | Records a withdrawal before removing the approval and revoking the grant. The OAuth2 adapter owns token handling. |
+| Data deletion | `datadeletion/DeletionOverview`, `DataDeletionRecorder` | The overview groups contacts for both account deletion and the approved clients page. The recorder tracks requests for official clients. |
+
+Keep invariants and repository interfaces in the owning `domain/` package. Coordinate work across domains in an application service. For example, a membership may reference a post, so a post must be usable without importing the group model. Keep `common/` and `validation/` independent of individual features.
+
+Inject dependencies through constructors. Define external operations where the application uses them. For example, `ThrottleCounters` hides Redis keys and expiry, and `AuthorizationRevocations` hides Spring Authorization Server token types. Run `./gradlew -PskipWeb :app:test --tests '*ApplicationBoundaryTest'` to check compiled classes for dependencies on outer packages, domain cycles and calls from the domain into application services.
+
 ### Following a request
 
 1. Opening a person in the directory calls `PeopleService/GetPerson`. After origin and security checks, Spring MVC routes the call to `RpcDispatcher`. `RpcCodec` handles binary protobuf or JSON. `RpcExceptionAdvice` maps failures for this controller only, not for REST or OAuth2.
 2. `PeopleRpc` maps the wire messages. `Yearbook.history` asks `GroupFacade` for the person's groups. The facade uses its injected `AccessGuard` to require a fully signed-in user. `CurrentActor` keeps partial sign-in and credential setup separate from full access.
 3. `GroupJpaRepository.findAllByMember` selects matching groups with `EXISTS`. Filtering the fetched roster itself would lose teammates. The usual converters apply visibility rules before `Yearbook` orders memberships and picks the newest shared group for each teammate.
-
-For new features, keep interface definitions with the application code that needs them, and inject implementations through constructors. For example, `ThrottleCounters` hides Redis keys and expiry, and `AuthorizationRevocations` hides Spring Authorization Server token types. `ApplicationBoundaryTest` checks the compiled application classes for dependencies on outer packages.
 
 ## Testing
 

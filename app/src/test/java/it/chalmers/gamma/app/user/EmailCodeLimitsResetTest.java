@@ -94,12 +94,9 @@ class EmailCodeLimitsResetTest {
                   default -> throw new AssertionError(name);
                 });
 
-    new MeFacade(
+    new UserPasswords(
             new AccessGuard(new AuthenticationExtractor(), null),
             users,
-            null,
-            null,
-            null,
             new RecentSignIn() {
               @Override
               public boolean isRecent() {
@@ -112,14 +109,11 @@ class EmailCodeLimitsResetTest {
               }
             },
             event -> {},
-            null,
-            null,
-            null,
-            null,
             this.totpCodes,
             this.emailCodes)
         .updatePassword(
-            new MeFacade.UpdatePassword("password1337", "New-password-1337", "New-password-1337"));
+            new UserPasswords.UpdatePassword(
+                "password1337", "New-password-1337", "New-password-1337"));
 
     assertEmailLimitsReset();
   }

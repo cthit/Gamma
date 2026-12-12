@@ -73,12 +73,12 @@ class ChangePasswordTest {
   @ParameterizedTest
   @ValueSource(strings = {"", "short", "wrong-password-1337"})
   void aWrongCurrentPasswordIsReportedAsWrong(String currentPassword) {
-    MeFacade facade = facade();
+    UserPasswords facade = facade();
     assertThrows(
-        MeFacade.PasswordIncorrectException.class,
+        UserPasswords.PasswordIncorrectException.class,
         () ->
             facade.updatePassword(
-                new MeFacade.UpdatePassword(
+                new UserPasswords.UpdatePassword(
                     currentPassword, "New-password-1337", "New-password-1337")));
     // Nothing was changed.
     assertEquals(List.of(), this.calls.stream().filter(call -> !isCheck(call)).toList());
@@ -88,7 +88,7 @@ class ChangePasswordTest {
     return List.of("lockSignInMethods", "hasPassword", "checkPassword").contains(call);
   }
 
-  private MeFacade facade() {
+  private UserPasswords facade() {
     UserRepository users =
         (UserRepository)
             Proxy.newProxyInstance(
@@ -104,12 +104,9 @@ class ChangePasswordTest {
                     default -> throw new AssertionError(method.getName());
                   };
                 });
-    return new MeFacade(
+    return new UserPasswords(
         new AccessGuard(new AuthenticationExtractor(), null),
         users,
-        null,
-        null,
-        null,
         new RecentSignIn() {
           @Override
           public boolean isRecent() {
@@ -122,10 +119,6 @@ class ChangePasswordTest {
           }
         },
         event -> {},
-        null,
-        null,
-        null,
-        null,
         null,
         null);
   }

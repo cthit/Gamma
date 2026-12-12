@@ -2,7 +2,8 @@ package it.chalmers.gamma.adapter.primary.rpc.me;
 
 import it.chalmers.gamma.adapter.primary.rpc.RpcContext;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
-import it.chalmers.gamma.app.user.MeFacade;
+import it.chalmers.gamma.app.datadeletion.DeletionOverview;
+import it.chalmers.gamma.app.user.DeleteAccount;
 import it.chalmers.gamma.rpc.v1.AccountDeletionServiceRpc;
 import it.chalmers.gamma.rpc.v1.DeleteAccountRequest;
 import it.chalmers.gamma.rpc.v1.DeleteAccountResponse;
@@ -13,23 +14,26 @@ import org.springframework.stereotype.Component;
 
 /**
  * Deleting the signed in user's account. Accounts without a password must have confirmed their
- * sign-in recently instead (see {@code RpcAccessRules.me}), which {@link MeFacade#deleteMe} checks
- * again under the lock that recovery and credential changes take.
+ * sign-in recently instead (see {@code RpcAccessRules.me}), which {@link DeleteAccount#deleteMe}
+ * checks again under the lock that recovery and credential changes take.
  */
 @Component
 public class AccountDeletionRpc implements AccountDeletionServiceRpc {
 
-  private final MeFacade meFacade;
+  private final DeleteAccount deleteAccount;
+  private final DeletionOverview overview;
   private final CurrentSignIn currentSignIn;
 
-  public AccountDeletionRpc(MeFacade meFacade, CurrentSignIn currentSignIn) {
-    this.meFacade = meFacade;
+  public AccountDeletionRpc(
+      DeleteAccount deleteAccount, DeletionOverview overview, CurrentSignIn currentSignIn) {
+    this.overview = overview;
+    this.deleteAccount = deleteAccount;
     this.currentSignIn = currentSignIn;
   }
 
   @Override
   public GetAccountDeletionResponse getAccountDeletion(GetAccountDeletionRequest request) {
-    MeFacade.AccountDeletionOverviewDTO overview = this.meFacade.getAccountDeletionOverview();
+    DeletionOverview.Overview overview = this.overview.forCurrentUser();
     return GetAccountDeletionResponse.newBuilder()
         .addAllOwnedClients(overview.ownedClients())
         .addAllOfficialClients(overview.officialClients())
@@ -41,10 +45,10 @@ public class AccountDeletionRpc implements AccountDeletionServiceRpc {
   @Override
   public DeleteAccountResponse deleteAccount(DeleteAccountRequest request) {
     try {
-      this.meFacade.deleteMe(request.getPassword(), request.getClientDataDeleted());
-    } catch (MeFacade.ConfirmationExpiredException e) {
+      this.deleteAccount.deleteMe(request.getPassword(), request.getClientDataDeleted());
+    } catch (DeleteAccount.ConfirmationExpiredException e) {
       throw MeRpc.confirmSignIn();
-    } catch (MeFacade.ClientDataAcknowledgementRequiredException e) {
+    } catch (DeleteAccount.ClientDataAcknowledgementRequiredException e) {
       throw RpcException.invalidField(
           "clientDataDeleted",
           "Confirm that you have deleted the personal data collected through your clients.");

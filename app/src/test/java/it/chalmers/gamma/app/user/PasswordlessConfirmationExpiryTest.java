@@ -102,7 +102,7 @@ class PasswordlessConfirmationExpiryTest {
         UserEmailChangeFacade.ConfirmationExpiredException.class,
         () -> facade.requestEmailChange("new@example.com", ""));
 
-    var rpc = new MeRpc(null, facade, null, null, null, null);
+    var rpc = new MeRpc(null, null, facade, null, null, null, null);
     call();
     // With the continuation that returns to the page the call was made from.
     assertTrue(
@@ -147,24 +147,18 @@ class PasswordlessConfirmationExpiryTest {
         };
 
     var facade =
-        new MeFacade(
+        new DeleteAccount(
             new AccessGuard(new AuthenticationExtractor(), null),
             userRepository,
             null,
-            null,
-            null,
             expired,
-            null,
-            null,
-            null,
-            null,
             guard,
-            null,
             null);
 
-    assertThrows(MeFacade.ConfirmationExpiredException.class, () -> facade.deleteMe("", false));
+    assertThrows(
+        DeleteAccount.ConfirmationExpiredException.class, () -> facade.deleteMe("", false));
 
-    var rpc = new AccountDeletionRpc(facade, null);
+    var rpc = new AccountDeletionRpc(facade, null, null);
     call();
     assertTrue(
         redirectOf(() -> rpc.deleteAccount(DeleteAccountRequest.getDefaultInstance()))

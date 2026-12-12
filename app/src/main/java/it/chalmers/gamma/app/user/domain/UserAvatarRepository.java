@@ -1,6 +1,6 @@
-package it.chalmers.gamma.app.image.domain;
+package it.chalmers.gamma.app.user.domain;
 
-import it.chalmers.gamma.app.user.domain.UserId;
+import it.chalmers.gamma.app.image.domain.ImageUri;
 import java.util.Optional;
 import java.util.UUID;
 
