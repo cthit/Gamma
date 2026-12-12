@@ -1,0 +1,126 @@
+package it.chalmers.gamma.adapter.secondary.mail;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.sun.net.httpserver.HttpServer;
+import it.chalmers.gamma.app.throttling.ThrottlingService;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+class GotifyMailServiceTest {
+  private record Delivery(
+      String method, String path, String authorization, String contentType, JsonNode body) {}
+
+  private final List<Delivery> deliveries = new CopyOnWriteArrayList<>();
+  private final JsonMapper json = JsonMapper.builder().build();
+  private final Limit limit = new Limit();
+  private HttpServer server;
+
+  @AfterEach
+  void tearDown() {
+    RequestContextHolder.resetRequestAttributes();
+    this.server.stop(0);
+  }
+
+  @Test
+  void ordinaryMailRequiresARequestAndCountsEachAttemptAgainstTheRemoteAddress()
+      throws IOException {
+    var mail = mail(204);
+    mail.sendMail("user@example.org", "no request", "body");
+    assertEquals(0, this.limit.calls);
+    assertTrue(this.deliveries.isEmpty());
+
+    var request = new MockHttpServletRequest();
+    request.setRemoteAddr("192.0.2.1");
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+    mail.sendMail("user@example.org", "subject", "body");
+    this.limit.allowed = false;
+    mail.sendMail("user@example.org", "blocked", "body");
+
+    assertEquals(2, this.limit.calls);
+    assertEquals(
+        List.of(
+            new Delivery(
+                "POST",
+                "/api/mail",
+                "pre-shared: test-key",
+                "application/json",
+                this.json.readTree(
+                    """
+                    {"to":"user@example.org","from":"no-reply@chalmers.it","subject":"subject","body":"body"}
+                    """))),
+        this.deliveries);
+  }
+
+  @Test
+  void systemAndSecurityMailBypassRequestAndLimitChecks() throws IOException {
+    var mail = mail(204);
+    this.limit.allowed = false;
+    assertTrue(mail.sendSystemMail("user@example.org", "system", "body"));
+    mail.sendSecurityNotification("user@example.org", "security", "body");
+    assertEquals(0, this.limit.calls);
+    assertEquals(
+        List.of("system", "security"),
+        this.deliveries.stream()
+            .map(delivery -> delivery.body().get("subject").asString())
+            .toList());
+  }
+
+  @Test
+  void transportFailuresAreReportedWithoutRetrying() throws IOException {
+    var mail = mail(503);
+    assertFalse(mail.sendSystemMail("user@example.org", "system", "body"));
+    mail.sendSecurityNotification("user@example.org", "security", "body");
+    assertEquals(2, this.deliveries.size());
+  }
+
+  private GotifyMailService mail(int status) throws IOException {
+    this.server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    this.server.createContext(
+        "/",
+        exchange -> {
+          try (exchange) {
+            var headers = exchange.getRequestHeaders();
+            this.deliveries.add(
+                new Delivery(
+                    exchange.getRequestMethod(),
+                    exchange.getRequestURI().toString(),
+                    headers.getFirst("Authorization"),
+                    headers.getFirst("Content-Type"),
+                    this.json.readTree(exchange.getRequestBody())));
+            exchange.sendResponseHeaders(status, -1);
+          }
+        });
+    this.server.start();
+    String url = "http://127.0.0.1:" + this.server.getAddress().getPort() + "/api";
+    return new GotifyMailService(new GotifyMailClient("test-key", url), this.limit);
+  }
+
+  private static class Limit extends ThrottlingService {
+    private int calls;
+    private boolean allowed = true;
+
+    Limit() {
+      super(null);
+    }
+
+    @Override
+    public boolean canProceed(String key, int maxPerDay) {
+      this.calls++;
+      assertEquals("email:192.0.2.1", key);
+      assertEquals(5, maxPerDay);
+      return this.allowed;
+    }
+  }
+}

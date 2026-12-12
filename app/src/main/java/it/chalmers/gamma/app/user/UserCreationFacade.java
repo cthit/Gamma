@@ -6,10 +6,10 @@ import static it.chalmers.gamma.app.Tokens.CharacterTypes.UPPERCASE;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isNotSignedIn;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.Tokens;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.common.TimerBlock;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
@@ -20,7 +20,6 @@ import it.chalmers.gamma.app.user.allowlist.AllowListRepository;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.app.user.registration.PendingRegistration;
 import it.chalmers.gamma.app.user.registration.PendingRegistrationRepository;
-import it.chalmers.gamma.security.TimerBlock;
 import jakarta.transaction.Transactional;
 import java.time.Duration;
 import java.time.Instant;
@@ -32,7 +31,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
-public class UserCreationFacade extends Facade {
+public class UserCreationFacade {
 
   private static final String MAIL_POSTFIX = "chalmers.se";
 
@@ -49,6 +48,7 @@ public class UserCreationFacade extends Facade {
   public static final int MAX_WRONG_REGISTRATION_CODES = 10;
 
   private static final Logger LOGGER = LoggerFactory.getLogger(UserCreationFacade.class);
+  private final AccessGuard accessGuard;
   private final MailService mailService;
   private final UserActivationRepository userActivationRepository;
   private final UserRepository userRepository;
@@ -66,7 +66,7 @@ public class UserCreationFacade extends Facade {
       AllowListRepository allowListRepository,
       PendingRegistrationRepository pendingRegistrations,
       @Value("${application.base-url}") String baseUrl) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.mailService = mailService;
     this.userActivationRepository = userActivationRepository;
     this.userRepository = userRepository;

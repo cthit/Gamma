@@ -21,6 +21,7 @@ import it.chalmers.gamma.rpc.v1.ConfirmEmailChangeRequest;
 import it.chalmers.gamma.rpc.v1.RequestEmailChangeRequest;
 import it.chalmers.gamma.rpc.v1.SetAvatarRequest;
 import it.chalmers.gamma.rpc.v1.UpdateMeRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -167,7 +168,13 @@ class MeRpcTest {
   void emailChangeErrorsAreShownAtTheirFields() {
     UserEmailChangeFacade emails =
         new UserEmailChangeFacade(
-            new AccessGuard(null, null), null, null, null, null, null, "http://localhost") {
+            new AccessGuard(new AuthenticationExtractor(), null),
+            null,
+            null,
+            null,
+            null,
+            null,
+            "http://localhost") {
           @Override
           public void requestEmailChange(String newEmailString, String currentPassword)
               throws PasswordIncorrectException, EmailAlreadyInUseException {
@@ -217,7 +224,7 @@ class MeRpcTest {
 
   private MeRpc rpc(MeFacade me, UserEmailChangeFacade emails) {
     ImageFacade images =
-        new ImageFacade(new AccessGuard(null, null), null, null, null) {
+        new ImageFacade(new AccessGuard(new AuthenticationExtractor(), null), null, null, null) {
           @Override
           public String getAvatarVersion(UUID userId) {
             return "read again";
@@ -231,7 +238,7 @@ class MeRpcTest {
 
     StubMeFacade() {
       super(
-          new AccessGuard(null, null),
+          new AccessGuard(new AuthenticationExtractor(), null),
           null,
           null,
           null,

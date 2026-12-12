@@ -9,6 +9,7 @@ import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -113,7 +114,7 @@ class AdminEmailChangeTest {
                   return null;
                 });
     return new UserFacade(
-        new AccessGuard(users, null),
+        new AccessGuard(new AuthenticationExtractor(), null),
         users,
         null,
         null,

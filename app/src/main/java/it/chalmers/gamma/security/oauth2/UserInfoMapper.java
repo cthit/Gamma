@@ -1,4 +1,4 @@
-package it.chalmers.gamma.app.oauth2;
+package it.chalmers.gamma.security.oauth2;
 
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.HashMap;

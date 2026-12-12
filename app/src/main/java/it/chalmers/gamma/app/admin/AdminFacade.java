@@ -2,7 +2,6 @@ package it.chalmers.gamma.app.admin;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
@@ -17,8 +16,9 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
-public class AdminFacade extends Facade {
+public class AdminFacade {
 
+  private final AccessGuard accessGuard;
   private final AdminRepository adminRepository;
   private final RecentSignIn recentSignIn;
   private final UsableAdminGuard usableAdminGuard;
@@ -28,7 +28,7 @@ public class AdminFacade extends Facade {
       AdminRepository adminRepository,
       RecentSignIn recentSignIn,
       UsableAdminGuard usableAdminGuard) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.adminRepository = adminRepository;
     this.recentSignIn = recentSignIn;
     this.usableAdminGuard = usableAdminGuard;

@@ -3,7 +3,6 @@ package it.chalmers.gamma.app.image;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isSignedInUserMemberOfGroup;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupId;
@@ -24,10 +23,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
-public class ImageFacade extends Facade {
+public class ImageFacade {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(ImageFacade.class);
 
+  private final AccessGuard accessGuard;
   private final ImageService imageService;
   private final GroupRepository groupRepository;
   private final UserAvatarRepository userAvatarRepository;
@@ -37,7 +37,7 @@ public class ImageFacade extends Facade {
       ImageService imageService,
       GroupRepository groupRepository,
       UserAvatarRepository userAvatarRepository) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.imageService = imageService;
     this.groupRepository = groupRepository;
     this.userAvatarRepository = userAvatarRepository;

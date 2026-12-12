@@ -5,7 +5,7 @@ import it.chalmers.gamma.adapter.secondary.jpa.util.MutableEntity;
 import it.chalmers.gamma.adapter.secondary.jpa.util.PersistenceErrorHelper;
 import it.chalmers.gamma.adapter.secondary.jpa.util.PersistenceErrorState;
 import it.chalmers.gamma.app.common.Email;
-import it.chalmers.gamma.app.oauth2.domain.GammaAuthorizationRepository;
+import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.security.SessionRevocationService;
 import jakarta.persistence.EntityManager;
@@ -28,7 +28,7 @@ public class UserRepositoryAdapter implements UserRepository {
   private final PasswordEncoder passwordEncoder;
   private final EntityManager entityManager;
   private final ClientJpaRepository ownedClients;
-  private final GammaAuthorizationRepository authorizations;
+  private final AuthorizationRevocations authorizations;
   private final SessionRevocationService sessions;
 
   private final PersistenceErrorState cidNotUnique =
@@ -44,7 +44,7 @@ public class UserRepositoryAdapter implements UserRepository {
       PasswordEncoder passwordEncoder,
       EntityManager entityManager,
       ClientJpaRepository ownedClients,
-      GammaAuthorizationRepository authorizations,
+      AuthorizationRevocations authorizations,
       SessionRevocationService sessions) {
     this.repository = repository;
     this.converter = converter;

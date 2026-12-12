@@ -18,6 +18,7 @@ import it.chalmers.gamma.app.user.domain.UnencryptedPassword;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.registration.PendingRegistration;
 import it.chalmers.gamma.app.user.registration.PendingRegistrationRepository;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.time.Instant;
@@ -134,7 +135,7 @@ class RegistrationEmailConfirmationTest {
 
     this.facade =
         new UserCreationFacade(
-            new AccessGuard(users, null),
+            new AccessGuard(new AuthenticationExtractor(), null),
             mail,
             activations,
             users,

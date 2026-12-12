@@ -2,10 +2,10 @@ package it.chalmers.gamma.app.user;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
 import it.chalmers.gamma.app.common.Email;
@@ -16,11 +16,7 @@ import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
-import it.chalmers.gamma.security.authentication.ApiAuthentication;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
-import it.chalmers.gamma.security.authentication.UserAuthentication;
 import jakarta.transaction.Transactional;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,10 +26,11 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 @Component
-public class UserFacade extends Facade {
+public class UserFacade {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(UserFacade.class);
 
+  private final AccessGuard accessGuard;
   private final UserRepository userRepository;
   private final GroupRepository groupRepository;
   private final ClientApprovalsRepository clientApprovalsRepository;
@@ -53,7 +50,7 @@ public class UserFacade extends Facade {
       RecentSignIn recentSignIn,
       ApplicationEventPublisher events,
       UsableAdminGuard usableAdminGuard) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.userRepository = userRepository;
     this.groupRepository = groupRepository;
     this.clientApprovalsRepository = clientApprovalsRepository;
@@ -90,17 +87,10 @@ public class UserFacade extends Facade {
   }
 
   public List<UserDTO> getAllByClientAccepting() {
-    this.accessGuard.require(isClientApi());
-
-    if (AuthenticationExtractor.getAuthentication()
-        instanceof ApiAuthentication apiAuthentication) {
-      Client client = apiAuthentication.getClient().orElseThrow();
-      return clientApprovalsRepository.getAllByClientUid(client.clientUid()).stream()
-          .map(UserDTO::new)
-          .toList();
-    }
-
-    return Collections.emptyList();
+    Client client = accessGuard.requireClient();
+    return clientApprovalsRepository.getAllByClientUid(client.clientUid()).stream()
+        .map(UserDTO::new)
+        .toList();
   }
 
   @Transactional
@@ -130,7 +120,7 @@ public class UserFacade extends Facade {
     UserId userId = new UserId(id);
 
     if (locked
-        && AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn
+        && accessGuard.actor() instanceof Actor.SignedIn signedIn
         && signedIn.gammaUser().id().equals(userId)) {
       throw new CannotLockYourselfException();
     }
@@ -166,15 +156,15 @@ public class UserFacade extends Facade {
     }
 
     this.userRepository.save(
-        oldUser
-            .with()
-            .nick(new Nick(updateUser.nick))
-            .firstName(new FirstName(updateUser.firstName))
-            .lastName(new LastName(updateUser.lastName))
-            .language(Language.valueOf(updateUser.language))
-            .acceptanceYear(new AcceptanceYear(updateUser.acceptanceYear))
-            .extended(oldUser.extended().with().email(newEmail).build())
-            .build());
+        new GammaUser(
+            oldUser.id(),
+            oldUser.cid(),
+            new Nick(updateUser.nick),
+            new FirstName(updateUser.firstName),
+            new LastName(updateUser.lastName),
+            new AcceptanceYear(updateUser.acceptanceYear),
+            Language.valueOf(updateUser.language),
+            oldUser.extended().withEmail(newEmail)));
 
     if (emailChanged) {
       this.userRepository.requireEmailRecoveryVerification(userId);
@@ -187,8 +177,8 @@ public class UserFacade extends Facade {
     }
   }
 
-  private static UUID actingUserId() {
-    if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn) {
+  private UUID actingUserId() {
+    if (accessGuard.actor() instanceof Actor.SignedIn signedIn) {
       return signedIn.gammaUser().id().value();
     }
     return null;

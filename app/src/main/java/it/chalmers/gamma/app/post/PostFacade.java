@@ -3,7 +3,6 @@ package it.chalmers.gamma.app.post;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isSignedIn;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Text;
 import it.chalmers.gamma.app.group.GroupFacade;
@@ -20,14 +19,15 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 @Service
-public class PostFacade extends Facade {
+public class PostFacade {
 
+  private final AccessGuard accessGuard;
   private final PostRepository postRepository;
   private final GroupRepository groupRepository;
 
   public PostFacade(
       AccessGuard accessGuard, PostRepository postRepository, GroupRepository groupRepository) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.postRepository = postRepository;
     this.groupRepository = groupRepository;
   }
@@ -57,12 +57,12 @@ public class PostFacade extends Facade {
 
     Post oldPost = this.postRepository.get(new PostId(updatePost.postId)).orElseThrow();
     Post newPost =
-        oldPost
-            .with()
-            .version(updatePost.version)
-            .name(new Text(updatePost.svText, updatePost.enText))
-            .emailPrefix(new EmailPrefix(updatePost.emailPrefix))
-            .build();
+        new Post(
+            oldPost.id(),
+            updatePost.version,
+            new Text(updatePost.svText, updatePost.enText),
+            new EmailPrefix(updatePost.emailPrefix),
+            oldPost.order());
 
     this.postRepository.save(newPost);
   }

@@ -2,7 +2,6 @@ package it.chalmers.gamma.app.client;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.client.domain.ClientUid;
@@ -22,8 +21,6 @@ import it.chalmers.gamma.app.user.UserFacade;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
-import it.chalmers.gamma.security.authentication.ApiAuthentication;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import jakarta.transaction.Transactional;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,10 +33,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
-public class ClientAuthorityFacade extends Facade {
+public class ClientAuthorityFacade {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(ClientAuthorityFacade.class);
 
+  private final AccessGuard accessGuard;
   private final ClientAuthorityRepository clientAuthorityRepository;
   private final UserRepository userRepository;
   private final SuperGroupRepository superGroupRepository;
@@ -51,7 +49,7 @@ public class ClientAuthorityFacade extends Facade {
       UserRepository userRepository,
       SuperGroupRepository superGroupRepository,
       PostRepository postRepository) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.clientAuthorityRepository = clientAuthorityRepository;
     this.userRepository = userRepository;
     this.superGroupRepository = superGroupRepository;
@@ -143,10 +141,7 @@ public class ClientAuthorityFacade extends Facade {
     }
 
     this.clientAuthorityRepository.save(
-        authority
-            .withSuperGroups(superGroups)
-            .withSuperGroupPosts(superGroupPosts)
-            .withUsers(users));
+        new Authority(authority.client(), authority.name(), superGroups, superGroupPosts, users));
   }
 
   private SuperGroup getSuperGroup(UUID superGroupId) throws SuperGroupNotFoundException {
@@ -170,59 +165,38 @@ public class ClientAuthorityFacade extends Facade {
   }
 
   public List<String> getClientAuthorities() {
-    this.accessGuard.require(isClientApi());
+    Client client = accessGuard.requireClient();
 
-    if (AuthenticationExtractor.getAuthentication()
-        instanceof ApiAuthentication apiAuthentication) {
-      Client client = apiAuthentication.getClient().orElseThrow();
-
-      return this.clientAuthorityRepository.getAllByClient(client.clientUid()).stream()
-          .map(Authority::name)
-          .map(AuthorityName::value)
-          .toList();
-    }
-
-    throw new RuntimeException();
+    return this.clientAuthorityRepository.getAllByClient(client.clientUid()).stream()
+        .map(Authority::name)
+        .map(AuthorityName::value)
+        .toList();
   }
 
   public List<String> getUserAuthorities(UUID userId) {
-    this.accessGuard.require(isClientApi());
+    Client client = accessGuard.requireClient();
 
-    if (AuthenticationExtractor.getAuthentication()
-        instanceof ApiAuthentication apiAuthentication) {
-      Client client = apiAuthentication.getClient().orElseThrow();
-
-      return this.clientAuthorityRepository
-          .getAllByUser(client.clientUid(), new UserId(userId))
-          .stream()
-          .map(AuthorityName::value)
-          .toList();
-    }
-
-    throw new RuntimeException();
+    return this.clientAuthorityRepository
+        .getAllByUser(client.clientUid(), new UserId(userId))
+        .stream()
+        .map(AuthorityName::value)
+        .toList();
   }
 
   public Optional<ClientAuthorityDTO> getClientAuthority(String name) {
-    this.accessGuard.require(isClientApi());
+    Client client = accessGuard.requireClient();
+    AuthorityName authorityName;
 
-    if (AuthenticationExtractor.getAuthentication()
-        instanceof ApiAuthentication apiAuthentication) {
-      Client client = apiAuthentication.getClient().orElseThrow();
-      AuthorityName authorityName;
-
-      try {
-        authorityName = new AuthorityName(name);
-      } catch (IllegalArgumentException e) {
-        // A name that fails validation can never have been created.
-        return Optional.empty();
-      }
-
-      return this.clientAuthorityRepository
-          .get(client.clientUid(), authorityName)
-          .map(ClientAuthorityDTO::new);
+    try {
+      authorityName = new AuthorityName(name);
+    } catch (IllegalArgumentException e) {
+      // A name that fails validation can never have been created.
+      return Optional.empty();
     }
 
-    throw new RuntimeException();
+    return this.clientAuthorityRepository
+        .get(client.clientUid(), authorityName)
+        .map(ClientAuthorityDTO::new);
   }
 
   public record ClientAuthorityDTO(

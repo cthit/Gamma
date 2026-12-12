@@ -3,7 +3,6 @@ package it.chalmers.gamma.app.apikey;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isSpecificApi;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyAccountScaffoldSettings;
 import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyInfoSettings;
@@ -15,13 +14,14 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
-public class ApiKeySettingsFacade extends Facade {
+public class ApiKeySettingsFacade {
 
+  private final AccessGuard accessGuard;
   private final ApiKeySettingsRepository apiKeySettingsRepository;
 
   public ApiKeySettingsFacade(
       AccessGuard accessGuard, ApiKeySettingsRepository apiKeySettingsRepository) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.apiKeySettingsRepository = apiKeySettingsRepository;
   }
 

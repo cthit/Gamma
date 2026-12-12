@@ -1,5 +1,6 @@
 package it.chalmers.gamma.security.authentication;
 
+import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import java.util.Objects;
 
@@ -9,7 +10,8 @@ import java.util.Objects;
  * {@link UserAuthentication}, such as who is signed in and whether they are an admin, turns it
  * away. Only the sign-in steps themselves read who it is.
  */
-public record SigningInAuthentication(GammaUser gammaUser) implements GammaAuthentication {
+public record SigningInAuthentication(GammaUser gammaUser)
+    implements GammaAuthentication, Actor.SigningIn {
   public SigningInAuthentication {
     Objects.requireNonNull(gammaUser);
   }

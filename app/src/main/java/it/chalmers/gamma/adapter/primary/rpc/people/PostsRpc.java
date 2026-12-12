@@ -10,6 +10,7 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.app.common.UUIDValidator;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.group.domain.EmailPrefix.EmailPrefixValidator;
 import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.post.domain.PostRepository;
@@ -45,9 +46,11 @@ public class PostsRpc implements PostServiceRpc {
       withValidators(IS_NOT_EMPTY, SANITIZED_HTML, MAX_LENGTH.apply(2048));
 
   private final PostFacade postFacade;
+  private final Yearbook yearbook;
 
-  public PostsRpc(PostFacade postFacade) {
+  public PostsRpc(PostFacade postFacade, Yearbook yearbook) {
     this.postFacade = postFacade;
+    this.yearbook = yearbook;
   }
 
   @Override
@@ -82,7 +85,7 @@ public class PostsRpc implements PostServiceRpc {
     if (isAdmin()) {
       response.setEmailPrefix(nullToEmpty(post.emailPrefix()));
     }
-    for (Yearbook.HolderRow row : Yearbook.holders(id, this.postFacade.getPostUsages(id))) {
+    for (Yearbook.HolderRow row : this.yearbook.holders(id)) {
       response.addHolders(
           PostHolderGroup.newBuilder()
               .setSuperGroupId(row.superGroup().id().toString())

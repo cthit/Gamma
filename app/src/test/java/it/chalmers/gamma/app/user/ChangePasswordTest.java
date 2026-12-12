@@ -17,6 +17,7 @@ import it.chalmers.gamma.app.user.domain.UnencryptedPassword;
 import it.chalmers.gamma.app.user.domain.UserExtended;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
@@ -104,7 +105,7 @@ class ChangePasswordTest {
                   };
                 });
     return new MeFacade(
-        new AccessGuard(null, null),
+        new AccessGuard(new AuthenticationExtractor(), null),
         users,
         null,
         null,

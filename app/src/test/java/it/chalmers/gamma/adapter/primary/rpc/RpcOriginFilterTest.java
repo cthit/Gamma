@@ -129,6 +129,11 @@ class RpcOriginFilterTest {
       MockHttpServletRequest request = sameOrigin();
       request.setMethod(method);
       MockHttpServletResponse response = assertDenied(request, 405);
+      assertEquals("POST", response.getHeader("Allow"));
+      assertEquals("no-store", response.getHeader("Cache-Control"));
+      assertEquals(
+          "{\"code\":\"unimplemented\",\"message\":\"Calls must be POST\"}",
+          response.getContentAsString());
       assertNull(response.getHeader("Access-Control-Allow-Origin"));
     }
   }

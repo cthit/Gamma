@@ -2,7 +2,6 @@ package it.chalmers.gamma.app.group;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
@@ -35,10 +34,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
-public class GroupFacade extends Facade {
+public class GroupFacade {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(GroupFacade.class);
 
+  private final AccessGuard accessGuard;
   private final GroupRepository groupRepository;
   private final UserRepository userRepository;
   private final PostRepository postRepository;
@@ -50,7 +50,7 @@ public class GroupFacade extends Facade {
       UserRepository userRepository,
       PostRepository postRepository,
       SuperGroupRepository superGroupRepository) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.groupRepository = groupRepository;
     this.userRepository = userRepository;
     this.postRepository = postRepository;
@@ -88,17 +88,19 @@ public class GroupFacade extends Facade {
     Group oldGroup =
         this.groupRepository.get(groupId).orElseThrow(GroupNotFoundRuntimeException::new);
     Group newGroup =
-        oldGroup
-            .with()
-            .version(updateGroup.version)
-            .name(new Name(updateGroup.name))
-            .prettyName(new PrettyName(updateGroup.prettyName))
-            .years(GroupYears.of(updateGroup.yearStart, updateGroup.yearEnd))
-            .superGroup(
-                this.superGroupRepository
-                    .get(new SuperGroupId(updateGroup.superGroup))
-                    .orElseThrow(SuperGroupNotFoundRuntimeException::new))
-            .build();
+        new Group(
+            oldGroup.id(),
+            updateGroup.version,
+            new Name(updateGroup.name),
+            new PrettyName(updateGroup.prettyName),
+            GroupYears.of(updateGroup.yearStart, updateGroup.yearEnd),
+            this.superGroupRepository
+                .get(new SuperGroupId(updateGroup.superGroup))
+                .orElseThrow(SuperGroupNotFoundRuntimeException::new),
+            oldGroup.groupMembers(),
+            oldGroup.avatarUri(),
+            oldGroup.bannerUri(),
+            oldGroup.createdAt());
 
     this.groupRepository.save(newGroup);
   }
@@ -221,6 +223,17 @@ public class GroupFacade extends Facade {
     accessGuard.require(isSignedIn());
 
     return this.groupRepository.getAll().stream().map(GroupWithMembersDTO::new).toList();
+  }
+
+  public List<GroupWithMembersDTO> getAllByMember(UUID userId) {
+    accessGuard.require(isSignedIn());
+
+    UserId memberId = new UserId(userId);
+    return this.groupRepository.getAllByMember(memberId).stream()
+        .filter(group ->
+            group.groupMembers().stream().anyMatch(member -> member.user().id().equals(memberId)))
+        .map(GroupWithMembersDTO::new)
+        .toList();
   }
 
   public List<GroupDTO> getAll() {

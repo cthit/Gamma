@@ -1,10 +1,9 @@
 package it.chalmers.gamma.app.user.domain;
 
-import io.soabase.recordbuilder.core.RecordBuilder;
+import it.chalmers.gamma.app.image.domain.ImageUri;
 import java.io.Serializable;
 import java.util.Objects;
 
-@RecordBuilder
 public record GammaUser(
     UserId id,
     Cid cid,
@@ -14,7 +13,7 @@ public record GammaUser(
     AcceptanceYear acceptanceYear,
     Language language,
     UserExtended extended)
-    implements GammaUserBuilder.With, Serializable {
+    implements Serializable {
 
   public GammaUser {
     Objects.requireNonNull(id);
@@ -23,5 +22,17 @@ public record GammaUser(
     Objects.requireNonNull(firstName);
     Objects.requireNonNull(lastName);
     Objects.requireNonNull(acceptanceYear);
+  }
+
+  public GammaUser withAvatarUri(ImageUri avatarUri) {
+    return new GammaUser(
+        id,
+        cid,
+        nick,
+        firstName,
+        lastName,
+        acceptanceYear,
+        language,
+        extended.withAvatarUri(avatarUri));
   }
 }

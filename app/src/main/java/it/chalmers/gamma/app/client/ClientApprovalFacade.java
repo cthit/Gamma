@@ -3,7 +3,6 @@ package it.chalmers.gamma.app.client;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
 import static it.chalmers.gamma.app.authentication.AccessGuard.ownerOfClient;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
@@ -13,13 +12,14 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
-public class ClientApprovalFacade extends Facade {
+public class ClientApprovalFacade {
 
+  private final AccessGuard accessGuard;
   private final ClientApprovalsRepository clientApprovalsRepository;
 
   public ClientApprovalFacade(
       AccessGuard accessGuard, ClientApprovalsRepository clientApprovalsRepository) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.clientApprovalsRepository = clientApprovalsRepository;
   }
 

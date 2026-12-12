@@ -22,6 +22,7 @@ import it.chalmers.gamma.rpc.v1.GetUserForEditRequest;
 import it.chalmers.gamma.rpc.v1.ResetSignInRequest;
 import it.chalmers.gamma.rpc.v1.SetUserLockedRequest;
 import it.chalmers.gamma.rpc.v1.UpdateUserRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.util.List;
 import java.util.UUID;
@@ -143,7 +144,7 @@ class PeopleRpcTest {
   }
 
   private static PeopleRpc rpc() {
-    AccessGuard accessGuard = new AccessGuard(null, null);
+    AccessGuard accessGuard = new AccessGuard(new AuthenticationExtractor(), null);
     return new PeopleRpc(
         new UserFacade(accessGuard, null, null, null, null, null, null, null, null),
         new UserCreationFacade(accessGuard, null, null, null, null, null, null, ""),

@@ -7,8 +7,7 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.app.common.Email.EmailValidator;
 import it.chalmers.gamma.app.common.UUIDValidator;
-import it.chalmers.gamma.app.group.GroupFacade;
-import it.chalmers.gamma.app.group.GroupFacade.GroupWithMembersDTO;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade;
 import it.chalmers.gamma.app.user.UserCreationFacade;
@@ -51,10 +50,6 @@ import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -78,7 +73,7 @@ public class PeopleRpc implements PeopleServiceRpc {
   private final UserGdprTrainingFacade userGdprTrainingFacade;
   private final ImageFacade imageFacade;
   private final SignInMethodsFacade signInMethodsFacade;
-  private final GroupFacade groupFacade;
+  private final Yearbook yearbook;
 
   public PeopleRpc(
       UserFacade userFacade,
@@ -86,38 +81,36 @@ public class PeopleRpc implements PeopleServiceRpc {
       UserGdprTrainingFacade userGdprTrainingFacade,
       ImageFacade imageFacade,
       SignInMethodsFacade signInMethodsFacade,
-      GroupFacade groupFacade) {
+      Yearbook yearbook) {
     this.userFacade = userFacade;
     this.userCreationFacade = userCreationFacade;
     this.userGdprTrainingFacade = userGdprTrainingFacade;
     this.imageFacade = imageFacade;
     this.signInMethodsFacade = signInMethodsFacade;
-    this.groupFacade = groupFacade;
+    this.yearbook = yearbook;
   }
 
   @Override
   public ListPeopleResponse listPeople(ListPeopleRequest request) {
-    Map<UUID, List<GroupWithMembersDTO>> current =
-        Yearbook.currentGroupsByUser(this.groupFacade.getAllWithMembers());
     ListPeopleResponse.Builder response = ListPeopleResponse.newBuilder();
-    this.userFacade.getAll().stream()
-        .sorted(Comparator.comparing(user -> user.nick().toLowerCase(Locale.ROOT)))
-        .forEach(user ->
-            response.addPeople(
-                ListedPerson.newBuilder()
-                    .setId(user.id().toString())
-                    .setNick(user.nick())
-                    .setFirstName(user.firstName())
-                    .setLastName(user.lastName())
-                    .setCid(user.cid())
-                    .addAllCurrentSuperGroups(
-                        current.getOrDefault(user.id(), List.of()).stream()
-                            .map(group ->
-                                PersonSuperGroup.newBuilder()
-                                    .setId(group.superGroup().id().toString())
-                                    .setName(group.superGroup().prettyName())
-                                    .build())
-                            .toList())));
+    for (Yearbook.Person person : this.yearbook.people()) {
+      UserFacade.UserDTO user = person.user();
+      response.addPeople(
+          ListedPerson.newBuilder()
+              .setId(user.id().toString())
+              .setNick(user.nick())
+              .setFirstName(user.firstName())
+              .setLastName(user.lastName())
+              .setCid(user.cid())
+              .addAllCurrentSuperGroups(
+                  person.currentSuperGroups().stream()
+                      .map(superGroup ->
+                          PersonSuperGroup.newBuilder()
+                              .setId(superGroup.id().toString())
+                              .setName(superGroup.prettyName())
+                              .build())
+                      .toList()));
+    }
     return response.build();
   }
 
@@ -143,7 +136,7 @@ public class PeopleRpc implements PeopleServiceRpc {
                 : this.userFacade.get(id))
             .orElseThrow(PeopleRpc::userNotFound);
 
-    Yearbook.History history = Yearbook.history(id, this.groupFacade.getAllWithMembers());
+    Yearbook.History history = this.yearbook.history(id);
     return GetPersonResponse.newBuilder()
         .setId(user.id().toString())
         .setNick(user.nick())

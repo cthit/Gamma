@@ -1,10 +1,8 @@
 package it.chalmers.gamma.app.user;
 
-import static it.chalmers.gamma.app.authentication.AccessGuard.isSignedIn;
-
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.client.domain.ClientOwnerOfficial;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
@@ -20,16 +18,13 @@ import it.chalmers.gamma.app.group.domain.GroupRepository;
 import it.chalmers.gamma.app.image.domain.Image;
 import it.chalmers.gamma.app.image.domain.ImageService;
 import it.chalmers.gamma.app.image.domain.ImageUri;
-import it.chalmers.gamma.app.oauth2.domain.GammaAuthorizationRepository;
+import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
 import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.SignInChanged;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.domain.*;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
-import it.chalmers.gamma.security.authentication.GammaAuthentication;
-import it.chalmers.gamma.security.authentication.UserAuthentication;
 import jakarta.transaction.Transactional;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -45,17 +40,18 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
-public class MeFacade extends Facade {
+public class MeFacade {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(MeFacade.class);
 
+  private final AccessGuard accessGuard;
   private final UserRepository userRepository;
   private final ClientRepository clientRepository;
   private final GroupRepository groupRepository;
   private final ImageService imageService;
   private final RecentSignIn recentSignIn;
   private final ApplicationEventPublisher events;
-  private final GammaAuthorizationRepository authorizations;
+  private final AuthorizationRevocations authorizations;
   private final DataDeletionRecorder dataDeletionRecorder;
   private final DataDeletionRequestRepository dataDeletionRequestRepository;
   private final UsableAdminGuard usableAdminGuard;
@@ -70,13 +66,13 @@ public class MeFacade extends Facade {
       ImageService imageService,
       RecentSignIn recentSignIn,
       ApplicationEventPublisher events,
-      GammaAuthorizationRepository authorizations,
+      AuthorizationRevocations authorizations,
       DataDeletionRecorder dataDeletionRecorder,
       DataDeletionRequestRepository dataDeletionRequestRepository,
       UsableAdminGuard usableAdminGuard,
       TotpCodeLimit totpCodeLimit,
       EmailSignInCodes emailSignInCodes) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.totpCodeLimit = totpCodeLimit;
     this.emailSignInCodes = emailSignInCodes;
     this.recentSignIn = recentSignIn;
@@ -92,66 +88,42 @@ public class MeFacade extends Facade {
   }
 
   public List<UserApprovedClientDTO> getSignedInUserApprovals() {
-    this.accessGuard.require(isSignedIn());
-
-    if (AuthenticationExtractor.getAuthentication()
-        instanceof UserAuthentication userAuthentication) {
-      GammaUser user = userAuthentication.gammaUser();
-      return this.clientRepository.getClientsByUserApproved(user.id()).stream()
-          .map(UserApprovedClientDTO::new)
-          .toList();
-    } else {
-      return null;
-    }
+    UserId id = accessGuard.requireUser().gammaUser().id();
+    return this.clientRepository.getClientsByUserApproved(id).stream()
+        .map(UserApprovedClientDTO::new)
+        .toList();
   }
 
   @Transactional
   public void deleteUserApproval(UUID clientUid) {
-    this.accessGuard.require(isSignedIn());
-
-    if (AuthenticationExtractor.getAuthentication()
-        instanceof UserAuthentication userAuthentication) {
-      GammaUser me = userAuthentication.gammaUser();
-      this.dataDeletionRecorder.recordApprovalRevoked(me, new ClientUid(clientUid));
-      if (this.clientRepository.isApprovedByUser(me.id(), new ClientUid(clientUid))) {
-        this.clientRepository
-            .get(new ClientUid(clientUid))
-            .filter(client -> client.owner() instanceof ClientUserOwner)
-            .ifPresent(client ->
-                this.clientRepository.rememberWithdrawnContact(me.id(), client.clientUid()));
-      }
-      this.clientRepository.deleteUserApproval(new ClientUid(clientUid), me.id());
-      this.authorizations.revokeForUser(me.id().value().toString(), clientUid.toString());
+    GammaUser me = accessGuard.requireUser().gammaUser();
+    ClientUid uid = new ClientUid(clientUid);
+    this.dataDeletionRecorder.recordApprovalRevoked(me, uid);
+    if (this.clientRepository.isApprovedByUser(me.id(), uid)) {
+      this.clientRepository
+          .get(uid)
+          .filter(client -> client.owner() instanceof ClientUserOwner)
+          .ifPresent(client ->
+              this.clientRepository.rememberWithdrawnContact(me.id(), client.clientUid()));
     }
+    this.clientRepository.deleteUserApproval(uid, me.id());
+    this.authorizations.revokeForUser(me.id().value().toString(), clientUid.toString());
   }
 
   public List<UserApprovedClientDTO> getWithdrawnContacts() {
-    this.accessGuard.require(isSignedIn());
-    if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn) {
-      return this.clientRepository.getWithdrawnContacts(signedIn.gammaUser().id()).stream()
-          .map(UserApprovedClientDTO::new)
-          .toList();
-    }
-    throw new IllegalCallerException();
+    UserId id = accessGuard.requireUser().gammaUser().id();
+    return this.clientRepository.getWithdrawnContacts(id).stream()
+        .map(UserApprovedClientDTO::new)
+        .toList();
   }
 
   public void dismissWithdrawnContact(UUID clientUid) {
-    this.accessGuard.require(isSignedIn());
-    if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn) {
-      this.clientRepository.dismissWithdrawnContact(
-          signedIn.gammaUser().id(), new ClientUid(clientUid));
-    }
+    this.clientRepository.dismissWithdrawnContact(
+        accessGuard.requireUser().gammaUser().id(), new ClientUid(clientUid));
   }
 
   public AccountDeletionOverviewDTO getAccountDeletionOverview() {
-    this.accessGuard.require(isSignedIn());
-
-    if (!(AuthenticationExtractor.getAuthentication()
-        instanceof UserAuthentication userAuthentication)) {
-      throw new IllegalCallerException("Can only be called by signed in sessions");
-    }
-
-    GammaUser me = userAuthentication.gammaUser();
+    GammaUser me = accessGuard.requireUser().gammaUser();
     List<String> officialClients = new ArrayList<>();
     Map<UserId, OwnerContact> owners = new LinkedHashMap<>();
 
@@ -218,18 +190,11 @@ public class MeFacade extends Facade {
   }
 
   public MeDTO getMe() {
-    GammaAuthentication authenticated = AuthenticationExtractor.getAuthentication();
-    GammaUser user = null;
-    boolean isAdmin = false;
-
-    if (authenticated instanceof UserAuthentication userAuthentication) {
-      user = userAuthentication.gammaUser();
-      isAdmin = userAuthentication.isAdmin();
-    }
-
-    if (user == null) {
+    if (!(accessGuard.actor() instanceof Actor.SignedIn signedIn)) {
       throw new IllegalCallerException("Can only be called by signed in sessions");
     }
+    GammaUser user = signedIn.gammaUser();
+    boolean isAdmin = signedIn.isAdmin();
 
     List<MyMembership> groups =
         this.groupRepository.getAllByUser(user.id()).stream().map(MyMembership::new).toList();
@@ -239,17 +204,18 @@ public class MeFacade extends Facade {
   }
 
   public void updateMe(UpdateMe updateMe) {
-    GammaAuthentication authenticated = AuthenticationExtractor.getAuthentication();
-    if (authenticated instanceof UserAuthentication userAuthentication) {
+    if (accessGuard.actor() instanceof Actor.SignedIn userAuthentication) {
       GammaUser oldMe = userAuthentication.gammaUser();
       GammaUser newMe =
-          oldMe
-              .with()
-              .nick(new Nick(updateMe.nick))
-              .firstName(new FirstName(updateMe.firstName))
-              .lastName(new LastName(updateMe.lastName))
-              .language(Language.valueOf(updateMe.language))
-              .build();
+          new GammaUser(
+              oldMe.id(),
+              oldMe.cid(),
+              new Nick(updateMe.nick),
+              new FirstName(updateMe.firstName),
+              new LastName(updateMe.lastName),
+              oldMe.acceptanceYear(),
+              Language.valueOf(updateMe.language),
+              oldMe.extended());
 
       this.userRepository.save(newMe);
     }
@@ -258,8 +224,7 @@ public class MeFacade extends Facade {
   @Transactional
   public void updatePassword(UpdatePassword updatePassword)
       throws NewPasswordNotConfirmedException, PasswordIncorrectException {
-    GammaAuthentication authenticated = AuthenticationExtractor.getAuthentication();
-    if (authenticated instanceof UserAuthentication userAuthentication) {
+    if (accessGuard.actor() instanceof Actor.SignedIn userAuthentication) {
       if (!updatePassword.newPassword.equals(updatePassword.confirmNewPassword)) {
         throw new NewPasswordNotConfirmedException();
       }
@@ -289,8 +254,7 @@ public class MeFacade extends Facade {
   @Transactional
   public void deleteMe(String password, boolean clientDataDeleted)
       throws ConfirmationExpiredException {
-    GammaAuthentication authenticated = AuthenticationExtractor.getAuthentication();
-    if (authenticated instanceof UserAuthentication userAuthentication) {
+    if (accessGuard.actor() instanceof Actor.SignedIn userAuthentication) {
       GammaUser me = userAuthentication.gammaUser();
       UsableAdminGuard.Check usableAdmin = this.usableAdminGuard.lock();
       // Recovery may finish while this request waits. Refresh and check credentials only
@@ -331,13 +295,7 @@ public class MeFacade extends Facade {
   }
 
   public boolean hasPassword() {
-    this.accessGuard.require(isSignedIn());
-
-    if (AuthenticationExtractor.getAuthentication()
-        instanceof UserAuthentication userAuthentication) {
-      return this.userRepository.hasPassword(userAuthentication.gammaUser().id());
-    }
-    return false;
+    return this.userRepository.hasPassword(accessGuard.requireUser().gammaUser().id());
   }
 
   /**
@@ -347,12 +305,11 @@ public class MeFacade extends Facade {
    */
   @Transactional
   public String setAvatar(Image image) throws ImageService.ImageCouldNotBeSavedException {
-    GammaAuthentication authenticated = AuthenticationExtractor.getAuthentication();
-    if (authenticated instanceof UserAuthentication userAuthentication) {
+    if (accessGuard.actor() instanceof Actor.SignedIn userAuthentication) {
       GammaUser user = userAuthentication.gammaUser();
       LOGGER.info("Image has been attempted to be uploaded by the user " + user.id().value());
       ImageUri imageUri = this.imageService.saveImage(image);
-      this.userRepository.save(user.withExtended(user.extended().withAvatarUri(imageUri)));
+      this.userRepository.save(user.withAvatarUri(imageUri));
       LOGGER.info("Image was successfully uploaded with the id: " + imageUri.value());
       return imageUri.version();
     } else {
@@ -368,10 +325,9 @@ public class MeFacade extends Facade {
    */
   @Transactional
   public String deleteAvatar() throws ImageService.ImageCouldNotBeRemovedException {
-    GammaAuthentication authenticated = AuthenticationExtractor.getAuthentication();
-    if (authenticated instanceof UserAuthentication userAuthentication) {
+    if (accessGuard.actor() instanceof Actor.SignedIn userAuthentication) {
       GammaUser user = userAuthentication.gammaUser();
-      this.userRepository.save(user.withExtended(user.extended().withAvatarUri(null)));
+      this.userRepository.save(user.withAvatarUri(null));
       // Physical removal is queued transactionally by the avatar-row trigger.
     }
     return ImageUri.defaultUserAvatar().version();

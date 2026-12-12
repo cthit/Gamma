@@ -1,5 +1,6 @@
 package it.chalmers.gamma.adapter.primary.rpc.directory;
 
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.group.GroupFacade;
 import java.util.Comparator;
 import java.util.Locale;
@@ -11,12 +12,10 @@ public final class SuperGroupTypes {
 
   /** Groups by their year, then by when they were created, oldest first. */
   public static final Comparator<GroupFacade.GroupWithMembersDTO> NEWEST_LAST =
-      Comparator.comparingInt((GroupFacade.GroupWithMembersDTO group) ->
-              GroupFacade.yearOf(group.yearStart(), group.createdAt()))
-          .thenComparing(GroupFacade.GroupWithMembersDTO::createdAt);
+      Yearbook.NEWEST_LAST;
 
   public static boolean isAlumni(String type) {
-    return "alumni".equalsIgnoreCase(type);
+    return Yearbook.isAlumni(type);
   }
 
   /** Board first and alumni last; types Gamma doesn't know of go in between. */

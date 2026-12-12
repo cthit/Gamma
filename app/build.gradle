@@ -32,15 +32,7 @@ dependencies {
             "org.testcontainers:testcontainers:2.0.5",
             "org.testcontainers:testcontainers-postgresql:2.0.5",
     )
-    annotationProcessor(
-            // Used to generate Record Builder classes
-            "io.soabase.record-builder:record-builder-processor:53",
-    )
-
     implementation(
-            // Used to generate Record Builder classes
-            "io.soabase.record-builder:record-builder-core:53",
-
             // Used to handle SQL specific errors
             "org.postgresql:postgresql:42.7.15",
 
@@ -63,9 +55,6 @@ dependencies {
             // The web interface talks to Gamma with protobuf messages over the Connect protocol.
             "com.google.protobuf:protobuf-java:${protobufVersion}",
             "com.google.protobuf:protobuf-java-util:${protobufVersion}",
-
-            // Redis
-            "org.springframework.data:spring-data-redis",
     )
 
     compileOnly(

@@ -5,10 +5,10 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.isAtSignInStep;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isNotSignedIn;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isSignedIn;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.signin.domain.Passkey;
 import it.chalmers.gamma.app.signin.domain.PasskeyRepository;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
@@ -23,9 +23,6 @@ import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetToken;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
-import it.chalmers.gamma.security.authentication.SigningInAuthentication;
-import it.chalmers.gamma.security.authentication.UserAuthentication;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.util.List;
@@ -38,10 +35,11 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
-public class SignInMethodsFacade extends Facade {
+public class SignInMethodsFacade {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(SignInMethodsFacade.class);
 
+  private final AccessGuard accessGuard;
   private final UserRepository userRepository;
   private final AdminRepository adminRepository;
   private final PasskeyRepository passkeyRepository;
@@ -71,7 +69,7 @@ public class SignInMethodsFacade extends Facade {
       EmailSignInCodes emailSignInCodes,
       @Value("${application.base-url}") String baseUrl,
       UsableAdminGuard usableAdminGuard) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.recentSignIn = recentSignIn;
     this.userRepository = userRepository;
     this.adminRepository = adminRepository;
@@ -418,18 +416,17 @@ public class SignInMethodsFacade extends Facade {
     }
   }
 
-  private static GammaUser meAtSignInStep() {
-    return switch (AuthenticationExtractor.getAuthentication()) {
-      case UserAuthentication signedIn -> signedIn.gammaUser();
-      case SigningInAuthentication signingIn -> signingIn.gammaUser();
+  private GammaUser meAtSignInStep() {
+    return switch (accessGuard.actor()) {
+      case Actor.SignedIn signedIn -> signedIn.gammaUser();
+      case Actor.SigningIn signingIn -> signingIn.gammaUser();
       case null, default ->
           throw new IllegalCallerException("Can only be called by sessions at a sign-in step");
     };
   }
 
-  private static GammaUser me() {
-    if (AuthenticationExtractor.getAuthentication()
-        instanceof UserAuthentication userAuthentication) {
+  private GammaUser me() {
+    if (accessGuard.actor() instanceof Actor.SignedIn userAuthentication) {
       return userAuthentication.gammaUser();
     }
     throw new IllegalCallerException("Can only be called by signed in sessions");

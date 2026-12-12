@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.user.domain.*;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +20,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 class UsableAdminGuardTest {
 
   private final FakeAdmins admins = new FakeAdmins();
-  private final UsableAdminGuard guard = new UsableAdminGuard(this.admins);
+  private final UsableAdminGuard guard =
+      new UsableAdminGuard(this.admins, new AuthenticationExtractor());
   private final UserId target = new UserId(UUID.randomUUID());
   private final UserId actor = new UserId(UUID.randomUUID());
 

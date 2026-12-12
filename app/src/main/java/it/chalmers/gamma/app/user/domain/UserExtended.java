@@ -1,6 +1,5 @@
 package it.chalmers.gamma.app.user.domain;
 
-import io.soabase.recordbuilder.core.RecordBuilder;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 
@@ -10,6 +9,12 @@ import it.chalmers.gamma.app.image.domain.ImageUri;
  * partial complete. For example, account-scaffold api needs to have access to email and
  * gdprTrained, but not the rest of the data.
  */
-@RecordBuilder
-public record UserExtended(Email email, int version, boolean locked, ImageUri avatarUri)
-    implements UserExtendedBuilder.With {}
+public record UserExtended(Email email, int version, boolean locked, ImageUri avatarUri) {
+  public UserExtended withAvatarUri(ImageUri newAvatarUri) {
+    return new UserExtended(email, version, locked, newAvatarUri);
+  }
+
+  public UserExtended withEmail(Email newEmail) {
+    return new UserExtended(newEmail, version, locked, avatarUri);
+  }
+}

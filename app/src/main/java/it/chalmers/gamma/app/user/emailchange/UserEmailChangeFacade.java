@@ -1,8 +1,5 @@
 package it.chalmers.gamma.app.user.emailchange;
 
-import static it.chalmers.gamma.app.authentication.AccessGuard.isSignedIn;
-
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.mail.domain.MailService;
@@ -14,15 +11,11 @@ import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository.EmailChange;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeToken;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
-import it.chalmers.gamma.security.authentication.UserAuthentication;
-import it.chalmers.gamma.security.signin.SignInFactors;
 import jakarta.transaction.Transactional;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 /**
@@ -30,12 +23,13 @@ import org.springframework.stereotype.Service;
  * email is only changed once they open the confirmation link that is mailed to the new address.
  */
 @Service
-public class UserEmailChangeFacade extends Facade {
+public class UserEmailChangeFacade {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(UserEmailChangeFacade.class);
   private static final int MAX_ATTEMPTS_PER_DAY = 10;
   private static final int MAX_REQUESTS_PER_DAY = 5;
 
+  private final AccessGuard accessGuard;
   private final UserRepository userRepository;
   private final EmailChangeRepository emailChangeRepository;
   private final MailService mailService;
@@ -51,7 +45,7 @@ public class UserEmailChangeFacade extends Facade {
       ThrottlingService throttlingService,
       RecentSignIn recentSignIn,
       @Value("${application.base-url}") String baseUrl) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.recentSignIn = recentSignIn;
     this.userRepository = userRepository;
     this.emailChangeRepository = emailChangeRepository;
@@ -175,23 +169,14 @@ public class UserEmailChangeFacade extends Facade {
     GammaUser me = signedInUser();
     this.userRepository.lockSignInMethods(me.id());
     if (this.userRepository.isLocked(me.id())
-        || SignInFactors.isRevoked(
-            SecurityContextHolder.getContext().getAuthentication(),
-            this.userRepository.sessionsRevokedAt(me.id()).orElse(null))) {
+        || accessGuard.isRevoked(this.userRepository.sessionsRevokedAt(me.id()).orElse(null))) {
       throw new AccessGuard.AccessDeniedException();
     }
     return me;
   }
 
   private GammaUser signedInUser() {
-    this.accessGuard.require(isSignedIn());
-
-    if (AuthenticationExtractor.getAuthentication()
-        instanceof UserAuthentication userAuthentication) {
-      return userAuthentication.gammaUser();
-    }
-
-    throw new IllegalCallerException("Can only be called by signed in users");
+    return accessGuard.requireUser().gammaUser();
   }
 
   private void sendConfirmationMail(Email newEmail, EmailChangeToken token) {

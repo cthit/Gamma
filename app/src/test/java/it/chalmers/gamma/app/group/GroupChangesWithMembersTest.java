@@ -22,6 +22,7 @@ import it.chalmers.gamma.app.user.domain.Name;
 import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -159,7 +160,8 @@ class GroupChangesWithMembersTest {
       // Every post is gone.
       PostRepository posts = proxy(PostRepository.class, (name, args) -> Optional.empty());
       UserRepository users = proxy(UserRepository.class, (name, args) -> Optional.empty());
-      return new GroupFacade(new AccessGuard(null, null), groups, users, posts, superGroups);
+      return new GroupFacade(
+          new AccessGuard(new AuthenticationExtractor(), null), groups, users, posts, superGroups);
     }
   }
 

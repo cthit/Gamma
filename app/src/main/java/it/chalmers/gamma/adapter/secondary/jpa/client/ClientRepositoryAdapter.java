@@ -14,7 +14,7 @@ import it.chalmers.gamma.app.client.domain.ClientId;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.common.Email;
-import it.chalmers.gamma.app.oauth2.domain.GammaAuthorizationRepository;
+import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
 import it.chalmers.gamma.app.user.domain.UserId;
 import jakarta.transaction.Transactional;
 import java.util.List;
@@ -43,7 +43,7 @@ public class ClientRepositoryAdapter implements ClientRepository {
   private final UserApprovalJpaRepository userApprovalJpaRepository;
   private final UserJpaRepository userJpaRepository;
   private final JdbcTemplate jdbc;
-  private final GammaAuthorizationRepository authorizations;
+  private final AuthorizationRevocations authorizations;
 
   public ClientRepositoryAdapter(
       ClientJpaRepository clientJpaRepository,
@@ -52,7 +52,7 @@ public class ClientRepositoryAdapter implements ClientRepository {
       UserApprovalJpaRepository userApprovalJpaRepository,
       UserJpaRepository userJpaRepository,
       JdbcTemplate jdbc,
-      GammaAuthorizationRepository authorizations) {
+      AuthorizationRevocations authorizations) {
     this.clientJpaRepository = clientJpaRepository;
     this.clientApiKeyJpaRepository = clientApiKeyJpaRepository;
     this.clientEntityConverter = clientEntityConverter;

@@ -16,6 +16,7 @@ import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.LastName;
 import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.UserId;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -223,7 +224,8 @@ class UnofficialPostNamesTest {
                     }
                     return null;
                   });
-      return new GroupFacade(new AccessGuard(null, null), groups, null, null, null);
+      return new GroupFacade(
+          new AccessGuard(new AuthenticationExtractor(), null), groups, null, null, null);
     }
   }
 }

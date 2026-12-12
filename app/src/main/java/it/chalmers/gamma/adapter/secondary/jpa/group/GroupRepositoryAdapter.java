@@ -223,6 +223,13 @@ public class GroupRepositoryAdapter implements GroupRepository {
   }
 
   @Override
+  public List<Group> getAllByMember(UserId userId) {
+    return this.groupJpaRepository.findAllByMember(userId.value()).stream()
+        .map(this.groupEntityConverter::toDomain)
+        .toList();
+  }
+
+  @Override
   public List<UserMembership> getAllByUser(UserId userId) {
     return this.membershipJpaRepository.findAllById_User_Id(userId.value()).stream()
         .map(membershipEntity ->

@@ -1,8 +1,8 @@
 package it.chalmers.gamma.security;
 
 import it.chalmers.gamma.app.client.domain.Scope;
-import it.chalmers.gamma.app.oauth2.ClaimsMapper;
-import it.chalmers.gamma.app.oauth2.GammaRegisteredClientRepository;
+import it.chalmers.gamma.security.oauth2.ClaimsMapper;
+import it.chalmers.gamma.security.oauth2.GammaRegisteredClientRepository;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;

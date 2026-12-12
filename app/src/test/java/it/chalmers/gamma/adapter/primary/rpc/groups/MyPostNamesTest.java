@@ -19,6 +19,7 @@ import it.chalmers.gamma.rpc.v1.FieldViolation;
 import it.chalmers.gamma.rpc.v1.FieldViolations;
 import it.chalmers.gamma.rpc.v1.MyPostName;
 import it.chalmers.gamma.rpc.v1.UpdateMyPostNamesRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.util.ArrayList;
 import java.util.List;
@@ -172,7 +173,8 @@ class MyPostNamesTest {
   void aNameSomeoneElseChangedMeanwhileAbortsTheSave() {
     GroupsRpc rpc =
         rpc(
-            new GroupFacade(new AccessGuard(null, null), null, null, null, null) {
+            new GroupFacade(
+                new AccessGuard(new AuthenticationExtractor(), null), null, null, null, null) {
               @Override
               public OptionalInt changeUnofficialPostNames(
                   UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {
@@ -225,7 +227,8 @@ class MyPostNamesTest {
             GroupFacade.GroupNotFoundRuntimeException::new)) {
       GroupsRpc rpc =
           rpc(
-              new GroupFacade(new AccessGuard(null, null), null, null, null, null) {
+              new GroupFacade(
+                  new AccessGuard(new AuthenticationExtractor(), null), null, null, null, null) {
                 @Override
                 public OptionalInt changeUnofficialPostNames(
                     UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {
@@ -254,7 +257,8 @@ class MyPostNamesTest {
 
   /** A facade that records what it is asked to change. */
   private static GroupFacade recording(List<Object> changed) {
-    return new GroupFacade(new AccessGuard(null, null), null, null, null, null) {
+    return new GroupFacade(
+        new AccessGuard(new AuthenticationExtractor(), null), null, null, null, null) {
       @Override
       public OptionalInt changeUnofficialPostNames(
           UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {

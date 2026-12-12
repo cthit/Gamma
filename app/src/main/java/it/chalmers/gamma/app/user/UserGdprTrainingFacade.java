@@ -3,7 +3,6 @@ package it.chalmers.gamma.app.user;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isMe;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.user.domain.UserId;
@@ -17,13 +16,14 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 @Service
-public class UserGdprTrainingFacade extends Facade {
+public class UserGdprTrainingFacade {
 
+  private final AccessGuard accessGuard;
   private final GdprTrainedRepository gdprTrainedRepository;
 
   public UserGdprTrainingFacade(
       AccessGuard accessGuard, GdprTrainedRepository gdprTrainedRepository) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.gdprTrainedRepository = gdprTrainedRepository;
   }
 

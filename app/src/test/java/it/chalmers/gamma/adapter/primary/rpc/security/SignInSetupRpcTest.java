@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.security.PendingRecoveryKey.Purpose;
+import it.chalmers.gamma.app.authentication.Actor.Setup.Reason;
 import it.chalmers.gamma.app.signin.SignInSetupFacade;
 import it.chalmers.gamma.app.signin.SignInSetupFacade.SignInSetupDTO;
 import it.chalmers.gamma.app.signin.domain.RecoveryKey;
@@ -21,7 +22,6 @@ import it.chalmers.gamma.rpc.v1.GetSignInSetupRecoveryKeyRequest;
 import it.chalmers.gamma.rpc.v1.Redirect;
 import it.chalmers.gamma.rpc.v1.SetSignInSetupPasswordRequest;
 import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
-import it.chalmers.gamma.security.authentication.SignInSetupAuthentication.Reason;
 import it.chalmers.gamma.security.signin.SignInSetupAuthenticationToken;
 import it.chalmers.gamma.security.signin.SignInSetupSessions;
 import jakarta.servlet.http.HttpServletRequest;
@@ -63,7 +63,8 @@ class SignInSetupRpcTest {
     SecurityContextHolder.getContext()
         .setAuthentication(
             new SignInSetupAuthenticationToken(
-                new SignInSetupAuthentication(UUID.randomUUID(), Reason.EMAIL, Instant.now())));
+                new SignInSetupAuthentication(
+                    UUID.randomUUID(), SignInSetupAuthentication.Reason.EMAIL, Instant.now())));
   }
 
   @AfterEach

@@ -2,8 +2,8 @@ package it.chalmers.gamma.app.datadeletion;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRecipientRepository;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequest;
@@ -12,8 +12,6 @@ import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestRepository;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
-import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -24,10 +22,11 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 @Service
-public class DataDeletionFacade extends Facade {
+public class DataDeletionFacade {
 
   private static final int MAX_RECIPIENT_LENGTH = 100;
 
+  private final AccessGuard accessGuard;
   private final DataDeletionRequestRepository dataDeletionRequestRepository;
   private final DataDeletionRecipientRepository dataDeletionRecipientRepository;
   private final UserRepository userRepository;
@@ -37,7 +36,7 @@ public class DataDeletionFacade extends Facade {
       DataDeletionRequestRepository dataDeletionRequestRepository,
       DataDeletionRecipientRepository dataDeletionRecipientRepository,
       UserRepository userRepository) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.dataDeletionRequestRepository = dataDeletionRequestRepository;
     this.dataDeletionRecipientRepository = dataDeletionRecipientRepository;
     this.userRepository = userRepository;
@@ -73,7 +72,7 @@ public class DataDeletionFacade extends Facade {
           DataDeletionRequestRepository.AlreadyClearedException {
     this.accessGuard.require(isAdmin());
 
-    if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication admin) {
+    if (accessGuard.actor() instanceof Actor.SignedIn admin) {
       UserId adminId = admin.gammaUser().id();
       this.dataDeletionRequestRepository.clear(new DataDeletionRequestId(requestId), adminId);
       // The transactional request row is the audit record; do not duplicate user/request

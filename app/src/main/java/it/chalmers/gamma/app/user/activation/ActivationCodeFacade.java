@@ -2,7 +2,6 @@ package it.chalmers.gamma.app.user.activation;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.user.activation.domain.UserActivation;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
@@ -12,13 +11,14 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 @Service
-public class ActivationCodeFacade extends Facade {
+public class ActivationCodeFacade {
 
+  private final AccessGuard accessGuard;
   private final UserActivationRepository userActivationRepository;
 
   public ActivationCodeFacade(
       AccessGuard accessGuard, UserActivationRepository userActivationRepository) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.userActivationRepository = userActivationRepository;
   }
 

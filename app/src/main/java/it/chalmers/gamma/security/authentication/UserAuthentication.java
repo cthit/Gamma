@@ -1,5 +1,6 @@
 package it.chalmers.gamma.security.authentication;
 
+import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import java.util.Objects;
 
@@ -8,7 +9,7 @@ import java.util.Objects;
  * only taken some of them is a {@link SigningInAuthentication} instead.
  */
 public record UserAuthentication(GammaUser gammaUser, boolean isAdmin)
-    implements GammaAuthentication {
+    implements GammaAuthentication, Actor.SignedIn {
   public UserAuthentication {
     Objects.requireNonNull(gammaUser);
   }

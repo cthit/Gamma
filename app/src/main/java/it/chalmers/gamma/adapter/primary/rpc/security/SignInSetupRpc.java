@@ -3,6 +3,7 @@ package it.chalmers.gamma.adapter.primary.rpc.security;
 import it.chalmers.gamma.adapter.primary.rpc.RpcContext;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.security.PendingRecoveryKey.Purpose;
+import it.chalmers.gamma.app.authentication.Actor.Setup.Reason;
 import it.chalmers.gamma.app.signin.SignInSetupFacade;
 import it.chalmers.gamma.app.signin.SignInSetupFacade.PasswordsDontMatchException;
 import it.chalmers.gamma.app.signin.SignInSetupFacade.RecoveryKeyFirstException;
@@ -30,7 +31,6 @@ import it.chalmers.gamma.rpc.v1.SetSignInSetupPasswordRequest;
 import it.chalmers.gamma.rpc.v1.SetSignInSetupPasswordResponse;
 import it.chalmers.gamma.rpc.v1.SignInSetupReason;
 import it.chalmers.gamma.rpc.v1.SignInSetupServiceRpc;
-import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
 import it.chalmers.gamma.security.signin.SignInSetupSessions;
 import it.chalmers.gamma.security.signin.TrustedBrowsers;
 import jakarta.servlet.http.HttpSession;
@@ -54,10 +54,8 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
    * Setups that prove who the user is without their email: an admin checked their identity, or they
    * used their recovery key. Their stored email may be one they can't read anymore.
    */
-  private static final Set<SignInSetupAuthentication.Reason> PROVEN_WITHOUT_EMAIL =
-      Set.of(
-          SignInSetupAuthentication.Reason.ADMIN_RECOVERY,
-          SignInSetupAuthentication.Reason.RECOVERY_KEY);
+  private static final Set<Reason> PROVEN_WITHOUT_EMAIL =
+      Set.of(Reason.ADMIN_RECOVERY, Reason.RECOVERY_KEY);
 
   private final SignInSetupFacade signInSetupFacade;
   private final SignInSetupSessions signInSetupSessions;
@@ -90,7 +88,7 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
   public SetSignInSetupPasswordResponse setSignInSetupPassword(
       SetSignInSetupPasswordRequest request) {
     SecurityMessages.checkNewPassword(request.getNewPassword(), request.getConfirmPassword());
-    SignInSetupAuthentication.Reason reason;
+    Reason reason;
     try {
       reason =
           this.signInSetupFacade.setPassword(
@@ -193,8 +191,7 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
   @Override
   public CancelSignInSetupResponse cancelSignInSetup(CancelSignInSetupRequest request) {
     SignInSetupDTO setup = this.signInSetupFacade.getSetup();
-    boolean unfinishedNewAccount =
-        !setup.done() && setup.reason() == SignInSetupAuthentication.Reason.NEW_ACCOUNT;
+    boolean unfinishedNewAccount = !setup.done() && setup.reason() == Reason.NEW_ACCOUNT;
     this.signInSetupSessions.end(RpcContext.request(), RpcContext.response());
     throw RpcException.sessionEnded(
         unfinishedNewAccount ? "/login?account-needs-sign-in" : "/login?logout");
@@ -214,7 +211,7 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
     return RpcContext.request().getSession();
   }
 
-  private static SignInSetupReason reason(SignInSetupAuthentication.Reason reason) {
+  private static SignInSetupReason reason(Reason reason) {
     return switch (reason) {
       case NEW_ACCOUNT -> SignInSetupReason.SIGN_IN_SETUP_REASON_NEW_ACCOUNT;
       case EMAIL -> SignInSetupReason.SIGN_IN_SETUP_REASON_EMAIL;

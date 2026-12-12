@@ -26,6 +26,7 @@ import it.chalmers.gamma.app.user.domain.LastName;
 import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -115,7 +116,7 @@ class ClientAuthorityFacadeTest {
 
   private ClientAuthorityFacade facade() {
     return new ClientAuthorityFacade(
-        new AccessGuard(fake(UserRepository.class), fake(ClientRepository.class)),
+        new AccessGuard(new AuthenticationExtractor(), fake(ClientRepository.class)),
         fake(ClientAuthorityRepository.class),
         fake(UserRepository.class),
         fake(SuperGroupRepository.class),

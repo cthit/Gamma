@@ -2,7 +2,6 @@ package it.chalmers.gamma.app.apikey;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.apikey.domain.*;
 import it.chalmers.gamma.app.apikey.domain.settings.ApiKeySettingsRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
@@ -17,8 +16,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 @Component
-public class ApiKeyFacade extends Facade {
+public class ApiKeyFacade {
 
+  private final AccessGuard accessGuard;
   private final ApiKeyRepository apiKeyRepository;
   private final ApiKeySettingsRepository apiKeySettingsRepository;
   private final PasswordEncoder passwordEncoder;
@@ -28,7 +28,7 @@ public class ApiKeyFacade extends Facade {
       ApiKeyRepository apiKeyRepository,
       ApiKeySettingsRepository apiKeySettingsRepository,
       PasswordEncoder passwordEncoder) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.apiKeyRepository = apiKeyRepository;
     this.apiKeySettingsRepository = apiKeySettingsRepository;
     this.passwordEncoder = passwordEncoder;

@@ -1,12 +1,10 @@
-package it.chalmers.gamma.app.oauth2;
+package it.chalmers.gamma.security.oauth2;
 
 import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.restriction.ClientRestriction;
 import it.chalmers.gamma.app.group.domain.GroupRepository;
-import it.chalmers.gamma.app.oauth2.domain.GammaAuthorizationRepository;
-import it.chalmers.gamma.app.oauth2.domain.GammaAuthorizationToken;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserMembership;

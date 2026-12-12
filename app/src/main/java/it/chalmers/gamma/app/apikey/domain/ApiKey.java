@@ -1,18 +1,15 @@
 package it.chalmers.gamma.app.apikey.domain;
 
-import io.soabase.recordbuilder.core.RecordBuilder;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
 import java.util.Objects;
 
-@RecordBuilder
 public record ApiKey(
     ApiKeyId id,
     PrettyName prettyName,
     Text description,
     ApiKeyType keyType,
-    ApiKeyToken apiKeyToken)
-    implements ApiKeyBuilder.With {
+    ApiKeyToken apiKeyToken) {
   public ApiKey {
     Objects.requireNonNull(id);
     Objects.requireNonNull(prettyName);

@@ -2,7 +2,6 @@ package it.chalmers.gamma.app.client;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.apikey.ApiKeyFacade;
 import it.chalmers.gamma.app.apikey.domain.ApiKey;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
@@ -21,8 +20,6 @@ import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.user.UserFacade;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
-import it.chalmers.gamma.security.authentication.UserAuthentication;
 import jakarta.transaction.Transactional;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,8 +29,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 @Service
-public class ClientFacade extends Facade {
+public class ClientFacade {
 
+  private final AccessGuard accessGuard;
   private final ClientRepository clientRepository;
   private final SuperGroupRepository superGroupRepository;
   private final UserRepository userRepository;
@@ -45,7 +43,7 @@ public class ClientFacade extends Facade {
       SuperGroupRepository superGroupRepository,
       UserRepository userRepository,
       PasswordEncoder passwordEncoder) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.clientRepository = clientRepository;
     this.superGroupRepository = superGroupRepository;
     this.userRepository = userRepository;
@@ -61,18 +59,13 @@ public class ClientFacade extends Facade {
 
   @Transactional
   public CreatedClientDTO createUserClient(NewClient newClient) {
-    this.accessGuard.require(isSignedIn());
+    var user = accessGuard.requireUser().gammaUser();
 
     if (newClient.restrictions != null) {
       throw new IllegalArgumentException("user client cannot have restrictions");
     }
 
-    if (AuthenticationExtractor.getAuthentication()
-        instanceof UserAuthentication userAuthentication) {
-      return this.create(newClient, new ClientUserOwner(userAuthentication.gammaUser().id()));
-    }
-
-    throw new IllegalStateException();
+    return this.create(newClient, new ClientUserOwner(user.id()));
   }
 
   private CreatedClientDTO create(NewClient newClient, ClientOwner clientOwner) {
@@ -163,16 +156,11 @@ public class ClientFacade extends Facade {
   }
 
   public List<ClientDTO> getAllMyClients() {
-    this.accessGuard.require(isSignedIn());
+    var user = accessGuard.requireUser().gammaUser();
 
-    if (AuthenticationExtractor.getAuthentication()
-        instanceof UserAuthentication userAuthentication) {
-      return this.clientRepository.getAllUserClients(userAuthentication.gammaUser().id()).stream()
-          .map(this::createDTO)
-          .toList();
-    }
-
-    throw new IllegalStateException();
+    return this.clientRepository.getAllUserClients(user.id()).stream()
+        .map(this::createDTO)
+        .toList();
   }
 
   public String resetClientSecret(UUID clientUid) {

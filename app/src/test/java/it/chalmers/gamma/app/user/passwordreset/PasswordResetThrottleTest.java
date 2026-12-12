@@ -9,6 +9,7 @@ import it.chalmers.gamma.app.throttling.ThrottlingService;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,7 +58,7 @@ class PasswordResetThrottleTest {
         };
 
     new UserResetPasswordFacade(
-            new AccessGuard(users, null),
+            new AccessGuard(new AuthenticationExtractor(), null),
             mail,
             users,
             resets,

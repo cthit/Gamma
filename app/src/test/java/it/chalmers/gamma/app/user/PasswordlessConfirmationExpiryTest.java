@@ -28,6 +28,7 @@ import it.chalmers.gamma.app.user.emailchange.UserEmailChangeFacade;
 import it.chalmers.gamma.rpc.v1.DeleteAccountRequest;
 import it.chalmers.gamma.rpc.v1.Redirect;
 import it.chalmers.gamma.rpc.v1.RequestEmailChangeRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
@@ -89,7 +90,7 @@ class PasswordlessConfirmationExpiryTest {
 
     var facade =
         new UserEmailChangeFacade(
-            new AccessGuard(null, null),
+            new AccessGuard(new AuthenticationExtractor(), null),
             userRepository,
             null,
             null,
@@ -126,7 +127,7 @@ class PasswordlessConfirmationExpiryTest {
                   default -> throw new UnsupportedOperationException(method.getName());
                 });
     UsableAdminGuard guard =
-        new UsableAdminGuard(null) {
+        new UsableAdminGuard(null, new AuthenticationExtractor()) {
           @Override
           public Check lock() {
             return null;
@@ -147,7 +148,7 @@ class PasswordlessConfirmationExpiryTest {
 
     var facade =
         new MeFacade(
-            new AccessGuard(null, null),
+            new AccessGuard(new AuthenticationExtractor(), null),
             userRepository,
             null,
             null,

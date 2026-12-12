@@ -8,6 +8,7 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.common.Text;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.group.domain.EmailPrefix;
 import it.chalmers.gamma.app.group.domain.GroupRepository;
 import it.chalmers.gamma.app.post.PostFacade;
@@ -23,6 +24,7 @@ import it.chalmers.gamma.rpc.v1.FieldViolations;
 import it.chalmers.gamma.rpc.v1.GetPostRequest;
 import it.chalmers.gamma.rpc.v1.SetPostOrderRequest;
 import it.chalmers.gamma.rpc.v1.UpdatePostRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -144,7 +146,9 @@ class PostsRpcTest {
                   }
                   return List.of();
                 });
-    return new PostsRpc(new PostFacade(new AccessGuard(null, null), posts, groups));
+    PostFacade postFacade =
+        new PostFacade(new AccessGuard(new AuthenticationExtractor(), null), posts, groups);
+    return new PostsRpc(postFacade, new Yearbook(null, null, postFacade));
   }
 
   private static void signIn(boolean admin) {

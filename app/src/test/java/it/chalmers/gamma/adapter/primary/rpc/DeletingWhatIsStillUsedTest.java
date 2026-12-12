@@ -37,6 +37,7 @@ import it.chalmers.gamma.rpc.v1.DeletePostRequest;
 import it.chalmers.gamma.rpc.v1.DeleteSuperGroupRequest;
 import it.chalmers.gamma.rpc.v1.DeleteSuperGroupTypeRequest;
 import it.chalmers.gamma.rpc.v1.RemoveAllowedCidRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -284,9 +285,10 @@ class DeletingWhatIsStillUsedTest {
         fake(MembershipJpaRepository.class, Map.of("existsById_Post_Id", args -> held));
     return new PostsRpc(
         new PostFacade(
-            new AccessGuard(null, null),
+            new AccessGuard(new AuthenticationExtractor(), null),
             new PostRepositoryAdapter(posts, memberships, null),
-            null));
+            null),
+        null);
   }
 
   private SuperGroupsRpc superGroups(
@@ -303,7 +305,9 @@ class DeletingWhatIsStillUsedTest {
     SuperGroupRepositoryAdapter superGroups =
         new SuperGroupRepositoryAdapter(fake(SuperGroupJpaRepository.class, methods), null, null);
     return new SuperGroupsRpc(
-        new SuperGroupFacade(new AccessGuard(null, null), superGroups, null, null, null), null);
+        new SuperGroupFacade(
+            new AccessGuard(new AuthenticationExtractor(), null), superGroups, null, null, null),
+        null);
   }
 
   private SuperGroupTypesRpc types(
@@ -318,7 +322,8 @@ class DeletingWhatIsStillUsedTest {
     SuperGroupTypeRepositoryAdapter types =
         new SuperGroupTypeRepositoryAdapter(fake(SuperGroupTypeJpaRepository.class, methods));
     return new SuperGroupTypesRpc(
-        new SuperGroupFacade(new AccessGuard(null, null), null, types, null, null));
+        new SuperGroupFacade(
+            new AccessGuard(new AuthenticationExtractor(), null), null, types, null, null));
   }
 
   private AllowListRpc allowList(
@@ -331,7 +336,7 @@ class DeletingWhatIsStillUsedTest {
         fake(UserActivationJpaRepository.class, Map.of("existsById", args -> hasActivationCode));
     return new AllowListRpc(
         new AllowListFacade(
-            new AccessGuard(null, null),
+            new AccessGuard(new AuthenticationExtractor(), null),
             new AllowListRepositoryAdapter(allowed, activations),
             null),
         null);

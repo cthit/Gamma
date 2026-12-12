@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Locale;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -49,8 +50,10 @@ public final class RpcOriginFilter extends OncePerRequestFilter {
 
     if (!"POST".equals(request.getMethod())) {
       response.setHeader("Allow", "POST");
-      RpcErrors.write(response, RpcCode.UNIMPLEMENTED, "Calls must be POST");
-      response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+      RpcErrors.write(
+          response,
+          new RpcException(
+              HttpStatus.METHOD_NOT_ALLOWED, RpcCode.UNIMPLEMENTED, "Calls must be POST"));
       return;
     }
     if (!"same-origin".equals(request.getHeader("Sec-Fetch-Site"))
@@ -65,8 +68,7 @@ public final class RpcOriginFilter extends OncePerRequestFilter {
     // Gamma's pages never encode the path of a call. One that is encoded, such as /%72pc/, is not
     // theirs, and would only be a way around rules that compare the path as it is written.
     if (!RpcDispatcher.isPlainCallPath(request)) {
-      RpcErrors.write(response, RpcCode.UNIMPLEMENTED, "No such method");
-      response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+      RpcErrors.write(response, RpcException.noSuchMethod());
       return;
     }
     chain.doFilter(request, response);

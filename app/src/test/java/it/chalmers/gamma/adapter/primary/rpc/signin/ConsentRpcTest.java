@@ -5,12 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.chalmers.gamma.app.client.ClientFacade;
-import it.chalmers.gamma.app.oauth2.GammaRegisteredClientRepository;
 import it.chalmers.gamma.app.user.UserFacade;
 import it.chalmers.gamma.rpc.v1.Consent;
 import it.chalmers.gamma.rpc.v1.ConsentClientOwner;
 import it.chalmers.gamma.rpc.v1.GetConsentRequest;
 import it.chalmers.gamma.rpc.v1.GetConsentResponse;
+import it.chalmers.gamma.security.oauth2.GammaRegisteredClientRepository;
 import java.security.Principal;
 import java.time.Instant;
 import java.util.HashMap;

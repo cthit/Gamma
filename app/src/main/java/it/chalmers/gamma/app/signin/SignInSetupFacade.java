@@ -1,10 +1,9 @@
 package it.chalmers.gamma.app.signin;
 
-import static it.chalmers.gamma.app.authentication.AccessGuard.isSettingUpSignIn;
-
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.authentication.Actor;
+import it.chalmers.gamma.app.authentication.Actor.Setup.Reason;
 import it.chalmers.gamma.app.signin.domain.RecoveryKey;
 import it.chalmers.gamma.app.signin.domain.RecoveryKeyRepository;
 import it.chalmers.gamma.app.signin.domain.TotpRepository;
@@ -12,9 +11,6 @@ import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.UnencryptedPassword;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
-import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
-import it.chalmers.gamma.security.authentication.SignInSetupAuthentication.Reason;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.util.Optional;
@@ -24,10 +20,11 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
-public class SignInSetupFacade extends Facade {
+public class SignInSetupFacade {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(SignInSetupFacade.class);
 
+  private final AccessGuard accessGuard;
   private final UserRepository userRepository;
   private final AdminRepository adminRepository;
   private final TotpRepository totpRepository;
@@ -45,7 +42,7 @@ public class SignInSetupFacade extends Facade {
       SignInSetupRecoveryKey setupRecoveryKey,
       SignInSetupCompletion setupCompletion,
       ApplicationEventPublisher events) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.userRepository = userRepository;
     this.adminRepository = adminRepository;
     this.totpRepository = totpRepository;
@@ -56,9 +53,8 @@ public class SignInSetupFacade extends Facade {
   }
 
   public SignInSetupDTO getSetup() {
-    this.accessGuard.require(isSettingUpSignIn());
+    Actor.Setup setup = accessGuard.requireSetup();
 
-    SignInSetupAuthentication setup = currentSetup();
     requireStillAllowed(setup);
     UserId userId = new UserId(setup.userId());
     GammaUser user = this.userRepository.get(userId).orElseThrow();
@@ -68,12 +64,12 @@ public class SignInSetupFacade extends Facade {
     boolean done = this.setupCompletion.isDone(setup);
     boolean needsRecoveryKey = this.setupRecoveryKey.isNeeded(setup);
 
-    boolean canAddPasskey = !(setup.reason() == Reason.EMAIL && hasTotp);
+    boolean canAddPasskey = !(setup.setupReason() == Reason.EMAIL && hasTotp);
 
     return new SignInSetupDTO(
         user.cid().value(),
         user.nick().value(),
-        setup.reason(),
+        setup.setupReason(),
         hasPassword,
         done,
         canAddPasskey,
@@ -88,13 +84,12 @@ public class SignInSetupFacade extends Facade {
   @Transactional
   public Reason setPassword(String newPassword, String confirmPassword)
       throws PasswordsDontMatchException, SetupDoneException, RecoveryKeyFirstException {
-    this.accessGuard.require(isSettingUpSignIn());
+    Actor.Setup setup = accessGuard.requireSetup();
 
     if (!newPassword.equals(confirmPassword)) {
       throw new PasswordsDontMatchException();
     }
 
-    SignInSetupAuthentication setup = currentSetup();
     UserId userId = new UserId(setup.userId());
     this.userRepository.lockSignInMethods(userId);
     requireStillAllowed(setup);
@@ -109,18 +104,17 @@ public class SignInSetupFacade extends Facade {
     this.setupRecoveryKey.retireUsedKey(setup);
     this.events.publishEvent(new SignInChanged(userId, "A password was set for your account."));
     LOGGER.info("User {} set a password while setting up how they sign in", userId.value());
-    return setup.reason();
+    return setup.setupReason();
   }
 
   @Transactional
   public void saveRecoveryKey(RecoveryKey key) throws RecoveryKeyNotNeededException {
-    this.accessGuard.require(isSettingUpSignIn());
+    Actor.Setup setup = accessGuard.requireSetup();
 
-    SignInSetupAuthentication setup = currentSetup();
     UserId userId = new UserId(setup.userId());
     this.userRepository.lockSignInMethods(userId);
     SignInSetupDTO current = getSetup();
-    if (setup.reason() == Reason.EMAIL || current.done() || !current.needsRecoveryKey()) {
+    if (setup.setupReason() == Reason.EMAIL || current.done() || !current.needsRecoveryKey()) {
       throw new RecoveryKeyNotNeededException();
     }
 
@@ -128,17 +122,13 @@ public class SignInSetupFacade extends Facade {
     LOGGER.info("User {} saved a new recovery key", userId.value());
   }
 
-  private static SignInSetupAuthentication currentSetup() {
-    return (SignInSetupAuthentication) AuthenticationExtractor.getAuthentication();
-  }
-
-  private void requireStillAllowed(SignInSetupAuthentication setup) {
+  private void requireStillAllowed(Actor.Setup setup) {
     UserId userId = new UserId(setup.userId());
     Optional<Instant> revokedAt = this.userRepository.sessionsRevokedAt(userId);
     if (this.adminRepository.isAdmin(userId)
         || this.userRepository.isLocked(userId)
         || (revokedAt.isPresent() && !setup.startedAt().isAfter(revokedAt.get()))
-        || (setup.reason() == Reason.EMAIL
+        || (setup.setupReason() == Reason.EMAIL
             && !this.userRepository.isEmailRecoveryEnabled(userId))) {
       throw new AccessGuard.AccessDeniedException();
     }

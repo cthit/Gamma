@@ -1,6 +1,6 @@
 package it.chalmers.gamma.adapter.primary.rpc.signin;
 
-import static it.chalmers.gamma.app.oauth2.GammaRegisteredClientRepository.IS_OFFICIAL;
+import static it.chalmers.gamma.security.oauth2.GammaRegisteredClientRepository.IS_OFFICIAL;
 
 import it.chalmers.gamma.adapter.primary.web.MailtoLink;
 import it.chalmers.gamma.app.client.ClientFacade;

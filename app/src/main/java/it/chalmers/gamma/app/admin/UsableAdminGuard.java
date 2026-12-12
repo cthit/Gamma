@@ -2,9 +2,9 @@ package it.chalmers.gamma.app.admin;
 
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.authentication.Actor;
+import it.chalmers.gamma.app.authentication.CurrentActor;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
-import it.chalmers.gamma.security.authentication.UserAuthentication;
 import org.springframework.stereotype.Service;
 
 /**
@@ -16,7 +16,10 @@ public class UsableAdminGuard {
 
   private final AdminRepository adminRepository;
 
-  public UsableAdminGuard(AdminRepository adminRepository) {
+  private final CurrentActor actors;
+
+  public UsableAdminGuard(AdminRepository adminRepository, CurrentActor actors) {
+    this.actors = actors;
     this.adminRepository = adminRepository;
   }
 
@@ -35,7 +38,7 @@ public class UsableAdminGuard {
    */
   public Check lockAsAdmin() {
     Check check = lock();
-    if (!(AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn)
+    if (!(actors.current() instanceof Actor.SignedIn signedIn)
         || !this.adminRepository.isUnlockedAdmin(signedIn.gammaUser().id())) {
       throw new AccessGuard.AccessDeniedException();
     }

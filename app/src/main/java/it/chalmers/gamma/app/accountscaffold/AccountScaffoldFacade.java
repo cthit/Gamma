@@ -1,12 +1,10 @@
 package it.chalmers.gamma.app.accountscaffold;
 
-import static it.chalmers.gamma.app.authentication.AccessGuard.isApi;
-
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyAccountScaffoldSettings;
 import it.chalmers.gamma.app.apikey.domain.settings.ApiKeySettingsRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupMember;
 import it.chalmers.gamma.app.group.domain.GroupRepository;
@@ -16,14 +14,13 @@ import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.gdpr.GdprTrainedRepository;
-import it.chalmers.gamma.security.authentication.ApiAuthentication;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import java.util.*;
 import org.springframework.stereotype.Service;
 
 @Service
-public class AccountScaffoldFacade extends Facade {
+public class AccountScaffoldFacade {
 
+  private final AccessGuard accessGuard;
   private final GroupRepository groupRepository;
   private final GdprTrainedRepository gdprTrainedRepository;
   private final ApiKeySettingsRepository apiKeySettingsRepository;
@@ -33,7 +30,7 @@ public class AccountScaffoldFacade extends Facade {
       GroupRepository groupRepository,
       GdprTrainedRepository gdprTrainedRepository,
       ApiKeySettingsRepository apiKeySettingsRepository) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.groupRepository = groupRepository;
     this.gdprTrainedRepository = gdprTrainedRepository;
     this.apiKeySettingsRepository = apiKeySettingsRepository;
@@ -45,13 +42,11 @@ public class AccountScaffoldFacade extends Facade {
    * are included.
    */
   public List<AccountScaffoldSuperGroupDTO> getActiveSuperGroups() {
-    this.accessGuard.require(isApi(ApiKeyType.ACCOUNT_SCAFFOLD));
+    Actor.Api apiAuthentication = accessGuard.requireApi(ApiKeyType.ACCOUNT_SCAFFOLD);
 
     List<UserId> gdprTrained = this.gdprTrainedRepository.getAll();
     Map<SuperGroupId, SuperGroupWithGroups> superGroupMap = new HashMap<>();
 
-    ApiAuthentication apiAuthentication =
-        (ApiAuthentication) AuthenticationExtractor.getAuthentication();
     ApiKeyAccountScaffoldSettings settings =
         this.apiKeySettingsRepository.getAccountScaffoldSettings(apiAuthentication.get().id());
 
@@ -105,12 +100,10 @@ public class AccountScaffoldFacade extends Facade {
    * training.
    */
   public List<AccountScaffoldUserDTO> getActiveUsers() {
-    this.accessGuard.require(isApi(ApiKeyType.ACCOUNT_SCAFFOLD));
+    Actor.Api apiAuthentication = accessGuard.requireApi(ApiKeyType.ACCOUNT_SCAFFOLD);
 
     List<UserId> gdprTrained = this.gdprTrainedRepository.getAll();
 
-    ApiAuthentication apiAuthentication =
-        (ApiAuthentication) AuthenticationExtractor.getAuthentication();
     ApiKeyAccountScaffoldSettings settings =
         this.apiKeySettingsRepository.getAccountScaffoldSettings(apiAuthentication.get().id());
 

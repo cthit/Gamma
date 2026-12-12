@@ -1,8 +1,15 @@
 package it.chalmers.gamma.adapter.primary.rpc;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.ByteString;
+import it.chalmers.gamma.app.admin.UsableAdminGuard;
+import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.rpc.v1.GetSessionRequest;
 import it.chalmers.gamma.rpc.v1.GetSessionResponse;
 import it.chalmers.gamma.rpc.v1.MyPostName;
@@ -10,12 +17,17 @@ import it.chalmers.gamma.rpc.v1.SetAvatarRequest;
 import it.chalmers.gamma.rpc.v1.SetAvatarResponse;
 import it.chalmers.gamma.rpc.v1.UpdateMyPostNamesRequest;
 import it.chalmers.gamma.rpc.v1.UpdateMyPostNamesResponse;
+import jakarta.servlet.ServletException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.util.unit.DataSize;
 
 class RpcDispatcherTest {
@@ -28,6 +40,8 @@ class RpcDispatcherTest {
   /** The requests that reached a method. */
   private final List<Object> invoked = new ArrayList<>();
 
+  private RuntimeException failure;
+
   private final RpcDispatcher dispatcher =
       new RpcDispatcher(
           List.of(() ->
@@ -37,7 +51,13 @@ class RpcDispatcherTest {
                       RpcMethod.of(
                           "GetSession",
                           GetSessionRequest.getDefaultInstance(),
-                          request -> GetSessionResponse.newBuilder().setCsrfToken("t").build()),
+                          request -> {
+                            RpcContext.response().setHeader("Referrer-Policy", "no-referrer");
+                            if (this.failure != null) {
+                              throw this.failure;
+                            }
+                            return GetSessionResponse.newBuilder().setCsrfToken("t").build();
+                          }),
                       RpcMethod.of(
                           "SetAvatar",
                           SetAvatarRequest.getDefaultInstance(),
@@ -51,9 +71,97 @@ class RpcDispatcherTest {
                           })))),
           DataSize.ofMegabytes(3));
 
+  private final MockMvc mvc =
+      MockMvcBuilders.standaloneSetup(this.dispatcher)
+          .setControllerAdvice(new RpcExceptionAdvice())
+          .build();
+
   @Test
-  void answersACall() throws Exception {
-    assertEquals(200, call(CALL, CALL).getStatus());
+  void answersInTheRequestFormatRegardlessOfAccept() throws Exception {
+    MockHttpServletRequest request = request(CALL, "Application/Proto", new byte[0]);
+    request.addHeader("Accept", "application/json");
+    request.addHeader("Content-Encoding", "IDENTITY");
+    MockHttpServletResponse proto = call(request);
+    assertEquals(200, proto.getStatus());
+    assertEquals("application/proto", proto.getContentType());
+    assertEquals("no-store", proto.getHeader("Cache-Control"));
+    assertEquals("no-referrer", proto.getHeader("Referrer-Policy"));
+    assertArrayEquals(
+        GetSessionResponse.newBuilder().setCsrfToken("t").build().toByteArray(),
+        proto.getContentAsByteArray());
+    assertEquals(proto.getContentAsByteArray().length, proto.getContentLength());
+
+    request =
+        request(CALL, "application/json; charset=utf-8", "{}".getBytes(StandardCharsets.UTF_8));
+    request.addHeader("Accept", "application/proto");
+    MockHttpServletResponse json = call(request);
+    assertEquals(200, json.getStatus());
+    assertEquals("application/json", json.getContentType());
+    assertEquals("no-store", json.getHeader("Cache-Control"));
+    assertEquals("{\"csrfToken\":\"t\"}", json.getContentAsString());
+    assertEquals(json.getContentAsByteArray().length, json.getContentLength());
+  }
+
+  @Test
+  void rejectsUnsupportedTransportBeforeLookingUpTheMethod() throws Exception {
+    String unknown = CALL + "Unknown";
+    assertError(call(request(unknown, null, new byte[0])), 415, "unknown");
+    assertError(call(request(unknown, "application/grpc+proto", new byte[0])), 415, "unknown");
+    MockHttpServletRequest compressed = request(unknown, "application/proto", new byte[0]);
+    compressed.addHeader("Content-Encoding", "gzip");
+    assertError(call(compressed), 501, "unimplemented");
+    assertError(call(unknown, new byte[0]), 404, "unimplemented");
+  }
+
+  @Test
+  void rejectsMalformedMessagesAndUnknownJsonFieldsBeforeInvocation() throws Exception {
+    assertError(call(NAMES, new byte[] {0}), 400, "invalid_argument");
+    for (String json : List.of("{", "{\"unknown\":1}")) {
+      assertError(
+          call(request(NAMES, "application/json", json.getBytes(StandardCharsets.UTF_8))),
+          400,
+          "invalid_argument");
+    }
+    assertTrue(this.invoked.isEmpty());
+  }
+
+  @Test
+  void binaryCallsGetJsonErrorsWithUnpaddedProtobufDetails() throws Exception {
+    this.failure = RpcException.redirect("/login");
+    MockHttpServletResponse response = call(CALL, new byte[0]);
+    assertError(response, 401, "unauthenticated");
+    assertEquals("no-referrer", response.getHeader("Referrer-Policy"));
+    assertEquals(
+        "{\"code\":\"unauthenticated\",\"message\":\"Continue on another page\","
+            + "\"details\":[{\"type\":\"gamma.web.v1.Redirect\",\"value\":\"CgYvbG9naW4\"}]}",
+        response.getContentAsString());
+  }
+
+  @Test
+  void translatesDomainFailuresAndHidesUnexpectedFailures() throws Exception {
+    this.failure = new AccessGuard.AccessDeniedException();
+    assertError(call(CALL, new byte[0]), 403, "permission_denied");
+    this.failure = new StaleDomainObjectException();
+    assertError(call(CALL, new byte[0]), 409, "aborted");
+    this.failure = new UsableAdminGuard.NoUsableAdminLeftException();
+    assertError(call(CALL, new byte[0]), 400, "failed_precondition");
+    this.failure = new IllegalStateException("private error");
+    MockHttpServletResponse response = call(CALL, new byte[0]);
+    assertError(response, 500, "internal");
+    assertEquals(
+        "{\"code\":\"internal\",\"message\":\"Something went wrong. Try again.\"}",
+        response.getContentAsString());
+  }
+
+  @Test
+  void leavesSecurityFailuresToTheFilterChain() {
+    for (RuntimeException error :
+        List.of(new AccessDeniedException("denied"), new BadCredentialsException("bad"))) {
+      this.failure = error;
+      ServletException failure =
+          assertThrows(ServletException.class, () -> call(CALL, new byte[0]));
+      assertSame(error, failure.getCause());
+    }
   }
 
   /** {@link RpcOriginFilter} turns these away before, but the dispatcher never serves them. */
@@ -64,19 +172,37 @@ class RpcDispatcherTest {
             "/%72pc/" + SERVICE + "/GetSession",
             "/rp%63/" + SERVICE + "/GetSession",
             "/rpc;x=y/" + SERVICE + "/GetSession")) {
-      assertEquals(404, call(uri, CALL).getStatus(), uri);
+      MockHttpServletRequest request = request(CALL, "application/proto", new byte[0]);
+      request.setRequestURI(uri);
+      assertError(call(request), 404, "unimplemented");
     }
   }
 
   /** Anyone can call some methods, so what a call may send is kept small. */
   @Test
   void aCallMaySendNoMoreThanAForm() throws Exception {
-    byte[] small = new byte[(int) RpcDispatcher.MAX_REQUEST_BYTES];
-    byte[] large = new byte[(int) RpcDispatcher.MAX_REQUEST_BYTES + 1];
+    int limit = (int) RpcDispatcher.MAX_REQUEST_BYTES;
 
     // Unknown fields of the request, which are read and ignored.
-    assertEquals(200, call(CALL, CALL, "GetSession", unknownField(small.length - 8)).getStatus());
-    assertEquals(413, call(CALL, CALL, "GetSession", large).getStatus());
+    byte[] atLimit = unknownField(limit - 4);
+    assertEquals(limit, atLimit.length);
+    assertEquals(200, call(CALL, atLimit).getStatus());
+    assertError(call(CALL, new byte[limit + 1]), 413, "resource_exhausted");
+  }
+
+  @Test
+  void enforcesTheLimitWithoutAContentLength() throws Exception {
+    MockHttpServletRequest request =
+        new MockHttpServletRequest("POST", CALL) {
+          @Override
+          public long getContentLengthLong() {
+            return -1;
+          }
+        };
+    request.setServletPath(CALL);
+    request.setContentType("application/proto");
+    request.setContent(new byte[(int) RpcDispatcher.MAX_REQUEST_BYTES + 1]);
+    assertError(call(request), 413, "resource_exhausted");
   }
 
   @Test
@@ -84,10 +210,10 @@ class RpcDispatcherTest {
     byte[] image = new byte[(int) DataSize.ofMegabytes(2).toBytes()];
     byte[] request =
         SetAvatarRequest.newBuilder().setImage(ByteString.copyFrom(image)).build().toByteArray();
-    assertEquals(200, call(UPLOAD, UPLOAD, "SetAvatar", request).getStatus());
+    assertEquals(200, call(UPLOAD, request).getStatus());
 
     byte[] tooLarge = new byte[(int) DataSize.ofMegabytes(3).toBytes() + 1];
-    assertEquals(413, call(UPLOAD, UPLOAD, "SetAvatar", tooLarge).getStatus());
+    assertError(call(UPLOAD, tooLarge), 413, "resource_exhausted");
   }
 
   /**
@@ -110,19 +236,13 @@ class RpcDispatcherTest {
               + "\"}]}";
       List<MockHttpServletResponse> responses = new ArrayList<>();
       responses.add(
-          call(
-              NAMES,
-              NAMES,
-              "UpdateMyPostNames",
-              "application/json",
-              json.getBytes(StandardCharsets.UTF_8)));
+          call(request(NAMES, "application/json", json.getBytes(StandardCharsets.UTF_8))));
       // Binary protobuf sends text as UTF-8, which has no lone surrogates.
       if (text.indexOf('\0') >= 0) {
-        responses.add(call(NAMES, NAMES, "UpdateMyPostNames", proto));
+        responses.add(call(NAMES, proto));
       }
       for (MockHttpServletResponse response : responses) {
-        assertEquals(400, response.getStatus(), text);
-        assertEquals(true, response.getContentAsString().contains("\"invalid_argument\""), text);
+        assertError(response, 400, "invalid_argument");
       }
     }
     assertEquals(List.of(), this.invoked);
@@ -136,7 +256,7 @@ class RpcDispatcherTest {
                     .setUnofficialPostName("Big boss \uD83D\uDC1F"))
             .build()
             .toByteArray();
-    assertEquals(200, call(NAMES, NAMES, "UpdateMyPostNames", fine).getStatus());
+    assertEquals(200, call(NAMES, fine).getStatus());
     assertEquals(1, this.invoked.size());
   }
 
@@ -148,24 +268,27 @@ class RpcDispatcherTest {
         .toByteArray();
   }
 
-  private MockHttpServletResponse call(String uri, String path) throws Exception {
-    return call(uri, path, "GetSession", new byte[0]);
-  }
-
-  private MockHttpServletResponse call(String uri, String path, String method, byte[] body)
+  private static void assertError(MockHttpServletResponse response, int status, String code)
       throws Exception {
-    return call(uri, path, method, "application/proto", body);
+    assertEquals(status, response.getStatus());
+    assertEquals("application/json;charset=UTF-8", response.getContentType());
+    assertEquals("no-store", response.getHeader("Cache-Control"));
+    assertTrue(response.getContentAsString().contains("\"code\":\"" + code + "\""));
   }
 
-  private MockHttpServletResponse call(
-      String uri, String path, String method, String contentType, byte[] body) throws Exception {
-    MockHttpServletRequest request = new MockHttpServletRequest("POST", uri);
-    request.setRequestURI(uri);
+  private MockHttpServletResponse call(String path, byte[] body) throws Exception {
+    return call(request(path, "application/proto", body));
+  }
+
+  private static MockHttpServletRequest request(String path, String contentType, byte[] body) {
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
     request.setServletPath(path);
     request.setContentType(contentType);
     request.setContent(body);
-    MockHttpServletResponse response = new MockHttpServletResponse();
-    this.dispatcher.handle(SERVICE, method, request, response);
-    return response;
+    return request;
+  }
+
+  private MockHttpServletResponse call(MockHttpServletRequest request) throws Exception {
+    return this.mvc.perform(context -> request).andReturn().getResponse();
   }
 }

@@ -3,7 +3,6 @@ package it.chalmers.gamma.app.user.allowlist;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isApi;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.user.domain.Cid;
@@ -12,8 +11,9 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 @Service
-public class AllowListFacade extends Facade {
+public class AllowListFacade {
 
+  private final AccessGuard accessGuard;
   private final AllowListRepository allowListRepository;
   private final UserRepository userRepository;
 
@@ -21,7 +21,7 @@ public class AllowListFacade extends Facade {
       AccessGuard accessGuard,
       AllowListRepository allowListRepository,
       UserRepository userRepository) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.allowListRepository = allowListRepository;
     this.userRepository = userRepository;
   }

@@ -142,7 +142,7 @@ All configuration is environment-variable-driven via `application.yml`.
 | `IS_MOCKING` | `false` | Load mock data on startup |
 | `MOCK_DATA_RESOURCE` | `classpath:/mock/mock.json` | Path to mock data JSON |
 | `ADMIN_SETUP` | `true` | Auto-create admin user on first run |
-| `UPLOAD_FOLDER` | `./uploads/` | File upload directory |
+| `UPLOAD_FOLDER` | `./uploads/` | File upload directory. Keep the trailing slash: uploads and reads use this value as a prefix, while defaults and cleanup use it as a directory. |
 | `GOTIFY_KEY` | `123abc` | Gotify pre-shared key |
 | `GOTIFY_BASE_URL` | `http://gotify:80` | Gotify service URL |
 | `SESSION_TIMEOUT` | `43200` | Session timeout in seconds |
@@ -268,7 +268,7 @@ Flyway migrations live in `app/src/main/resources/db/migration/`. Migration file
 
 ### Modifying JPA entities
 
-- Domain records are immutable Java records with `@RecordBuilder` for builders.
+- Domain objects are plain Java records. Preserve the ID, version and unchanged fields when constructing an updated record.
 - JPA entities live in `adapter/secondary/jpa/` and are mapped to/from domain records via entity converters.
 
 To validate entity mappings against the Flyway migrations, start the application with development services:
@@ -296,38 +296,35 @@ Wait for successful application startup. Flyway applies the migrations to the de
 
 ## Architecture
 
-Gamma follows **Domain-Driven Design** with a **hexagonal (ports & adapters)** architecture.
+Gamma runs as one Spring Boot application. Controllers translate requests, application services coordinate use cases, and Spring Data repositories and other adapters handle I/O. Dependencies point toward `app/`: a service can ask for the current caller or revoke an authorization without importing a servlet, security context, or Redis client.
 
 ```
-src/main/java/it/chalmers/gamma/
+app/src/main/java/it/chalmers/gamma/
 ├── GammaApplication.java          # Spring Boot entry point
 ├── BootstrapRunner.java           # Startup bootstrapper (admin setup, mock data)
 ├── ScheduledTasks.java            # Periodic cleanup tasks
 ├── adapter/
-│   ├── primary/                   # Inbound ports (driving adapters)
+│   ├── primary/                   # Inbound adapters
 │   │   ├── api/                   #   REST controllers
 │   │   ├── rpc/                   #   The web interface's API (protobuf over Connect), per area
 │   │   ├── spa/                   #   Serves the web interface's page
 │   │   ├── web/                   #   Error responses
 │   │   └── images/                #   Image serving controller
-│   └── secondary/                 # Outbound ports (driven adapters)
+│   └── secondary/                 # Outbound adapters
 │       ├── jpa/                   #   JPA persistence (entities, repositories, converters)
-│       ├── redis/                 #   Redis-backed OAuth2 authorization store
+│       ├── redis/                 #   OAuth2 authorization store and throttle counters
 │       ├── image/                 #   Local filesystem image service
 │       └── mail/                  #   Gotify-based notification service
 ├── app/                           # Domain + application services
-│   ├── Facade.java                # Base facade with AccessGuard support
-│   ├── <domain>/                  # Each bounded context has:
-│   │   ├── domain/                #   Pure domain records and interfaces
-│   │   └── <Domain>Facade.java    #   Application service orchestrating domain + adapters
+│   ├── directory/                 # Yearbook: people, membership history and post holders
 │   ├── user/                      # User management
 │   ├── group/                     # Group management
 │   ├── supergroup/                # Super group management
 │   ├── post/                      # Post/role management
 │   ├── apikey/                    # API key management
 │   ├── client/                    # OAuth2 client management
-│   ├── oauth2/                    # OAuth2 business logic
-│   ├── authentication/            # Authentication domain
+│   ├── oauth2/                    # Authorization revocation interface
+│   ├── authentication/            # Caller types and access checks
 │   ├── admin/                     # Admin operations
 │   ├── image/                     # Image domain
 │   ├── mail/                      # Mail domain
@@ -335,16 +332,18 @@ src/main/java/it/chalmers/gamma/
 │   ├── validation/                # Shared validation
 │   └── common/                    # Shared value objects / utilities
 ├── bootstrap/                     # Seed data bootstrapping
-└── security/                      # Spring Security config, filters, JWK
+└── security/                      # Spring Security config, filters and user visibility
+    ├── authentication/            # Spring Security to CurrentActor adapter
+    └── oauth2/                    # Authorization Server services, claims and clients
 ```
 
-### Key patterns
+### Following a request
 
-- **Domain records:** Business objects are immutable Java records with `@RecordBuilder`.
-- **Facades:** Each domain has a Facade that orchestrates domain logic and adapters, with `AccessGuard` for authorization.
-- **AccessGuard:** Composable authorization checks (`isAdmin()`, `isMe()`, `isSignedIn()`, `isApi()`, etc.).
-- **Separated entity model:** JPA entities are distinct from domain records; entity converters handle mapping.
-- **AbstractEntity hierarchy:** `ImmutableEntity` / `MutableEntity` base classes with automatic `created_at` timestamps.
+1. Opening a person in the directory calls `PeopleService/GetPerson`. After origin and security checks, Spring MVC routes the call to `RpcDispatcher`. `RpcCodec` handles binary protobuf or JSON. `RpcExceptionAdvice` maps failures for this controller only, not for REST or OAuth2.
+2. `PeopleRpc` maps the wire messages. `Yearbook.history` asks `GroupFacade` for the person's groups. The facade uses its injected `AccessGuard` to require a fully signed-in user. `CurrentActor` keeps partial sign-in and credential setup separate from full access.
+3. `GroupJpaRepository.findAllByMember` selects matching groups with `EXISTS`. Filtering the fetched roster itself would lose teammates. The usual converters apply visibility rules before `Yearbook` orders memberships and picks the newest shared group for each teammate.
+
+For new features, keep interface definitions with the application code that needs them, and inject implementations through constructors. For example, `ThrottleCounters` hides Redis keys and expiry, and `AuthorizationRevocations` hides Spring Authorization Server token types. `ApplicationBoundaryTest` checks the compiled application classes for dependencies on outer packages.
 
 ## Testing
 

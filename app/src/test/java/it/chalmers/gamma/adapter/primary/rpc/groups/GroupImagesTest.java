@@ -35,6 +35,7 @@ import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.rpc.v1.GroupImageKind;
 import it.chalmers.gamma.rpc.v1.RemoveGroupImageRequest;
 import it.chalmers.gamma.rpc.v1.SetGroupImageRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
@@ -282,7 +283,8 @@ class GroupImagesTest {
                   default -> throw new AssertionError(name);
                 });
     GroupFacade groupFacade =
-        new GroupFacade(new AccessGuard(null, null), groups, null, null, null) {
+        new GroupFacade(
+            new AccessGuard(new AuthenticationExtractor(), null), groups, null, null, null) {
           @Override
           public Optional<GroupDTO> get(UUID id) {
             return Optional.of(new GroupDTO(GroupImagesTest.this.group));
@@ -293,7 +295,8 @@ class GroupImagesTest {
             return Optional.of(new GroupWithMembersDTO(GroupImagesTest.this.group));
           }
         };
-    ImageFacade imageFacade = new ImageFacade(new AccessGuard(null, null), images, groups, null);
+    ImageFacade imageFacade =
+        new ImageFacade(new AccessGuard(new AuthenticationExtractor(), null), images, groups, null);
     return new GroupsRpc(groupFacade, null, null, imageFacade, DataSize.ofMegabytes(2));
   }
 

@@ -6,6 +6,7 @@ import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.domain.*;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -88,7 +89,7 @@ class AdminRecoveryAuthorizationTest {
                 });
     // Any credential mutation or token creation would reach a null collaborator and fail the test.
     return new SignInMethodsFacade(
-        new AccessGuard(users, null),
+        new AccessGuard(new AuthenticationExtractor(), null),
         users,
         admins,
         null,

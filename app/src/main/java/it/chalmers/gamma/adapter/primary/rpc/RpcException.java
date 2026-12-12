@@ -5,6 +5,7 @@ import it.chalmers.gamma.rpc.v1.FieldViolation;
 import it.chalmers.gamma.rpc.v1.FieldViolations;
 import it.chalmers.gamma.rpc.v1.Redirect;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 
 /**
  * Ends a call with a Connect error. The message is shown to the user, so it must be written for
@@ -14,11 +15,29 @@ public class RpcException extends RuntimeException {
 
   private final RpcCode code;
   private final List<Message> details;
+  private final int httpStatus;
 
   public RpcException(RpcCode code, String message, Message... details) {
+    this(code.httpStatus(), code, message, details);
+  }
+
+  RpcException(HttpStatus status, RpcCode code, String message) {
+    this(status.value(), code, message);
+  }
+
+  private RpcException(int httpStatus, RpcCode code, String message, Message... details) {
     super(message);
+    this.httpStatus = httpStatus;
     this.code = code;
     this.details = List.of(details);
+  }
+
+  int httpStatus() {
+    return this.httpStatus;
+  }
+
+  static RpcException noSuchMethod() {
+    return new RpcException(HttpStatus.NOT_FOUND, RpcCode.UNIMPLEMENTED, "No such method");
   }
 
   public RpcCode code() {

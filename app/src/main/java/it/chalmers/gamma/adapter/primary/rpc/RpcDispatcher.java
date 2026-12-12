@@ -1,27 +1,19 @@
 package it.chalmers.gamma.adapter.primary.rpc;
 
 import com.google.protobuf.Descriptors;
-import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
-import com.google.protobuf.util.JsonFormat;
-import it.chalmers.gamma.app.admin.UsableAdminGuard;
-import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.validation.StorableText;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.AuthenticationException;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -73,11 +65,6 @@ public class RpcDispatcher {
     return uri.substring(contextPath.length()).equals(pathOf(request));
   }
 
-  private static final Logger LOGGER = LoggerFactory.getLogger(RpcDispatcher.class);
-  private static final JsonFormat.Parser JSON_PARSER = JsonFormat.parser();
-  private static final JsonFormat.Printer JSON_PRINTER =
-      JsonFormat.printer().omittingInsignificantWhitespace();
-
   /**
    * The most a call may send, unless it sends a file: little enough that buffering it costs next to
    * nothing, whoever sends it. The largest forms send every chosen user's id, such as everyone who
@@ -114,135 +101,53 @@ public class RpcDispatcher {
     return sendsFile ? this.maxFileRequestBytes : MAX_REQUEST_BYTES;
   }
 
-  private enum Format {
-    PROTO("application/proto"),
-    JSON("application/json");
-
-    private final String contentType;
-
-    Format(String contentType) {
-      this.contentType = contentType;
-    }
-
-    static Format of(String contentType) {
-      if (contentType == null) {
-        return null;
-      }
-      String type = contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
-      for (Format format : values()) {
-        if (format.contentType.equals(type)) {
-          return format;
-        }
-      }
-      return null;
-    }
-  }
-
   @PostMapping(PATH + "{service}/{method}")
-  public void handle(
+  public ResponseEntity<byte[]> handle(
       @PathVariable("service") String service,
       @PathVariable("method") String method,
-      HttpServletRequest request,
-      HttpServletResponse response)
+      HttpServletRequest request)
       throws IOException {
     // RpcOriginFilter turns these away already. Never serve one that got past it some other way.
     if (!isPlainCallPath(request)) {
-      RpcErrors.write(response, RpcCode.UNIMPLEMENTED, "No such method");
-      response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-      return;
+      throw RpcException.noSuchMethod();
     }
-    Format format = Format.of(request.getContentType());
-    if (format == null) {
-      RpcErrors.write(
-          response, RpcCode.UNKNOWN, "Calls must be application/proto or application/json");
-      response.setStatus(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
-      return;
-    }
-    String encoding = request.getHeader("Content-Encoding");
+    RpcCodec codec = RpcCodec.forContentType(request.getContentType());
+    String encoding = request.getHeader(HttpHeaders.CONTENT_ENCODING);
     if (encoding != null && !encoding.equalsIgnoreCase("identity")) {
-      RpcErrors.write(response, RpcCode.UNIMPLEMENTED, "Compressed calls are not supported");
-      return;
+      throw new RpcException(RpcCode.UNIMPLEMENTED, "Compressed calls are not supported");
     }
 
     RpcMethod<?, ?> rpc = this.methods.get(service + "/" + method);
     if (rpc == null) {
-      RpcErrors.write(response, RpcCode.UNIMPLEMENTED, "No such method");
-      response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-      return;
+      throw RpcException.noSuchMethod();
     }
 
     byte[] body = readBody(request, maxRequestBytes(rpc));
-    if (body == null) {
-      RpcErrors.write(response, RpcCode.RESOURCE_EXHAUSTED, "The request is too large");
-      response.setStatus(413);
-      return;
-    }
-
-    Message input;
-    try {
-      input = parse(format, rpc.requestPrototype(), body);
-    } catch (InvalidProtocolBufferException e) {
-      RpcErrors.write(response, RpcCode.INVALID_ARGUMENT, "The request could not be read");
-      return;
-    }
+    Message input = codec.decode(rpc.requestPrototype(), body);
     if (!isStorable(input)) {
-      RpcErrors.write(
-          response, RpcCode.INVALID_ARGUMENT, "The request has characters that can't be saved");
-      return;
+      throw new RpcException(
+          RpcCode.INVALID_ARGUMENT, "The request has characters that can't be saved");
     }
 
-    Message output;
-    try {
-      output = rpc.invoke(input);
-    } catch (RpcException e) {
-      RpcErrors.write(response, e);
-      return;
-    } catch (AccessDeniedException | AuthenticationException e) {
-      // Spring Security's ExceptionTranslationFilter answers these, like for any other request.
-      throw e;
-    } catch (AccessGuard.AccessDeniedException e) {
-      RpcErrors.write(
-          response, RpcCode.PERMISSION_DENIED, "You are not authorized to view this page.");
-      return;
-    } catch (StaleDomainObjectException e) {
-      RpcErrors.write(
-          response,
-          RpcCode.ABORTED,
-          "This item was modified by someone else while you were editing it. Reload the page to"
-              + " get the latest version, then apply your changes again.");
-      return;
-    } catch (UsableAdminGuard.NoUsableAdminLeftException e) {
-      RpcErrors.write(
-          response,
-          RpcCode.FAILED_PRECONDITION,
-          "No admin would be able to sign in after this change, so it was not saved. At least one"
-              + " admin who is not locked must have a passkey.");
-      return;
-    } catch (RuntimeException e) {
-      LOGGER.error("{}/{} failed", service, method, e);
-      RpcErrors.write(response, RpcCode.INTERNAL, "Something went wrong. Try again.");
-      return;
-    }
-
-    byte[] bytes =
-        switch (format) {
-          case PROTO -> output.toByteArray();
-          case JSON -> JSON_PRINTER.print(output).getBytes(StandardCharsets.UTF_8);
-        };
-    response.setStatus(HttpServletResponse.SC_OK);
-    response.setContentType(format.contentType);
-    response.setHeader("Cache-Control", "no-store");
-    response.setContentLength(bytes.length);
-    response.getOutputStream().write(bytes);
+    return ResponseEntity.ok()
+        .contentType(codec.mediaType())
+        .cacheControl(CacheControl.noStore())
+        .body(codec.encode(rpc.invoke(input)));
   }
 
   private static byte[] readBody(HttpServletRequest request, long maxBytes) throws IOException {
-    if (request.getContentLengthLong() > maxBytes) {
-      return null;
-    }
+    checkSize(request.getContentLengthLong(), maxBytes);
     try (InputStream in = request.getInputStream()) {
       byte[] body = in.readNBytes((int) Math.min(Integer.MAX_VALUE - 8, maxBytes + 1));
-      return body.length > maxBytes ? null : body;
+      checkSize(body.length, maxBytes);
+      return body;
+    }
+  }
+
+  private static void checkSize(long bytes, long maxBytes) {
+    if (bytes > maxBytes) {
+      throw new RpcException(
+          HttpStatus.CONTENT_TOO_LARGE, RpcCode.RESOURCE_EXHAUSTED, "The request is too large");
     }
   }
 
@@ -266,17 +171,5 @@ public class RpcDispatcher {
       }
     }
     return true;
-  }
-
-  private static Message parse(Format format, Message prototype, byte[] body)
-      throws InvalidProtocolBufferException {
-    return switch (format) {
-      case PROTO -> prototype.getParserForType().parseFrom(body);
-      case JSON -> {
-        Message.Builder builder = prototype.newBuilderForType();
-        JSON_PARSER.merge(new String(body, StandardCharsets.UTF_8), builder);
-        yield builder.build();
-      }
-    };
   }
 }

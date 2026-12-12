@@ -1,10 +1,10 @@
 package it.chalmers.gamma.app.signin;
 
+import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.signin.domain.Passkey;
 import it.chalmers.gamma.app.signin.domain.PasskeyRepository;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
-import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
 import org.springframework.stereotype.Service;
 
 /**
@@ -22,12 +22,12 @@ public class SignInSetupCompletion {
     this.passkeyRepository = passkeyRepository;
   }
 
-  public boolean isDone(SignInSetupAuthentication setup) {
+  public boolean isDone(Actor.Setup setup) {
     UserId userId = new UserId(setup.userId());
     return this.userRepository.hasPassword(userId) || addedPasskey(setup);
   }
 
-  private boolean addedPasskey(SignInSetupAuthentication setup) {
+  private boolean addedPasskey(Actor.Setup setup) {
     return this.passkeyRepository.getAll(new UserId(setup.userId())).stream()
         .map(Passkey::created)
         .anyMatch(created -> created != null && !created.isBefore(setup.startedAt()));

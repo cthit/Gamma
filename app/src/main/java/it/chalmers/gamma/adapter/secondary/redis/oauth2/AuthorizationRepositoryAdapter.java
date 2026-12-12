@@ -1,7 +1,7 @@
 package it.chalmers.gamma.adapter.secondary.redis.oauth2;
 
-import it.chalmers.gamma.app.oauth2.domain.GammaAuthorizationRepository;
-import it.chalmers.gamma.app.oauth2.domain.GammaAuthorizationToken;
+import it.chalmers.gamma.security.oauth2.GammaAuthorizationRepository;
+import it.chalmers.gamma.security.oauth2.GammaAuthorizationToken;
 import java.util.Optional;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;

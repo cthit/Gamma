@@ -3,14 +3,11 @@ package it.chalmers.gamma.adapter.secondary.image;
 import it.chalmers.gamma.app.image.domain.ImageService;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
+import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -21,15 +18,12 @@ public class ImageRemovalJob {
   private static final Logger LOGGER = LoggerFactory.getLogger(ImageRemovalJob.class);
   private final JdbcTemplate jdbc;
   private final ImageService images;
-  private final Path directory;
+  private final ImagePaths paths;
 
-  public ImageRemovalJob(
-      JdbcTemplate jdbc,
-      ImageService images,
-      @Value("${application.files.path}") String directory) {
+  public ImageRemovalJob(JdbcTemplate jdbc, ImageService images, ImagePaths paths) {
     this.jdbc = jdbc;
     this.images = images;
-    this.directory = Path.of(directory).toAbsolutePath().normalize();
+    this.paths = paths;
   }
 
   @Scheduled(fixedDelay = 10000, initialDelay = 1000)
@@ -61,40 +55,15 @@ public class ImageRemovalJob {
   public void queueLegacyOrphanImages() {
     // Also discover files left by older releases or a failed upload transaction. A one-day
     // grace period protects newly uploaded files whose database transaction is still pending.
-    if (!Files.isDirectory(directory)) {
-      return;
-    }
     Instant before = Instant.now().minus(1, ChronoUnit.DAYS);
-    try (var files = Files.walk(directory, 2)) {
-      files
-          .filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
-          .filter(path -> {
-            Path relative = directory.relativize(path);
-            if (relative.getNameCount() != 2) {
-              return false;
-            }
-            try {
-              java.util.UUID.fromString(relative.getName(0).toString());
-              return true;
-            } catch (IllegalArgumentException e) {
-              return false;
-            }
-          })
-          .filter(path -> {
-            try {
-              return Files.getLastModifiedTime(path).toInstant().isBefore(before);
-            } catch (IOException e) {
-              return false;
-            }
-          })
-          .forEach(path -> {
-            String uri = directory.relativize(path).toString();
-            if (!isReferenced(uri)) {
+    try (var uploads = this.paths.uploadsBefore(before)) {
+      uploads
+          .filter(uri -> !isReferenced(uri))
+          .forEach(uri ->
               jdbc.update(
-                  "INSERT INTO g_image_removal (image_uri) VALUES (?) ON CONFLICT DO NOTHING", uri);
-            }
-          });
-    } catch (IOException e) {
+                  "INSERT INTO g_image_removal (image_uri) VALUES (?) ON CONFLICT DO NOTHING",
+                  uri));
+    } catch (IOException | UncheckedIOException e) {
       LOGGER.warn("Could not inspect orphan images; the next sweep will retry", e);
     }
   }

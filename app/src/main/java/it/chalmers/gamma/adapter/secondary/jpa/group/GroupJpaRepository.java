@@ -14,6 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 public interface GroupJpaRepository extends JpaRepository<GroupEntity, UUID> {
   List<GroupEntity> findAllBySuperGroupId(UUID id);
 
+  @Query(
+      "SELECT g FROM GroupEntity g WHERE EXISTS (SELECT 1 FROM MembershipEntity m "
+          + "WHERE m.id.group = g AND m.id.user.id = :userId)")
+  List<GroupEntity> findAllByMember(@Param("userId") UUID userId);
+
   Optional<GroupEntity> findByName(String name);
 
   /**

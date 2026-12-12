@@ -2,10 +2,10 @@ package it.chalmers.gamma.app.user.passwordreset;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.isNotSignedIn;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.common.TimerBlock;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.SignInChanged;
@@ -20,7 +20,6 @@ import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetToken;
 import it.chalmers.gamma.app.validation.SuccessfulValidation;
-import it.chalmers.gamma.security.TimerBlock;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.util.Optional;
@@ -32,9 +31,10 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
-public class UserResetPasswordFacade extends Facade {
+public class UserResetPasswordFacade {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(UserResetPasswordFacade.class);
+  private final AccessGuard accessGuard;
   private final MailService mailService;
   private final UserRepository userRepository;
   private final PasswordResetRepository passwordResetRepository;
@@ -60,7 +60,7 @@ public class UserResetPasswordFacade extends Facade {
       TotpCodeLimit totpCodeLimit,
       EmailSignInCodes emailSignInCodes,
       @Value("${application.base-url}") String baseUrl) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.totpCodeLimit = totpCodeLimit;
     this.emailSignInCodes = emailSignInCodes;
     this.adminRepository = adminRepository;

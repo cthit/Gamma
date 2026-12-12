@@ -24,6 +24,7 @@ import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.passwordreset.UserResetPasswordFacade;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetToken;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
@@ -94,7 +95,7 @@ class EmailCodeLimitsResetTest {
                 });
 
     new MeFacade(
-            new AccessGuard(null, null),
+            new AccessGuard(new AuthenticationExtractor(), null),
             users,
             null,
             null,
@@ -146,7 +147,7 @@ class EmailCodeLimitsResetTest {
                 });
 
     new UserResetPasswordFacade(
-            new AccessGuard(users, null),
+            new AccessGuard(new AuthenticationExtractor(), null),
             null,
             users,
             tokens,

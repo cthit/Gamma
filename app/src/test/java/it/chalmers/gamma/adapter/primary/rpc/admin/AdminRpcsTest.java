@@ -16,6 +16,7 @@ import it.chalmers.gamma.app.datadeletion.DataDeletionFacade;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRecipientRepository;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestRepository;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
+import it.chalmers.gamma.app.throttling.ThrottleCounters;
 import it.chalmers.gamma.app.throttling.ThrottlingManagementFacade;
 import it.chalmers.gamma.app.user.UserFacade;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
@@ -48,6 +49,7 @@ import it.chalmers.gamma.rpc.v1.RemoveAllowedCidRequest;
 import it.chalmers.gamma.rpc.v1.RemoveDataDeletionRecipientRequest;
 import it.chalmers.gamma.rpc.v1.SetAdminsRequest;
 import it.chalmers.gamma.rpc.v1.SetGdprTrainedRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -58,7 +60,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -415,7 +416,7 @@ class AdminRpcsTest {
   }
 
   private AccessGuard accessGuard() {
-    return new AccessGuard(fake(UserRepository.class), fake(ClientRepository.class));
+    return new AccessGuard(new AuthenticationExtractor(), fake(ClientRepository.class));
   }
 
   private ActivationCodeRpc activationCodes() {
@@ -428,7 +429,12 @@ class AdminRpcsTest {
     RecentSignIn recent = fake(RecentSignIn.class);
     this.answers.putIfAbsent("isRecent", args -> true);
     return new AdminRpc(
-        new AdminFacade(accessGuard(), admins, recent, new UsableAdminGuard(admins)), users());
+        new AdminFacade(
+            accessGuard(),
+            admins,
+            recent,
+            new UsableAdminGuard(admins, new AuthenticationExtractor())),
+        users());
   }
 
   private GdprTrainingRpc gdpr() {
@@ -453,9 +459,8 @@ class AdminRpcsTest {
   }
 
   private ThrottlingRpc throttling() {
-    // Without a connection, any use of Redis fails.
     return new ThrottlingRpc(
-        new ThrottlingManagementFacade(accessGuard(), new StringRedisTemplate()));
+        new ThrottlingManagementFacade(accessGuard(), fake(ThrottleCounters.class)));
   }
 
   private UserFacade users() {

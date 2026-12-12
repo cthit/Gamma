@@ -84,6 +84,8 @@ public interface GroupRepository {
 
   List<Group> getAllByPost(PostId postId);
 
+  List<Group> getAllByMember(UserId userId);
+
   List<UserMembership> getAllByUser(UserId userId);
 
   Optional<Group> get(GroupId groupId);

@@ -2,225 +2,156 @@ package it.chalmers.gamma.app.authentication;
 
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
-import it.chalmers.gamma.app.client.domain.*;
+import it.chalmers.gamma.app.client.domain.Client;
+import it.chalmers.gamma.app.client.domain.ClientRepository;
+import it.chalmers.gamma.app.client.domain.ClientUid;
+import it.chalmers.gamma.app.client.domain.ClientUserOwner;
 import it.chalmers.gamma.app.group.domain.Group;
-import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.UnencryptedPassword;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
-import it.chalmers.gamma.security.authentication.ApiAuthentication;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
-import it.chalmers.gamma.security.authentication.LocalRunnerAuthentication;
-import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
-import it.chalmers.gamma.security.authentication.SigningInAuthentication;
-import it.chalmers.gamma.security.authentication.UserAuthentication;
+import java.time.Instant;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
 public class AccessGuard {
-
   private static final Logger LOGGER = LoggerFactory.getLogger(AccessGuard.class);
 
-  private final UserRepository userRepository;
-  private final ClientRepository clientRepository;
+  private final CurrentActor actors;
+  private final ClientRepository clients;
 
-  public AccessGuard(UserRepository userRepository, ClientRepository clientRepository) {
-    this.userRepository = userRepository;
-    this.clientRepository = clientRepository;
+  public AccessGuard(CurrentActor actors, ClientRepository clients) {
+    this.actors = actors;
+    this.clients = clients;
+  }
+
+  public @Nullable Actor actor() {
+    return actors.current();
+  }
+
+  public boolean isRevoked(@Nullable Instant revokedAt) {
+    return actors.isRevoked(revokedAt);
+  }
+
+  public Actor.SignedIn requireUser() {
+    if (actor() instanceof Actor.SignedIn user) {
+      return user;
+    }
+    throw new AccessDeniedException();
+  }
+
+  public Actor.Api requireApi(ApiKeyType type) {
+    if (actor() instanceof Actor.Api api && api.get().keyType() == type) {
+      return api;
+    }
+    throw new AccessDeniedException();
+  }
+
+  public Client requireClient() {
+    return requireApi(ApiKeyType.CLIENT).getClient().orElseThrow();
+  }
+
+  public Actor.Setup requireSetup() {
+    if (actor() instanceof Actor.Setup setup && !setup.isExpired()) {
+      return setup;
+    }
+    throw new AccessDeniedException();
   }
 
   public static AccessChecker isAdmin() {
-    return (clientRepository, userRepository) -> {
-      if (AuthenticationExtractor.getAuthentication()
-          instanceof UserAuthentication userAuthenticated) {
-        return userAuthenticated.isAdmin();
-      }
-
-      return false;
-    };
+    return (actor, clients) -> actor instanceof Actor.SignedIn user && user.isAdmin();
   }
 
   public static AccessChecker isMe(UserId userId) {
-    return (clientRepository, userRepository) -> {
-      if (AuthenticationExtractor.getAuthentication()
-          instanceof UserAuthentication userAuthenticated) {
-        return userAuthenticated.gammaUser().id().equals(userId);
-      }
-
-      return false;
-    };
+    return (actor, clients) ->
+        actor instanceof Actor.SignedIn user && user.gammaUser().id().equals(userId);
   }
 
-  public static AccessChecker passwordCheck(String password) {
-    return (clientRepository, userRepository) -> {
-      if (AuthenticationExtractor.getAuthentication()
-          instanceof UserAuthentication userAuthenticated) {
-        GammaUser user = userAuthenticated.gammaUser();
-        return userRepository.checkPassword(user.id(), new UnencryptedPassword(password));
-      }
-
-      return false;
-    };
-  }
-
-  public static AccessChecker isApi(ApiKeyType apiKeyType) {
-    return (clientRepository, userRepository) -> {
-      if (AuthenticationExtractor.getAuthentication() instanceof ApiAuthentication apiPrincipal) {
-        return apiPrincipal.get().keyType() == apiKeyType;
-      }
-
-      return false;
-    };
+  public static AccessChecker isApi(ApiKeyType type) {
+    return (actor, clients) -> actor instanceof Actor.Api api && api.get().keyType() == type;
   }
 
   public static AccessChecker isClientApi() {
-    return (clientRepository, userRepository) -> {
-      if (AuthenticationExtractor.getAuthentication() instanceof ApiAuthentication apiPrincipal) {
-        return apiPrincipal.get().keyType() == ApiKeyType.CLIENT;
-      }
-
-      return false;
-    };
+    return isApi(ApiKeyType.CLIENT);
   }
 
-  public static AccessChecker isSpecificApi(ApiKeyId apiKeyId) {
-    return (clientRepository, userRepository) -> {
-      if (AuthenticationExtractor.getAuthentication() instanceof ApiAuthentication apiPrincipal) {
-        return apiPrincipal.get().id().equals(apiKeyId);
-      }
-
-      return false;
-    };
+  public static AccessChecker isSpecificApi(ApiKeyId id) {
+    return (actor, clients) -> actor instanceof Actor.Api api && api.get().id().equals(id);
   }
 
   public static AccessChecker isSignedInUserMemberOfGroup(Group group) {
-    return (clientRepository, userRepository) -> {
-      if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication userPrincipal) {
-        GammaUser user = userPrincipal.gammaUser();
-        return group.groupMembers().stream()
-            .anyMatch(groupMember -> groupMember.user().equals(user));
-      }
-
-      return false;
-    };
+    return (actor, clients) ->
+        actor instanceof Actor.SignedIn user
+            && group.groupMembers().stream()
+                .anyMatch(member -> member.user().equals(user.gammaUser()));
   }
 
   public static AccessChecker isSignedIn() {
-    return (clientRepository, userRepository) ->
-        AuthenticationExtractor.getAuthentication() instanceof UserAuthentication;
+    return (actor, clients) -> actor instanceof Actor.SignedIn;
   }
 
-  /**
-   * A user who has started signing in, whether or not they have taken every step yet. Only for the
-   * sign-in steps themselves.
-   */
   public static AccessChecker isAtSignInStep() {
-    return (clientRepository, userRepository) ->
-        AuthenticationExtractor.getAuthentication() instanceof SigningInAuthentication
-            || AuthenticationExtractor.getAuthentication() instanceof UserAuthentication;
-  }
-
-  public static AccessChecker isSettingUpSignIn() {
-    return (clientRepository, userRepository) ->
-        AuthenticationExtractor.getAuthentication() instanceof SignInSetupAuthentication setup
-            && !setup.isExpired();
+    return (actor, clients) -> actor instanceof Actor.SigningIn || actor instanceof Actor.SignedIn;
   }
 
   public static AccessChecker isNotSignedIn() {
-    return (clientRepository, userRepository) ->
-        AuthenticationExtractor.getAuthentication() == null;
+    return (actor, clients) -> actor == null;
   }
 
   public static AccessChecker userHasAcceptedClient(UserId id) {
-    return (clientRepository, userRepository) -> {
-      if (AuthenticationExtractor.getAuthentication() instanceof ApiAuthentication apiPrincipal) {
-        if (apiPrincipal.getClient().isPresent()) {
-          Client client = apiPrincipal.getClient().get();
-          return clientRepository.isApprovedByUser(id, client.clientUid());
-        }
-      }
-
-      return false;
-    };
+    return (actor, clients) ->
+        actor instanceof Actor.Api api
+            && api.getClient()
+                .filter(client -> clients.isApprovedByUser(id, client.clientUid()))
+                .isPresent();
   }
 
-  public static AccessChecker ownerOfClient(ClientUid clientUid) {
-    return (clientRepository, userRepository) -> {
-      if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication userPrincipal) {
-        Optional<Client> client = clientRepository.get(clientUid);
-
-        if (client.isPresent()) {
-          ClientOwner clientOwner = client.get().owner();
-
-          if (clientOwner instanceof ClientUserOwner(UserId userId)) {
-            return userId.equals(userPrincipal.gammaUser().id());
-          }
-        }
-      }
-
-      return false;
-    };
+  public static AccessChecker ownerOfClient(ClientUid uid) {
+    return (actor, clients) -> actor instanceof Actor.SignedIn user && owns(user, clients.get(uid));
   }
 
-  public static AccessChecker ownerOfClientApi(ApiKeyId apiKeyId) {
-    return (clientRepository, userRepository) -> {
-      if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication userPrincipal) {
-        Optional<Client> client = clientRepository.getByApiKey(apiKeyId);
-
-        if (client.isPresent()) {
-          ClientOwner clientOwner = client.get().owner();
-
-          if (clientOwner instanceof ClientUserOwner(UserId userId)) {
-            return userId.equals(userPrincipal.gammaUser().id());
-          }
-        }
-      }
-
-      return false;
-    };
+  public static AccessChecker ownerOfClientApi(ApiKeyId id) {
+    return (actor, clients) ->
+        actor instanceof Actor.SignedIn user && owns(user, clients.getByApiKey(id));
   }
 
-  /** Such as Bootstrap */
+  private static boolean owns(Actor.SignedIn user, Optional<Client> client) {
+    return client.isPresent()
+        && client.get().owner() instanceof ClientUserOwner(UserId owner)
+        && owner.equals(user.gammaUser().id());
+  }
+
   public static AccessChecker isLocalRunner() {
-    return (clientRepository, userRepository) ->
-        AuthenticationExtractor.getAuthentication() instanceof LocalRunnerAuthentication;
+    return (actor, clients) -> actor instanceof Actor.LocalRunner;
   }
 
   public void require(AccessChecker check) {
-    if (!validate(check)) {
+    if (!check.validate(actor(), clients)) {
       throw new AccessDeniedException();
     }
   }
 
   public void requireEither(AccessChecker... checks) {
+    Actor current = actor();
     for (AccessChecker check : checks) {
-      if (validate(check)) {
+      if (check.validate(current, clients)) {
         return;
       }
     }
-
-    // None of the check went through thus access denied
     throw new AccessDeniedException();
   }
 
   public void requireAll(AccessChecker... checks) {
     for (AccessChecker check : checks) {
-      if (!validate(check)) {
-        // If any of the checks fails, then access denied
-        throw new AccessDeniedException();
-      }
+      require(check);
     }
   }
 
-  private boolean validate(AccessChecker check) {
-    return check.validate(clientRepository, userRepository);
-  }
-
+  @FunctionalInterface
   public interface AccessChecker {
-    boolean validate(ClientRepository clientRepository, UserRepository userRepository);
+    boolean validate(@Nullable Actor actor, ClientRepository clients);
   }
 
   public static class AccessDeniedException extends RuntimeException {

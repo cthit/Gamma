@@ -1,11 +1,11 @@
 package it.chalmers.gamma.app.signin;
 
+import it.chalmers.gamma.app.authentication.Actor;
+import it.chalmers.gamma.app.authentication.Actor.Setup.Reason;
 import it.chalmers.gamma.app.signin.domain.RecoveryKeyRepository;
 import it.chalmers.gamma.app.signin.domain.TotpRepository;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
-import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
-import it.chalmers.gamma.security.authentication.SignInSetupAuthentication.Reason;
 import java.time.Instant;
 import org.springframework.stereotype.Service;
 
@@ -31,7 +31,7 @@ public class SignInSetupRecoveryKey {
     this.recoveryKeyRepository = recoveryKeyRepository;
   }
 
-  public boolean isNeeded(SignInSetupAuthentication setup) {
+  public boolean isNeeded(Actor.Setup setup) {
     UserId userId = new UserId(setup.userId());
     boolean required =
         this.totpRepository.isEnabled(userId)
@@ -43,7 +43,7 @@ public class SignInSetupRecoveryKey {
             .isEmpty();
   }
 
-  public void retireUsedKey(SignInSetupAuthentication setup) {
+  public void retireUsedKey(Actor.Setup setup) {
     UserId userId = new UserId(setup.userId());
     if (this.recoveryKeyRepository
         .createdAt(userId)
@@ -53,7 +53,7 @@ public class SignInSetupRecoveryKey {
     }
   }
 
-  private static boolean isUsedKey(SignInSetupAuthentication setup, Instant created) {
-    return setup.reason() == Reason.RECOVERY_KEY && created.isBefore(setup.startedAt());
+  private static boolean isUsedKey(Actor.Setup setup, Instant created) {
+    return setup.setupReason() == Reason.RECOVERY_KEY && created.isBefore(setup.startedAt());
   }
 }

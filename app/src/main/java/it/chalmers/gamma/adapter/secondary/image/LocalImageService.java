@@ -4,20 +4,19 @@ import it.chalmers.gamma.app.image.domain.Image;
 import it.chalmers.gamma.app.image.domain.ImageService;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import java.io.ByteArrayInputStream;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
+import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StreamUtils;
 import org.springframework.util.unit.DataSize;
 
 @Component
@@ -25,16 +24,16 @@ public class LocalImageService implements ImageService {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(LocalImageService.class);
 
-  private final String relativePath;
+  private final ImagePaths paths;
   private final DataSize maxImageSize;
 
   public LocalImageService(
-      @Value("${application.files.path}") String relativePath,
-      @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
-    this.relativePath = relativePath;
+      ImagePaths paths, @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
+    this.paths = paths;
     this.maxImageSize = maxImageSize;
   }
 
+  @Override
   public ImageUri saveImage(Image image) throws ImageCouldNotBeSavedException {
     if (!(image instanceof ImageFile file)) {
       throw new IllegalArgumentException("Image not of type ImageFile");
@@ -44,46 +43,40 @@ public class LocalImageService implements ImageService {
 
     // The name is random and the extension follows the checked type, so nothing the uploader
     // chose ends up in the path.
-    String filePathString = UUID.randomUUID() + "/file." + type.extension();
-
-    File filePath = new File(this.relativePath + filePathString);
-
-    File fileFolderPath = new File(filePath.getParent());
-    if (!fileFolderPath.mkdirs()) {
-      throw new ImageCouldNotBeSavedException("File folder could not be created");
+    ImageUri uri = new ImageUri(UUID.randomUUID() + "/file." + type.extension());
+    Path filePath;
+    try {
+      filePath = this.paths.storedImage(uri);
+      if (!filePath.getParent().toFile().mkdirs()) {
+        throw new ImageCouldNotBeSavedException("File folder could not be created");
+      }
+    } catch (IOException e) {
+      throw new ImageCouldNotBeSavedException("File folder could not be created", e);
     }
 
     try {
-      if (!filePath.createNewFile()) {
-        throw new ImageCouldNotBeSavedException("(1) File could not be created");
-      }
-
-      try (OutputStream fos = Files.newOutputStream(Path.of(filePath.getPath()))) {
-        fos.write(file.bytes());
-      }
-
+      Files.write(filePath, file.bytes(), StandardOpenOption.CREATE_NEW);
+    } catch (FileAlreadyExistsException e) {
+      throw new ImageCouldNotBeSavedException("(1) File could not be created");
     } catch (IOException e) {
       throw new ImageCouldNotBeSavedException("(2) File could not be created", e);
     }
 
-    LOGGER.info("Image {} was uploaded.", filePathString);
+    LOGGER.info("Image {} was uploaded.", uri.value());
 
-    return new ImageUri(filePathString);
+    return uri;
   }
 
+  @Override
   public void removeImage(ImageUri imageUri) throws ImageCouldNotBeRemovedException {
-    Path directory = Path.of(this.relativePath).toAbsolutePath().normalize();
-    Path file = directory.resolve(imageUri.value()).normalize();
-    if (!file.startsWith(directory) || file.equals(directory)) {
-      throw new ImageCouldNotBeRemovedException();
-    }
     try {
+      Path file = this.paths.resolve(imageUri.value());
       Files.deleteIfExists(file);
       // The UUID directory is private to this upload. Keep it if it is not empty.
-      if (!file.getParent().equals(directory)) {
+      if (!file.getParent().equals(this.paths.directory())) {
         try {
           Files.deleteIfExists(file.getParent());
-        } catch (java.nio.file.DirectoryNotEmptyException ignored) {
+        } catch (DirectoryNotEmptyException ignored) {
           // Another file still uses this directory.
         }
       }
@@ -96,18 +89,15 @@ public class LocalImageService implements ImageService {
   public ImageDetails getImage(ImageUri imageUri) {
     try {
       return new ImageDetails(
-          StreamUtils.copyToByteArray(
-              Files.newInputStream(Paths.get(this.relativePath + imageUri.value()))),
-          getType(imageUri));
+          Files.readAllBytes(this.paths.storedImage(imageUri)), getType(imageUri));
     } catch (IOException e) {
-      e.printStackTrace();
+      LOGGER.error("Could not read image {}", imageUri.value(), e);
       return null;
     }
   }
 
   private String getType(ImageUri imageUri) {
-    String[] split = imageUri.value().split("\\.");
-    return split[split.length - 1];
+    return imageUri.value().substring(imageUri.value().lastIndexOf('.') + 1);
   }
 
   private ImageFile.Type checkIfValidImageContent(ImageFile file)

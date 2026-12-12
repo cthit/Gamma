@@ -2,6 +2,7 @@ package it.chalmers.gamma.security.signin;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.signin.SignInSetupCompletion;
 import it.chalmers.gamma.app.signin.SignInSetupRecoveryKey;
 import it.chalmers.gamma.app.user.domain.UserId;
@@ -52,14 +53,14 @@ class SetupPasskeyAfterDoneTest {
     SignInSetupRecoveryKey recoveryKey =
         new SignInSetupRecoveryKey(null, null, null) {
           @Override
-          public boolean isNeeded(SignInSetupAuthentication setup) {
+          public boolean isNeeded(Actor.Setup setup) {
             return false;
           }
         };
     SignInSetupCompletion completion =
         new SignInSetupCompletion(null, null) {
           @Override
-          public boolean isDone(SignInSetupAuthentication setup) {
+          public boolean isDone(Actor.Setup setup) {
             return SetupPasskeyAfterDoneTest.this.done;
           }
         };

@@ -12,6 +12,7 @@ import it.chalmers.gamma.app.user.MeFacade;
 import it.chalmers.gamma.rpc.v1.DeleteAccountRequest;
 import it.chalmers.gamma.rpc.v1.DismissContactReminderRequest;
 import it.chalmers.gamma.rpc.v1.RetractApprovalRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -36,7 +37,7 @@ class AccountDeletionRpcTest {
 
   private final MeFacade meFacade =
       new MeFacade(
-          new AccessGuard(null, null),
+          new AccessGuard(new AuthenticationExtractor(), null),
           null,
           null,
           null,

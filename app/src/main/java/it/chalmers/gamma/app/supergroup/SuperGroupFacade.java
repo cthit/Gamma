@@ -2,10 +2,10 @@ package it.chalmers.gamma.app.supergroup;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
-import it.chalmers.gamma.app.Facade;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.apikey.domain.settings.ApiKeySettingsRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
 import it.chalmers.gamma.app.group.GroupFacade;
@@ -13,14 +13,13 @@ import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupRepository;
 import it.chalmers.gamma.app.supergroup.domain.*;
 import it.chalmers.gamma.app.user.domain.Name;
-import it.chalmers.gamma.security.authentication.ApiAuthentication;
-import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import java.util.*;
 import org.springframework.stereotype.Service;
 
 @Service
-public class SuperGroupFacade extends Facade {
+public class SuperGroupFacade {
 
+  private final AccessGuard accessGuard;
   private final SuperGroupRepository superGroupRepository;
   private final SuperGroupTypeRepository superGroupTypeRepository;
   private final GroupRepository groupRepository;
@@ -32,7 +31,7 @@ public class SuperGroupFacade extends Facade {
       SuperGroupTypeRepository superGroupTypeRepository,
       GroupRepository groupRepository,
       ApiKeySettingsRepository apiKeySettingsRepository) {
-    super(accessGuard);
+    this.accessGuard = accessGuard;
     this.superGroupRepository = superGroupRepository;
     this.superGroupTypeRepository = superGroupTypeRepository;
     this.groupRepository = groupRepository;
@@ -65,8 +64,7 @@ public class SuperGroupFacade extends Facade {
 
     List<SuperGroupType> superGroupTypes;
 
-    if (AuthenticationExtractor.getAuthentication()
-        instanceof ApiAuthentication apiAuthentication) {
+    if (accessGuard.actor() instanceof Actor.Api apiAuthentication) {
       superGroupTypes =
           this.apiKeySettingsRepository
               .getInfoSettings(apiAuthentication.get().id())
@@ -143,13 +141,13 @@ public class SuperGroupFacade extends Facade {
     SuperGroup oldSuperGroup =
         this.superGroupRepository.get(new SuperGroupId(updateSuperGroup.id)).orElseThrow();
     SuperGroup newSuperGroup =
-        SuperGroupBuilder.builder(oldSuperGroup)
-            .version(updateSuperGroup.version)
-            .name(new Name(updateSuperGroup.name))
-            .prettyName(new PrettyName(updateSuperGroup.prettyName))
-            .type(new SuperGroupType(updateSuperGroup.type))
-            .description(new Text(updateSuperGroup.svDescription, updateSuperGroup.enDescription))
-            .build();
+        new SuperGroup(
+            oldSuperGroup.id(),
+            updateSuperGroup.version,
+            new Name(updateSuperGroup.name),
+            new PrettyName(updateSuperGroup.prettyName),
+            new SuperGroupType(updateSuperGroup.type),
+            new Text(updateSuperGroup.svDescription, updateSuperGroup.enDescription));
 
     this.superGroupRepository.save(newSuperGroup);
   }
