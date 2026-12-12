@@ -1,7 +1,7 @@
 import { GroupName } from "@/components/groups/group-name";
 import { DirectoryPreview } from "@/components/directory-preview";
 import { groupFilters } from "@/lib/directory";
-import { GroupCover } from "@/components/directory-images";
+import { GroupAvatar, GroupCover } from "@/components/directory-images";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { GroupsService } from "@/gen/gamma/web/v1/groups_pb";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -10,7 +10,7 @@ import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { alumniLinksQuery, groupsOverviewQuery } from "@/components/groups/queries";
 import { hasPendingSuggestion, isAlumni } from "@/components/groups/alumni";
-import { fadedImage, GroupAvatar } from "@/components/groups/yearbook";
+import { fadedImage } from "@/components/groups/yearbook";
 import { Page } from "@/components/page";
 import { SearchInput, SegmentedNav, segmentClass, Toolbar } from "@/components/toolbar";
 import { Button } from "@/components/ui/button";

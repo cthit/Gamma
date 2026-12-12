@@ -1,15 +1,20 @@
 import { createContext, use, useMemo, useState, type ReactNode } from "react";
-import { groupBannerUrl, userAvatarUrl } from "@/lib/images";
+import { groupAvatarUrl, groupBannerUrl, userAvatarUrl } from "@/lib/images";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-const ImageDefaultsContext = createContext({ avatar: "", banner: "" });
+const ImageDefaultsContext = createContext({ userAvatar: "", groupAvatar: "", groupBanner: "" });
 
 export function DirectoryImages({ children }: { children: ReactNode }) {
-  const { defaultUserAvatarVersion, defaultGroupBannerVersion } = useSession();
+  const { defaultUserAvatarVersion, defaultGroupAvatarVersion, defaultGroupBannerVersion } =
+    useSession();
   const defaults = useMemo(
-    () => ({ avatar: defaultUserAvatarVersion, banner: defaultGroupBannerVersion }),
-    [defaultUserAvatarVersion, defaultGroupBannerVersion],
+    () => ({
+      userAvatar: defaultUserAvatarVersion,
+      groupAvatar: defaultGroupAvatarVersion,
+      groupBanner: defaultGroupBannerVersion,
+    }),
+    [defaultUserAvatarVersion, defaultGroupAvatarVersion, defaultGroupBannerVersion],
   );
   return <ImageDefaultsContext value={defaults}>{children}</ImageDefaultsContext>;
 }
@@ -49,7 +54,7 @@ export function PersonAvatar({
   className?: string;
   lazy?: boolean;
 }) {
-  const { avatar } = use(ImageDefaultsContext);
+  const { userAvatar } = use(ImageDefaultsContext);
   const src = userAvatarUrl(id, version);
   const [unavailable, setUnavailable] = useState<string>();
   const frame = cn(
@@ -62,7 +67,7 @@ export function PersonAvatar({
     }[size],
     className,
   );
-  if ((version && version === avatar) || unavailable === src) {
+  if ((version && version === userAvatar) || unavailable === src) {
     return (
       <span
         aria-hidden
@@ -92,6 +97,42 @@ export function PersonAvatar({
   );
 }
 
+export function GroupAvatar({
+  groupId,
+  avatarVersion,
+  size,
+  lazy,
+  className,
+}: {
+  groupId: string;
+  avatarVersion: string;
+  size: 32 | 40 | 56;
+  lazy?: boolean | undefined;
+  className?: string;
+}) {
+  const { groupAvatar } = use(ImageDefaultsContext);
+  const src = groupAvatarUrl(groupId, avatarVersion, groupAvatar);
+  const [unavailable, setUnavailable] = useState<string>();
+  return (
+    <img
+      src={unavailable === src ? "/img/itlogo.svg" : src}
+      onError={() => {
+        setUnavailable(src);
+      }}
+      alt=""
+      width={size}
+      height={size}
+      loading={lazy ? "lazy" : undefined}
+      decoding="async"
+      className={cn(
+        "shrink-0 rounded-full bg-muted object-cover",
+        { 32: "size-8", 40: "size-10 border", 56: "size-14 border" }[size],
+        className,
+      )}
+    />
+  );
+}
+
 export function GroupCover({
   id,
   version,
@@ -103,10 +144,10 @@ export function GroupCover({
   className: string;
   lazy?: boolean;
 }) {
-  const { banner } = use(ImageDefaultsContext);
+  const { groupBanner } = use(ImageDefaultsContext);
   const src = groupBannerUrl(id, version);
   const [unavailable, setUnavailable] = useState<string>();
-  if ((version && version === banner) || unavailable === src) {
+  if ((version && version === groupBanner) || unavailable === src) {
     return (
       <div aria-hidden className={cn("relative overflow-hidden", tone(id), className)}>
         <svg

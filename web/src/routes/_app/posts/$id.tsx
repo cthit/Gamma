@@ -1,7 +1,7 @@
 import { GroupName } from "@/components/groups/group-name";
-import { fadedImage, GroupAvatar } from "@/components/groups/yearbook";
+import { fadedImage } from "@/components/groups/yearbook";
 import { ConfirmButton } from "@/components/confirm-button";
-import { PersonAvatar } from "@/components/directory-images";
+import { GroupAvatar, PersonAvatar } from "@/components/directory-images";
 import { Code } from "@connectrpc/connect";
 import { useMutation, useSuspenseQuery } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";

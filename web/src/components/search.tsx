@@ -1,4 +1,4 @@
-import { PersonAvatar, GroupCover } from "@/components/directory-images";
+import { PersonAvatar, GroupAvatar, GroupCover } from "@/components/directory-images";
 import { useRouter } from "@tanstack/react-router";
 import { Search, X, CornerDownLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -274,16 +274,12 @@ function ItemThumb({ thumb }: { thumb: Thumb }) {
       );
     case "patch":
       return (
-        <img
-          src={thumb.src}
-          alt=""
-          width={32}
-          height={32}
-          loading="lazy"
-          className={cn(
-            "size-8 shrink-0 rounded-full bg-muted object-cover",
-            thumb.old && "grayscale-85 sepia-30",
-          )}
+        <GroupAvatar
+          groupId={thumb.id}
+          avatarVersion={thumb.version}
+          size={32}
+          lazy
+          className={thumb.old ? "grayscale-85 sepia-30" : ""}
         />
       );
     case "banner":

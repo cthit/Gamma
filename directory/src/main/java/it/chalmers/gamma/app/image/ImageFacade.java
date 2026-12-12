@@ -72,6 +72,10 @@ public class ImageFacade {
     return getImageDetails(images.avatar().orElse(ImageUri.defaultGroupAvatar()));
   }
 
+  public ImageDetails getDefaultGroupAvatar() {
+    return getImageDetails(ImageUri.defaultGroupAvatar());
+  }
+
   public GroupImageChange removeGroupAvatar(UUID groupId) {
     return removeGroupImage(groupId, true);
   }

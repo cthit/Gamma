@@ -2,20 +2,13 @@ export function userAvatarUrl(userId: string, version: string) {
   return withVersion(`/images/user/avatar/${encodeURIComponent(userId)}`, version);
 }
 
-export function groupAvatarUrl(groupId: string, version: string) {
-  return withVersion(`/images/group/avatar/${encodeURIComponent(groupId)}`, version);
+export function groupAvatarUrl(groupId: string, version: string, defaultVersion: string) {
+  const source = version && version === defaultVersion ? "default" : encodeURIComponent(groupId);
+  return withVersion(`/images/group/avatar/${source}`, version);
 }
 
 export function groupBannerUrl(groupId: string, version: string) {
   return withVersion(`/images/group/banner/${encodeURIComponent(groupId)}`, version);
-}
-
-export function superGroupAvatarUrl(superGroupId: string) {
-  return `/images/super-group/avatar/${encodeURIComponent(superGroupId)}`;
-}
-
-export function superGroupBannerUrl(superGroupId: string) {
-  return `/images/super-group/banner/${encodeURIComponent(superGroupId)}`;
 }
 
 function withVersion(url: string, version: string) {

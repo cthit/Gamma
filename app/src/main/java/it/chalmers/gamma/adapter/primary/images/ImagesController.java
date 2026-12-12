@@ -39,6 +39,12 @@ public class ImagesController {
     return versionedImage(this.imageFacade.getGroupAvatar(id), version);
   }
 
+  @GetMapping("/group/avatar/default")
+  public ResponseEntity<byte[]> getDefaultGroupAvatar(
+      @RequestParam(value = "v", required = false) String version) {
+    return versionedImage(this.imageFacade.getDefaultGroupAvatar(), version);
+  }
+
   @GetMapping("/group/banner/{id}")
   public ResponseEntity<byte[]> getGroupBanner(
       @PathVariable("id") UUID id, @RequestParam(value = "v", required = false) String version) {

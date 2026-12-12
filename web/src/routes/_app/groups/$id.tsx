@@ -28,7 +28,8 @@ import {
   present,
 } from "@/components/groups/queries";
 import { isAlumni } from "@/components/groups/alumni";
-import { GroupAvatar, GroupBanner, MemberGrid } from "@/components/groups/yearbook";
+import { GroupAvatar } from "@/components/directory-images";
+import { GroupBanner, MemberGrid } from "@/components/groups/yearbook";
 import { Page } from "@/components/page";
 import { GroupTechnicalDetails } from "@/components/groups/technical-details";
 import { KeyValue, KeyValueRow } from "@/components/people/key-value";

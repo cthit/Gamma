@@ -1,8 +1,6 @@
-import { useState } from "react";
 import { GroupCover, PersonAvatar } from "@/components/directory-images";
 import { Link } from "@tanstack/react-router";
 import type { GroupMember } from "@/gen/gamma/web/v1/groups_pb";
-import { groupAvatarUrl } from "@/lib/images";
 import { cn } from "@/lib/utils";
 
 export const fadedImage = "grayscale-[0.85] sepia-[0.3] contrast-[0.95]";
@@ -28,41 +26,6 @@ export function GroupBanner({
       className={cn(
         "aspect-[3/1] w-full rounded-lg border sm:aspect-[5/1]",
         old && fadedImage,
-        className,
-      )}
-    />
-  );
-}
-
-export function GroupAvatar({
-  groupId,
-  avatarVersion,
-  size,
-  lazy,
-  className,
-}: {
-  groupId: string;
-  avatarVersion: string;
-  size: 40 | 56;
-  lazy?: boolean | undefined;
-  className?: string;
-}) {
-  const src = groupAvatarUrl(groupId, avatarVersion);
-  const [unavailable, setUnavailable] = useState<string>();
-  return (
-    <img
-      src={unavailable === src ? "/img/itlogo.svg" : src}
-      onError={() => {
-        setUnavailable(src);
-      }}
-      alt=""
-      width={size}
-      height={size}
-      loading={lazy ? "lazy" : undefined}
-      decoding="async"
-      className={cn(
-        "shrink-0 rounded-full border bg-muted object-cover",
-        size === 56 ? "size-14" : "size-10",
         className,
       )}
     />

@@ -42,6 +42,7 @@ public class SessionRpc implements SessionServiceRpc {
         GetSessionResponse.newBuilder()
             .setDefaultUserAvatarVersion(ImageUri.userAvatarVersion(null))
             .setDefaultGroupBannerVersion(ImageUri.defaultGroupBanner().version())
+            .setDefaultGroupAvatarVersion(ImageUri.defaultGroupAvatar().version())
             .setImageUploadLimitBytes(this.maxImageSize.toBytes())
             .setImageUploadLimitText(this.maxImageSize.toMegabytes() + "MB");
 

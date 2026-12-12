@@ -1,7 +1,6 @@
 import { directoryLinks, accountLinks, adminLinks } from "@/components/navigation";
 import type { LucideIcon } from "lucide-react";
 import type { SearchGroup } from "@/gen/gamma/web/v1/search_pb";
-import { groupAvatarUrl } from "@/lib/images";
 import { fold, type SearchIndex } from "@/lib/search-index";
 
 export type ItemType = "people" | "groups" | "posts" | "pages" | "admin";
@@ -16,8 +15,7 @@ export const SECTIONS: { type: ItemType; label: string }[] = [
 
 export type Thumb =
   | { kind: "avatar"; id: string; version: string; name: string }
-  | { kind: "patch"; src: string; old: boolean }
-  | { kind: "banner"; id: string; version: string; old: boolean }
+  | { kind: "patch" | "banner"; id: string; version: string; old: boolean }
   | { kind: "icon"; text: string }
   | { kind: "page"; icon: LucideIcon };
 
@@ -117,7 +115,8 @@ export function buildItems(index: SearchIndex): SearchItem[] {
       thumb: latest
         ? {
             kind: "patch",
-            src: groupAvatarUrl(latest.id, latest.avatarVersion),
+            id: latest.id,
+            version: latest.avatarVersion,
             old,
           }
         : { kind: "icon", text: "#" },

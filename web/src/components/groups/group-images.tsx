@@ -34,7 +34,6 @@ const kinds = {
     className: "size-40 rounded-full",
     hasOwn: (group: Group) => group.hasAvatar,
     version: (group: Group) => group.avatarVersion,
-    src: groupAvatarUrl,
   },
   banner: {
     title: "Group banner",
@@ -48,7 +47,6 @@ const kinds = {
     className: "aspect-[4/1] w-full rounded-lg",
     hasOwn: (group: Group) => group.hasBanner,
     version: (group: Group) => group.bannerVersion,
-    src: groupBannerUrl,
   },
 } as const;
 
@@ -175,7 +173,11 @@ export function GroupImageCard({
         </CardHeader>
         <CardContent className="items-center">
           <img
-            src={texts.src(group.id, image.version)}
+            src={
+              kind === "avatar"
+                ? groupAvatarUrl(group.id, image.version, session.defaultGroupAvatarVersion)
+                : groupBannerUrl(group.id, image.version)
+            }
             alt={texts.title}
             width={texts.width}
             height={texts.height}
