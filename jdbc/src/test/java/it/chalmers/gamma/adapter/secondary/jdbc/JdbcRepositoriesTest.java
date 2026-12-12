@@ -2,6 +2,7 @@ package it.chalmers.gamma.adapter.secondary.jdbc;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import it.chalmers.gamma.adapter.secondary.jdbc.accountscaffold.JdbcAccountScaffold;
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.ApiKeyRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.settings.ApiKeySettingsRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryQueries;
@@ -617,6 +618,57 @@ class JdbcRepositoriesTest {
     assertThrows(
         StaleDomainObjectException.class,
         () -> settings.setInfoSettings(id, new ApiKeyInfoSettings(1, List.of())));
+  }
+
+  @Test
+  void accountSyncIncludesOnlyAuthorizedTypesAndKeepsEmptyTerms() throws Exception {
+    var query = new JdbcAccountScaffold(db);
+    var key = createKey(ApiKeyType.ACCOUNT_SCAFFOLD);
+    settings.createEmptyAccountScaffoldSettings(key);
+    assertTrue(query.superGroups(key).isEmpty());
+    assertTrue(query.managedUsers(key).isEmpty());
+    var managed = new ApiKeyAccountScaffoldSettings.Row(type, true);
+    settings.setAccountScaffoldSettings(
+        key, new ApiKeyAccountScaffoldSettings(0, List.of(managed)));
+
+    var parent = query.superGroups(key).getFirst();
+    assertTrue(parent.useManagedAccount());
+    assertEquals("digit", parent.name());
+    assertEquals("digit-25", parent.groups().getFirst().name());
+    assertTrue(parent.groups().getFirst().members().isEmpty());
+    assertTrue(query.managedUsers(key).isEmpty());
+
+    db.update("INSERT INTO g_gdpr_trained(user_id,created_at) VALUES(?,now())", hidden.value());
+    groups.save(
+        group.withGroupMembers(
+            List.of(member(hidden, post), member(hidden, addPost(2)), member(user, post))));
+    var assignments = query.superGroups(key).getFirst().groups().getFirst().members();
+    assertEquals(2, assignments.size());
+    assertEquals(post.id().value(), assignments.getFirst().post().postId());
+    assertEquals("bruno@example.org", assignments.getFirst().user().email());
+    assertEquals(List.of(assignments.getFirst().user()), query.managedUsers(key));
+
+    var unmanaged = new ApiKeyAccountScaffoldSettings.Row(type, false);
+    settings.setAccountScaffoldSettings(
+        key, new ApiKeyAccountScaffoldSettings(1, List.of(unmanaged)));
+    assertTrue(query.managedUsers(key).isEmpty());
+    var full = query.superGroups(key).getFirst();
+    assertFalse(full.useManagedAccount());
+    assertEquals(3, full.groups().getFirst().members().size());
+
+    keys.delete(key);
+    assertTrue(query.superGroups(key).isEmpty());
+    assertTrue(query.managedUsers(key).isEmpty());
+  }
+
+  @Test
+  void infoKeyNeverGrantsAccessToAccountSync() {
+    var query = new JdbcAccountScaffold(db);
+    var key = createKey(ApiKeyType.INFO);
+    settings.createEmptyInfoSettings(key);
+    settings.setInfoSettings(key, new ApiKeyInfoSettings(0, List.of(type)));
+    assertTrue(query.superGroups(key).isEmpty());
+    assertTrue(query.managedUsers(key).isEmpty());
   }
 
   @Test
