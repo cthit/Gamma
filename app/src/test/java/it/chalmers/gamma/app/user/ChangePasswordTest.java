@@ -1,7 +1,9 @@
 package it.chalmers.gamma.app.user;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
@@ -26,6 +28,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -33,6 +36,8 @@ import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 class ChangePasswordTest {
+
+  private static final String LEGACY_PASSWORD = "å".repeat(40);
 
   private final UserId userId = new UserId(UUID.randomUUID());
   private final List<String> calls = new ArrayList<>();
@@ -66,6 +71,16 @@ class ChangePasswordTest {
     SecurityContextHolder.clearContext();
   }
 
+  @Test
+  void aCurrentPasswordSetUnderOlderRulesIsCheckedAsTyped() {
+    assertThrows(IllegalArgumentException.class, () -> new UnencryptedPassword(LEGACY_PASSWORD));
+
+    assertTrue(CurrentPassword.matches(users(), this.userId, LEGACY_PASSWORD));
+    assertFalse(CurrentPassword.matches(users(), this.userId, LEGACY_PASSWORD + "x"));
+    assertFalse(CurrentPassword.matches(users(), this.userId, ""));
+    assertFalse(CurrentPassword.matches(users(), this.userId, null));
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"", "short", "wrong-password-1337"})
   void aWrongCurrentPasswordIsReportedAsWrong(String currentPassword) {
@@ -83,22 +98,25 @@ class ChangePasswordTest {
     return List.of("lockSignInMethods", "hasPassword", "checkPassword").contains(call);
   }
 
+  private UserRepository users() {
+    return (UserRepository)
+        Proxy.newProxyInstance(
+            UserRepository.class.getClassLoader(),
+            new Class<?>[] {UserRepository.class},
+            (proxy, method, args) -> {
+              this.calls.add(method.getName());
+              return switch (method.getName()) {
+                case "hasPassword" -> true;
+                case "checkPassword" ->
+                    args[1].equals("password1337") || args[1].equals(LEGACY_PASSWORD);
+                case "lockSignInMethods", "setPassword", "revokeSessions" -> null;
+                default -> throw new AssertionError(method.getName());
+              };
+            });
+  }
+
   private UserPasswords facade() {
-    UserRepository users =
-        (UserRepository)
-            Proxy.newProxyInstance(
-                UserRepository.class.getClassLoader(),
-                new Class<?>[] {UserRepository.class},
-                (proxy, method, args) -> {
-                  this.calls.add(method.getName());
-                  return switch (method.getName()) {
-                    case "hasPassword" -> true;
-                    case "checkPassword" ->
-                        ((UnencryptedPassword) args[1]).value().equals("password1337");
-                    case "lockSignInMethods", "setPassword", "revokeSessions" -> null;
-                    default -> throw new AssertionError(method.getName());
-                  };
-                });
+    UserRepository users = users();
     return new UserPasswords(
         new AccessGuard(new AuthenticationExtractor(), null),
         users,

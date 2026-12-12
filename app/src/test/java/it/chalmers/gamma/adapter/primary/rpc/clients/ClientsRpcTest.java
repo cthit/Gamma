@@ -224,6 +224,20 @@ class ClientsRpcTest {
                             .setRedirectUrl("https://example.org/" + "a".repeat(237))
                             .build()));
     assertEquals(Map.of("redirectUrl", "Must be at most 256 characters"), violations(error));
+
+    error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                rpc(this.allowingClients)
+                    .createMyClient(
+                        CreateMyClientRequest.newBuilder()
+                            .setPrettyName("A")
+                            .setRedirectUrl("https://example.org/call back")
+                            .build()));
+    assertEquals(
+        Map.of("prettyName", "Must be between 2 and 30", "redirectUrl", "Must be a valid URL"),
+        violations(error));
     assertTrue(this.calls.isEmpty());
   }
 

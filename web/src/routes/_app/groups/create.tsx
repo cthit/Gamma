@@ -45,7 +45,10 @@ export const Route = createFileRoute("/_app/groups/create")({
       GroupsService.method.getGroupFormOptions,
       {},
     );
-    if (deps.superGroup && !options.superGroups.some((option) => option.id === deps.superGroup)) {
+    if (
+      options.superGroups.length === 0 ||
+      (deps.superGroup && !options.superGroups.some((option) => option.id === deps.superGroup))
+    ) {
       options = await fetchFreshQuery(
         queryClient,
         load,

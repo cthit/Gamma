@@ -3,6 +3,7 @@ package it.chalmers.gamma.app.user.domain;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.chalmers.gamma.app.user.domain.UnencryptedPassword.UnencryptedPasswordValidator;
 import it.chalmers.gamma.app.validation.FailedValidation;
@@ -16,6 +17,11 @@ class UnencryptedPasswordTest {
     String longest = "a".repeat(72);
     assertDoesNotThrow(() -> new UnencryptedPassword(longest));
     assertDoesNotThrow(() -> new BCryptPasswordEncoder(4).encode(longest));
+
+    assertTrue(
+        new BCryptPasswordEncoder(4)
+            .matches(longest + "more", new BCryptPasswordEncoder(4).encode(longest)),
+        "A password hashed before the limit still verifies when typed in full");
 
     for (String tooLong : new String[] {"a".repeat(73), "å".repeat(37)}) {
       assertEquals(

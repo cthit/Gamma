@@ -81,6 +81,13 @@ public class UserRepositoryAdapter implements UserRepository {
 
   @Override
   public void save(GammaUser user) {
+    var email = user.extended().email().value();
+    boolean emailRewritten =
+        db
+            .queryForList(
+                "SELECT email FROM g_user WHERE user_id=?", String.class, user.id().value())
+            .stream()
+            .anyMatch(stored -> !email.equals(stored));
     requireUpdated(
         db.update(
             """
@@ -97,6 +104,14 @@ public class UserRepositoryAdapter implements UserRepository {
             user.id().value(),
             user.extended().version()));
     saveAvatar(user);
+    if (emailRewritten) {
+      withdrawMailedLinks(user.id());
+    }
+  }
+
+  private void withdrawMailedLinks(UserId id) {
+    mail.cancelChallenge(new Challenge(Flow.PASSWORD_RESET, id.value().toString()));
+    mail.cancelChallenge(new Challenge(Flow.EMAIL_CHANGE, id.value().toString()));
   }
 
   private void saveAvatar(GammaUser user) {
@@ -128,6 +143,7 @@ public class UserRepositoryAdapter implements UserRepository {
     authorizations.revokeForUser(id.value().toString(), null);
     clients.forEach(uid -> authorizations.revokeForClient(uid.toString()));
     sessions.revokeAll(id);
+    withdrawMailedLinks(id);
   }
 
   @Override
@@ -194,8 +210,8 @@ public class UserRepositoryAdapter implements UserRepository {
   }
 
   @Override
-  public boolean checkPassword(UserId id, UnencryptedPassword value) {
-    return password(id).filter(hash -> passwords.matches(value.value(), hash)).isPresent();
+  public boolean checkPassword(UserId id, String candidate) {
+    return password(id).filter(hash -> passwords.matches(candidate, hash)).isPresent();
   }
 
   @Override
@@ -293,12 +309,13 @@ public class UserRepositoryAdapter implements UserRepository {
 
   @Override
   public void setLocked(UserId id, boolean locked) {
-    if (locked)
+    if (locked) {
       change(
           id,
           "locked=true,sessions_revoked_at=greatest(sessions_revoked_at,?)",
           timestamp(Instant.now().truncatedTo(ChronoUnit.MICROS)));
-    else change(id, "locked=?", false);
+      mail.cancelChallenge(new Challenge(Flow.PASSWORD_RESET, id.value().toString()));
+    } else change(id, "locked=?", false);
   }
 
   @Override

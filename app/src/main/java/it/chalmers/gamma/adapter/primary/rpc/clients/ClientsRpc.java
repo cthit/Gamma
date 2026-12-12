@@ -62,6 +62,8 @@ import it.chalmers.gamma.rpc.v1.SetClientAuthorityMembersResponse;
 import it.chalmers.gamma.rpc.v1.UserOwnedClient;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -386,7 +388,17 @@ public class ClientsRpc implements ClientsServiceRpc {
       ValidationHelper.withValidators(
           new ClientRedirectUrlValidator(),
           url -> ValidationHelper.result(url.length() <= 256, "Must be at most 256 characters"),
-          url -> ValidationHelper.result(url.indexOf('#') < 0, "Cannot contain a fragment (#)"));
+          url -> ValidationHelper.result(url.indexOf('#') < 0, "Cannot contain a fragment (#)"),
+          url -> ValidationHelper.result(isUri(url), "Must be a valid URL"));
+
+  private static boolean isUri(String url) {
+    try {
+      new URI(url);
+      return true;
+    } catch (URISyntaxException e) {
+      return false;
+    }
+  }
 
   private static FieldErrors validateClient(
       String prettyName, String svDescription, String enDescription, String redirectUrl) {

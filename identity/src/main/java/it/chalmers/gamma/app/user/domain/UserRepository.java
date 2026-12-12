@@ -28,7 +28,7 @@ public interface UserRepository extends AccountLock {
 
   Optional<UserId> findId(Email email);
 
-  boolean checkPassword(UserId userId, UnencryptedPassword password) throws UserNotFoundException;
+  boolean checkPassword(UserId userId, String candidate) throws UserNotFoundException;
 
   void setPassword(UserId userId, UnencryptedPassword newPassword) throws UserNotFoundException;
 

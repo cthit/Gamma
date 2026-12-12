@@ -94,9 +94,7 @@ test("removing the password sends the user to sign in again also once they have 
   await page.waitForURL((url) => url.pathname === "/");
 
   release();
-  await page.waitForURL(
-    (url) => url.pathname === "/login" && url.search === "?security-changed",
-  );
+  await expect(page).toHaveURL(/\/login\?security-changed$/);
 });
 
 test("a page that shares the call of an earlier navigation goes to sign in when the session is gone", async ({

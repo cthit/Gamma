@@ -33,6 +33,7 @@ function EmailCode() {
   const { maskedEmail, sent, trustedDays } = Route.useLoaderData();
   const has = (flag: (typeof flags)[number]) => flags.includes(flag);
   const tooManyCodes = has("too-many-codes");
+  const notSent = has("not-sent") || (!sent && !tooManyCodes);
 
   return (
     <SignInCard
@@ -59,12 +60,12 @@ function EmailCode() {
         <FlagMessages
           flags={[
             ...flags.filter((flag) => flag === "throttle" || flag === "too-many-codes"),
-            ...(has("not-sent") || (!sent && !tooManyCodes) ? (["not-sent"] as const) : []),
-            ...(has("expired") && sent ? (["expired"] as const) : []),
-            ...(has("resent") && sent && !has("expired") && !has("not-sent")
+            ...(notSent ? (["not-sent"] as const) : []),
+            ...(has("expired") && sent && !notSent ? (["expired"] as const) : []),
+            ...(has("resent") && sent && !has("expired") && !notSent && !has("wait")
               ? (["resent"] as const)
               : []),
-            ...(has("wait") ? (["wait"] as const) : []),
+            ...(has("wait") && !notSent ? (["wait"] as const) : []),
           ]}
           messages={{
             throttle: { tone: "danger", text: THROTTLED },
@@ -74,7 +75,9 @@ function EmailCode() {
             },
             "not-sent": {
               tone: "danger",
-              text: "Too many codes have been sent to your email today. Use the latest code you got, or try again later.",
+              text: sent
+                ? "Too many codes have been sent to your email today, so we didn't send a new one. Use the latest code you got."
+                : "Too many codes have been sent to your email today. Try again tomorrow, or sign in with a passkey or your recovery key.",
             },
             expired: { tone: "warning", text: "That code had expired, so we sent you a new one." },
             resent: { tone: "success", text: "We sent you a new code." },

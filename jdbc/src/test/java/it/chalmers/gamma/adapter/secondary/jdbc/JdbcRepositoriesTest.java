@@ -47,7 +47,9 @@ import it.chalmers.gamma.app.supergroup.domain.*;
 import it.chalmers.gamma.app.user.ProfileVisibility;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.SessionRevocations;
+import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
 import it.chalmers.gamma.app.user.domain.*;
+import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
 import java.time.Duration;
 import java.util.*;
@@ -152,6 +154,8 @@ class JdbcRepositoriesTest {
         AdminRepositoryAdapter.class,
         UserRecoveryKeyRepositoryAdapter.class,
         UserPasswordResetRepositoryAdapter.class,
+        UserActivationRepositoryAdapter.class,
+        UserEmailChangeRepositoryAdapter.class,
         JdbcAlumniLinks.class);
     context.refresh();
     users = context.getBean(UserRepository.class);
@@ -1032,7 +1036,7 @@ class JdbcRepositoriesTest {
 
   @Test
   void aPasswordlessAccountNeverMatchesAPassword() {
-    assertFalse(users.checkPassword(user, new UnencryptedPassword("testing a password")));
+    assertFalse(users.checkPassword(user, "testing a password"));
   }
 
   @Test
@@ -1056,6 +1060,51 @@ class JdbcRepositoriesTest {
     users.revokeSessions(user);
 
     assertEquals(List.of(new Challenge(Flow.PASSWORD_RESET, user.value().toString())), cancelled);
+  }
+
+  @Test
+  void lockingDeletingOrRewritingTheEmailOfAnAccountWithdrawsTheQueuedLinksItInvalidates() {
+    var reset = new Challenge(Flow.PASSWORD_RESET, user.value().toString());
+    var emailChange = new Challenge(Flow.EMAIL_CHANGE, user.value().toString());
+
+    cancelled.clear();
+    users.setLocked(user, true);
+    assertEquals(List.of(reset), cancelled);
+
+    cancelled.clear();
+    users.setLocked(user, false);
+    var current = users.get(user).orElseThrow();
+    users.save(current);
+    assertEquals(List.of(), cancelled);
+
+    current = users.get(user).orElseThrow();
+    users.save(
+        current.correctRegistration(current.acceptanceYear(), new Email("Alice@example.org")));
+    assertEquals(List.of(reset, emailChange), cancelled);
+
+    cancelled.clear();
+    users.delete(user);
+    assertEquals(List.of(reset, emailChange), cancelled);
+  }
+
+  @Test
+  void removingAnActivationOrAPendingEmailChangeWithdrawsItsQueuedLink() {
+    var activations = context.getBean(UserActivationRepository.class);
+    var emailChanges = context.getBean(EmailChangeRepository.class);
+    db.update(
+        "INSERT INTO g_allow_list(cid,created_at) VALUES('newbie',now()) ON CONFLICT DO NOTHING");
+    var activation = activations.createActivationToken(new Cid("newbie")).orElseThrow();
+    var change = emailChanges.create(user, new Email("alice.new@example.org"));
+    cancelled.clear();
+
+    activations.removeActivation(new Cid("newbie"));
+    assertFalse(activations.isTokenValid(activation));
+    assertEquals(List.of(new Challenge(Flow.ACTIVATION, "newbie")), cancelled);
+
+    cancelled.clear();
+    emailChanges.delete(user);
+    assertTrue(emailChanges.get(change, user).isEmpty());
+    assertEquals(List.of(new Challenge(Flow.EMAIL_CHANGE, user.value().toString())), cancelled);
   }
 
   @Test
