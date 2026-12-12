@@ -1,5 +1,7 @@
 package it.chalmers.gamma.adapter.secondary.mail;
 
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Notice;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
 import org.slf4j.Logger;
@@ -21,35 +23,38 @@ public class GotifyMailService implements MailService {
   }
 
   @Override
-  public void sendMail(String email, String subject, String body) {
+  public void sendChallenge(Challenge challenge, String email, String subject, String body) {
+    boolean allowed =
+        switch (challenge.flow()) {
+          case REGISTRATION, SIGN_IN -> true;
+          case EMAIL_CHANGE, ACTIVATION, PASSWORD_RESET -> canSendLink();
+        };
+    if (allowed) this.queue.submit(challenge, email, subject, body);
+  }
+
+  private boolean canSendLink() {
     String clientIp = clientIp();
     if (clientIp == null) {
       LOGGER.error("Client IP is unexpectedly null.");
-      return;
+      return false;
     }
     if (!this.throttlingService.canProceed("email:" + clientIp, 5)) {
       LOGGER.warn(
           "Client with IP: {} has exceeded the limit of number of emails that can be sent per day.",
           clientIp);
-      return;
+      return false;
     }
-
-    this.queue.submit(MailQueue.Kind.LINK, email, subject, body);
-  }
-
-  @Override
-  public void sendCode(String email, String subject, String body) {
-    this.queue.submit(MailQueue.Kind.CODE, email, subject, body);
+    return true;
   }
 
   @Override
   public boolean sendSystemMail(String email, String subject, String body) {
-    return this.queue.submit(MailQueue.Kind.DIGEST, email, subject, body);
+    return this.queue.submit(Notice.DAILY_DIGEST, email, subject, body);
   }
 
   @Override
   public void sendSecurityNotification(String email, String subject, String body) {
-    this.queue.submit(MailQueue.Kind.ALERT, email, subject, body);
+    this.queue.submit(Notice.SECURITY, email, subject, body);
   }
 
   private static String clientIp() {

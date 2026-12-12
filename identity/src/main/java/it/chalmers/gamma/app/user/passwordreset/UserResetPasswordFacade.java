@@ -6,6 +6,8 @@ import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.common.TimerBlock;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.SignInChanged;
@@ -109,7 +111,7 @@ public class UserResetPasswordFacade {
             this.passwordResetRepository.createNewToken(new Cid(cidOrEmailString.toLowerCase()));
       }
 
-      sendPasswordResetTokenMail(passwordReset.email(), passwordReset.token());
+      sendPasswordResetTokenMail(userId, passwordReset.email(), passwordReset.token());
     } catch (PasswordResetRepository.UserNotFoundException e) {
       LOGGER.debug(
           "Someone tried to reset the password for the email {} that doesn't exist",
@@ -225,7 +227,7 @@ public class UserResetPasswordFacade {
     return this.baseUrl + "/forgot-password/finalize?token=" + token.value();
   }
 
-  private void sendPasswordResetTokenMail(Email email, PasswordResetToken token) {
+  private void sendPasswordResetTokenMail(UserId owner, Email email, PasswordResetToken token) {
     String subject = "Password reset for Account at IT division of Chalmers";
 
     String resetUrl = generatePasswordResetLink(token);
@@ -238,6 +240,10 @@ public class UserResetPasswordFacade {
         """
             .formatted(resetUrl);
 
-    this.mailService.sendMail(email.value(), subject, message);
+    this.mailService.sendChallenge(
+        new Challenge(Flow.PASSWORD_RESET, owner.value().toString()),
+        email.value(),
+        subject,
+        message);
   }
 }

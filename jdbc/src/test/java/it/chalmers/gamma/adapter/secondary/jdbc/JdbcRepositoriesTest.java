@@ -357,6 +357,37 @@ class JdbcRepositoriesTest {
   }
 
   @Test
+  void replacingAChallengeCancelsItsOldClaimOnlyWhenTheReplacementCommits() {
+    var outbox = context.getBean(NotificationOutbox.class);
+    var tx = new TransactionTemplate(context.getBean(JdbcTransactionManager.class));
+    var key = UUID.randomUUID();
+    var original = UUID.randomUUID();
+    var replacement = UUID.randomUUID();
+    var lifetime = Duration.ofMinutes(10);
+    outbox.replace(key, original, "first", lifetime);
+    var old = outbox.claim(original).orElseThrow();
+    tx.executeWithoutResult(status -> {
+      outbox.replace(key, replacement, "second", lifetime);
+      assertFalse(outbox.isCurrent(old));
+      status.setRollbackOnly();
+    });
+    assertTrue(outbox.isCurrent(old));
+    assertTrue(outbox.claim(replacement).isEmpty());
+    outbox.replace(key, replacement, "second", lifetime);
+    assertFalse(outbox.isCurrent(old));
+    outbox.retry(old);
+    outbox.acknowledge(old);
+    var current = outbox.next().orElseThrow();
+    assertEquals(replacement, current.id());
+    assertEquals(1, current.attempt());
+    assertEquals("second", outbox.payload(current));
+    assertTrue(outbox.isCurrent(current));
+    outbox.acknowledge(current);
+    assertFalse(outbox.isCurrent(current));
+    assertTrue(outbox.next().isEmpty());
+  }
+
+  @Test
   void onlyOneWorkerCanClaimAndAStaleWorkerCannotAcknowledgeARetry() throws Exception {
     var outbox = context.getBean(NotificationOutbox.class);
     var id = UUID.randomUUID();

@@ -2,11 +2,14 @@ package it.chalmers.gamma.app.user.emailchange;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
 import it.chalmers.gamma.app.user.CurrentPassword;
 import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository.EmailChange;
@@ -93,7 +96,7 @@ public class UserEmailChangeFacade {
 
     EmailChangeToken token = this.emailChangeRepository.create(me.id(), newEmail);
 
-    sendConfirmationMail(newEmail, token);
+    sendConfirmationMail(me.id(), newEmail, token);
   }
 
   public Optional<String> getPendingEmail(String token) {
@@ -152,7 +155,7 @@ public class UserEmailChangeFacade {
     return accessGuard.requireUser().gammaUser();
   }
 
-  private void sendConfirmationMail(Email newEmail, EmailChangeToken token) {
+  private void sendConfirmationMail(UserId owner, Email newEmail, EmailChangeToken token) {
     String link = this.baseUrl + "/me/confirm-email?token=" + token.value();
 
     String message =
@@ -165,8 +168,11 @@ public class UserEmailChangeFacade {
         """
             .formatted(EmailChangeRepository.VALIDITY.toMinutes(), link);
 
-    this.mailService.sendMail(
-        newEmail.value(), "Confirm your new email at the IT division of Chalmers", message);
+    this.mailService.sendChallenge(
+        new Challenge(Flow.EMAIL_CHANGE, owner.value().toString()),
+        newEmail.value(),
+        "Confirm your new email at the IT division of Chalmers",
+        message);
   }
 
   private void sendChangedNotificationMail(GammaUser me, Email oldEmail, Email newEmail) {

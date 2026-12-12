@@ -21,8 +21,6 @@ public class NotificationOutbox {
 
   @Transactional
   public boolean enqueue(UUID id, String payload, Duration lifetime) {
-    if (lifetime.isNegative() || lifetime.isZero())
-      throw new IllegalArgumentException("Expected a positive lifetime");
     return db.update(
             """
             INSERT INTO g_notification_outbox(delivery_id,payload,expires_at)
@@ -31,8 +29,30 @@ public class NotificationOutbox {
             """,
             id,
             cipher.encrypt(id, payload),
-            lifetime.toSeconds())
+            seconds(lifetime))
         == 1;
+  }
+
+  @Transactional
+  public void replace(UUID challengeId, UUID id, String payload, Duration lifetime) {
+    db.update(
+        """
+        INSERT INTO g_notification_outbox(challenge_id,delivery_id,payload,expires_at)
+        VALUES (?,?,?,clock_timestamp()+? * INTERVAL '1 second')
+        ON CONFLICT(challenge_id) DO UPDATE SET
+          delivery_id=excluded.delivery_id, payload=excluded.payload, expires_at=excluded.expires_at,
+          attempts=0, retry_after=clock_timestamp()
+        """,
+        challengeId,
+        id,
+        cipher.encrypt(id, payload),
+        seconds(lifetime));
+  }
+
+  private static long seconds(Duration lifetime) {
+    if (lifetime.toSeconds() <= 0)
+      throw new IllegalArgumentException("Expected a positive lifetime");
+    return lifetime.toSeconds();
   }
 
   public record Claim(UUID id, int attempt, String ciphertext) {
@@ -69,6 +89,18 @@ public class NotificationOutbox {
 
   public String payload(Claim claim) {
     return cipher.decrypt(claim.id(), claim.ciphertext());
+  }
+
+  public boolean isCurrent(Claim claim) {
+    return Boolean.TRUE.equals(
+        db.queryForObject(
+            """
+            SELECT EXISTS (SELECT 1 FROM g_notification_outbox WHERE delivery_id=? AND attempts=?
+              AND payload IS NOT NULL AND expires_at>clock_timestamp())
+            """,
+            Boolean.class,
+            claim.id(),
+            claim.attempt()));
   }
 
   public void acknowledge(Claim claim) {

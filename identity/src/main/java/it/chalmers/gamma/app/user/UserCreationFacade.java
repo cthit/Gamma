@@ -10,6 +10,8 @@ import it.chalmers.gamma.app.Tokens;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.common.TimerBlock;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
@@ -136,8 +138,8 @@ public class UserCreationFacade {
       throw new SomePropertyNotUniqueRuntimeException();
     }
 
-    SentCode code = sendCode(token, email);
     String id = Tokens.generate(64, UPPERCASE, LOWERCASE, NUMBERS);
+    SentCode code = sendCode(id, token, email);
     this.pendingRegistrations.save(
         id, new PendingRegistration(token, email.value(), code, false, expiresAt));
     return id;
@@ -163,7 +165,7 @@ public class UserCreationFacade {
       throw new ResendTooSoonException();
     }
     this.pendingRegistrations.replaceCode(
-        id, sendCode(pending.token(), new Email(pending.email())));
+        id, sendCode(id, pending.token(), new Email(pending.email())));
   }
 
   public void confirmRegistrationEmail(String id, String code)
@@ -296,7 +298,8 @@ public class UserCreationFacade {
     return "register-email-code:" + new UserActivationToken(token).hashed();
   }
 
-  private SentCode sendCode(String token, Email email) throws TooManyRegistrationCodesException {
+  private SentCode sendCode(String id, String token, Email email)
+      throws TooManyRegistrationCodesException {
     String key = "register-email-mail:" + new UserActivationToken(token).hashed();
     if (!this.throttlingService.canProceed(key, MAX_REGISTRATION_CODES)) {
       LOGGER.info("Throttled the codes mailed for a registration");
@@ -304,7 +307,8 @@ public class UserCreationFacade {
     }
 
     SentCode sent = SentCode.generate();
-    this.mailService.sendCode(
+    this.mailService.sendChallenge(
+        new Challenge(Flow.REGISTRATION, id),
         email.value(),
         "Confirm your email for the IT division of Chalmers",
         """
@@ -331,7 +335,8 @@ public class UserCreationFacade {
         """
             .formatted(resetUrl, resetUrl);
 
-    this.mailService.sendMail(to, "Gamma activation url", message);
+    this.mailService.sendChallenge(
+        new Challenge(Flow.ACTIVATION, cid.value()), to, "Gamma activation url", message);
   }
 
   public boolean isValidToken(String token) {

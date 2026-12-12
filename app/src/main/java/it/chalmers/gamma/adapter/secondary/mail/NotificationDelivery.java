@@ -2,9 +2,13 @@ package it.chalmers.gamma.adapter.secondary.mail;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.outbox.NotificationOutbox;
 import it.chalmers.gamma.adapter.secondary.jdbc.secret.MasterSecret;
+import it.chalmers.gamma.app.mail.domain.MailPurpose;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Notice;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.UUID;
@@ -25,6 +29,7 @@ class NotificationDelivery implements MailQueue {
   private final GotifyMailClient client;
   private final JsonMapper json;
   private final SecretKey digestKey;
+  private final SecretKey challengeKey;
   private final ZoneId zone;
 
   NotificationDelivery(
@@ -37,6 +42,7 @@ class NotificationDelivery implements MailQueue {
     this.client = client;
     this.json = json;
     this.digestKey = master.deriveHmacKey("Gamma daily digest id v1");
+    this.challengeKey = master.deriveHmacKey("Gamma mail challenge id v1");
     this.zone = ZoneId.of(zone);
   }
 
@@ -48,21 +54,28 @@ class NotificationDelivery implements MailQueue {
   }
 
   @Override
-  public boolean submit(Kind kind, String email, String subject, String body) {
-    var id = kind == Kind.DIGEST ? digestId(email) : UUID.randomUUID();
+  public boolean submit(MailPurpose purpose, String email, String subject, String body) {
+    var id =
+        purpose == Notice.DAILY_DIGEST
+            ? identifier(digestKey, LocalDate.now(zone) + "|" + email)
+            : UUID.randomUUID();
     var payload = json.writeValueAsString(new Message(email, subject, body));
-    boolean inserted = outbox.enqueue(id, payload, kind.lifetime);
-    if (inserted && !TransactionSynchronizationManager.isActualTransactionActive()) {
+    if (purpose instanceof Challenge challenge) {
+      var key = identifier(challengeKey, challenge.flow().name() + "|" + challenge.scope());
+      outbox.replace(key, id, payload, Duration.ofMinutes(10));
+    } else if (!outbox.enqueue(id, payload, Duration.ofDays(1))) {
+      return false;
+    }
+    if (!TransactionSynchronizationManager.isActualTransactionActive()) {
       outbox.claim(id).ifPresent(this::deliver);
     }
-    return inserted;
+    return true;
   }
 
-  private UUID digestId(String email) {
+  private static UUID identifier(SecretKey key, String identity) {
     try {
       var mac = Mac.getInstance("HmacSHA256");
-      mac.init(digestKey);
-      var identity = LocalDate.now(zone) + "|" + email;
+      mac.init(key);
       var bytes = ByteBuffer.wrap(mac.doFinal(identity.getBytes(StandardCharsets.UTF_8)));
       return new UUID(bytes.getLong(), bytes.getLong());
     } catch (GeneralSecurityException error) {
@@ -87,6 +100,7 @@ class NotificationDelivery implements MailQueue {
   private void deliver(NotificationOutbox.Claim claim) {
     try {
       var message = json.readValue(outbox.payload(claim), Message.class);
+      if (!outbox.isCurrent(claim)) return;
       if (client.send(claim.id(), message.email(), message.subject(), message.body())) {
         outbox.acknowledge(claim);
         return;

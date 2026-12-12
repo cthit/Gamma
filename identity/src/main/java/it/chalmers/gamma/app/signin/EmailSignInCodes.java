@@ -1,5 +1,7 @@
 package it.chalmers.gamma.app.signin;
 
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
 import it.chalmers.gamma.app.user.domain.GammaUser;
@@ -42,7 +44,7 @@ public class EmailSignInCodes extends WrongCodeLimit {
     this.mailService = mailService;
   }
 
-  public Optional<SentCode> send(UserId userId) {
+  public Optional<SentCode> send(UserId userId, String sessionId) {
     Optional<GammaUser> user = this.userRepository.get(userId);
     Optional<String> email = user.map(GammaUser::extended).map(e -> e.email().value());
     if (email.isEmpty()) {
@@ -55,7 +57,8 @@ public class EmailSignInCodes extends WrongCodeLimit {
     }
 
     SentCode sent = SentCode.generate();
-    this.mailService.sendCode(
+    this.mailService.sendChallenge(
+        new Challenge(Flow.SIGN_IN, sessionId),
         email.get(),
         "Your sign-in code for the IT division of Chalmers",
         """

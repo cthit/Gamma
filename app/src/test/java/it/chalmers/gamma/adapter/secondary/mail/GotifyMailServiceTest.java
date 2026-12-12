@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -37,16 +39,17 @@ class GotifyMailServiceTest {
   void ordinaryMailRequiresARequestAndCountsEachAttemptAgainstTheRemoteAddress()
       throws IOException {
     var mail = mail(204);
-    mail.sendMail("user@example.org", "no request", "body");
+    var challenge = new Challenge(Flow.ACTIVATION, "example");
+    mail.sendChallenge(challenge, "user@example.org", "no request", "body");
     assertEquals(0, this.limit.calls);
     assertTrue(this.deliveries.isEmpty());
 
     var request = new MockHttpServletRequest();
     request.setRemoteAddr("192.0.2.1");
     RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
-    mail.sendMail("user@example.org", "subject", "body");
+    mail.sendChallenge(challenge, "user@example.org", "subject", "body");
     this.limit.allowed = false;
-    mail.sendMail("user@example.org", "blocked", "body");
+    mail.sendChallenge(challenge, "user@example.org", "blocked", "body");
 
     assertEquals(2, this.limit.calls);
     assertEquals(

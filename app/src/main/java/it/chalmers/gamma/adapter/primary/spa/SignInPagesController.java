@@ -98,7 +98,7 @@ public class SignInPagesController {
             .filter(code -> !code.isExpired(verifiedAt));
     if (sent.isEmpty() && tooManyCodes == null) {
       this.emailSignInCodes
-          .send(userId)
+          .send(userId, session.getId())
           .ifPresent(code -> PendingEmailCode.save(session, authentication.getName(), code));
     }
     return this.shell.page();

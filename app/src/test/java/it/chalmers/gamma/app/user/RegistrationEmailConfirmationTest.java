@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.Test;
 
 class RegistrationEmailConfirmationTest {
 
+  private final List<Challenge> challenges = new ArrayList<>();
   private static final String TOKEN = "registration-token";
   private static final String EMAIL = "new.person@example.org";
   private static final String PASSWORD = "a-good-password-1337";
@@ -85,8 +88,9 @@ class RegistrationEmailConfirmationTest {
         stub(
             MailService.class,
             (name, args) -> {
-              assertEquals("sendCode", name);
-              this.mails.add(new String[] {(String) args[0], (String) args[2]});
+              assertEquals("sendChallenge", name);
+              this.challenges.add((Challenge) args[0]);
+              this.mails.add(new String[] {(String) args[1], (String) args[3]});
               return null;
             });
     ThrottlingService throttling =
@@ -286,6 +290,8 @@ class RegistrationEmailConfirmationTest {
     }
 
     assertEquals(2, this.mails.size());
+    var challenge = new Challenge(Flow.REGISTRATION, id);
+    assertEquals(List.of(challenge, challenge), this.challenges);
     assertEquals(EMAIL, this.mails.getLast()[0]);
     assertThrows(
         UserCreationFacade.WrongRegistrationCodeException.class,

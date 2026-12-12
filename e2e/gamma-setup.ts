@@ -42,6 +42,7 @@ export interface GammaFileToCopy {
 export interface GammaStartOptions {
   env?: Record<string, string>;
   filesToCopy?: GammaFileToCopy[];
+  restartOnPort?: number;
   waitForAdminCredentials?: boolean;
   waitForBootstrapApiKeys?: boolean;
 }
@@ -138,6 +139,9 @@ export async function startGammaInstance(
   env: GammaEnvironment,
   options: GammaStartOptions = {},
 ): Promise<GammaInstance> {
+  if (options.restartOnPort !== undefined) {
+    return startGammaOnPort(env, options, options.restartOnPort);
+  }
   for (let attempt = 1; ; attempt++) {
     const port = await findFreePort();
     try {
