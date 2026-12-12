@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useId } from "react";
 import { ClientsTable } from "@/components/clients/clients-table";
 import { Page } from "@/components/page";
-import { PrivateEmail } from "@/components/private-email";
+import { PrivateEmail } from "@/components/private-fields";
 import { TableCell } from "@/components/ui/table";
 import { ClientsService } from "@/gen/gamma/web/v1/clients_pb";
 import { ensureQuery } from "@/lib/query";

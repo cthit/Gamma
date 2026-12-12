@@ -1,3 +1,4 @@
+import { confirmAction } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { collectConsoleErrors } from "../../helpers/console-errors";
@@ -24,8 +25,11 @@ test("given a post that members hold when an admin deletes it then they are told
     page.getByRole("heading", { level: 2, name: "Chairman", exact: true }),
   ).toBeVisible();
 
-  page.once("dialog", async (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await confirmAction(
+    page,
+    page.getByRole("button", { name: "Delete", exact: true }),
+    "Delete post",
+  );
 
   await expect(
     page

@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { Page } from "@/components/page";
-import { PrivateEmail } from "@/components/private-email";
+import { PrivateEmail } from "@/components/private-fields";
 import { rawSearch, useSearchParam } from "@/components/signin/search";
 import { loadSecretStep, useSecretStep } from "@/components/security/data";
 import { meQuery } from "@/components/me/queries";

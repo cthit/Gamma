@@ -8,7 +8,7 @@ function Card({ className, ...props }: React.ComponentProps<"article">) {
     <article
       data-slot="card"
       className={cn(
-        "flex flex-col overflow-hidden rounded-lg border bg-card text-card-foreground shadow-card",
+        "flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card text-card-foreground shadow-card",
         className,
       )}
       {...props}
@@ -72,7 +72,7 @@ function CardFooter({ className, ...props }: React.ComponentProps<"footer">) {
     <footer
       data-slot="card-footer"
       className={cn(
-        "flex flex-wrap items-center justify-end gap-2 border-t bg-muted px-5 py-3 sm:px-6",
+        "flex flex-wrap items-center justify-end gap-2 border-t bg-muted/65 px-4 py-3 sm:px-6",
         className,
       )}
       {...props}

@@ -1,10 +1,10 @@
+import { ConfirmButton } from "@/components/confirm-button";
 import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { UserPicker } from "@/components/user-picker";
-import { ActionButton } from "@/components/action-button";
 import { Button } from "@/components/ui/button";
 import { BusyScope } from "@/lib/busy-scope";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -68,7 +68,6 @@ export function AuthorityCard({
   }
 
   async function deleteAuthority() {
-    if (!window.confirm("Are you sure you want to delete this authority?")) return;
     await remove.mutateAsync({ client: clientId, name: authority.name });
     await refresh();
     toast.success("Client authority deleted");
@@ -127,9 +126,14 @@ export function AuthorityCard({
           >
             Edit
           </Button>
-          <ActionButton variant="destructive" action={deleteAuthority}>
+          <ConfirmButton
+            title={<>Delete authority {authority.name}?</>}
+            description="Members will lose this authority for the client. This cannot be undone."
+            confirm="Delete authority"
+            action={deleteAuthority}
+          >
             Delete
-          </ActionButton>
+          </ConfirmButton>
         </CardFooter>
       </Card>
     </BusyScope>

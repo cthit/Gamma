@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { DataTable, DataTableColumns, DataTableEmpty } from "@/components/data-table";
 import { DetailsDialog } from "@/components/details-dialog";
 import { Page } from "@/components/page";
-import { EmailInput, PrivateEmail } from "@/components/private-email";
+import { EmailInput, PrivateEmail } from "@/components/private-fields";
 import { Section } from "@/components/section";
 import { Callout } from "@/components/sign-in-card";
 import {

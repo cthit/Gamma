@@ -26,6 +26,7 @@ export function ConfirmButton({
   action,
   disabled,
   variant = "destructive",
+  triggerVariant,
   size,
 }: {
   children: ReactNode;
@@ -35,6 +36,7 @@ export function ConfirmButton({
   action: (context: ActionContext) => Promise<unknown>;
   disabled?: boolean;
   variant?: "default" | "destructive" | "secondary";
+  triggerVariant?: "danger" | "secondary";
   size?: "default" | "sm";
 }) {
   const scope = useBusyScope();
@@ -42,7 +44,11 @@ export function ConfirmButton({
     <AlertDialog>
       <BusyScope scope={scope}>
         <AlertDialogTrigger asChild>
-          <Button variant={variant} size={size} disabled={disabled}>
+          <Button
+            variant={triggerVariant ?? (variant === "destructive" ? "danger" : variant)}
+            size={size}
+            disabled={disabled}
+          >
             {children}
           </Button>
         </AlertDialogTrigger>

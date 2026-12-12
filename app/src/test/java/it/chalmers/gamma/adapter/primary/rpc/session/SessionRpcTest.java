@@ -1,7 +1,9 @@
 package it.chalmers.gamma.adapter.primary.rpc.session;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.user.domain.AcceptanceYear;
 import it.chalmers.gamma.app.user.domain.Cid;
 import it.chalmers.gamma.app.user.domain.FirstName;
@@ -71,6 +73,8 @@ class SessionRpcTest {
         new SessionRpc(null, null, null, DataSize.ofMegabytes(2))
             .getSession(GetSessionRequest.getDefaultInstance());
 
+    assertEquals(ImageUri.defaultUserAvatar().version(), session.getDefaultUserAvatarVersion());
+    assertEquals(ImageUri.defaultGroupBanner().version(), session.getDefaultGroupBannerVersion());
     assertFalse(session.hasUser());
     assertFalse(session.hasDataDeletionActionRequired());
   }

@@ -1,4 +1,4 @@
-import { confirmReset } from "../../helpers/credentials-dialog";
+import { confirmAction, confirmReset } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { articleByHeading, personWithText } from "../../helpers/a11y";
@@ -24,10 +24,6 @@ test("deleting a user while their sign-in is reset ends, on the page", async ({
     exact: true,
   });
   await expect(remove).toBeEnabled();
-  page.on("dialog", (dialog) => {
-    void (dialog.type() === "confirm" ? dialog.accept() : dialog.dismiss());
-  });
-
   const releaseReset = await holdCalls(page, "PeopleService/ResetSignIn");
   await confirmReset(page, "Reset sign-in");
   const path = new URL(page.url()).pathname;
@@ -35,7 +31,7 @@ test("deleting a user while their sign-in is reset ends, on the page", async ({
   const deleted = page.waitForResponse((response) =>
     response.url().endsWith("/rpc/gamma.web.v1.PeopleService/DeleteUser"),
   );
-  await remove.click();
+  await confirmAction(page, remove, "Delete user");
   expect((await deleted).ok()).toBe(true);
   // The page keeps the admin, and the card is done with deleting: it can be used again, or the
   // page has found that the user is gone.

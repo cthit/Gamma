@@ -44,6 +44,14 @@ on the backend.
 pnpm typecheck && pnpm lint && pnpm format:check
 ```
 
+## Designing for occasional visitors
+
+Home, People and Groups are visible without opening a menu, including on a phone. Keep their labels, icons and search terms together in `components/navigation.ts`. Search works by name, nickname or CID, and People can also be narrowed to a current group. The browser back button and the directory links on profiles and yearbooks preserve filters. Recent choices belong to one signed-in user and can be cleared from search.
+
+Use `PersonAvatar` and `GroupCover` with the version returned by the API. Reserve the frame before loading. Default pictures use a local fallback. When a photo changes, only its versioned URL changes.
+
+Use `PrivateEmail`, `EmailInput` and `PasswordInput` from `components/private-fields.tsx` for addresses and passwords. Reveals last at most 15 seconds and end on blur or when the tab is hidden. These controls help on shared screens. The server still has to authorize the request and exclude private fields from public responses. Use `ConfirmButton` for an irreversible action and name the affected record and consequences. The lint tests cover these conventions.
+
 ## How a page works
 
 1. **The url decides who may open it.** Every page load is answered with the same `index.html`
@@ -69,7 +77,7 @@ pnpm typecheck && pnpm lint && pnpm format:check
    - Every action of a page step or a card shares one busy lifecycle (`lib/busy.ts`). A form that
      saves is an `<RpcForm onSave=...>` (`lib/rpc-form.tsx`) around all of the form, its footer
      and Cancel included; a button that does something on its own, such as Remove or Delete, is
-     an `<ActionButton action=...>`, a `ConfirmAction` or a `ConfirmButton`. Each runs as an
+     an `<ActionButton action=...>` or a `ConfirmButton`. Each runs as an
      action of the nearest `<BusyScope>` (a card, or a step of a page), and an RpcForm without one
      is a scope of its own. From the click until the whole action is done, loading again what it
      changed and leaving the page included, every control of the scope is disabled, so one action

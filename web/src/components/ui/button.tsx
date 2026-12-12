@@ -6,18 +6,20 @@ import { useBusy } from "@/lib/busy";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow] duration-150 ease-standard outline-none select-none focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md text-sm font-semibold whitespace-nowrap transition-[color,background-color,border-color,box-shadow] duration-150 ease-standard select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default:
           "bg-primary text-primary-foreground shadow-card hover:bg-primary-hover active:bg-primary-hover",
+        danger:
+          "border border-destructive/25 bg-card text-destructive-text hover:border-destructive/50 hover:bg-destructive-soft",
         destructive:
           "bg-destructive text-destructive-foreground shadow-card hover:bg-destructive/90 focus-visible:ring-destructive/30",
         outline:
-          "border border-border-strong bg-card text-foreground shadow-card hover:border-input/70 hover:bg-muted",
+          "border border-border-strong bg-card text-foreground shadow-card hover:border-input hover:bg-muted",
         secondary:
-          "border border-border-strong bg-card text-foreground shadow-card hover:border-input/70 hover:bg-muted",
+          "border border-border-strong bg-card text-foreground shadow-card hover:border-input hover:bg-muted",
         ghost: "text-foreground hover:bg-hover",
         link: "h-auto px-0 text-primary-text underline decoration-primary-text/40 underline-offset-4 hover:decoration-primary-text",
       },

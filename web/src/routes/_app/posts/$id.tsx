@@ -1,3 +1,5 @@
+import { ConfirmButton } from "@/components/confirm-button";
+import { PersonAvatar } from "@/components/directory-images";
 import { Code } from "@connectrpc/connect";
 import { useMutation, useSuspenseQuery } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
@@ -10,7 +12,6 @@ import { KeyValue, KeyValueRow } from "@/components/people/key-value";
 import { PostFields } from "@/components/people/post-fields";
 import { postValues } from "@/components/people/post-values";
 import { queryKey, refreshPeople } from "@/components/people/queries";
-import { ActionButton } from "@/components/action-button";
 import { Button } from "@/components/ui/button";
 import type { ActionContext } from "@/lib/busy";
 import { BusyScope } from "@/lib/busy-scope";
@@ -18,7 +19,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { PostService, type GetPostResponse } from "@/gen/gamma/web/v1/people_pb";
 import { failuresShownInPlaceButStale } from "@/lib/failures";
 import { FieldError } from "@/lib/forms";
-import { groupAvatarUrl, userAvatarUrl } from "@/lib/images";
+import { groupAvatarUrl } from "@/lib/images";
 import { errorMessage, fieldErrors, hasCode } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 import { useSession } from "@/lib/session";
@@ -86,9 +87,6 @@ function PostDetailsCard({ post, onEdit }: { post: GetPostResponse; onEdit: () =
   const remove = useMutation(PostService.method.deletePost);
 
   async function deletePost({ leadTo }: ActionContext) {
-    if (!window.confirm("Are you sure you want to delete this post?")) {
-      return;
-    }
     await remove.mutateAsync({ id: post.id });
     // The posts page loads the posts again, without this one, before it shows.
     queryClient.removeQueries({ queryKey: queryKey(PostService.method.listPosts) });
@@ -119,9 +117,14 @@ function PostDetailsCard({ post, onEdit }: { post: GetPostResponse; onEdit: () =
           <Button variant="secondary" onClick={onEdit}>
             Edit post
           </Button>
-          <ActionButton variant="destructive" action={deletePost}>
+          <ConfirmButton
+            title={<>Delete post {post.enName}?</>}
+            description="This removes the post from Gamma. A post assigned to a group member cannot be deleted."
+            confirm="Delete post"
+            action={deletePost}
+          >
             Delete
-          </ActionButton>
+          </ConfirmButton>
         </CardFooter>
       </Card>
     </BusyScope>
@@ -214,13 +217,13 @@ function Holders({ post }: { post: GetPostResponse }) {
                 key={`${holder.groupId}-${holder.userId}`}
                 className="grid grid-cols-[2.5rem_auto] grid-rows-2 items-center gap-x-3"
               >
-                <img
-                  src={userAvatarUrl(holder.userId, holder.avatarVersion)}
-                  alt=""
-                  width={40}
-                  height={40}
-                  loading="lazy"
-                  className="row-span-2 size-10 rounded-full bg-muted object-cover"
+                <PersonAvatar
+                  id={holder.userId}
+                  version={holder.avatarVersion}
+                  name={holder.nick}
+                  size={40}
+                  lazy
+                  className="row-span-2"
                 />
                 <Link
                   to="/users/$id"

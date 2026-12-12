@@ -2,12 +2,11 @@ import { useSuspenseQuery } from "@connectrpc/connect-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useId, useState } from "react";
-import { PrivateEmail } from "@/components/private-email";
+import { PrivateEmail, PasswordInput } from "@/components/private-fields";
 import { Button } from "@/components/ui/button";
 import { Page } from "@/components/page";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AccountDeletionService, type GetAccountDeletionResponse } from "@/gen/gamma/web/v1/me_pb";
 import { fieldFailuresShownInPlace } from "@/lib/failures";
@@ -183,12 +182,7 @@ function DeleteAccountForm({
             {hasPassword ? (
               <Field label="Confirm password" error={errors.password}>
                 {(control) => (
-                  <Input
-                    {...control}
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                  />
+                  <PasswordInput {...control} name="password" autoComplete="current-password" />
                 )}
               </Field>
             ) : null}

@@ -1,3 +1,4 @@
+import { confirmAction } from "../../helpers/credentials-dialog";
 import {
   expect,
   testWithDefaultGamma as test,
@@ -39,11 +40,13 @@ test("given a created user when admin deletes the user then it is removed from u
     page.getByRole("button", { name: "Create user" }).click(),
   ]);
 
-  page.once("dialog", async (dialog) => dialog.accept());
-
   await Promise.all([
     page.waitForURL("**/users", { timeout: 15000 }),
-    page.getByRole("button", { name: "Delete user" }).click(),
+    confirmAction(
+      page,
+      page.getByRole("button", { name: "Delete user" }),
+      "Delete user",
+    ),
   ]);
 
   await expect(page.getByText(cid)).toHaveCount(0);

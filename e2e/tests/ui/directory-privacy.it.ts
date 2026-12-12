@@ -1,5 +1,6 @@
+import { uploadAvatar } from "../../helpers/avatar";
 import { articleByHeading, personWithText } from "../../helpers/a11y";
-import { login } from "../../helpers/auth";
+import { login, logout } from "../../helpers/auth";
 import { adminCredentials } from "../../helpers/gamma";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 
@@ -7,6 +8,12 @@ test("the directory and search reuse the versioned profile avatar", async ({
   page,
   gamma,
 }) => {
+  await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
+  await uploadAvatar(page);
+  const own = await page
+    .getByRole("img", { name: "Me avatar" })
+    .getAttribute("src");
+  await logout(page);
   await login(page, gamma.url, "dschrute", "password1337", "Assistant Manager");
   await page.goto(`${gamma.url}/users`);
   const person = personWithText(page, "jhalpert");
@@ -16,6 +23,7 @@ test("the directory and search reuse the versioned profile avatar", async ({
     /^\/images\/user\/avatar\/[a-f0-9-]+\?v=[a-f0-9]{16}$/,
   );
   const url = (await avatar.getAttribute("src")) ?? "";
+  expect(url).toBe(own);
   const response = await page.request.get(gamma.url + url);
   expect(response.headers()["cache-control"]).toContain("immutable");
   expect(response.headers()["etag"]).toBe(`"${url.split("?v=")[1]}"`);
@@ -77,4 +85,26 @@ test("admin addresses are private and cancelling recovery does not reset anythin
   await expect(field).toHaveCSS("-webkit-text-security", "none");
   await page.getByLabel("Nick", { exact: true }).focus();
   await expect(field).toHaveCSS("-webkit-text-security", "disc");
+});
+
+test("sign-in details are hidden again after focus leaves or the reveal times out", async ({
+  page,
+  gamma,
+}) => {
+  await page.clock.install();
+  await page.goto(gamma.url + "/login");
+  const password = page.getByLabel("Password", { exact: true });
+  await password.fill("not-a-credential");
+  await expect(password).toHaveAttribute("type", "password");
+  const reveal = page.getByRole("button", {
+    name: "Show password",
+    exact: true,
+  });
+  await reveal.click();
+  await expect(password).toHaveAttribute("type", "text");
+  await page.getByLabel("Cid or email", { exact: true }).focus();
+  await expect(password).toHaveAttribute("type", "password");
+  await reveal.click();
+  await page.clock.fastForward(15_000);
+  await expect(password).toHaveAttribute("type", "password");
 });

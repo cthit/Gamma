@@ -65,16 +65,18 @@ export function SettingsSection({
     <article
       aria-labelledby={titleId}
       className={cn(
-        "grid gap-3 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] md:gap-8 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]",
+        "grid gap-3 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:gap-7 xl:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]",
         className,
       )}
     >
-      <div className="flex flex-col gap-1 md:pt-4">
+      <div className="flex flex-col gap-1 md:pt-2">
         <h2 id={titleId} className="text-heading">
           {title}
         </h2>
         {description ? (
-          <div className="flex flex-col gap-2 text-meta text-muted-foreground">{description}</div>
+          <div className="flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
+            {description}
+          </div>
         ) : null}
         {aside}
       </div>

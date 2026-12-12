@@ -58,16 +58,19 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
 
     this.yearbook.groups(superGroup.id()).stream()
         .sorted(SuperGroupTypes.NEWEST_LAST.reversed())
-        .forEach(group ->
-            response.addGroups(
-                YearbookGroup.newBuilder()
-                    .setId(group.id().toString())
-                    .setPrettyName(group.prettyName())
-                    .setYearsOrName(group.yearsOrName())
-                    .setAvatarVersion(group.avatarVersion())
-                    .setBannerVersion(group.bannerVersion())
-                    .addAllMembers(
-                        group.groupMembers().stream().map(GroupsSupport::member).toList())));
+        .forEach(group -> {
+          var entry =
+              YearbookGroup.newBuilder()
+                  .setId(group.id().toString())
+                  .setPrettyName(group.prettyName())
+                  .setYearsOrName(group.yearsOrName())
+                  .setAvatarVersion(group.avatarVersion())
+                  .setBannerVersion(group.bannerVersion())
+                  .addAllMembers(group.groupMembers().stream().map(GroupsSupport::member).toList());
+          if (group.yearStart() != null) entry.setYearStart(group.yearStart());
+          if (group.yearEnd() != null) entry.setYearEnd(group.yearEnd());
+          response.addGroups(entry);
+        });
 
     if (GroupsSupport.isAdmin()) {
       response.setAdmin(

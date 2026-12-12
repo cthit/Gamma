@@ -31,8 +31,8 @@ function useReveal(label = "email") {
     toggle: (
       <Button
         variant="ghost"
-        size="icon-xs"
-        className="text-muted-foreground print:hidden"
+        size="icon-sm"
+        className="text-muted-foreground hover:text-primary-text print:hidden"
         aria-label={shown ? `Hide ${label}` : `Show ${label}`}
         onClick={(event) => {
           event.currentTarget.focus({ preventScroll: true });
@@ -81,15 +81,44 @@ function AddressValue({ email, mailto, prefix }: Address) {
   );
 }
 
-export function EmailInput({ className, ...props }: ComponentProps<typeof Input>) {
-  const { shown, privacy, toggle } = useReveal(
-    props.autoComplete === "username" ? "CID or email" : "email",
+export function EmailInput(props: ComponentProps<typeof Input>) {
+  return (
+    <PrivateInput {...props} label={props.autoComplete === "username" ? "CID or email" : "email"} />
   );
+}
+
+export function PasswordInput(props: Omit<ComponentProps<typeof Input>, "type">) {
+  const label = props.name?.startsWith("confirm")
+    ? "password confirmation"
+    : props.name === "currentPassword"
+      ? "current password"
+      : props.name === "newPassword"
+        ? "new password"
+        : "password";
+  return (
+    <PrivateInput
+      {...props}
+      label={label}
+      type="password"
+      autoCapitalize="none"
+      spellCheck={false}
+    />
+  );
+}
+
+function PrivateInput({
+  className,
+  label,
+  type,
+  ...props
+}: ComponentProps<typeof Input> & { label: string }) {
+  const { shown, privacy, toggle } = useReveal(label);
   return (
     <span {...privacy} className="relative block min-w-0 grow print:hidden">
       <Input
         {...props}
-        data-private-email={shown ? undefined : ""}
+        type={type === "password" && shown ? "text" : type}
+        data-private-email={type === "password" || shown ? undefined : ""}
         className={cn("pr-11", className)}
       />
       <span className="absolute inset-y-0 right-0 flex items-center sm:right-1">{toggle}</span>

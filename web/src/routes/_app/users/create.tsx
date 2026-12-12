@@ -4,7 +4,7 @@ import { useState } from "react";
 import { UnauthorizedPage } from "@/components/error-pages";
 import { refreshPeople } from "@/components/people/queries";
 import { AcceptanceYearField, LanguageField } from "@/components/people/user-fields";
-import { EmailInput } from "@/components/private-email";
+import { EmailInput, PasswordInput } from "@/components/private-fields";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { FormFields } from "@/components/form-actions";
@@ -90,12 +90,7 @@ function CreateUser() {
                 </Field>
                 <Field label="Password" error={errors.password}>
                   {(control) => (
-                    <Input
-                      {...control}
-                      name="password"
-                      type="password"
-                      autoComplete="new-password"
-                    />
+                    <PasswordInput {...control} name="password" autoComplete="new-password" />
                   )}
                 </Field>
               </FormFields>

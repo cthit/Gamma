@@ -1,26 +1,9 @@
+import { uploadAvatar } from "../../helpers/avatar";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { addPasskey } from "../../helpers/passkeys";
 import { rpc, rpcJson } from "../../helpers/rpc";
 import type { Page } from "@playwright/test";
-
-/** Changes something after signing in, so that the session has used its credentials. */
-async function uploadAvatar(page: Page): Promise<void> {
-  await page.getByLabel("Choose a new avatar", { exact: true }).setInputFiles({
-    name: "avatar.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9l8AAAAASUVORK5CYII=",
-      "base64",
-    ),
-  });
-  await page
-    .getByRole("button", { name: "Upload avatar", exact: true })
-    .click();
-  await expect(
-    page.getByText("You have uploaded a new avatar", { exact: true }),
-  ).toBeVisible();
-}
 
 async function addDeletionRacePasskey(
   page: Page,

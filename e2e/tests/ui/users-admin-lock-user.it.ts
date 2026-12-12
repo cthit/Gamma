@@ -1,3 +1,4 @@
+import { confirmAction } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { articleByHeading, personWithText } from "../../helpers/a11y";
@@ -32,10 +33,11 @@ test("given an admin when locking a user then the user is signed out and cannot 
       userDetails.getByRole("button", { name: "Unlock user", exact: true }),
     ).toHaveCount(0);
 
-    page.once("dialog", (dialog) => dialog.accept());
-    await userDetails
-      .getByRole("button", { name: "Lock user", exact: true })
-      .click();
+    await confirmAction(
+      page,
+      userDetails.getByRole("button", { name: "Lock user", exact: true }),
+      "Lock user",
+    );
 
     await expect(page.getByText("User locked")).toBeVisible({
       timeout: 10000,
@@ -128,10 +130,11 @@ test("given a signed in user when an admin locks and unlocks them before their n
     await personWithText(page, "pbeesly").getByRole("link").first().click();
 
     const userDetails = articleByHeading(page, "User details");
-    page.once("dialog", (dialog) => dialog.accept());
-    await userDetails
-      .getByRole("button", { name: "Lock user", exact: true })
-      .click();
+    await confirmAction(
+      page,
+      userDetails.getByRole("button", { name: "Lock user", exact: true }),
+      "Lock user",
+    );
     await expect(page.getByText("User locked")).toBeVisible({
       timeout: 10000,
     });

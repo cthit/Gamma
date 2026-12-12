@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { EmailInput } from "@/components/private-email";
+import { EmailInput } from "@/components/private-fields";
 import { FlagMessages, FooterLinks, StepHeading, THROTTLED } from "@/components/signin/parts";
 import { SignInCard } from "@/components/sign-in-card";
 import { useSearchFlags } from "@/components/signin/search";

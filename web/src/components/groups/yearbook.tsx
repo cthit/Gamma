@@ -1,6 +1,7 @@
+import { GroupCover, PersonAvatar } from "@/components/directory-images";
 import { Link } from "@tanstack/react-router";
 import type { GroupMember } from "@/gen/gamma/web/v1/groups_pb";
-import { groupAvatarUrl, groupBannerUrl, userAvatarUrl } from "@/lib/images";
+import { groupAvatarUrl } from "@/lib/images";
 import { cn } from "@/lib/utils";
 
 /** Groups of the past (alumni) are shown faded. */
@@ -21,15 +22,12 @@ export function GroupBanner({
   className?: string;
 }) {
   return (
-    <img
-      src={groupBannerUrl(groupId, bannerVersion)}
-      alt=""
-      width={1600}
-      height={400}
-      loading={lazy ? "lazy" : undefined}
-      decoding="async"
+    <GroupCover
+      id={groupId}
+      version={bannerVersion}
+      lazy={lazy ?? false}
       className={cn(
-        "aspect-[5/2] w-full rounded-lg border bg-muted object-cover sm:aspect-[4/1]",
+        "aspect-[5/2] w-full rounded-lg border sm:aspect-[4/1]",
         old && fadedImage,
         className,
       )}
@@ -84,32 +82,31 @@ export function MemberGrid({
       {members.map((member) => (
         <li
           key={`${member.userId}-${member.postId}`}
-          className="flex min-w-0 items-center gap-3 rounded-md p-2 transition-colors duration-150 hover:bg-hover"
+          className="group relative flex min-w-0 items-center gap-3 rounded-md p-2 transition-colors duration-150 hover:bg-hover"
         >
-          <img
-            src={userAvatarUrl(member.userId, member.avatarVersion)}
-            alt=""
-            width={48}
-            height={48}
-            loading="lazy"
-            className="size-12 shrink-0 rounded-full bg-muted object-cover"
+          <PersonAvatar
+            id={member.userId}
+            version={member.avatarVersion}
+            name={[member.firstName, member.lastName].join(" ")}
+            size={48}
+            lazy
           />
           <div className="grid min-w-0">
             <Link
               to="/users/$id"
               params={{ id: member.userId }}
-              className="max-w-full justify-self-start truncate font-semibold hover:text-primary-text hover:underline"
+              className="max-w-full justify-self-start font-semibold wrap-anywhere group-hover:text-primary-text after:absolute after:inset-0 after:content-['']"
             >
               {member.nick}
             </Link>
-            <span className="truncate text-meta text-muted-foreground">
+            <span className="text-meta wrap-anywhere text-muted-foreground">
               {member.firstName} {member.lastName}
             </span>
             <span className="text-meta break-words">
               <Link
                 to="/posts/$id"
                 params={{ id: member.postId }}
-                className="font-medium text-primary-text hover:underline"
+                className="relative inline-flex min-h-6 items-center font-medium text-primary-text hover:underline"
               >
                 {member.postName}
               </Link>

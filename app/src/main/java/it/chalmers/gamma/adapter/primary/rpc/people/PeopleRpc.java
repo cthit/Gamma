@@ -151,6 +151,8 @@ public class PeopleRpc implements PeopleServiceRpc {
                     PersonMate.newBuilder()
                         .setUserId(mate.user().id().toString())
                         .setNick(mate.user().nick())
+                        .setFirstName(mate.user().firstName())
+                        .setLastName(mate.user().lastName())
                         .setAvatarVersion(mate.user().avatarVersion())
                         .setGroupId(mate.group().id().toString())
                         .setGroupName(mate.group().prettyName())

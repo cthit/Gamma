@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { refreshPeople } from "@/components/people/queries";
 import { AcceptanceYearField, LanguageField } from "@/components/people/user-fields";
-import { EmailInput } from "@/components/private-email";
+import { EmailInput } from "@/components/private-fields";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";

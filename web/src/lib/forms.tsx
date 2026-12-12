@@ -80,12 +80,14 @@ export function LogoutForm({ children }: { children: React.ReactNode }) {
  */
 export function Field({
   label,
+  aside,
   error,
   hint,
   className,
   children,
 }: {
   label: React.ReactNode;
+  aside?: React.ReactNode;
   error?: string | undefined;
   hint?: React.ReactNode;
   className?: string | undefined;
@@ -100,8 +102,15 @@ export function Field({
   const hintId = `${id}-hint`;
   const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(" ");
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
-      <Label htmlFor={id}>{label}</Label>
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      {aside ? (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <Label htmlFor={id}>{label}</Label>
+          {aside}
+        </div>
+      ) : (
+        <Label htmlFor={id}>{label}</Label>
+      )}
       {children({
         id,
         "aria-invalid": error ? true : undefined,

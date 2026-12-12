@@ -1,6 +1,6 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { EmailInput } from "@/components/private-email";
+import { EmailInput } from "@/components/private-fields";
 import { FormError, StepHeading } from "@/components/signin/parts";
 import { SignInCard } from "@/components/sign-in-card";
 import { Button } from "@/components/ui/button";

@@ -5,10 +5,11 @@ import {
   type ErrorComponentProps,
   Link,
   useNavigate,
+  useLocation,
 } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { ConfirmAction } from "@/components/groups/confirm";
+import { ConfirmButton } from "@/components/confirm-button";
 import { NotFoundOr } from "@/components/groups/not-found";
 import {
   groupsOverviewQuery,
@@ -27,7 +28,11 @@ import { Copyable } from "@/components/people/copyable";
 import { KeyValue, KeyValueRow } from "@/components/people/key-value";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { SuperGroupsService, type GetSuperGroupResponse } from "@/gen/gamma/web/v1/groups_pb";
+import {
+  SuperGroupsService,
+  type YearbookGroup,
+  type GetSuperGroupResponse,
+} from "@/gen/gamma/web/v1/groups_pb";
 import { fieldErrors } from "@/lib/rpc";
 import type { ActionContext } from "@/lib/busy";
 import { BusyScope } from "@/lib/busy-scope";
@@ -47,6 +52,7 @@ export const Route = createFileRoute("/_app/super-groups/$id")({
 function SuperGroupPage() {
   const { id } = Route.useParams();
   const { data } = useSuspenseQuery(superGroupQuery(id));
+  const filters = useLocation({ select: (location) => location.state.groupFilters });
   const { groups, admin } = data;
   const superGroup = present(data.superGroup);
   const old = isAlumni(superGroup.type);
@@ -54,7 +60,7 @@ function SuperGroupPage() {
   return (
     <Page
       width="narrow"
-      back={{ to: "/groups", label: "Groups" }}
+      back={{ to: "/groups", label: "Groups", search: { ...filters } }}
       title={superGroup.prettyName}
       titleId="sg-name"
       description={
@@ -86,7 +92,7 @@ function SuperGroupPage() {
                     href={`#g-${group.id}`}
                     className="inline-flex h-10 items-center rounded-md px-3 text-sm font-medium text-muted-foreground tabular-nums transition-colors duration-150 hover:bg-card hover:text-foreground sm:h-8"
                   >
-                    {group.yearsOrName}
+                    {period(group)}
                   </a>
                 </li>
               ))}
@@ -117,9 +123,10 @@ function SuperGroupPage() {
                     params={{ id: group.id }}
                     className="hover:text-primary-text hover:underline"
                   >
-                    {group.yearsOrName}
+                    {period(group)}
                   </Link>
                 </h3>
+                <MemberCount group={group} />
                 {admin ? (
                   <Button asChild variant="secondary" size="sm">
                     <Link to="/groups/$id" params={{ id: group.id }}>
@@ -137,6 +144,22 @@ function SuperGroupPage() {
         <p className="text-muted-foreground">{superGroup.prettyName} has no groups yet.</p>
       )}
     </Page>
+  );
+}
+
+function period(group: YearbookGroup) {
+  if (group.yearStart === undefined) return group.yearsOrName;
+  return group.yearEnd === undefined
+    ? String(group.yearStart)
+    : [group.yearStart, group.yearEnd].join("–");
+}
+
+function MemberCount({ group }: { group: YearbookGroup }) {
+  const count = new Set(group.members.map((member) => member.userId)).size;
+  return (
+    <span className="text-meta text-muted-foreground tabular-nums">
+      {count} {count === 1 ? "member" : "members"}
+    </span>
   );
 }
 
@@ -203,14 +226,14 @@ function SuperGroupDetails({ data, onEdit }: { data: GetSuperGroupResponse; onEd
             Edit
           </Button>
           {groups.length === 0 ? (
-            <ConfirmAction
+            <ConfirmButton
               title="Delete the super group?"
               description="Are you sure you want to delete this super group?"
-              action="Delete"
-              onConfirm={deleteSuperGroup}
+              confirm="Delete"
+              action={deleteSuperGroup}
             >
-              <Button variant="destructive">Delete</Button>
-            </ConfirmAction>
+              Delete
+            </ConfirmButton>
           ) : null}
         </CardFooter>
       </Card>

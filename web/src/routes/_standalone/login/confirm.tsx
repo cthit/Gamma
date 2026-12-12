@@ -1,3 +1,4 @@
+import { PasswordInput } from "@/components/private-fields";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import {
@@ -92,13 +93,7 @@ function ConfirmWithPassword({
         <input type="hidden" name="username" value={cid} autoComplete="username" />
         <Field label="Password" error={wrongPassword ? "The password wasn't right." : undefined}>
           {(control) => (
-            <Input
-              {...control}
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
+            <PasswordInput {...control} name="password" autoComplete="current-password" required />
           )}
         </Field>
         <Button type="submit" variant="secondary" className="w-full">

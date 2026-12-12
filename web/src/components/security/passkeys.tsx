@@ -1,5 +1,5 @@
 import { ActionButton } from "@/components/action-button";
-import { ConfirmButton } from "@/components/security/confirm-button";
+import { ConfirmButton } from "@/components/confirm-button";
 import type { PasskeyAdder } from "@/components/security/use-add-passkey";
 import { Input } from "@/components/ui/input";
 import { Field, FieldError } from "@/lib/forms";

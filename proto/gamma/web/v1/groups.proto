@@ -302,6 +302,8 @@ message YearbookGroup {
   string avatar_version = 4;
   string banner_version = 5;
   repeated GroupMember members = 6;
+  optional int32 year_start = 7;
+  optional int32 year_end = 8;
 }
 
 // The fields of the create and edit forms.

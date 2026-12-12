@@ -296,8 +296,26 @@ const restricted = {
       message:
         "Put the button inside its RpcForm, which disables it while the form saves, instead of pointing to the form.",
     },
+    {
+      selector:
+        "CallExpression[callee.name='confirm'], CallExpression[callee.object.name='window'][callee.property.name='confirm']",
+      message: "Use ConfirmButton with the affected name and consequences in the dialog.",
+    },
   ],
   owned: {
+    privateFields: [
+      {
+        selector:
+          "JSXOpeningElement[name.name=/^(Input|input)$/] > JSXAttribute[name.name='type'][value.value=/^(email|password)$/]",
+        message:
+          "Use EmailInput or PasswordInput from private-fields so the value is only revealed temporarily.",
+      },
+      {
+        selector:
+          ":matches(JSXElement, JSXFragment) > JSXExpressionContainer > :matches(MemberExpression[property.name=/^(email|emailAddress|newEmail|oldEmail)$/], Identifier[name=/^(email|emailAddress|newEmail|oldEmail)$/])",
+        message: "Use PrivateEmail to display an address on screen.",
+      },
+    ],
     /** lib/failures.ts tells failures. */
     failures: [
       {
@@ -438,6 +456,10 @@ export default tseslint.config(
     // variants next to them; both keep state on reload during development.
     files: ["src/routes/**/*.tsx", "src/components/ui/**/*.tsx"],
     rules: { "react-refresh/only-export-components": "off" },
+  },
+  {
+    files: ["src/components/private-fields.tsx"],
+    rules: { "no-restricted-syntax": restrictedBut("privateFields") },
   },
   { files: ["src/lib/failures.ts"], rules: { "no-restricted-syntax": restrictedBut("failures") } },
   { files: ["src/lib/query.ts"], rules: { "no-restricted-syntax": restrictedBut("query") } },

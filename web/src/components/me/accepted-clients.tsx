@@ -6,7 +6,7 @@ import { DataTable, DataTableColumns } from "@/components/data-table";
 import { DetailsDialog } from "@/components/details-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { Page } from "@/components/page";
-import { PrivateEmail } from "@/components/private-email";
+import { PrivateEmail } from "@/components/private-fields";
 import { Section } from "@/components/section";
 import { ActionButton } from "@/components/action-button";
 import { TableBody, TableCell, TableRow } from "@/components/ui/table";

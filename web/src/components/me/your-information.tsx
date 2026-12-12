@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActionButton } from "@/components/action-button";
-import { EmailInput, PrivateEmail } from "@/components/private-email";
+import { EmailInput, PrivateEmail, PasswordInput } from "@/components/private-fields";
 import { Button } from "@/components/ui/button";
 import { BusyScope } from "@/lib/busy-scope";
 import { useSecretMutation } from "@/lib/secret-mutation";
@@ -65,7 +65,9 @@ function Information({ me, onEdit }: { me: GetMeResponse; onEdit: (mode: Mode) =
     <BusyScope>
       <SettingsSection
         title="Your information"
-        description={<p>Your name, nick, email and language, and how you sign in.</p>}
+        description={
+          <p>Your directory profile shows your name, nick and CID. Your email stays off it.</p>
+        }
       >
         <CardContent>
           {me.recoveryEmailUnverified ? (
@@ -77,7 +79,7 @@ function Information({ me, onEdit }: { me: GetMeResponse; onEdit: (mode: Mode) =
               </p>
             </div>
           ) : null}
-          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          <dl className="grid gap-x-4 gap-y-3 min-[22rem]:grid-cols-2 sm:gap-x-6 sm:gap-y-4">
             <Fact name="First name">{me.firstName}</Fact>
             <Fact name="Last name">{me.lastName}</Fact>
             <Fact name="Nick">{me.nick}</Fact>
@@ -85,11 +87,11 @@ function Information({ me, onEdit }: { me: GetMeResponse; onEdit: (mode: Mode) =
               <PrivateEmail email={me.email} />
             </Fact>
             <Fact name="Acceptance year">{me.acceptanceYear}</Fact>
-            <Fact name="Cid">
+            <Fact name="CID">
               <span className="mono">{me.cid}</span>
             </Fact>
             <Fact name="Preferred language">{languages[me.language] ?? ""}</Fact>
-            <Fact name="Have you attended GDPR training?">{me.gdprTrained ? "Yes" : "No"}</Fact>
+            <Fact name="GDPR training">{me.gdprTrained ? "Yes" : "No"}</Fact>
             {me.admin ? <Fact name="Is admin?">Yes</Fact> : null}
           </dl>
         </CardContent>
@@ -137,9 +139,9 @@ function Information({ me, onEdit }: { me: GetMeResponse; onEdit: (mode: Mode) =
 
 function Fact({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <div className="grid content-start gap-1">
+    <div className="grid min-w-0 content-start gap-1">
       <dt className="text-meta font-medium text-muted-foreground">{name}</dt>
-      <dd className="break-words">{children}</dd>
+      <dd className="min-w-0 wrap-anywhere">{children}</dd>
     </div>
   );
 }
@@ -289,27 +291,15 @@ function PasswordForm({ onClose }: { onClose: () => void }) {
     >
       <Field label="Current password" error={errors.currentPassword}>
         {(control) => (
-          <Input
-            {...control}
-            name="currentPassword"
-            type="password"
-            autoComplete="current-password"
-          />
+          <PasswordInput {...control} name="currentPassword" autoComplete="current-password" />
         )}
       </Field>
       <Field label="New password" error={errors.newPassword}>
-        {(control) => (
-          <Input {...control} name="newPassword" type="password" autoComplete="new-password" />
-        )}
+        {(control) => <PasswordInput {...control} name="newPassword" autoComplete="new-password" />}
       </Field>
       <Field label="Confirm new password" error={errors.confirmNewPassword}>
         {(control) => (
-          <Input
-            {...control}
-            name="confirmNewPassword"
-            type="password"
-            autoComplete="new-password"
-          />
+          <PasswordInput {...control} name="confirmNewPassword" autoComplete="new-password" />
         )}
       </Field>
     </FormCard>
@@ -350,12 +340,7 @@ function EmailForm({ onClose }: { onClose: () => void }) {
       {hasPassword ? (
         <Field label="Current password" error={errors.currentPassword}>
           {(control) => (
-            <Input
-              {...control}
-              name="currentPassword"
-              type="password"
-              autoComplete="current-password"
-            />
+            <PasswordInput {...control} name="currentPassword" autoComplete="current-password" />
           )}
         </Field>
       ) : (

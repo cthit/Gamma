@@ -1,7 +1,7 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
-import { EmailInput, PrivateEmail } from "@/components/private-email";
+import { EmailInput, PrivateEmail, PasswordInput } from "@/components/private-fields";
 import { RegistrationLinkBad } from "@/components/signin/messages";
 import { changeEmailHref } from "@/components/signin/registration-links";
 import { CheckboxChoice, FormError, StepHeading } from "@/components/signin/parts";
@@ -261,17 +261,12 @@ export function DetailsStep({
         >
           <Field label="Password" error={errors.password}>
             {(control) => (
-              <Input {...control} name="password" type="password" autoComplete="new-password" />
+              <PasswordInput {...control} name="password" autoComplete="new-password" />
             )}
           </Field>
           <Field label="Confirm password" error={errors.confirmPassword}>
             {(control) => (
-              <Input
-                {...control}
-                name="confirmPassword"
-                type="password"
-                autoComplete="new-password"
-              />
+              <PasswordInput {...control} name="confirmPassword" autoComplete="new-password" />
             )}
           </Field>
           <CheckboxChoice

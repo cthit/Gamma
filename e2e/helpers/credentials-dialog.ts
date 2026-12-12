@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 const actions = {
   "Reset sign-in": "Generate recovery link",
@@ -7,9 +7,21 @@ const actions = {
 };
 
 export async function confirmReset(page: Page, action: keyof typeof actions) {
-  await page.getByRole("button", { name: action, exact: true }).click();
+  await confirmAction(
+    page,
+    page.getByRole("button", { name: action, exact: true }),
+    actions[action],
+  );
+}
+
+export async function confirmAction(
+  page: Page,
+  trigger: Locator,
+  action: string,
+) {
+  await trigger.click();
   await page
     .getByRole("alertdialog")
-    .getByRole("button", { name: actions[action], exact: true })
+    .getByRole("button", { name: action, exact: true })
     .click();
 }

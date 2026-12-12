@@ -2,7 +2,7 @@ import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, linkOptions } from "@tanstack/react-router";
 import { useState } from "react";
-import { Users } from "lucide-react";
+import { Pencil, Users } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { SettingsSection } from "@/components/section";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { GroupsService } from "@/gen/gamma/web/v1/groups_pb";
 import type { GetMeResponse, MyMembership } from "@/gen/gamma/web/v1/me_pb";
 import { fieldFailuresShownInPlace } from "@/lib/failures";
 import { FieldError } from "@/lib/forms";
-import { groupBannerUrl } from "@/lib/images";
+import { GroupCover } from "@/components/directory-images";
 import { useSavedChanges } from "@/lib/query";
 import { fieldErrors } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
@@ -28,12 +28,14 @@ export function Memberships({ me }: { me: GetMeResponse }) {
       titleId="me-groups"
       description={
         <p>
-          The groups you are and have been in, newest first. You can give each post your own name.
+          {me.memberships.length
+            ? "Your memberships, newest first. Select a post nickname to edit it."
+            : "Current and past memberships."}
         </p>
       }
     >
       {me.memberships.length === 0 ? (
-        <EmptyState icon={Users} titleAs="p">
+        <EmptyState icon={Users} titleAs="p" className="py-5">
           <p>You&apos;re not in a group yet.</p>
         </EmptyState>
       ) : (
@@ -59,14 +61,12 @@ function Membership({ membership }: { membership: MyMembership }) {
   return (
     <li className="flex items-center gap-4 px-5 py-3 sm:px-6">
       <Link {...group} tabIndex={-1} aria-hidden className="flex-none">
-        <img
-          src={groupBannerUrl(membership.groupId, membership.bannerVersion)}
-          alt=""
-          loading="lazy"
-          width={72}
-          height={48}
+        <GroupCover
+          id={membership.groupId}
+          version={membership.bannerVersion}
+          lazy
           className={cn(
-            "aspect-[3/2] w-18 rounded-md border bg-muted object-cover",
+            "aspect-[3/2] w-18 rounded-md border",
             membership.alumni && "grayscale-[0.85] sepia-[0.3] contrast-[0.95]",
           )}
         />
@@ -152,6 +152,10 @@ function OwnPostName({ membership }: { membership: MyMembership }) {
         {membership.postName}
       </Link>
       <span className="relative -ml-2 flex max-w-72 min-w-0 flex-[1_1_12rem]">
+        <Pencil
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-muted-foreground group-focus-within:hidden"
+        />
         <input
           name="ownPostName"
           value={draft?.name ?? savedName}
@@ -167,7 +171,7 @@ function OwnPostName({ membership }: { membership: MyMembership }) {
           maxLength={50}
           autoComplete="off"
           spellCheck={false}
-          className="h-10 w-full min-w-0 rounded-md sm:h-8 border border-transparent bg-transparent px-2 text-sm text-muted-foreground transition-colors placeholder:text-muted-foreground hover:border-border hover:bg-card focus:border-ring focus:bg-card focus:pr-16 focus:text-foreground focus:ring-[3px] focus:ring-ring/30 focus:outline-none aria-invalid:border-destructive"
+          className="h-10 w-full min-w-0 rounded-md sm:h-8 border border-transparent bg-transparent pl-2 pr-8 text-sm text-muted-foreground transition-colors placeholder:text-muted-foreground hover:border-border hover:bg-card focus:border-ring focus:bg-card focus:pr-16 focus:text-foreground focus:ring-[3px] focus:ring-ring/30 focus:outline-none aria-invalid:border-destructive"
         />
         <Button
           type="submit"

@@ -12,8 +12,7 @@ import { NotFound } from "@/components/clients/not-found";
 import { useKeepOnPage, useOneTimeCredentials } from "@/components/clients/one-time-credentials";
 import { forgetApiKeyList } from "@/components/clients/queries";
 import { Page } from "@/components/page";
-import { ActionButton } from "@/components/action-button";
-import { ConfirmButton } from "@/components/security/confirm-button";
+import { ConfirmButton } from "@/components/confirm-button";
 import { ApiKeysService, type ApiKeyCredentials } from "@/gen/gamma/web/v1/clients_pb";
 import { hasCode } from "@/lib/rpc";
 import { useMe } from "@/lib/session";
@@ -69,7 +68,6 @@ function ApiKeyPage({ id }: { id: string }) {
   }
 
   async function deleteKey({ leadTo }: ActionContext) {
-    if (!window.confirm("Are you sure you want to delete this api key?")) return;
     await remove.mutateAsync({ id });
     forgetApiKeyList(queryClient);
     await leadTo(() => navigate({ to: "/api-keys" }));
@@ -110,9 +108,14 @@ function ApiKeyPage({ id }: { id: string }) {
               </ConfirmButton>
               {/* Deleting api keys is for admins only. */}
               {admin ? (
-                <ActionButton variant="destructive" action={deleteKey}>
+                <ConfirmButton
+                  title={<>Delete API key {apiKey.prettyName}?</>}
+                  description="Requests using this key will stop working. This cannot be undone."
+                  confirm="Delete API key"
+                  action={deleteKey}
+                >
                   Delete
-                </ActionButton>
+                </ConfirmButton>
               ) : null}
             </>
           }

@@ -3,6 +3,7 @@ package it.chalmers.gamma.adapter.primary.rpc.session;
 import it.chalmers.gamma.adapter.primary.rpc.RpcContext;
 import it.chalmers.gamma.app.datadeletion.DataDeletionFacade;
 import it.chalmers.gamma.app.image.ImageFacade;
+import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.user.UserPasswords;
 import it.chalmers.gamma.rpc.v1.DataDeletionActionRequired;
 import it.chalmers.gamma.rpc.v1.GetSessionRequest;
@@ -39,6 +40,8 @@ public class SessionRpc implements SessionServiceRpc {
   public GetSessionResponse getSession(GetSessionRequest request) {
     GetSessionResponse.Builder session =
         GetSessionResponse.newBuilder()
+            .setDefaultUserAvatarVersion(ImageUri.userAvatarVersion(null))
+            .setDefaultGroupBannerVersion(ImageUri.defaultGroupBanner().version())
             .setImageUploadLimitBytes(this.maxImageSize.toBytes())
             .setImageUploadLimitText(this.maxImageSize.toMegabytes() + "MB");
 

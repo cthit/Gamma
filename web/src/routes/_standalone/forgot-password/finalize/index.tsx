@@ -1,3 +1,4 @@
+import { PasswordInput } from "@/components/private-fields";
 import { rawSearch, useSearchParam } from "@/components/signin/search";
 import { loadSecretStep, useSecretStep } from "@/components/security/data";
 import { createFileRoute } from "@tanstack/react-router";
@@ -6,7 +7,6 @@ import { PasswordResetLinkBad } from "@/components/signin/messages";
 import { CheckboxChoice, Divider, FormError, StepHeading } from "@/components/signin/parts";
 import { SignInCard } from "@/components/sign-in-card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { PasswordResetService } from "@/gen/gamma/web/v1/signin_pb";
 import { Field, NativeForm } from "@/lib/forms";
 import { everyFailureShownInPlace } from "@/lib/failures";
@@ -92,18 +92,11 @@ function FinalizeForgotPassword() {
           you use an authenticator app, it is still required.
         </p>
         <Field label="Password">
-          {(control) => (
-            <Input {...control} name="password" type="password" autoComplete="new-password" />
-          )}
+          {(control) => <PasswordInput {...control} name="password" autoComplete="new-password" />}
         </Field>
         <Field label="Confirm password">
           {(control) => (
-            <Input
-              {...control}
-              name="confirmPassword"
-              type="password"
-              autoComplete="new-password"
-            />
+            <PasswordInput {...control} name="confirmPassword" autoComplete="new-password" />
           )}
         </Field>
         {passkey ? (

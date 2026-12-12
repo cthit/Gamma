@@ -80,3 +80,30 @@ test("the loader of a secret route returns nothing, which the router would keep"
   );
   assert.deepEqual(refused("createFileRoute('/x')({ loader: async () => { return a; } });"), []);
 });
+
+test("addresses and credentials stay behind the shared reveal controls", () => {
+  for (const code of ['<input type="email" />', '<Input type="password" />']) {
+    assert.match(refused(code).join(), /EmailInput or PasswordInput/);
+  }
+  for (const code of [
+    "<span>{user.email}</span>",
+    "<>{email}</>",
+    "<div>{owner.emailAddress}</div>",
+  ]) {
+    assert.match(refused(code).join(), /PrivateEmail/);
+  }
+  for (const code of [
+    '<EmailInput type="email" />',
+    "<PasswordInput />",
+    "<PrivateEmail email={account.email} />",
+    "<Field error={errors.email} />",
+  ]) {
+    assert.deepEqual(refused(code), []);
+  }
+});
+
+test("destructive confirmations use an in-app dialog", () => {
+  assert.match(refused('window.confirm("Delete?")').join(), /ConfirmButton/);
+  assert.match(refused('confirm("Delete?")').join(), /ConfirmButton/);
+  assert.deepEqual(refused('<ConfirmButton title="Delete?" />'), []);
+});

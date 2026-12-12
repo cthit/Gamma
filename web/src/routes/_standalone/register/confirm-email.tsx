@@ -1,7 +1,7 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { PrivateEmail } from "@/components/private-email";
+import { PrivateEmail } from "@/components/private-fields";
 import { RegistrationLinkBad, RegistrationStopped } from "@/components/signin/messages";
 import { CodeField, FlagMessages, FormError, StepHeading } from "@/components/signin/parts";
 import { CancelRegistration } from "@/components/signin/registration";

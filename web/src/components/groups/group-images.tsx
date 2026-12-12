@@ -2,7 +2,7 @@ import { Code } from "@connectrpc/connect";
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery, type QueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { ConfirmAction } from "@/components/groups/confirm";
+import { ConfirmButton } from "@/components/confirm-button";
 import { groupQuery, invalidateGroups } from "@/components/groups/queries";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -282,13 +282,14 @@ function RemoveImageButton({
   }
 
   return (
-    <ConfirmAction
+    <ConfirmButton
       title={texts.removeQuestion}
       description={`The group gets the default ${kind} instead.`}
-      action="Remove"
-      onConfirm={remove}
+      confirm="Remove"
+      action={remove}
+      triggerVariant="secondary"
     >
-      <Button variant="secondary">{texts.remove}</Button>
-    </ConfirmAction>
+      {texts.remove}
+    </ConfirmButton>
   );
 }

@@ -35,7 +35,11 @@ export function Page({
 }) {
   return (
     <div
-      className={cn("flex w-full flex-col gap-6", width === "narrow" && "max-w-narrow", className)}
+      className={cn(
+        "flex w-full min-w-0 flex-col gap-5 sm:gap-6",
+        width === "narrow" && "max-w-narrow",
+        className,
+      )}
     >
       <PageHeader
         title={title}
@@ -55,6 +59,7 @@ export interface BackLink {
   /** A path of the app, such as "/groups". */
   to: string;
   label: string;
+  search?: Record<string, string> | undefined;
 }
 
 /**
@@ -83,23 +88,30 @@ export function PageHeader({
       {back ? (
         <Link
           to={back.to}
+          search={back.search ?? {}}
           className="-ml-1 inline-flex min-h-6 w-fit items-center gap-1 rounded-sm px-1 text-meta font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft aria-hidden className="size-3.5" />
           {back.label}
         </Link>
       ) : null}
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 items-center gap-4">
           {leading}
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 id={titleId} className="text-title break-words">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <h2 id={titleId} className="text-title wrap-anywhere">
               {title}
             </h2>
-            {description ? <div className="text-muted-foreground">{description}</div> : null}
+            {description ? (
+              <div className="max-w-prose text-sm leading-6 text-muted-foreground">
+                {description}
+              </div>
+            ) : null}
           </div>
         </div>
-        {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+        {actions ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>
+        ) : null}
       </div>
     </header>
   );

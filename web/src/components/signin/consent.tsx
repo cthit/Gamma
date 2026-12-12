@@ -1,5 +1,5 @@
 import { Check, ExternalLink } from "lucide-react";
-import { PrivateEmail } from "@/components/private-email";
+import { PrivateEmail } from "@/components/private-fields";
 import { StepHeading } from "@/components/signin/parts";
 import { Callout, SignInCard } from "@/components/sign-in-card";
 import { Button } from "@/components/ui/button";

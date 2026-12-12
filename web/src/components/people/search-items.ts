@@ -1,5 +1,7 @@
+import { directoryLinks, accountLinks, adminLinks } from "@/components/navigation";
+import type { LucideIcon } from "lucide-react";
 import type { SearchGroup } from "@/gen/gamma/web/v1/search_pb";
-import { userAvatarUrl, groupAvatarUrl, groupBannerUrl } from "@/lib/images";
+import { groupAvatarUrl } from "@/lib/images";
 import { fold, type SearchIndex } from "@/lib/search-index";
 
 export type ItemType = "people" | "groups" | "posts" | "pages" | "admin";
@@ -13,10 +15,11 @@ export const SECTIONS: { type: ItemType; label: string }[] = [
 ];
 
 export type Thumb =
-  | { kind: "avatar"; src: string }
+  | { kind: "avatar"; id: string; version: string; name: string }
   | { kind: "patch"; src: string; old: boolean }
-  | { kind: "banner"; src: string; old: boolean }
-  | { kind: "icon"; text: string };
+  | { kind: "banner"; id: string; version: string; old: boolean }
+  | { kind: "icon"; text: string }
+  | { kind: "page"; icon: LucideIcon };
 
 export interface SearchItem {
   /** Unique, and kept in the recent searches. */
@@ -33,33 +36,12 @@ export interface SearchItem {
 }
 
 const PAGES: [string, string, string[]][] = [
-  ["Home", "/", ["start", "me", "my page", "profile"]],
-  ["Groups", "/groups", ["committees", "super groups", "board", "societies"]],
-  ["People", "/users", ["users", "directory", "members"]],
-  ["Your accepted clients", "/me/accepted-clients", ["apps", "oauth", "signed in"]],
-  ["Your clients", "/my-clients", ["apps", "developer", "oauth"]],
   ["Make a client", "/my-clients/create", ["new client", "oauth", "developer"]],
-  [
-    "Sign in and security",
-    "/me/security",
-    ["password", "passkey", "two factor", "2fa", "authenticator", "recovery key"],
-  ],
   ["User agreement", "/user-agreement", ["terms", "gdpr"]],
   ["Delete your account", "/delete-your-account", ["remove", "gdpr"]],
 ];
 
 const ADMIN: [string, string, string[]][] = [
-  ["Posts", "/posts", ["roles", "titles"]],
-  ["Types", "/types", ["super group types"]],
-  ["Official clients", "/clients", ["oauth", "apps"]],
-  ["User clients", "/user-clients", ["oauth", "apps"]],
-  ["Api keys", "/api-keys", ["token", "api"]],
-  ["Activation codes", "/activation-codes", ["register", "signup"]],
-  ["Admins", "/admins", ["administrators"]],
-  ["Gdpr trained", "/gdpr", ["gdpr"]],
-  ["Data deletion", "/data-deletion", ["gdpr", "delete", "requests"]],
-  ["Allow lists", "/allow-list", ["cid", "register"]],
-  ["Throttling", "/throttling", ["rate limit", "blocked"]],
   ["Create user", "/users/create", ["new user", "account"]],
   ["New super group", "/super-groups/create", ["create super group", "committee"]],
   ["New group", "/groups/create", ["create group", "new year"]],
@@ -117,7 +99,7 @@ export function buildItems(index: SearchIndex): SearchItem[] {
       title: name,
       sub: [person.nick, person.cid, ...(now.get(person.id) ?? [])].join(" · "),
       keys: [name, person.firstName, person.lastName, person.nick, person.cid],
-      thumb: { kind: "avatar", src: userAvatarUrl(person.id, person.avatarVersion) },
+      thumb: { kind: "avatar", id: person.id, version: person.avatarVersion, name },
     });
   }
   for (const superGroup of index.superGroups) {
@@ -162,7 +144,8 @@ export function buildItems(index: SearchIndex): SearchItem[] {
         ],
         thumb: {
           kind: "banner",
-          src: groupBannerUrl(group.id, group.bannerVersion),
+          id: group.id,
+          version: group.bannerVersion,
           old,
         },
         group: true,
@@ -180,6 +163,9 @@ export function buildItems(index: SearchIndex): SearchItem[] {
       thumb: { kind: "icon", text: "+" },
     });
   }
+  for (const { label, to, aliases, icon } of [...directoryLinks, ...accountLinks]) {
+    items.push(page("pages", label, to, aliases, icon));
+  }
   for (const [title, path, keys] of PAGES) {
     items.push(page("pages", title, path, keys));
   }
@@ -191,6 +177,9 @@ export function buildItems(index: SearchIndex): SearchItem[] {
     });
   }
   if (index.admin) {
+    for (const { label, to, aliases, icon } of adminLinks) {
+      items.push(page("admin", label, to, aliases, icon));
+    }
     for (const [title, path, keys] of ADMIN) {
       items.push(page("admin", title, path, keys));
     }
@@ -209,7 +198,13 @@ export function buildItems(index: SearchIndex): SearchItem[] {
   return items;
 }
 
-function page(type: "pages" | "admin", title: string, path: string, keys: string[]): SearchItem {
+function page(
+  type: "pages" | "admin",
+  title: string,
+  path: string,
+  keys: string[],
+  icon?: LucideIcon,
+): SearchItem {
   return {
     key: `${type === "admin" ? "admin" : "page"}:${path}`,
     type,
@@ -217,7 +212,7 @@ function page(type: "pages" | "admin", title: string, path: string, keys: string
     title,
     sub: "",
     keys: [title, ...keys],
-    thumb: { kind: "icon", text: type === "admin" ? ">" : "/" },
+    thumb: icon ? { kind: "page", icon } : { kind: "icon", text: type === "admin" ? ">" : "/" },
   };
 }
 

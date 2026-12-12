@@ -1,13 +1,13 @@
+import { PersonAvatar, GroupCover } from "@/components/directory-images";
 import { Code } from "@connectrpc/connect";
 import { useSuspenseQuery } from "@connectrpc/connect-query";
 import { ensureQuery } from "@/lib/query";
-import { createFileRoute, Link, linkOptions, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Link, linkOptions, Outlet, useLocation } from "@tanstack/react-router";
 import { MessagePage } from "@/components/error-pages";
 import { Page } from "@/components/page";
 import { Section } from "@/components/section";
 import { SignInMethodsCard } from "@/components/people/sign-in-methods-card";
 import { PeopleService, type GetPersonResponse } from "@/gen/gamma/web/v1/people_pb";
-import { groupBannerUrl, userAvatarUrl } from "@/lib/images";
 import { hasCode } from "@/lib/rpc";
 import { loadSession, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -53,21 +53,21 @@ function groupLink(superGroupId: string, groupId: string) {
 function Person() {
   const { id } = Route.useParams();
   const person = useSuspenseQuery(PeopleService.method.getPerson, { id }).data;
+  const filters = useLocation({ select: (location) => location.state.peopleFilters });
   const admin = useSession().user?.admin ?? false;
 
   return (
     <Page
       width="narrow"
-      back={{ to: "/users", label: "People" }}
+      back={{ to: "/users", label: "People", search: { ...filters } }}
       title={person.nick}
       titleId="person-nick"
       leading={
-        <img
-          src={userAvatarUrl(person.id, person.avatarVersion)}
-          alt=""
-          width={80}
-          height={80}
-          className="size-16 shrink-0 rounded-full border bg-muted object-cover sm:size-20"
+        <PersonAvatar
+          id={person.id}
+          version={person.avatarVersion}
+          name={[person.firstName, person.lastName].join(" ")}
+          size={80}
         />
       }
       description={
@@ -79,10 +79,16 @@ function Person() {
         </>
       }
     >
-      {/* The account's details for admins, or the form that edits them. */}
-      <Outlet />
-      {/* Keyed, so that one user's recovery link is never shown on another's page. */}
-      {admin ? <SignInMethodsCard key={person.id} userId={person.id} /> : null}
+      {admin ? (
+        <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2 has-[form]:grid-cols-1 xl:has-[form]:grid-cols-1">
+          {/* The account's details for admins, or the form that edits them. */}
+          <Outlet />
+          {/* Keyed, so that one user's recovery link is never shown on another's page. */}
+          <SignInMethodsCard key={person.id} userId={person.id} />
+        </div>
+      ) : (
+        <Outlet />
+      )}
 
       <Section title="Groups" titleId="person-groups" level={3}>
         <Memberships person={person} />
@@ -97,23 +103,21 @@ function Memberships({ person }: { person: GetPersonResponse }) {
     return <p className="text-muted-foreground">{person.nick} hasn't been in a group yet.</p>;
   }
   return (
-    <ol aria-label={`${person.nick}'s groups`} className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+    <ol aria-label={`${person.nick}'s groups`} className="grid gap-3 sm:grid-cols-2">
       {person.memberships.map((membership) => {
         const group = groupLink(membership.superGroupId, membership.groupId);
         return (
           <li
             key={`${membership.groupId}-${membership.postId}`}
-            className="flex min-w-0 items-center gap-4"
+            className="flex min-w-0 items-center gap-3 rounded-lg border bg-card p-3 shadow-card sm:gap-4"
           >
             <Link {...group} tabIndex={-1} aria-hidden className="shrink-0">
-              <img
-                src={groupBannerUrl(membership.groupId, membership.groupBannerVersion)}
-                alt=""
-                width={96}
-                height={64}
-                loading="lazy"
+              <GroupCover
+                id={membership.groupId}
+                version={membership.groupBannerVersion}
+                lazy
                 className={cn(
-                  "aspect-[3/2] w-24 rounded-md border bg-muted object-cover",
+                  "aspect-[3/2] w-24 rounded-md border",
                   membership.alumni && "grayscale-85 sepia-30 contrast-95",
                 )}
               />
@@ -153,28 +157,35 @@ function Mates({ person }: { person: GetPersonResponse }) {
   }
   return (
     <Section title="In groups with" titleId="mates-title" level={3}>
-      <ul className="grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {person.mates.map((mate) => (
-          <li key={mate.userId} className="flex items-center gap-3">
-            <img
-              src={userAvatarUrl(mate.userId, mate.avatarVersion)}
-              alt=""
-              width={40}
-              height={40}
-              loading="lazy"
-              className="size-10 shrink-0 rounded-full bg-muted object-cover"
+          <li
+            key={mate.userId}
+            className="group relative flex min-w-0 items-center gap-3 rounded-lg border bg-card px-3 py-2.5 shadow-card transition-colors hover:border-primary/40"
+          >
+            <PersonAvatar
+              id={mate.userId}
+              version={mate.avatarVersion}
+              name={[mate.firstName, mate.lastName].join(" ").trim() || mate.nick}
+              size={40}
+              lazy
             />
             <span className="grid min-w-0">
               <Link
                 to="/users/$id"
                 params={{ id: mate.userId }}
-                className="inline-flex min-h-6 items-center justify-self-start font-semibold hover:text-primary-text hover:underline"
+                className="inline-flex min-h-6 items-center justify-self-start font-semibold wrap-anywhere group-hover:text-primary-text after:absolute after:inset-0 after:rounded-lg after:content-['']"
               >
                 {mate.nick}
               </Link>
+              {mate.firstName || mate.lastName ? (
+                <span className="text-meta wrap-anywhere text-muted-foreground">
+                  {mate.firstName} {mate.lastName}
+                </span>
+              ) : null}
               <Link
                 {...groupLink(mate.superGroupId, mate.groupId)}
-                className="inline-flex min-h-6 items-center justify-self-start text-meta text-muted-foreground hover:text-foreground hover:underline"
+                className="relative inline-flex min-h-6 items-center justify-self-start text-meta font-medium wrap-anywhere text-primary-text hover:underline"
               >
                 {mate.groupName}
               </Link>

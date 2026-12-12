@@ -93,3 +93,21 @@ test("the next person to sign in doesn't see what was looked up in a session tha
   await login(page, gamma.url, "pbeesly", "password1337", "Pam-Pam");
   await expectNoRecent(page);
 });
+
+test("a student can clear recent choices and closing search forgets unfinished text", async ({
+  page,
+  gamma,
+}) => {
+  await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
+  await lookUpDwight(page);
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("button", { name: "Clear recent searches" }).click();
+  await expect(page.getByRole("group", { name: "Recent" })).toBeHidden();
+  expect(await storedRecent(page)).toBeNull();
+  const query = page.getByRole("combobox", { name: "Search everywhere" });
+  await query.fill("Pam");
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(query).toBeHidden();
+  await expectNoRecent(page);
+  await expect(query).toHaveValue("");
+});

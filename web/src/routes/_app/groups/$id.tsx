@@ -7,7 +7,7 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 import { useState } from "react";
-import { ConfirmAction } from "@/components/groups/confirm";
+import { ConfirmButton } from "@/components/confirm-button";
 import { GroupFormFields } from "@/components/groups/group-form";
 import {
   rowKey,
@@ -350,14 +350,14 @@ function GroupDetails({
           ) : null}
         </CardContent>
         <CardFooter>
-          <ConfirmAction
+          <ConfirmButton
             title="Delete the group?"
             description="Are you sure you want to delete this group?"
-            action="Delete"
-            onConfirm={deleteGroup}
+            confirm="Delete"
+            action={deleteGroup}
           >
-            <Button variant="destructive">Delete</Button>
-          </ConfirmAction>
+            Delete
+          </ConfirmButton>
           <Button variant="secondary" onClick={onEdit}>
             Edit
           </Button>

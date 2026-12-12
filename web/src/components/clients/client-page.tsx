@@ -3,8 +3,8 @@ import { createConnectQueryKey, useMutation, useSuspenseQuery } from "@connectrp
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Page } from "@/components/page";
-import { PrivateEmail } from "@/components/private-email";
-import { ConfirmButton } from "@/components/security/confirm-button";
+import { PrivateEmail } from "@/components/private-fields";
+import { ConfirmButton } from "@/components/confirm-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -14,7 +14,6 @@ import {
   type ClientDetails,
 } from "@/gen/gamma/web/v1/clients_pb";
 import { SearchPersonSchema, SearchService, type SearchPerson } from "@/gen/gamma/web/v1/search_pb";
-import { ActionButton } from "@/components/action-button";
 import type { ActionContext } from "@/lib/busy";
 import { BusyScope } from "@/lib/busy-scope";
 import { useSecretMutation } from "@/lib/secret-mutation";
@@ -128,7 +127,6 @@ function ClientDetailsCard({
   }
 
   async function deleteClient({ leadTo }: ActionContext) {
-    if (!window.confirm("Are you sure you want to delete this client?")) return;
     await remove.mutateAsync({ id: client.id });
     forgetClientLists(queryClient);
     await leadTo(() => navigate({ to: client.ownedByMe ? "/my-clients" : "/clients" }));
@@ -196,9 +194,14 @@ function ClientDetailsCard({
         >
           Reset client secret
         </ConfirmButton>
-        <ActionButton variant="destructive" action={deleteClient}>
+        <ConfirmButton
+          title={<>Delete client {client.prettyName}?</>}
+          description="Applications using this client will no longer be able to sign in through Gamma. This cannot be undone."
+          confirm="Delete client"
+          action={deleteClient}
+        >
           Delete
-        </ActionButton>
+        </ConfirmButton>
       </CardFooter>
     </Card>
   );

@@ -1,3 +1,4 @@
+import { confirmAction } from "../../helpers/credentials-dialog";
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
@@ -122,10 +123,14 @@ test("the last admin who can sign in can't delete their own account", async ({
     .getByRole("link")
     .first()
     .click();
-  page.once("dialog", (dialog) => dialog.accept());
-  await articleByHeading(page, "User details")
-    .getByRole("button", { name: "Delete user", exact: true })
-    .click();
+  await confirmAction(
+    page,
+    articleByHeading(page, "User details").getByRole("button", {
+      name: "Delete user",
+      exact: true,
+    }),
+    "Delete user",
+  );
   await expect(page.getByText(refused)).toBeVisible();
   expect(await isAdmin(env, adminCredentials(gamma).cid)).toBe(true);
   expect(await usableAdmins(env)).toBe(1);

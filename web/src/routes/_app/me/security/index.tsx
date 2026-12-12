@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShieldUser } from "lucide-react";
 import { Page } from "@/components/page";
 import { SettingsSection, SettingsSections } from "@/components/section";
-import { ConfirmButton } from "@/components/security/confirm-button";
+import { ConfirmButton } from "@/components/confirm-button";
 import { loadFresh, useChange } from "@/components/security/data";
 import { AddPasskeyButton, PasskeyLabelField } from "@/components/security/passkeys";
 import { useAddPasskey } from "@/components/security/use-add-passkey";

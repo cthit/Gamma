@@ -1,4 +1,4 @@
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/private-fields";
 import { Field } from "@/lib/forms";
 import { fieldErrors } from "@/lib/rpc";
 
@@ -31,10 +31,9 @@ export function NewPasswordFields({
       {(["newPassword", "confirmPassword"] as const).map((name) => (
         <Field key={name} label={labels[name]} error={errors[name]}>
           {(control) => (
-            <Input
+            <PasswordInput
               {...control}
               name={name}
-              type="password"
               autoComplete="new-password"
               minLength={12}
               required

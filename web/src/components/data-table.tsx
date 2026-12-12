@@ -78,7 +78,7 @@ export function DataTableEmpty({
 }) {
   return (
     <TableRow className="hover:bg-transparent">
-      <TableCell colSpan={colSpan} className="h-24 text-center text-muted-foreground">
+      <TableCell colSpan={colSpan} className="h-32 text-center text-sm text-muted-foreground">
         {children}
       </TableCell>
     </TableRow>
