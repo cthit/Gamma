@@ -3,7 +3,6 @@ package it.chalmers.gamma.app.client;
 import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.authority.Authority;
 import it.chalmers.gamma.app.client.domain.authority.AuthorityName;
@@ -18,9 +17,8 @@ import it.chalmers.gamma.app.supergroup.domain.SuperGroup;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.user.PublicProfile;
-import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.PublicProfiles;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -39,19 +37,19 @@ public class ClientAuthorityFacade {
 
   private final AccessGuard accessGuard;
   private final ClientAuthorityRepository clientAuthorityRepository;
-  private final UserRepository userRepository;
+  private final PublicProfiles profiles;
   private final SuperGroupRepository superGroupRepository;
   private final PostRepository postRepository;
 
   public ClientAuthorityFacade(
       AccessGuard accessGuard,
       ClientAuthorityRepository clientAuthorityRepository,
-      UserRepository userRepository,
+      PublicProfiles profiles,
       SuperGroupRepository superGroupRepository,
       PostRepository postRepository) {
     this.accessGuard = accessGuard;
     this.clientAuthorityRepository = clientAuthorityRepository;
-    this.userRepository = userRepository;
+    this.profiles = profiles;
     this.superGroupRepository = superGroupRepository;
     this.postRepository = postRepository;
   }
@@ -122,10 +120,9 @@ public class ClientAuthorityFacade {
                   .orElseThrow(PostNotFoundException::new)));
     }
 
-    List<GammaUser> users = new ArrayList<>();
+    List<PublicProfile> users = new ArrayList<>();
     for (UUID userId : distinct(members.userIds())) {
-      users.add(
-          this.userRepository.get(new UserId(userId)).orElseThrow(UserNotFoundException::new));
+      users.add(profiles.publicProfile(new UserId(userId)).orElseThrow(UserNotFoundException::new));
     }
 
     this.clientAuthorityRepository.save(authority.reassign(superGroups, superGroupPosts, users));
@@ -152,26 +149,24 @@ public class ClientAuthorityFacade {
   }
 
   public List<String> getClientAuthorities() {
-    Client client = accessGuard.requireClient();
+    ClientUid client = accessGuard.requireClient();
 
-    return this.clientAuthorityRepository.getAllByClient(client.clientUid()).stream()
+    return this.clientAuthorityRepository.getAllByClient(client).stream()
         .map(Authority::name)
         .map(AuthorityName::value)
         .toList();
   }
 
   public List<String> getUserAuthorities(UUID userId) {
-    Client client = accessGuard.requireClient();
+    ClientUid client = accessGuard.requireClient();
 
-    return this.clientAuthorityRepository
-        .getAllByUser(client.clientUid(), new UserId(userId))
-        .stream()
+    return this.clientAuthorityRepository.getAllByUser(client, new UserId(userId)).stream()
         .map(AuthorityName::value)
         .toList();
   }
 
   public Optional<ClientAuthorityDTO> getClientAuthority(String name) {
-    Client client = accessGuard.requireClient();
+    ClientUid client = accessGuard.requireClient();
     AuthorityName authorityName;
 
     try {
@@ -180,9 +175,7 @@ public class ClientAuthorityFacade {
       return Optional.empty();
     }
 
-    return this.clientAuthorityRepository
-        .get(client.clientUid(), authorityName)
-        .map(ClientAuthorityDTO::new);
+    return this.clientAuthorityRepository.get(client, authorityName).map(ClientAuthorityDTO::new);
   }
 
   public record ClientAuthorityDTO(
@@ -194,11 +187,11 @@ public class ClientAuthorityFacade {
 
     public ClientAuthorityDTO(Authority authority) {
       this(
-          authority.client().clientUid().value(),
+          authority.client().value(),
           authority.name().value(),
           authority.superGroups().stream().map(SuperGroupSummary::new).toList(),
           authority.superGroupPosts().stream().map(SuperGroupPostDTO::new).toList(),
-          authority.users().stream().map(PublicProfile::new).toList());
+          authority.users());
     }
   }
 
@@ -228,7 +221,7 @@ public class ClientAuthorityFacade {
                   new SuperGroupPostIds(
                       superGroupPost.superGroup().id().value(), superGroupPost.post().id().value()))
               .toList(),
-          authority.users().stream().map(user -> user.id().value()).toList());
+          authority.users().stream().map(PublicProfile::id).toList());
     }
 
     boolean sameAs(AuthorityMembers other) {

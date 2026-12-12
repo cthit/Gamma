@@ -1,7 +1,7 @@
 package it.chalmers.gamma.app.image;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
-import static it.chalmers.gamma.app.authentication.AccessGuard.isSignedInUserMemberOfGroup;
+import static it.chalmers.gamma.app.authentication.AccessGuard.isSignedInUser;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.group.domain.Group;
@@ -123,7 +123,7 @@ public class ImageFacade {
   }
 
   private void requireGroupImageAccess(Group group) {
-    accessGuard.requireEither(isAdmin(), isSignedInUserMemberOfGroup(group));
+    accessGuard.requireEither(isAdmin(), isSignedInUser(group::hasMember));
   }
 
   private GroupRepository.ImageChange writeGroupImage(

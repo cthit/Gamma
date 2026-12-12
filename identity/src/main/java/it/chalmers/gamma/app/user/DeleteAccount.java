@@ -3,7 +3,7 @@ package it.chalmers.gamma.app.user;
 import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.Actor;
-import it.chalmers.gamma.app.client.domain.ClientRepository;
+import it.chalmers.gamma.app.authentication.ClientOwnership;
 import it.chalmers.gamma.app.datadeletion.DataDeletionRecorder;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.domain.GammaUser;
@@ -16,7 +16,7 @@ public class DeleteAccount {
 
   private final AccessGuard accessGuard;
   private final UserRepository userRepository;
-  private final ClientRepository clientRepository;
+  private final ClientOwnership clients;
   private final RecentSignIn recentSignIn;
   private final UsableAdminGuard usableAdminGuard;
   private final DataDeletionRecorder dataDeletionRecorder;
@@ -24,13 +24,13 @@ public class DeleteAccount {
   public DeleteAccount(
       AccessGuard accessGuard,
       UserRepository userRepository,
-      ClientRepository clientRepository,
+      ClientOwnership clients,
       RecentSignIn recentSignIn,
       UsableAdminGuard usableAdminGuard,
       DataDeletionRecorder dataDeletionRecorder) {
     this.accessGuard = accessGuard;
     this.userRepository = userRepository;
-    this.clientRepository = clientRepository;
+    this.clients = clients;
     this.recentSignIn = recentSignIn;
     this.usableAdminGuard = usableAdminGuard;
     this.dataDeletionRecorder = dataDeletionRecorder;
@@ -55,7 +55,7 @@ public class DeleteAccount {
     if (hasPassword && !CurrentPassword.matches(userRepository, me.id(), password)) {
       throw new IllegalArgumentException();
     }
-    if (!clientRepository.getAllUserClients(me.id()).isEmpty() && !clientDataDeleted) {
+    if (clients.ownsAny(me.id()) && !clientDataDeleted) {
       throw new ClientDataAcknowledgementRequiredException();
     }
 

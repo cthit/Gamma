@@ -1,7 +1,8 @@
 package it.chalmers.gamma.app.authentication;
 
-import it.chalmers.gamma.app.apikey.domain.ApiKey;
-import it.chalmers.gamma.app.client.domain.Client;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
+import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.time.Instant;
@@ -41,9 +42,11 @@ public interface Actor {
   }
 
   interface Api extends Actor {
-    ApiKey get();
+    ApiKeyId keyId();
 
-    Optional<Client> getClient();
+    ApiKeyType keyType();
+
+    Optional<ClientUid> clientUid();
   }
 
   interface LocalRunner extends Actor {}

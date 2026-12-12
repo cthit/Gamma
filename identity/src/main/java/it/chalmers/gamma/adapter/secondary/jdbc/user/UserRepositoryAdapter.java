@@ -149,7 +149,7 @@ public class UserRepositoryAdapter implements UserRepository {
 
   @Override
   public List<GammaUser> getAll() {
-    return accounts.profiles("");
+    return accounts.allVisible();
   }
 
   @Override

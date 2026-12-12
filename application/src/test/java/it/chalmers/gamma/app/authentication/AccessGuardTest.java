@@ -4,9 +4,7 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import it.chalmers.gamma.app.apikey.domain.*;
-import it.chalmers.gamma.app.client.domain.Client;
-import it.chalmers.gamma.app.common.PrettyName;
-import it.chalmers.gamma.app.common.Text;
+import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.user.domain.*;
 import java.time.Instant;
 import java.util.Optional;
@@ -20,15 +18,8 @@ class AccessGuardTest {
       UUID userId, Instant startedAt, boolean isExpired, Actor.Setup.Reason setupReason)
       implements Actor.Setup {}
 
-  private record Api(ApiKey key) implements Actor.Api {
-    public ApiKey get() {
-      return key;
-    }
-
-    public Optional<Client> getClient() {
-      return Optional.empty();
-    }
-  }
+  private record Api(ApiKeyId keyId, ApiKeyType keyType, Optional<ClientUid> clientUid)
+      implements Actor.Api {}
 
   private final GammaUser me =
       new GammaUser(
@@ -82,17 +73,27 @@ class AccessGuardTest {
   }
 
   @Test
+  void clientKeysRequireAnAssociatedClientAndTheUsersGrant() {
+    var id = ApiKeyId.generate();
+    var client = ClientUid.generate();
+    var accepted =
+        userHasAcceptedClient(me.id(), (user, uid) -> user.equals(me.id()) && uid.equals(client));
+    actor = new Api(id, ApiKeyType.CLIENT, Optional.empty());
+    assertThrows(AccessDeniedException.class, guard::requireClient);
+    assertThrows(AccessDeniedException.class, () -> guard.require(accepted));
+    actor = new Api(id, ApiKeyType.CLIENT, Optional.of(ClientUid.generate()));
+    assertThrows(AccessDeniedException.class, () -> guard.require(accepted));
+    actor = new Api(id, ApiKeyType.CLIENT, Optional.of(client));
+    assertEquals(client, guard.requireClient());
+    guard.require(accepted);
+  }
+
+  @Test
   void apiKeysGrantOnlyTheirOwnScope() {
-    ApiKey key =
-        new ApiKey(
-            ApiKeyId.generate(),
-            new PrettyName("Read only"),
-            new Text(),
-            ApiKeyType.INFO,
-            new ApiKeyToken("{bcrypt}test"));
-    actor = new Api(key);
+    ApiKeyId key = ApiKeyId.generate();
+    actor = new Api(key, ApiKeyType.INFO, Optional.empty());
     assertSame(actor, guard.requireApi(ApiKeyType.INFO));
-    guard.requireAll(isSpecificApi(key.id()), isApi(ApiKeyType.INFO));
+    guard.requireAll(isSpecificApi(key), isApi(ApiKeyType.INFO));
     assertThrows(AccessDeniedException.class, guard::requireClient);
     assertThrows(
         AccessDeniedException.class,

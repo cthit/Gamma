@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import it.chalmers.gamma.adapter.secondary.jdbc.accountscaffold.JdbcAccountScaffold;
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.ApiKeyRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.settings.ApiKeySettingsRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.client.JdbcClientOwnership;
+import it.chalmers.gamma.adapter.secondary.jdbc.client.approvals.ClientApprovalsRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.client.approvals.JdbcApprovedClients;
+import it.chalmers.gamma.adapter.secondary.jdbc.datadeletion.JdbcDeletionClients;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcGroupQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcInfoQueries;
@@ -17,7 +21,10 @@ import it.chalmers.gamma.adapter.secondary.jdbc.user.*;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.admin.AdminRepositoryAdapter;
 import it.chalmers.gamma.app.apikey.domain.*;
 import it.chalmers.gamma.app.apikey.domain.settings.*;
+import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.common.*;
+import it.chalmers.gamma.app.consent.ApprovedClients;
+import it.chalmers.gamma.app.datadeletion.DeletionClients;
 import it.chalmers.gamma.app.group.domain.*;
 import it.chalmers.gamma.app.group.domain.GroupRepository.UnofficialPostNameChange;
 import it.chalmers.gamma.app.image.GroupImageQueries.Images;
@@ -815,6 +822,101 @@ class JdbcRepositoriesTest {
     users.revokeSessions(user);
     assertTrue(resets.getUserOfValidAdminRecoveryToken(token).isEmpty());
     assertEquals(1, resets.removeInvalidPasswordResetTokens());
+  }
+
+  private ClientUid client(String name, UserId owner) {
+    var id = ClientUid.generate();
+    db.update(
+        "INSERT INTO g_text(text_id,sv,en) VALUES(?,?,?)",
+        id.value(),
+        "Beskrivning",
+        "Description");
+    db.update(
+        """
+        INSERT INTO g_client(client_uid,client_id,client_secret,redirect_uri,pretty_name,created_at,description,official,created_by)
+        VALUES(?,?,?, ?,?,now(),?,?,?)
+        """,
+        id.value(),
+        id.value().toString(),
+        "{bcrypt}$unused",
+        "https://example.org/callback",
+        name,
+        id.value(),
+        owner == null,
+        owner == null ? null : owner.value());
+    return id;
+  }
+
+  @Test
+  void ownershipIsScopedToTheClientAndItsOwnKey() {
+    var clients = new JdbcClientOwnership(db);
+    var owned = client("Mine", user);
+    var official = client("Official", null);
+    var key = createKey(ApiKeyType.CLIENT);
+    db.update(
+        "INSERT INTO g_client_api_key(client_uid,api_key_id,created_at) VALUES(?,?,now())",
+        owned.value(),
+        key.value());
+    assertTrue(clients.ownsAny(user));
+    assertFalse(clients.ownsAny(hidden));
+    assertTrue(clients.owns(user, owned));
+    assertFalse(clients.owns(hidden, owned));
+    assertFalse(clients.owns(user, official));
+    assertTrue(clients.ownsKey(user, key));
+    assertFalse(clients.ownsKey(hidden, key));
+    assertFalse(clients.ownsKey(user, ApiKeyId.generate()));
+  }
+
+  @Test
+  void consentAndDeletionReadOnlyTheUsersGrantsAndUnresolvedContacts() {
+    var grants = new ClientApprovalsRepositoryAdapter(db);
+    var summaries = new JdbcApprovedClients(db);
+    var clients = new JdbcDeletionClients(db, context.getBean(ProfileVisibility.class));
+    var shared = client("Shared", hidden);
+    var official = client("Official", null);
+    var unrelated = client("Unrelated", null);
+    grants.addClientApproval(user, shared);
+    grants.addClientApproval(user, official);
+    grants.addClientApproval(hidden, unrelated);
+    grants.rememberWithdrawnContact(user, official);
+    grants.rememberWithdrawnContact(user, unrelated);
+    assertTrue(summaries.withdrawn(user).isEmpty());
+    assertEquals(
+        List.of("Official", "Shared"),
+        summaries.current(user).stream().map(ApprovedClients.Summary::name).sorted().toList());
+    var approved = new DeletionClients.Official(official, new PrettyName("Official"));
+    assertEquals(List.of(approved), clients.officialApprovals(user));
+    assertEquals(Optional.of(approved), clients.officialApproval(user, official));
+    assertTrue(clients.officialApproval(user, shared).isEmpty());
+    assertTrue(clients.officialApproval(user, unrelated).isEmpty());
+    assertEquals(List.of("Shared"), clients.ownedBy(hidden));
+    assertTrue(clients.ownedBy(user).isEmpty());
+    grants.rememberWithdrawnContact(user, shared);
+    grants.rememberWithdrawnContact(user, shared);
+    assertEquals(2, clients.sharedWith(user).size());
+    grants.deleteUserApproval(shared, user);
+    assertEquals(
+        List.of(new ApprovedClients.Summary(shared.value(), "Shared", "Description")),
+        summaries.withdrawn(user));
+    assertEquals(1, summaries.current(user).size());
+    var owner =
+        clients.sharedWith(user).stream()
+            .flatMap(c -> c.owner().stream())
+            .findFirst()
+            .orElseThrow();
+    assertEquals("Test 'bruno' Person", owner.name());
+    admin = false;
+    var contact =
+        clients.sharedWith(user).stream()
+            .flatMap(c -> c.owner().stream())
+            .findFirst()
+            .orElseThrow();
+    assertNull(contact.firstName());
+    assertEquals("bruno@example.org", contact.name());
+    grants.dismissWithdrawnContact(user, shared);
+    assertEquals(
+        List.of(new DeletionClients.Shared("Official", Optional.empty())),
+        clients.sharedWith(user));
   }
 
   private ApiKeyId createKey(ApiKeyType kind) {

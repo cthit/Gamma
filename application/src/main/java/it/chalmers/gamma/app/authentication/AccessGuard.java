@@ -2,15 +2,11 @@ package it.chalmers.gamma.app.authentication;
 
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
-import it.chalmers.gamma.app.client.domain.Client;
-import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.ClientUid;
-import it.chalmers.gamma.app.client.domain.ClientUserOwner;
-import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
-import it.chalmers.gamma.app.group.domain.Group;
+import it.chalmers.gamma.app.client.domain.approval.ClientGrants;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.time.Instant;
-import java.util.Optional;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,9 +17,9 @@ public class AccessGuard {
   private static final Logger LOGGER = LoggerFactory.getLogger(AccessGuard.class);
 
   private final CurrentActor actors;
-  private final ClientRepository clients;
+  private final ClientOwnership clients;
 
-  public AccessGuard(CurrentActor actors, ClientRepository clients) {
+  public AccessGuard(CurrentActor actors, ClientOwnership clients) {
     this.actors = actors;
     this.clients = clients;
   }
@@ -44,14 +40,14 @@ public class AccessGuard {
   }
 
   public Actor.Api requireApi(ApiKeyType type) {
-    if (actor() instanceof Actor.Api api && api.get().keyType() == type) {
+    if (actor() instanceof Actor.Api api && api.keyType() == type) {
       return api;
     }
     throw new AccessDeniedException();
   }
 
-  public Client requireClient() {
-    return requireApi(ApiKeyType.CLIENT).getClient().orElseThrow();
+  public ClientUid requireClient() {
+    return requireApi(ApiKeyType.CLIENT).clientUid().orElseThrow(AccessDeniedException::new);
   }
 
   public Actor.Setup requireSetup() {
@@ -70,7 +66,7 @@ public class AccessGuard {
   }
 
   public static AccessChecker isApi(ApiKeyType type) {
-    return (actor, clients) -> actor instanceof Actor.Api api && api.get().keyType() == type;
+    return (actor, clients) -> actor instanceof Actor.Api api && api.keyType() == type;
   }
 
   public static AccessChecker isClientApi() {
@@ -78,12 +74,11 @@ public class AccessGuard {
   }
 
   public static AccessChecker isSpecificApi(ApiKeyId id) {
-    return (actor, clients) -> actor instanceof Actor.Api api && api.get().id().equals(id);
+    return (actor, clients) -> actor instanceof Actor.Api api && api.keyId().equals(id);
   }
 
-  public static AccessChecker isSignedInUserMemberOfGroup(Group group) {
-    return (actor, clients) ->
-        actor instanceof Actor.SignedIn user && group.hasMember(user.userId());
+  public static AccessChecker isSignedInUser(Predicate<UserId> test) {
+    return (actor, clients) -> actor instanceof Actor.SignedIn user && test.test(user.userId());
   }
 
   public static AccessChecker isSignedIn() {
@@ -98,28 +93,20 @@ public class AccessGuard {
     return (actor, clients) -> actor == null;
   }
 
-  public static AccessChecker userHasAcceptedClient(
-      UserId id, ClientApprovalsRepository approvals) {
+  public static AccessChecker userHasAcceptedClient(UserId id, ClientGrants approvals) {
     return (actor, clients) ->
         actor instanceof Actor.Api api
-            && api.getClient()
-                .filter(client -> approvals.isApprovedByUser(id, client.clientUid()))
-                .isPresent();
+            && api.clientUid().filter(client -> approvals.isApprovedByUser(id, client)).isPresent();
   }
 
   public static AccessChecker ownerOfClient(ClientUid uid) {
-    return (actor, clients) -> actor instanceof Actor.SignedIn user && owns(user, clients.get(uid));
+    return (actor, clients) ->
+        actor instanceof Actor.SignedIn user && clients.owns(user.userId(), uid);
   }
 
   public static AccessChecker ownerOfClientApi(ApiKeyId id) {
     return (actor, clients) ->
-        actor instanceof Actor.SignedIn user && owns(user, clients.getByApiKey(id));
-  }
-
-  private static boolean owns(Actor.SignedIn user, Optional<Client> client) {
-    return client.isPresent()
-        && client.get().owner() instanceof ClientUserOwner(UserId owner)
-        && owner.equals(user.userId());
+        actor instanceof Actor.SignedIn user && clients.ownsKey(user.userId(), id);
   }
 
   public static AccessChecker isLocalRunner() {
@@ -150,7 +137,7 @@ public class AccessGuard {
 
   @FunctionalInterface
   public interface AccessChecker {
-    boolean validate(@Nullable Actor actor, ClientRepository clients);
+    boolean validate(@Nullable Actor actor, ClientOwnership clients);
   }
 
   public static class AccessDeniedException extends RuntimeException {

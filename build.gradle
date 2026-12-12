@@ -66,7 +66,7 @@ def checkModules = tasks.register("checkModules") {
 }
 project(":app").tasks.named("check") { dependsOn checkModules }
 
-def applicationClasses = files((["application"] + contexts.keySet()).collect {
+def applicationClasses = files((["core", "application"] + contexts.keySet()).collect {
     project(":$it").sourceSets.main.output.classesDirs
 })
 project(":application").tasks.named("test", Test) {

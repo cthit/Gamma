@@ -210,13 +210,6 @@ public class ClientRepositoryAdapter implements ClientRepository {
   }
 
   @Override
-  public List<Client> getAllByIds(List<ClientUid> ids) {
-    if (ids.isEmpty()) return List.of();
-    var values = ids.stream().map(ClientUid::value).toArray(UUID[]::new);
-    return db.query(SELECT + " WHERE c.client_uid=ANY (?)", this::read, (Object) values);
-  }
-
-  @Override
   public Optional<Email> getUserOwnerEmail(ClientUid id) {
     return one(
         db,

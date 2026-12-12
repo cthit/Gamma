@@ -4,7 +4,7 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
+import it.chalmers.gamma.app.client.domain.approval.ClientGrants;
 import it.chalmers.gamma.app.directory.GroupSummary;
 import it.chalmers.gamma.app.directory.MembershipQueries;
 import it.chalmers.gamma.app.directory.PostSummary;
@@ -21,13 +21,13 @@ public class UserProfiles {
   private final AccessGuard access;
   private final ProfileQueries profiles;
   private final MembershipQueries memberships;
-  private final ClientApprovalsRepository approvals;
+  private final ClientGrants approvals;
 
   public UserProfiles(
       AccessGuard access,
       ProfileQueries profiles,
       MembershipQueries memberships,
-      ClientApprovalsRepository approvals) {
+      ClientGrants approvals) {
     this.access = access;
     this.profiles = profiles;
     this.memberships = memberships;

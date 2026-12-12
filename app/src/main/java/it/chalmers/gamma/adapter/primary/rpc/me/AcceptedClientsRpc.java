@@ -1,5 +1,6 @@
 package it.chalmers.gamma.adapter.primary.rpc.me;
 
+import it.chalmers.gamma.app.consent.ApprovedClients;
 import it.chalmers.gamma.app.consent.ClientApprovals;
 import it.chalmers.gamma.app.datadeletion.DeletionOverview;
 import it.chalmers.gamma.rpc.v1.AcceptedClient;
@@ -38,7 +39,7 @@ public class AcceptedClientsRpc implements AcceptedClientsServiceRpc {
         .build();
   }
 
-  private static AcceptedClient toMessage(ClientApprovals.ApprovedClient client) {
+  private static AcceptedClient toMessage(ApprovedClients.Summary client) {
     return AcceptedClient.newBuilder()
         .setClientUid(client.clientUid().toString())
         .setName(client.name())

@@ -2,7 +2,7 @@ package it.chalmers.gamma.security;
 
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.client.domain.ClientUid;
-import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
+import it.chalmers.gamma.app.client.domain.approval.ClientGrants;
 import it.chalmers.gamma.app.user.ProfileVisibility;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.bootstrap.BootstrapAuthenticated;
@@ -26,11 +26,10 @@ public class UserAccessGuard implements ProfileVisibility {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(UserAccessGuard.class);
 
-  private final ClientApprovalsRepository approvals;
+  private final ClientGrants approvals;
   private final GammaAuthorizationRepository authorizations;
 
-  public UserAccessGuard(
-      ClientApprovalsRepository approvals, GammaAuthorizationRepository authorizations) {
+  public UserAccessGuard(ClientGrants approvals, GammaAuthorizationRepository authorizations) {
     this.approvals = approvals;
     this.authorizations = authorizations;
   }

@@ -24,7 +24,15 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public class AccountQueries implements VisibleProfiles {
+public class AccountQueries {
+  private static final String COLUMNS =
+      """
+      u.user_id,u.cid,u.nick,u.first_name,u.last_name,u.email,u.acceptance_year,u.language,
+      u.locked,u.version as user_version,a.avatar_uri as user_avatar,u.sessions_revoked_at,u.email_recovery,u.email_recovery_requires_verification
+      """;
+  private static final String FROM =
+      " g_user u LEFT JOIN g_user_avatar_uri a ON a.user_id=u.user_id ";
+
   private final JdbcTemplate db;
   private final ProfileVisibility visibility;
 
@@ -89,12 +97,8 @@ public class AccountQueries implements VisibleProfiles {
     return Optional.of(account.profile(visibility.accessToExtended(id)));
   }
 
-  public Optional<GammaUser> visible(ResultSet r) throws SQLException {
-    return visible(read(r, 0));
-  }
-
-  public List<GammaUser> profiles(String suffix, Object... params) {
-    return db.query(SELECT + suffix, AccountQueries::read, params).stream()
+  List<GammaUser> allVisible() {
+    return db.query(SELECT, AccountQueries::read).stream()
         .flatMap(account -> visible(account).stream())
         .toList();
   }

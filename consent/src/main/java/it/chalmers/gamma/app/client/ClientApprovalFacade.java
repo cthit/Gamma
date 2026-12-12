@@ -31,6 +31,6 @@ public class ClientApprovalFacade {
   }
 
   public List<PublicProfile> getAllByClientAccepting() {
-    return people.forClient(accessGuard.requireClient().clientUid());
+    return people.forClient(accessGuard.requireClient());
   }
 }

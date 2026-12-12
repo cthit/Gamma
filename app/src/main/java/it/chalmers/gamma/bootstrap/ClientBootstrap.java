@@ -15,8 +15,8 @@ import it.chalmers.gamma.app.post.domain.PostId;
 import it.chalmers.gamma.app.post.domain.PostRepository;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
+import it.chalmers.gamma.app.user.PublicProfiles;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
@@ -34,7 +34,7 @@ public class ClientBootstrap {
   private final ClientAuthorityRepository clientAuthorityRepository;
   private final SuperGroupRepository superGroupRepository;
   private final PostRepository postRepository;
-  private final UserRepository userRepository;
+  private final PublicProfiles profiles;
   private final PasswordEncoder passwordEncoder;
   private final BootstrapSettings bootstrapSettings;
 
@@ -44,7 +44,7 @@ public class ClientBootstrap {
       ClientAuthorityRepository clientAuthorityRepository,
       SuperGroupRepository superGroupRepository,
       PostRepository postRepository,
-      UserRepository userRepository,
+      PublicProfiles profiles,
       PasswordEncoder passwordEncoder,
       BootstrapSettings bootstrapSettings) {
     this.mockData = mockData;
@@ -52,7 +52,7 @@ public class ClientBootstrap {
     this.clientAuthorityRepository = clientAuthorityRepository;
     this.superGroupRepository = superGroupRepository;
     this.postRepository = postRepository;
-    this.userRepository = userRepository;
+    this.profiles = profiles;
     this.passwordEncoder = passwordEncoder;
     this.bootstrapSettings = bootstrapSettings;
   }
@@ -148,7 +148,7 @@ public class ClientBootstrap {
 
     this.clientAuthorityRepository.save(
         new Authority(
-            client,
+            client.clientUid(),
             name,
             orEmpty(mockAuthority.superGroupIds()).stream()
                 .map(id -> this.superGroupRepository.get(new SuperGroupId(id)).orElseThrow())
@@ -162,7 +162,7 @@ public class ClientBootstrap {
                         this.postRepository.get(new PostId(superGroupPost.postId())).orElseThrow()))
                 .toList(),
             orEmpty(mockAuthority.userIds()).stream()
-                .map(id -> this.userRepository.get(new UserId(id)).orElseThrow())
+                .map(id -> profiles.publicProfile(new UserId(id)).orElseThrow())
                 .toList()));
   }
 

@@ -4,7 +4,7 @@ import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.ClientUserOwner;
-import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
+import it.chalmers.gamma.app.client.domain.approval.ClientGrants;
 import it.chalmers.gamma.app.consent.ClientApprovals;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.ArrayList;
@@ -24,14 +24,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class GammaAuthorizationConsentService implements OAuth2AuthorizationConsentService {
 
   private final Logger LOGGER = LoggerFactory.getLogger(GammaAuthorizationConsentService.class);
-  private final ClientApprovalsRepository approvals;
+  private final ClientGrants approvals;
   private final ClientRepository clientRepository;
   private final ClientApprovals consent;
 
   public GammaAuthorizationConsentService(
-      ClientRepository clientRepository,
-      ClientApprovalsRepository approvals,
-      ClientApprovals consent) {
+      ClientRepository clientRepository, ClientGrants approvals, ClientApprovals consent) {
     this.clientRepository = clientRepository;
     this.approvals = approvals;
     this.consent = consent;

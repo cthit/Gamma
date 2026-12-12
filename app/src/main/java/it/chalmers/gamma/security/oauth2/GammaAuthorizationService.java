@@ -3,7 +3,7 @@ package it.chalmers.gamma.security.oauth2;
 import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.ClientUid;
-import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
+import it.chalmers.gamma.app.client.domain.approval.ClientGrants;
 import it.chalmers.gamma.app.client.domain.restriction.ClientRestriction;
 import it.chalmers.gamma.app.directory.MembershipQueries;
 import it.chalmers.gamma.app.user.domain.UserId;
@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class GammaAuthorizationService implements OAuth2AuthorizationService {
 
   private final GammaAuthorizationRepository gammaAuthorizationRepository;
-  private final ClientApprovalsRepository approvals;
+  private final ClientGrants approvals;
   private final ClientRepository clientRepository;
   private final MembershipQueries memberships;
   private final SignInAuthorizationManagers signIn;
@@ -38,7 +38,7 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
   public GammaAuthorizationService(
       GammaAuthorizationRepository gammaAuthorizationRepository,
       ClientRepository clientRepository,
-      ClientApprovalsRepository approvals,
+      ClientGrants approvals,
       MembershipQueries memberships,
       UserRepository userRepository,
       SignInAuthorizationManagers signIn) {

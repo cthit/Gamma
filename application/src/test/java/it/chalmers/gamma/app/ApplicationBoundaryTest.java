@@ -59,7 +59,7 @@ class ApplicationBoundaryTest {
     assertTrue(violations.isEmpty(), () -> String.join("\n", violations));
   }
 
-  private static List<Path> applicationClasses() throws Exception {
+  static List<Path> applicationClasses() throws Exception {
     var classes = new ArrayList<Path>();
     for (String directory :
         System.getProperty("gamma.application.classes").split(java.io.File.pathSeparator)) {

@@ -10,7 +10,7 @@ import it.chalmers.gamma.app.admin.AdminFacade;
 import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.client.domain.ClientRepository;
+import it.chalmers.gamma.app.authentication.ClientOwnership;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.datadeletion.DataDeletionFacade;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRecipientRepository;
@@ -20,6 +20,7 @@ import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.throttling.ThrottleCounters;
 import it.chalmers.gamma.app.throttling.ThrottlingManagementFacade;
+import it.chalmers.gamma.app.user.PublicProfiles;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
 import it.chalmers.gamma.app.user.activation.ActivationCodeFacade;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
@@ -412,7 +413,7 @@ class AdminRpcsTest {
   }
 
   private AccessGuard accessGuard() {
-    return new AccessGuard(new AuthenticationExtractor(), fake(ClientRepository.class));
+    return new AccessGuard(new AuthenticationExtractor(), fake(ClientOwnership.class));
   }
 
   private ActivationCodeRpc activationCodes() {
@@ -444,7 +445,7 @@ class AdminRpcsTest {
             accessGuard(),
             fake(DataDeletionRequestRepository.class),
             fake(DataDeletionRecipientRepository.class),
-            fake(UserRepository.class)));
+            fake(PublicProfiles.class)));
   }
 
   private AllowListRpc allowList() {

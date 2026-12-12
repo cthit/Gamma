@@ -26,8 +26,6 @@ public interface ClientRepository {
 
   Optional<Client> get(ClientId clientId);
 
-  List<Client> getAllByIds(List<ClientUid> ids);
-
   Optional<Email> getUserOwnerEmail(ClientUid clientUid);
 
   boolean isUserOwnerLocked(ClientUid clientUid);

@@ -4,20 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.client.domain.Client;
-import it.chalmers.gamma.app.client.domain.ClientId;
-import it.chalmers.gamma.app.client.domain.ClientOwnerOfficial;
-import it.chalmers.gamma.app.client.domain.ClientRedirectUrl;
-import it.chalmers.gamma.app.client.domain.ClientRepository;
+import it.chalmers.gamma.app.authentication.ClientOwnership;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.authority.Authority;
 import it.chalmers.gamma.app.client.domain.authority.AuthorityName;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
-import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
-import it.chalmers.gamma.app.common.Text;
 import it.chalmers.gamma.app.post.domain.PostRepository;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
+import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.PublicProfiles;
 import it.chalmers.gamma.app.user.domain.AcceptanceYear;
 import it.chalmers.gamma.app.user.domain.Cid;
 import it.chalmers.gamma.app.user.domain.FirstName;
@@ -25,7 +21,6 @@ import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.LastName;
 import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
@@ -57,18 +52,16 @@ class ClientAuthorityFacadeTest {
             UsernamePasswordAuthenticationToken.authenticated(
                 new UserAuthentication(this.me, true), null, List.of()));
     this.answers.put("lockChanges", args -> null);
+    this.answers.put("get", args -> Optional.of(authority(List.of(this.pam))));
     this.answers.put(
-        "get",
+        "publicProfile",
         args ->
-            args[0] instanceof UserId id
-                ? Optional.of(id.equals(this.pam.id()) ? this.pam : this.dwight)
-                : Optional.of(authority(List.of(this.pam))));
+            Optional.of(new PublicProfile(args[0].equals(this.pam.id()) ? this.pam : this.dwight)));
     this.answers.put(
         "save",
         args -> {
           this.calls.add(
-              "saved "
-                  + ((Authority) args[0]).users().stream().map(u -> u.nick().value()).toList());
+              "saved " + ((Authority) args[0]).users().stream().map(PublicProfile::nick).toList());
           return null;
         });
   }
@@ -108,14 +101,14 @@ class ClientAuthorityFacadeTest {
 
     facade().create(this.clientUid, "admin", members(this.dwight.id().value()));
 
-    assertEquals(List.of("create", "get", "get", "saved [dwight]"), this.calls);
+    assertEquals(List.of("create", "get", "publicProfile", "saved [dwight]"), this.calls);
   }
 
   private ClientAuthorityFacade facade() {
     return new ClientAuthorityFacade(
-        new AccessGuard(new AuthenticationExtractor(), fake(ClientRepository.class)),
+        new AccessGuard(new AuthenticationExtractor(), fake(ClientOwnership.class)),
         fake(ClientAuthorityRepository.class),
-        fake(UserRepository.class),
+        fake(PublicProfiles.class),
         fake(SuperGroupRepository.class),
         fake(PostRepository.class));
   }
@@ -125,19 +118,12 @@ class ClientAuthorityFacadeTest {
   }
 
   private Authority authority(List<GammaUser> users) {
-    Client client =
-        new Client(
-            new ClientUid(this.clientUid),
-            ClientId.generate(),
-            null,
-            new ClientRedirectUrl("https://example.org/callback"),
-            new PrettyName("Client"),
-            new Text(),
-            List.of(),
-            null,
-            new ClientOwnerOfficial(),
-            null);
-    return new Authority(client, new AuthorityName("admin"), List.of(), List.of(), users);
+    return new Authority(
+        new ClientUid(this.clientUid),
+        new AuthorityName("admin"),
+        List.of(),
+        List.of(),
+        users.stream().map(PublicProfile::new).toList());
   }
 
   private static GammaUser user(UUID id, String nick) {

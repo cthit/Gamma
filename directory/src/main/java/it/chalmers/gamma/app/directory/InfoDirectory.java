@@ -20,7 +20,7 @@ public class InfoDirectory {
 
   public List<InfoQueries.GroupType> groups() {
     if (access.actor() instanceof Actor.Api) {
-      return queries.forInfoKey(access.requireApi(ApiKeyType.INFO).get().id());
+      return queries.forInfoKey(access.requireApi(ApiKeyType.INFO).keyId());
     }
     access.require(isAdmin());
     return queries.forAdmin();

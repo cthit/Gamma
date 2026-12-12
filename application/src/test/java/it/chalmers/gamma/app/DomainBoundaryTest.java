@@ -1,12 +1,12 @@
 package it.chalmers.gamma.app;
 
+import static it.chalmers.gamma.app.ApplicationBoundaryTest.applicationClasses;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.constantpool.Utf8Entry;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -94,17 +94,11 @@ class DomainBoundaryTest {
   private static String domainContext(String type) {
     if (type.equals("Tokens") || type.startsWith("Tokens$")) return "common";
     String context = type.split("/", 2)[0];
-    return type.contains("/domain/") || context.equals("common") || context.equals("validation")
+    return type.contains("/domain/")
+            || type.equals("user/PublicProfile")
+            || context.equals("common")
+            || context.equals("validation")
         ? context
         : null;
-  }
-
-  private static List<Path> applicationClasses() throws Exception {
-    Path root = Path.of(Tokens.class.getResource("Tokens.class").toURI()).getParent();
-    try (var files = Files.walk(root)) {
-      var classes = files.filter(path -> path.toString().endsWith(".class")).toList();
-      assertTrue(classes.contains(root.resolve("Tokens.class")));
-      return classes;
-    }
   }
 }

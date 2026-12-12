@@ -25,6 +25,6 @@ public class AccountScaffoldFacade {
   }
 
   private ApiKeyId scaffoldKey() {
-    return accessGuard.requireApi(ApiKeyType.ACCOUNT_SCAFFOLD).get().id();
+    return accessGuard.requireApi(ApiKeyType.ACCOUNT_SCAFFOLD).keyId();
   }
 }

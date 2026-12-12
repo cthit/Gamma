@@ -1,17 +1,17 @@
 package it.chalmers.gamma.app.client.domain.authority;
 
-import it.chalmers.gamma.app.client.domain.Client;
+import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroup;
-import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.PublicProfile;
 import java.util.List;
 import java.util.Objects;
 
 public record Authority(
-    Client client,
+    ClientUid client,
     AuthorityName name,
     List<SuperGroup> superGroups,
     List<AuthoritySuperGroupPost> superGroupPosts,
-    List<GammaUser> users) {
+    List<PublicProfile> users) {
 
   public Authority {
     Objects.requireNonNull(client);
@@ -22,7 +22,7 @@ public record Authority(
   }
 
   public Authority reassign(
-      List<SuperGroup> groups, List<AuthoritySuperGroupPost> posts, List<GammaUser> members) {
+      List<SuperGroup> groups, List<AuthoritySuperGroupPost> posts, List<PublicProfile> members) {
     return new Authority(client, name, groups, posts, members);
   }
 }

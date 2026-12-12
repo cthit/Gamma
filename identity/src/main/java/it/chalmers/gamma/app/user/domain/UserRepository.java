@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-public interface UserRepository {
+public interface UserRepository extends AccountLock {
 
   boolean isActive(UserId userId);
 
@@ -15,8 +15,6 @@ public interface UserRepository {
   void save(GammaUser user);
 
   void delete(UserId userId) throws UserNotFoundException;
-
-  void lockForUpdate(UserId userId);
 
   List<GammaUser> getAll();
 

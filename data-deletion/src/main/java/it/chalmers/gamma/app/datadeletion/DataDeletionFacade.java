@@ -9,9 +9,9 @@ import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRecipientRepository
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequest;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestId;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestRepository;
-import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.PublicProfiles;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -29,17 +29,17 @@ public class DataDeletionFacade {
   private final AccessGuard accessGuard;
   private final DataDeletionRequestRepository dataDeletionRequestRepository;
   private final DataDeletionRecipientRepository dataDeletionRecipientRepository;
-  private final UserRepository userRepository;
+  private final PublicProfiles profiles;
 
   public DataDeletionFacade(
       AccessGuard accessGuard,
       DataDeletionRequestRepository dataDeletionRequestRepository,
       DataDeletionRecipientRepository dataDeletionRecipientRepository,
-      UserRepository userRepository) {
+      PublicProfiles profiles) {
     this.accessGuard = accessGuard;
     this.dataDeletionRequestRepository = dataDeletionRequestRepository;
     this.dataDeletionRecipientRepository = dataDeletionRecipientRepository;
-    this.userRepository = userRepository;
+    this.profiles = profiles;
   }
 
   public List<OpenRequestDTO> getOpenRequests() {
@@ -61,8 +61,8 @@ public class DataDeletionFacade {
             new ClearedRequestDTO(
                 request,
                 Optional.ofNullable(request.clearedBy())
-                    .flatMap(this.userRepository::get)
-                    .map(ClearedRequestDTO::name)
+                    .flatMap(profiles::publicProfile)
+                    .map(PublicProfile::fullName)
                     .orElse(null)))
         .toList();
   }
@@ -165,11 +165,6 @@ public class DataDeletionFacade {
           request.clearedBy() == null ? null : request.clearedBy().value(),
           clearedByName,
           date(request.clearedAt()));
-    }
-
-    private static String name(GammaUser user) {
-      return "%s '%s' %s"
-          .formatted(user.firstName().value(), user.nick().value(), user.lastName().value());
     }
   }
 
