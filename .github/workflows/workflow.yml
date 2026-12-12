@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@v7
         timeout-minutes: 20
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Set up JDK 25
@@ -45,6 +46,13 @@ jobs:
       - name: Install web dependencies
         run: cd web && pnpm install --frozen-lockfile
         timeout-minutes: 20
+
+      - name: Check protocol compatibility and released migrations
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: make check-compatibility
+        timeout-minutes: 5
 
       - name: Check the web interface
         run: cd web && pnpm run typecheck && pnpm run lint && pnpm run format:check
