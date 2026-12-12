@@ -15,7 +15,7 @@ import {
   authorizeClientWithPkce,
   exchangeCode,
 } from "../../helpers/oauth";
-import { readFile } from "node:fs/promises";
+import { sql as query } from "../../helpers/sql";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { csrfTokenOf } from "../../helpers/a11y";
@@ -65,6 +65,30 @@ test("OAuth token revocation accepts an untyped token and removes UserInfo acces
   expect(userinfo.status()).toBe(401);
 });
 
+async function startPasskeyRecovery(
+  page: Page,
+  baseUrl: string,
+  env: GammaEnvironment,
+  cid: string,
+  email: string,
+) {
+  await page.goto(`${baseUrl}/forgot-password`);
+  await page.getByLabel("Cid or Email", { exact: true }).fill(cid);
+  await page.getByRole("button", { name: /reset|send/i }).click();
+  await page.goto(
+    await waitForMailLink(
+      env.gotify,
+      baseUrl,
+      email,
+      "/forgot-password/finalize",
+    ),
+  );
+  await page
+    .getByRole("button", { name: "Set up a passkey", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/sign-in-setup/);
+}
+
 test("email passkey recovery revokes old credentials before registering a replacement", async ({
   page,
   browser,
@@ -78,21 +102,13 @@ test("email passkey recovery revokes old credentials before registering a replac
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const recovery = await context.newPage();
-    await recovery.goto(`${gamma.url}/forgot-password`);
-    await recovery.getByLabel("Cid or Email", { exact: true }).fill("jhalpert");
-    await recovery.getByRole("button", { name: /reset|send/i }).click();
-    await recovery.goto(
-      await waitForMailLink(
-        env.gotify,
-        gamma.url,
-        "jhalpert@example.org",
-        "/forgot-password/finalize",
-      ),
+    await startPasskeyRecovery(
+      recovery,
+      gamma.url,
+      env,
+      "jhalpert",
+      "jhalpert@example.org",
     );
-    await recovery
-      .getByRole("button", { name: "Set up a passkey", exact: true })
-      .click();
-    await expect(recovery).toHaveURL(/\/sign-in-setup/);
     await page.goto(`${gamma.url}/me/security`);
     await expect(page).toHaveURL(/\/login/);
     await page.getByRole("button", { name: "Sign in with a passkey" }).click();
@@ -165,20 +181,7 @@ const masterSecretQuery =
   "SELECT encode(value, 'hex') FROM g_application_secret";
 
 function sqlIn(env: GammaEnvironment) {
-  return async (query: string) => {
-    const result = await env.postgres.exec([
-      "psql",
-      "-U",
-      "postgres",
-      "-d",
-      "postgres",
-      "-At",
-      "-c",
-      query,
-    ]);
-    expect(result.exitCode).toBe(0);
-    return result.stdout.trim();
-  };
+  return (statement: string) => query(env.postgres, statement);
 }
 
 test("a restart reuses the master secret and accepts existing TOTP secrets", async ({
@@ -480,19 +483,12 @@ test("concurrent TOTP code redemption succeeds only once with encrypted secrets"
 }) => {
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
   const { secret, step } = await enableTotp(page, gamma.url);
-  const stored = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-At",
-    "-c",
+  const stored = await query(
+    env.postgres,
     "SELECT secret FROM g_user_totp WHERE user_id=(SELECT user_id FROM g_user WHERE cid='jhalpert')",
-  ]);
-  expect(stored.exitCode).toBe(0);
-  expect(stored.stdout.trim()).toMatch(/^v1:/);
-  expect(stored.stdout).not.toContain(secret);
+  );
+  expect(stored).toMatch(/^v1:/);
+  expect(stored).not.toContain(secret);
   const contexts = await Promise.all([
     browser.newContext({ ignoreHTTPSErrors: true }),
     browser.newContext({ ignoreHTTPSErrors: true }),
@@ -536,93 +532,83 @@ test("concurrent TOTP code redemption succeeds only once with encrypted secrets"
   }
 });
 
-test("the documented last-admin recovery invalidates old sessions even after admin rights return", async ({
+test("last-admin recovery requires a new passkey and keeps revoked sessions out after restoration", async ({
   page,
+  browser,
   gamma,
   env,
 }) => {
-  await login(
-    page,
-    gamma.url,
-    adminCredentials(gamma).cid,
-    adminCredentials(gamma).password,
-    "admin",
-  );
-  const owner = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-At",
-    "-c",
-    `SELECT user_id FROM g_user WHERE cid='${adminCredentials(gamma).cid}'`,
-  ]);
-  expect(owner.exitCode).toBe(0);
-  const userId = owner.stdout.trim();
-  const verification = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-c",
+  const { cid, password } = adminCredentials(gamma);
+  await login(page, gamma.url, cid, password, "admin");
+  const oldSession = await page.context().storageState();
+  const sql = sqlIn(env);
+  const userId = await sql(`SELECT user_id FROM g_user WHERE cid='${cid}'`);
+  const email = await sql(`SELECT email FROM g_user WHERE user_id='${userId}'`);
+  const adminCount = () =>
+    sql(`SELECT count(*) FROM g_admin_user WHERE user_id='${userId}'`);
+  await sql(
     `UPDATE g_user SET email_recovery=FALSE, email_recovery_requires_verification=TRUE WHERE user_id='${userId}'`,
-  ]);
-  expect(verification.exitCode).toBe(0);
-
-  const readme = await readFile(
-    path.resolve(__dirname, "../../../README.md"),
-    "utf8",
   );
-  const recoverySql = defined(
-    /```sql\n(BEGIN;[\s\S]*?)```/.exec(readme)?.[1],
-    "the recovery SQL in the README",
-  ).replaceAll("<user id>", userId);
-  const [resetSql, restoreSql] = recoverySql.split(
-    "-- after they have set up a new passkey:",
+  await env.postgres.copyFilesToContainer(
+    ["recover-admin.sql", "restore-admin.sql"].map((file) => ({
+      source: path.resolve(__dirname, "../../../operations", file),
+      target: `/tmp/${file}`,
+    })),
   );
-  const removed = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-c",
-    defined(resetSql, "the SQL that resets the admin"),
-  ]);
-  expect(removed.exitCode).toBe(0);
-  const recoveredEmail = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-At",
-    "-c",
-    `SELECT email_recovery, email_recovery_requires_verification FROM g_user WHERE user_id='${userId}'`,
-  ]);
-  expect(recoveredEmail.exitCode).toBe(0);
-  expect(recoveredEmail.stdout.trim()).toBe("t|f");
+  const run = (step: "recover" | "restore") =>
+    env.postgres.exec([
+      "psql",
+      "-X",
+      "-U",
+      env.postgres.getUsername(),
+      "-d",
+      env.postgres.getDatabase(),
+      "-v",
+      `user_id=${userId}`,
+      "-f",
+      `/tmp/${step}-admin.sql`,
+    ]);
 
-  await page.goto(`${gamma.url}/`);
+  const removed = await run("recover");
+  expect(removed.exitCode, removed.stderr).toBe(0);
+  expect(await adminCount()).toBe("0");
+  expect(
+    await sql(
+      `SELECT email_recovery, email_recovery_requires_verification FROM g_user WHERE user_id='${userId}'`,
+    ),
+  ).toBe("t|f");
+  expect((await run("restore")).exitCode).not.toBe(0);
+  expect(await adminCount()).toBe("0");
+
+  await page.goto(gamma.url);
   await expect(page).toHaveURL(/\/login/);
-  const restored = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-c",
-    defined(restoreSql, "the SQL that restores the admin"),
-  ]);
-  expect(restored.exitCode).toBe(0);
-  await page.goto(`${gamma.url}/users`);
+  await useAnotherVirtualAuthenticator(page);
+  await startPasskeyRecovery(page, gamma.url, env, cid, email);
+  await addPasskey(page, "Replacement device");
+  await expect(
+    page.getByRole("heading", { name: "You're all set" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Continue to signing in" }).click();
   await expect(page).toHaveURL(/\/login/);
+  const restored = await run("restore");
+  expect(restored.exitCode, restored.stderr).toBe(0);
+  expect(await adminCount()).toBe("1");
+  await signInWithPasskey(page);
+  await expect(
+    page.getByRole("link", { name: "Admins", exact: true }),
+  ).toBeVisible();
+
+  const old = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    storageState: oldSession,
+  });
+  try {
+    const stale = await old.newPage();
+    await stale.goto(gamma.url + "/users");
+    await expect(stale).toHaveURL(/\/login/);
+  } finally {
+    await old.close();
+  }
 });
 
 test("partial sign-in and setup sessions cannot change security or authorize clients", async ({

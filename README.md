@@ -39,6 +39,13 @@ Use the same persistent [RSA private key](app/src/main/java/it/chalmers/gamma/se
 
 ### Recovery
 
-Keep administrator passkeys on independent devices. Before helping a user recover access, verify their identity and control of the recovery address. If the last administrator loses every passkey, a database operator must revoke the old sign-in methods, end existing sessions and temporarily withdraw admin access. Restore it only after the user registers a new passkey. Offline token verification and external client sessions can outlive a Gamma session.
+Keep administrator passkeys on independent devices. Before helping a user recover access, verify their identity and control of the stored recovery address.
+
+If the last administrator loses every passkey, a database operator can run these scripts with `psql -X -v user_id=UUID -f FILE` against the intended database. Verify the account UUID before each step.
+
+1. Run [recover-admin.sql](operations/recover-admin.sql) to revoke old sign-in methods and sessions, withdraw admin access and enable email recovery.
+2. Have the administrator use **Forgot password** to enroll a replacement passkey. Confirm their identity again, then run [restore-admin.sql](operations/restore-admin.sql) for the same UUID.
+
+Offline token verification and external client sessions can outlive a Gamma session.
 
 [License](LICENSE)
