@@ -1,10 +1,11 @@
 package it.chalmers.gamma.adapter.primary.api.info;
 
 import it.chalmers.gamma.adapter.primary.api.NotFoundResponse;
+import it.chalmers.gamma.app.directory.InfoDirectory;
+import it.chalmers.gamma.app.directory.InfoQueries;
 import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.directory.RosterEntry;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
-import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.UserFacade;
 import java.util.List;
@@ -24,11 +25,11 @@ public class InfoV1ApiController {
 
   public static final String URI = "/api/info/v1";
 
-  private final SuperGroupFacade superGroupFacade;
+  private final InfoDirectory directory;
   private final UserFacade userFacade;
 
-  public InfoV1ApiController(SuperGroupFacade superGroupFacade, UserFacade userFacade) {
-    this.superGroupFacade = superGroupFacade;
+  public InfoV1ApiController(InfoDirectory directory, UserFacade userFacade) {
+    this.directory = directory;
     this.userFacade = userFacade;
   }
 
@@ -48,7 +49,7 @@ public class InfoV1ApiController {
       boolean hasAvatar,
       List<BlobGroupMember> members) {
 
-    public BlobSuperGroupWithMembers(SuperGroupFacade.SuperGroupWithMembersDTO s) {
+    public BlobSuperGroupWithMembers(InfoQueries.Membership s) {
       this(
           new BlobSuperGroup(s.superGroup()),
           s.hasBanner(),
@@ -106,7 +107,7 @@ public class InfoV1ApiController {
 
   @GetMapping("/blob")
   public List<BlobItem> getGroups() {
-    return this.superGroupFacade.getAllTypesWithSuperGroups().stream()
+    return directory.groups().stream()
         .map(item ->
             new BlobItem(
                 item.type(),

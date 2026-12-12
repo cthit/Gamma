@@ -66,7 +66,7 @@ class ApiKeysRpcTest {
       };
 
   private final SuperGroupFacade superGroups =
-      new SuperGroupFacade(null, null, null, null, null) {
+      new SuperGroupFacade(null, null, null) {
         @Override
         public List<String> getAllTypes() {
           return List.of("committee", "society");

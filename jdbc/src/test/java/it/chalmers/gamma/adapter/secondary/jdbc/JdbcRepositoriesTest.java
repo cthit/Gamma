@@ -6,6 +6,7 @@ import it.chalmers.gamma.adapter.secondary.jdbc.accountscaffold.JdbcAccountScaff
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.ApiKeyRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.settings.ApiKeySettingsRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryQueries;
+import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcInfoQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.group.*;
 import it.chalmers.gamma.adapter.secondary.jdbc.outbox.NotificationOutbox;
 import it.chalmers.gamma.adapter.secondary.jdbc.secret.MasterSecret;
@@ -603,6 +604,43 @@ class JdbcRepositoriesTest {
         new ApiKey(
             id, new PrettyName("Directory"), new Text(), kind, new ApiKeyToken("{bcrypt}$test")));
     return id;
+  }
+
+  @Test
+  void infoDirectoryKeepsEmptyTypesAndOnlyShowsPermittedPublicMemberships() throws Exception {
+    var info = new JdbcInfoQueries(db);
+    db.update(
+        "INSERT INTO g_super_group_type(super_group_type_name,created_at) VALUES(?,now())",
+        "spare");
+    var key = createKey(ApiKeyType.INFO);
+    settings.createEmptyInfoSettings(key);
+    assertTrue(info.forInfoKey(key).isEmpty());
+    settings.setInfoSettings(key, new ApiKeyInfoSettings(0, List.of(type)));
+    posts.save(
+        new Post(post.id(), post.version(), post.name(), new EmailPrefix("board"), post.order()));
+    groups.setBannerUri(group.id(), Optional.of(new ImageUri("board.png")), g -> {});
+    var types = info.forInfoKey(key);
+    assertEquals(1, types.size());
+    var roster = types.getFirst().superGroups().getFirst();
+    assertEquals(group.superGroup().id().value(), roster.superGroup().id());
+    assertTrue(roster.hasBanner());
+    assertFalse(roster.hasAvatar());
+    assertEquals(1, roster.members().size());
+    assertEquals(user.value(), roster.members().getFirst().user().id());
+    assertEquals("board", roster.members().getFirst().post().emailPrefix());
+    var all = info.forAdmin();
+    assertEquals(2, all.size());
+    assertTrue(all.stream().anyMatch(t -> t.type().equals("spare") && t.superGroups().isEmpty()));
+    assertEquals(
+        2,
+        all.stream()
+            .flatMap(t -> t.superGroups().stream())
+            .findFirst()
+            .orElseThrow()
+            .members()
+            .size());
+    keys.delete(key);
+    assertTrue(info.forInfoKey(key).isEmpty());
   }
 
   @Test

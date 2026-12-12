@@ -277,7 +277,7 @@ class DeletingWhatIsStillUsedTest {
     var superGroups = new SuperGroupRepositoryAdapter(new DeleteQueries(answers, failure));
     return new SuperGroupsRpc(
         new SuperGroupFacade(
-            new AccessGuard(new AuthenticationExtractor(), null), superGroups, null, null, null),
+            new AccessGuard(new AuthenticationExtractor(), null), superGroups, null),
         null);
   }
 
@@ -285,8 +285,7 @@ class DeletingWhatIsStillUsedTest {
       Map<String, Long> counts, DataIntegrityViolationException failure) {
     var types = new SuperGroupTypeRepositoryAdapter(new DeleteQueries(counts, failure));
     return new SuperGroupTypesRpc(
-        new SuperGroupFacade(
-            new AccessGuard(new AuthenticationExtractor(), null), null, types, null, null));
+        new SuperGroupFacade(new AccessGuard(new AuthenticationExtractor(), null), null, types));
   }
 
   private AllowListRpc allowList(

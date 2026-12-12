@@ -1,6 +1,7 @@
 package it.chalmers.gamma.adapter.secondary.jdbc.directory;
 
 import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
+import static it.chalmers.gamma.adapter.secondary.jdbc.directory.DirectoryRows.*;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.user.PublicProfileRows;
 import it.chalmers.gamma.app.directory.DirectoryQueries;
@@ -10,12 +11,9 @@ import it.chalmers.gamma.app.directory.MembershipQueries;
 import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.directory.RosterEntry;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
-import it.chalmers.gamma.app.group.domain.GroupYears;
-import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.domain.UserId;
-import java.sql.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
@@ -38,26 +36,6 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
           FROM g_user u LEFT JOIN g_user_avatar_uri a USING(user_id)
           WHERE (NOT u.locked OR ?)
           """;
-  private static final String SUPER_GROUP =
-      """
-      s.super_group_id,s.version AS super_version,s.e_name AS super_name,s.pretty_name AS super_pretty,
-      s.super_group_type_name,st.sv AS super_sv,st.en AS super_en
-      """;
-  private static final String SUPER_FROM =
-      " g_super_group s JOIN g_text st ON st.text_id=s.description ";
-  private static final String HEADER =
-      """
-      g.group_id,g.version,g.e_name,g.pretty_name,g.year_start,g.year_end,g.created_at,
-      i.avatar_uri,i.banner_uri,
-      """
-          + SUPER_GROUP;
-  private static final String GROUPS =
-      """
-      FROM g_group g
-      JOIN (%s) ON s.super_group_id=g.super_group_id
-      LEFT JOIN g_group_images_uri i ON i.group_id=g.group_id
-      """
-          .formatted(SUPER_FROM);
   private static final String NEWEST =
       """
       COALESCE(g.year_start,EXTRACT(YEAR FROM g.created_at AT TIME ZONE 'UTC')) DESC,
@@ -117,16 +95,6 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
             user.value()));
   }
 
-  private static PostSummary post(ResultSet r, String emailPrefix) throws SQLException {
-    return new PostSummary(
-        uuid(r, "post_id"),
-        r.getInt("post_version"),
-        r.getString("post_sv"),
-        r.getString("post_en"),
-        emailPrefix,
-        r.getInt("post_order"));
-  }
-
   @Override
   public List<PublicProfile> people(boolean admin) {
     return db.query(PEOPLE, PublicProfileRows::profile, admin);
@@ -139,8 +107,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
 
   @Override
   public List<SuperGroupSummary> superGroups() {
-    return db.query(
-        "SELECT " + SUPER_GROUP + " FROM " + SUPER_FROM, JdbcDirectoryQueries::superGroup);
+    return db.query("SELECT " + SUPER_GROUP + " FROM " + SUPER_FROM, DirectoryRows::superGroup);
   }
 
   @Override
@@ -250,42 +217,5 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
             .map(g -> new SearchGroup(g, List.copyOf(assignments.getOrDefault(g.id(), List.of()))))
             .toList(),
         posts);
-  }
-
-  private static SuperGroupSummary superGroup(ResultSet r, int row) throws SQLException {
-    return new SuperGroupSummary(
-        uuid(r, "super_group_id"),
-        r.getInt("super_version"),
-        r.getString("super_name"),
-        r.getString("super_pretty"),
-        r.getString("super_group_type_name"),
-        r.getString("super_sv"),
-        r.getString("super_en"));
-  }
-
-  private static GroupSummary header(ResultSet r) throws SQLException {
-    var start = r.getObject("year_start", Integer.class);
-    var end = r.getObject("year_end", Integer.class);
-    var years = GroupYears.of(start, end);
-    String base = r.getString("pretty_name");
-    return new GroupSummary(
-        uuid(r, "group_id"),
-        r.getString("e_name"),
-        GroupYears.displayName(base, years),
-        base,
-        start,
-        end,
-        years.map(GroupYears::label).orElse(null),
-        superGroup(r, 0),
-        r.getInt("version"),
-        instant(r, "created_at"),
-        Optional.ofNullable(r.getString("avatar_uri"))
-            .map(ImageUri::new)
-            .orElseGet(ImageUri::defaultGroupAvatar)
-            .version(),
-        Optional.ofNullable(r.getString("banner_uri"))
-            .map(ImageUri::new)
-            .orElseGet(ImageUri::defaultGroupBanner)
-            .version());
   }
 }

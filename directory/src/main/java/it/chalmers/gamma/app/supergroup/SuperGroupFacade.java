@@ -2,16 +2,10 @@ package it.chalmers.gamma.app.supergroup;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
-import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
-import it.chalmers.gamma.app.apikey.domain.settings.ApiKeySettingsRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
-import it.chalmers.gamma.app.directory.RosterEntry;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
-import it.chalmers.gamma.app.group.domain.Group;
-import it.chalmers.gamma.app.group.domain.GroupRepository;
 import it.chalmers.gamma.app.supergroup.domain.*;
 import it.chalmers.gamma.app.user.domain.Name;
 import java.util.*;
@@ -23,20 +17,14 @@ public class SuperGroupFacade {
   private final AccessGuard accessGuard;
   private final SuperGroupRepository superGroupRepository;
   private final SuperGroupTypeRepository superGroupTypeRepository;
-  private final GroupRepository groupRepository;
-  private final ApiKeySettingsRepository apiKeySettingsRepository;
 
   public SuperGroupFacade(
       AccessGuard accessGuard,
       SuperGroupRepository superGroupRepository,
-      SuperGroupTypeRepository superGroupTypeRepository,
-      GroupRepository groupRepository,
-      ApiKeySettingsRepository apiKeySettingsRepository) {
+      SuperGroupTypeRepository superGroupTypeRepository) {
     this.accessGuard = accessGuard;
     this.superGroupRepository = superGroupRepository;
     this.superGroupTypeRepository = superGroupTypeRepository;
-    this.groupRepository = groupRepository;
-    this.apiKeySettingsRepository = apiKeySettingsRepository;
   }
 
   public void addType(String type)
@@ -59,63 +47,6 @@ public class SuperGroupFacade {
 
     return this.superGroupTypeRepository.getAll().stream().map(SuperGroupType::value).toList();
   }
-
-  public List<SuperGroupTypeDTO> getAllTypesWithSuperGroups() {
-    accessGuard.requireEither(isAdmin(), isApi(ApiKeyType.INFO));
-
-    List<SuperGroupType> superGroupTypes;
-
-    if (accessGuard.actor() instanceof Actor.Api apiAuthentication) {
-      superGroupTypes =
-          this.apiKeySettingsRepository
-              .getInfoSettings(apiAuthentication.get().id())
-              .superGroupTypes();
-    } else {
-      superGroupTypes = this.superGroupTypeRepository.getAll();
-    }
-
-    List<SuperGroupTypeDTO> output = new ArrayList<>();
-
-    for (SuperGroupType type : superGroupTypes) {
-      List<SuperGroupWithMembersDTO> superGroupsOutput = new ArrayList<>();
-      for (SuperGroup superGroup : this.superGroupRepository.getAllByType(type)) {
-        List<Group> groups = this.groupRepository.getAllBySuperGroup(superGroup.id());
-
-        boolean hasAvatar =
-            groups.stream()
-                .map(Group::avatarUri)
-                .map(Optional::isPresent)
-                .reduce(false, (a, b) -> a || b);
-        boolean hasBanner =
-            groups.stream()
-                .map(Group::bannerUri)
-                .map(Optional::isPresent)
-                .reduce(false, (a, b) -> a || b);
-        List<RosterEntry> members =
-            groups.stream()
-                .flatMap(group -> group.groupMembers().stream())
-                .map(RosterEntry::new)
-                .sorted(Comparator.comparingInt(member -> member.post().order()))
-                .toList();
-
-        superGroupsOutput.add(
-            new SuperGroupWithMembersDTO(
-                new SuperGroupSummary(superGroup), hasBanner, hasAvatar, members));
-      }
-
-      output.add(new SuperGroupTypeDTO(type.value(), superGroupsOutput));
-    }
-
-    return output;
-  }
-
-  public record SuperGroupWithMembersDTO(
-      SuperGroupSummary superGroup,
-      boolean hasBanner,
-      boolean hasAvatar,
-      List<RosterEntry> members) {}
-
-  public record SuperGroupTypeDTO(String type, List<SuperGroupWithMembersDTO> superGroups) {}
 
   public UUID createSuperGroup(NewSuperGroup newSuperGroup)
       throws SuperGroupRepository.SuperGroupAlreadyExistsException {
