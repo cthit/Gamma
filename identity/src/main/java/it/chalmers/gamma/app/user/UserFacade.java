@@ -3,20 +3,13 @@ package it.chalmers.gamma.app.user;
 import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
 import it.chalmers.gamma.app.admin.UsableAdminGuard;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.Actor;
-import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.datadeletion.DataDeletionRecorder;
-import it.chalmers.gamma.app.directory.GroupSummary;
-import it.chalmers.gamma.app.directory.MembershipQueries;
-import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
-import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,8 +24,6 @@ public class UserFacade {
 
   private final AccessGuard accessGuard;
   private final UserRepository userRepository;
-  private final MembershipQueries memberships;
-  private final ClientApprovalsRepository clientApprovalsRepository;
   private final DataDeletionRecorder dataDeletionRecorder;
   private final EmailChangeRepository emailChangeRepository;
   private final RecentSignIn recentSignIn;
@@ -42,8 +33,6 @@ public class UserFacade {
   public UserFacade(
       AccessGuard accessGuard,
       UserRepository userRepository,
-      MembershipQueries memberships,
-      ClientApprovalsRepository clientApprovalsRepository,
       DataDeletionRecorder dataDeletionRecorder,
       EmailChangeRepository emailChangeRepository,
       RecentSignIn recentSignIn,
@@ -51,40 +40,11 @@ public class UserFacade {
       UsableAdminGuard usableAdminGuard) {
     this.accessGuard = accessGuard;
     this.userRepository = userRepository;
-    this.memberships = memberships;
-    this.clientApprovalsRepository = clientApprovalsRepository;
     this.dataDeletionRecorder = dataDeletionRecorder;
     this.emailChangeRepository = emailChangeRepository;
     this.recentSignIn = recentSignIn;
     this.events = events;
     this.usableAdminGuard = usableAdminGuard;
-  }
-
-  public Optional<PublicProfile> get(UUID id) {
-    UserId userId = new UserId(id);
-    accessGuard.requireEither(
-        isSignedIn(),
-        userHasAcceptedClient(userId, clientApprovalsRepository),
-        isApi(ApiKeyType.INFO));
-
-    return this.userRepository.get(userId).map(PublicProfile::new);
-  }
-
-  public Optional<UserWithGroupsDTO> getWithGroups(UUID id) {
-    UserId userId = new UserId(id);
-    accessGuard.requireEither(
-        isSignedIn(),
-        userHasAcceptedClient(userId, clientApprovalsRepository),
-        isApi(ApiKeyType.INFO));
-
-    Optional<PublicProfile> maybeUser = this.userRepository.get(userId).map(PublicProfile::new);
-    return maybeUser.map(userDTO -> new UserWithGroupsDTO(userDTO, getUserGroups(userId)));
-  }
-
-  private List<UserGroupDTO> getUserGroups(UserId userId) {
-    return this.memberships.memberships(userId).stream()
-        .map(m -> new UserGroupDTO(m.group(), m.post()))
-        .toList();
   }
 
   @Transactional
@@ -98,7 +58,7 @@ public class UserFacade {
           .ifPresent(this.dataDeletionRecorder::recordAccountDeletion);
       this.userRepository.delete(new UserId(id));
     } catch (UserRepository.UserNotFoundException e) {
-      e.printStackTrace();
+      LOGGER.debug("User {} was already removed", id);
     }
   }
 
@@ -124,12 +84,6 @@ public class UserFacade {
   }
 
   public static class CannotLockYourselfException extends Exception {}
-
-  public Optional<AdminProfile> getExtendedAsAdmin(UUID id) {
-    accessGuard.require(isAdmin());
-
-    return this.userRepository.get(new UserId(id)).map(AdminProfile::new);
-  }
 
   @Transactional
   public void updateUser(UpdateUser updateUser) {
@@ -175,10 +129,6 @@ public class UserFacade {
     }
     return null;
   }
-
-  public record UserGroupDTO(GroupSummary group, PostSummary post) {}
-
-  public record UserWithGroupsDTO(PublicProfile user, List<UserGroupDTO> groups) {}
 
   public record UpdateUser(
       UUID id,

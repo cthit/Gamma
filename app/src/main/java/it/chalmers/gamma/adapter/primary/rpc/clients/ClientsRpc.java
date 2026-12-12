@@ -19,7 +19,7 @@ import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.user.AdminProfile;
 import it.chalmers.gamma.app.user.PublicProfile;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.UserProfiles;
 import it.chalmers.gamma.app.validation.SuccessfulValidation;
 import it.chalmers.gamma.rpc.v1.ApiKeyCredentials;
 import it.chalmers.gamma.rpc.v1.ApiKeyDetails;
@@ -84,7 +84,7 @@ public class ClientsRpc implements ClientsServiceRpc {
   private final ClientApprovalFacade clientApprovalFacade;
   private final SuperGroupFacade superGroupFacade;
   private final PostFacade postFacade;
-  private final UserFacade userFacade;
+  private final UserProfiles profiles;
 
   public ClientsRpc(
       ClientFacade clientFacade,
@@ -92,13 +92,13 @@ public class ClientsRpc implements ClientsServiceRpc {
       ClientApprovalFacade clientApprovalFacade,
       SuperGroupFacade superGroupFacade,
       PostFacade postFacade,
-      UserFacade userFacade) {
+      UserProfiles profiles) {
     this.clientFacade = clientFacade;
     this.clientAuthorityFacade = clientAuthorityFacade;
     this.clientApprovalFacade = clientApprovalFacade;
     this.superGroupFacade = superGroupFacade;
     this.postFacade = postFacade;
-    this.userFacade = userFacade;
+    this.profiles = profiles;
   }
 
   @Override
@@ -407,7 +407,7 @@ public class ClientsRpc implements ClientsServiceRpc {
 
   /** The email of a user, for admins. Empty when they have none. */
   private String emailOf(UUID userId) {
-    return this.userFacade
+    return this.profiles
         .getExtendedAsAdmin(userId)
         .map(AdminProfile::email)
         .map(ClientsRpc::nullToEmpty)

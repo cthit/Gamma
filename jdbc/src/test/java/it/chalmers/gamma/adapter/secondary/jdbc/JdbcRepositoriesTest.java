@@ -644,6 +644,24 @@ class JdbcRepositoriesTest {
   }
 
   @Test
+  void publicAndAdministrativeQueriesObserveDifferentVisibilityAndFieldSets() {
+    var profiles = new JdbcProfileQueries(db, context.getBean(ProfileVisibility.class));
+    var directory = new JdbcDirectoryQueries(db);
+    admin = false;
+    assertEquals(directory.person(user.value(), false), profiles.publicProfile(user));
+    assertTrue(profiles.publicProfile(hidden).isEmpty());
+    assertTrue(profiles.administrativeProfile(hidden).isEmpty());
+    assertTrue(profiles.publicProfile(UserId.generate()).isEmpty());
+    admin = true;
+    assertEquals(directory.person(hidden.value(), true), profiles.publicProfile(hidden));
+    var account = profiles.administrativeProfile(hidden).orElseThrow();
+    assertEquals("bruno@example.org", account.email());
+    assertTrue(account.locked());
+    assertEquals("EN", account.language());
+    assertTrue(profiles.administrativeProfile(UserId.generate()).isEmpty());
+  }
+
+  @Test
   void directoryAndRosterShareTheCurrentAvatarVersionWithoutPrivateProfileData() {
     users.setLocked(hidden, false);
     var avatar = new ImageUri("bruno.jpg");

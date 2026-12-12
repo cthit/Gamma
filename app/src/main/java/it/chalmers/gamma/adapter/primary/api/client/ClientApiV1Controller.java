@@ -9,7 +9,7 @@ import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.user.PublicProfile;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.UserProfiles;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,19 +26,19 @@ public class ClientApiV1Controller {
 
   public static final String URI = "/api/client/v1";
 
-  private final UserFacade userFacade;
+  private final UserProfiles profiles;
   private final ClientApprovalFacade approvals;
   private final GroupCatalog catalog;
   private final SuperGroupFacade superGroupFacade;
   private final ClientAuthorityFacade clientAuthorityFacade;
 
   public ClientApiV1Controller(
-      UserFacade userFacade,
+      UserProfiles profiles,
       ClientApprovalFacade approvals,
       GroupCatalog catalog,
       SuperGroupFacade superGroupFacade,
       ClientAuthorityFacade clientAuthorityFacade) {
-    this.userFacade = userFacade;
+    this.profiles = profiles;
     this.approvals = approvals;
     this.catalog = catalog;
     this.superGroupFacade = superGroupFacade;
@@ -71,7 +71,7 @@ public class ClientApiV1Controller {
 
   record ClientV1UserGroup(
       UUID id, String name, String prettyName, ClientV1SuperGroup superGroup, ClientV1Post post) {
-    ClientV1UserGroup(UserFacade.UserGroupDTO userGroup) {
+    ClientV1UserGroup(UserProfiles.Membership userGroup) {
       this(
           userGroup.group().id(),
           userGroup.group().name(),
@@ -143,7 +143,7 @@ public class ClientApiV1Controller {
     Optional<PublicProfile> maybeUser;
 
     try {
-      maybeUser = this.userFacade.get(id);
+      maybeUser = this.profiles.get(id);
     } catch (AccessGuard.AccessDeniedException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
     }
@@ -157,10 +157,10 @@ public class ClientApiV1Controller {
 
   @GetMapping("/groups/for/{id}")
   List<ClientV1UserGroup> getGroupsForUser(@PathVariable("id") UUID id) {
-    Optional<UserFacade.UserWithGroupsDTO> maybeUser;
+    Optional<UserProfiles.WithGroups> maybeUser;
 
     try {
-      maybeUser = this.userFacade.getWithGroups(id);
+      maybeUser = this.profiles.getWithGroups(id);
     } catch (AccessGuard.AccessDeniedException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
     }
@@ -169,7 +169,7 @@ public class ClientApiV1Controller {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
     }
 
-    List<UserFacade.UserGroupDTO> groups = maybeUser.get().groups();
+    List<UserProfiles.Membership> groups = maybeUser.get().groups();
 
     return groups.stream().map(ClientV1UserGroup::new).toList();
   }

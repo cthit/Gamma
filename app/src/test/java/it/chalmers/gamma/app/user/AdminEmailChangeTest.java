@@ -117,8 +117,6 @@ class AdminEmailChangeTest {
         new AccessGuard(new AuthenticationExtractor(), null),
         users,
         null,
-        null,
-        null,
         emailChanges,
         new RecentSignIn() {
           @Override

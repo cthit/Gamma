@@ -14,6 +14,7 @@ import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.UserCreationFacade;
 import it.chalmers.gamma.app.user.UserFacade;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
+import it.chalmers.gamma.app.user.UserProfiles;
 import it.chalmers.gamma.app.user.domain.AcceptanceYear.AcceptanceYearValidator;
 import it.chalmers.gamma.app.user.domain.Cid.CidValidator;
 import it.chalmers.gamma.app.user.domain.FirstName.FirstNameValidator;
@@ -70,6 +71,7 @@ public class PeopleRpc implements PeopleServiceRpc {
   static final String CHOOSE_LANGUAGE = "Choose Swedish or English";
 
   private final UserFacade userFacade;
+  private final UserProfiles profiles;
   private final UserCreationFacade userCreationFacade;
   private final UserGdprTrainingFacade userGdprTrainingFacade;
   private final SignInMethodsFacade signInMethodsFacade;
@@ -77,11 +79,13 @@ public class PeopleRpc implements PeopleServiceRpc {
 
   public PeopleRpc(
       UserFacade userFacade,
+      UserProfiles profiles,
       UserCreationFacade userCreationFacade,
       UserGdprTrainingFacade userGdprTrainingFacade,
       SignInMethodsFacade signInMethodsFacade,
       Yearbook yearbook) {
     this.userFacade = userFacade;
+    this.profiles = profiles;
     this.userCreationFacade = userCreationFacade;
     this.userGdprTrainingFacade = userGdprTrainingFacade;
     this.signInMethodsFacade = signInMethodsFacade;
@@ -165,7 +169,7 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Override
   public GetUserAccountResponse getUserAccount(GetUserAccountRequest request) {
     UUID id = userId(request.getId());
-    AdminProfile user = this.userFacade.getExtendedAsAdmin(id).orElseThrow(PeopleRpc::userNotFound);
+    AdminProfile user = profiles.getExtendedAsAdmin(id).orElseThrow(PeopleRpc::userNotFound);
     var signInMethods = this.signInMethodsFacade.getForUser(id);
     return GetUserAccountResponse.newBuilder()
         .setId(user.id().toString())
@@ -190,9 +194,7 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Override
   public GetUserForEditResponse getUserForEdit(GetUserForEditRequest request) {
     AdminProfile user =
-        this.userFacade
-            .getExtendedAsAdmin(userId(request.getId()))
-            .orElseThrow(PeopleRpc::userNotFound);
+        profiles.getExtendedAsAdmin(userId(request.getId())).orElseThrow(PeopleRpc::userNotFound);
     return GetUserForEditResponse.newBuilder()
         .setNick(user.nick())
         .setFirstName(user.firstName())
@@ -250,7 +252,7 @@ public class PeopleRpc implements PeopleServiceRpc {
         .check("language", PeopleRpc::validateLanguage, request.getLanguage())
         .throwIfAny();
 
-    if (this.userFacade.getExtendedAsAdmin(id).isEmpty()) {
+    if (profiles.getExtendedAsAdmin(id).isEmpty()) {
       throw userNotFound();
     }
     try {

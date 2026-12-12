@@ -17,6 +17,10 @@ public record PersonalProfile(
     String language,
     boolean isAdmin,
     boolean recoveryEmailUnverified) {
+  public PersonalProfile {
+    groups = List.copyOf(groups);
+  }
+
   public PersonalProfile(
       GammaUser user, List<Membership> groups, boolean isAdmin, boolean recoveryEmailUnverified) {
     this(

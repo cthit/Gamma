@@ -18,8 +18,8 @@ import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.PublicProfiles;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -34,19 +34,19 @@ public class ClientFacade {
   private final AccessGuard accessGuard;
   private final ClientRepository clientRepository;
   private final SuperGroupRepository superGroupRepository;
-  private final UserRepository userRepository;
+  private final PublicProfiles profiles;
   private final PasswordEncoder passwordEncoder;
 
   public ClientFacade(
       AccessGuard accessGuard,
       ClientRepository clientRepository,
       SuperGroupRepository superGroupRepository,
-      UserRepository userRepository,
+      PublicProfiles profiles,
       PasswordEncoder passwordEncoder) {
     this.accessGuard = accessGuard;
     this.clientRepository = clientRepository;
     this.superGroupRepository = superGroupRepository;
-    this.userRepository = userRepository;
+    this.profiles = profiles;
     this.passwordEncoder = passwordEncoder;
   }
 
@@ -59,13 +59,13 @@ public class ClientFacade {
 
   @Transactional
   public CreatedClientDTO createUserClient(NewClient newClient) {
-    var user = accessGuard.requireUser().gammaUser();
+    var user = accessGuard.requireUser().userId();
 
     if (newClient.restrictions != null) {
       throw new IllegalArgumentException("user client cannot have restrictions");
     }
 
-    return this.create(newClient, new ClientUserOwner(user.id()));
+    return this.create(newClient, new ClientUserOwner(user));
   }
 
   private CreatedClientDTO create(NewClient newClient, ClientOwner clientOwner) {
@@ -156,11 +156,9 @@ public class ClientFacade {
   }
 
   public List<ClientDTO> getAllMyClients() {
-    var user = accessGuard.requireUser().gammaUser();
+    var user = accessGuard.requireUser().userId();
 
-    return this.clientRepository.getAllUserClients(user.id()).stream()
-        .map(this::createDTO)
-        .toList();
+    return this.clientRepository.getAllUserClients(user).stream().map(this::createDTO).toList();
   }
 
   public String resetClientSecret(UUID clientUid) {
@@ -184,7 +182,7 @@ public class ClientFacade {
     Client client = this.clientRepository.get(new ClientId(clientId)).orElseThrow();
 
     if (client.owner() instanceof ClientUserOwner(UserId userId)) {
-      return this.userRepository.get(userId).map(PublicProfile::new);
+      return profiles.publicProfile(userId);
     }
 
     return Optional.empty();
@@ -245,7 +243,7 @@ public class ClientFacade {
     return switch (clientOwner) {
       case ClientOwnerOfficial() -> new ClientDTO.OfficialOwner();
       case ClientUserOwner(UserId userId) ->
-          new ClientDTO.UserOwner(new PublicProfile(this.userRepository.get(userId).orElseThrow()));
+          new ClientDTO.UserOwner(profiles.publicProfile(userId).orElseThrow());
     };
   }
 

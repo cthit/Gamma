@@ -7,7 +7,7 @@ import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.directory.RosterEntry;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.user.PublicProfile;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.UserProfiles;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,20 +26,20 @@ public class InfoV1ApiController {
   public static final String URI = "/api/info/v1";
 
   private final InfoDirectory directory;
-  private final UserFacade userFacade;
+  private final UserProfiles profiles;
 
-  public InfoV1ApiController(InfoDirectory directory, UserFacade userFacade) {
+  public InfoV1ApiController(InfoDirectory directory, UserProfiles profiles) {
     this.directory = directory;
-    this.userFacade = userFacade;
+    this.profiles = profiles;
   }
 
   @GetMapping("/users/{id}")
   public UserWithGroups getUser(@PathVariable("id") UUID id) {
-    var profile = this.userFacade.getWithGroups(id).orElseThrow(UserNotFoundResponse::new);
+    var profile = this.profiles.getWithGroups(id).orElseThrow(UserNotFoundResponse::new);
     return new UserWithGroups(new BlobUser(profile.user()), profile.groups());
   }
 
-  public record UserWithGroups(BlobUser user, List<UserFacade.UserGroupDTO> groups) {}
+  public record UserWithGroups(BlobUser user, List<UserProfiles.Membership> groups) {}
 
   public record BlobItem(String type, List<BlobSuperGroupWithMembers> superGroups) {}
 

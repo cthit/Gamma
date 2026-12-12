@@ -11,6 +11,7 @@ import it.chalmers.gamma.app.signin.SignInMethodsFacade;
 import it.chalmers.gamma.app.user.UserCreationFacade;
 import it.chalmers.gamma.app.user.UserFacade;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
+import it.chalmers.gamma.app.user.UserProfiles;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.rpc.v1.CreateUserRequest;
 import it.chalmers.gamma.rpc.v1.DeleteUserRequest;
@@ -146,7 +147,8 @@ class PeopleRpcTest {
   private static PeopleRpc rpc() {
     AccessGuard accessGuard = new AccessGuard(new AuthenticationExtractor(), null);
     return new PeopleRpc(
-        new UserFacade(accessGuard, null, null, null, null, null, null, null, null),
+        new UserFacade(accessGuard, null, null, null, null, null, null),
+        new UserProfiles(accessGuard, null, null, null),
         new UserCreationFacade(
             accessGuard,
             null,
