@@ -50,7 +50,7 @@ public class ClientApprovals {
   }
 
   public List<ApprovedClient> getSignedInUserApprovals() {
-    UserId id = accessGuard.requireUser().gammaUser().id();
+    UserId id = accessGuard.requireUser().userId();
     return this.approvals.getClientsByUserApproved(id).stream().map(ApprovedClient::new).toList();
   }
 
@@ -71,13 +71,13 @@ public class ClientApprovals {
   }
 
   public List<ApprovedClient> getWithdrawnContacts() {
-    UserId id = accessGuard.requireUser().gammaUser().id();
+    UserId id = accessGuard.requireUser().userId();
     return this.approvals.getWithdrawnContacts(id).stream().map(ApprovedClient::new).toList();
   }
 
   public void dismissWithdrawnContact(UUID clientUid) {
     this.approvals.dismissWithdrawnContact(
-        accessGuard.requireUser().gammaUser().id(), new ClientUid(clientUid));
+        accessGuard.requireUser().userId(), new ClientUid(clientUid));
   }
 
   public record ApprovedClient(

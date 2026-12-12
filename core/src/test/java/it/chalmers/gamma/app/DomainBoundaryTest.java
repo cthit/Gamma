@@ -22,6 +22,26 @@ class DomainBoundaryTest {
   private static final Pattern APPLICATION_TYPE = Pattern.compile(APP + "([\\w$/]+)");
 
   @Test
+  void groupWritesUseIdentifiersForOtherAggregates() throws Exception {
+    var aggregate =
+        Pattern.compile(
+            APP + "(?:user/domain/GammaUser|post/domain/Post|supergroup/domain/SuperGroup)\\b");
+    var checked = new HashSet<String>();
+    for (Path path : applicationClasses()) {
+      if (!path.getParent().endsWith("group/domain")) continue;
+      checked.add(path.getFileName().toString());
+      for (var entry : ClassFile.of().parse(path).constantPool()) {
+        if (entry instanceof Utf8Entry text) {
+          assertFalse(
+              aggregate.matcher(text.stringValue()).find(),
+              () -> path + " -> " + text.stringValue());
+        }
+      }
+    }
+    assertTrue(checked.containsAll(List.of("Group.class", "GroupMember.class")));
+  }
+
+  @Test
   void domainDependenciesAreAcyclicAndExcludeApplicationServices() throws Exception {
     Map<String, Set<String>> dependencies = new HashMap<>();
     for (Path path : applicationClasses()) {

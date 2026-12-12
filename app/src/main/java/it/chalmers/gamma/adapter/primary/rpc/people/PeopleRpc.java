@@ -325,7 +325,7 @@ public class PeopleRpc implements PeopleServiceRpc {
 
   private static boolean isSignedInUser(UUID userId) {
     return AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn
-        && signedIn.gammaUser().id().value().equals(userId);
+        && signedIn.userId().value().equals(userId);
   }
 
   private static String nullToEmpty(String value) {

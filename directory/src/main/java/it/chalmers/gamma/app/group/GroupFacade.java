@@ -7,13 +7,9 @@ import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.group.domain.*;
 import it.chalmers.gamma.app.post.domain.PostId;
-import it.chalmers.gamma.app.post.domain.PostRepository;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.user.domain.Name;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.UUID;
@@ -25,105 +21,55 @@ public class GroupFacade {
 
   private final AccessGuard accessGuard;
   private final GroupRepository groupRepository;
-  private final UserRepository userRepository;
-  private final PostRepository postRepository;
-  private final SuperGroupRepository superGroupRepository;
 
-  public GroupFacade(
-      AccessGuard accessGuard,
-      GroupRepository groupRepository,
-      UserRepository userRepository,
-      PostRepository postRepository,
-      SuperGroupRepository superGroupRepository) {
+  public GroupFacade(AccessGuard accessGuard, GroupRepository groupRepository) {
     this.accessGuard = accessGuard;
     this.groupRepository = groupRepository;
-    this.userRepository = userRepository;
-    this.postRepository = postRepository;
-    this.superGroupRepository = superGroupRepository;
   }
 
-  public UUID create(NewGroup newGroup) {
+  @Transactional
+  public UUID createWithMembers(NewGroup details, List<ShallowMember> members) {
     accessGuard.require(isAdmin());
-
-    Group group =
+    var group =
         Group.create(
-            new Name(newGroup.name),
-            new PrettyName(newGroup.prettyName),
-            GroupYears.of(newGroup.yearStart, newGroup.yearEnd),
-            this.superGroupRepository
-                .get(new SuperGroupId(newGroup.superGroup))
-                .orElseThrow(SuperGroupNotFoundRuntimeException::new));
-
-    this.groupRepository.save(group);
-
+            new Name(details.name()),
+            new PrettyName(details.prettyName()),
+            GroupYears.of(details.yearStart(), details.yearEnd()),
+            new SuperGroupId(details.superGroup()));
+    saveWithRoster(group, members);
     return group.id().value();
   }
 
   @Transactional
-  public void update(UpdateGroup updateGroup) {
+  public void updateWithMembers(UpdateGroup details, List<ShallowMember> members) {
     accessGuard.require(isAdmin());
-
-    GroupId groupId = new GroupId(updateGroup.id);
-    Group oldGroup =
-        this.groupRepository.get(groupId).orElseThrow(GroupNotFoundRuntimeException::new);
-    Group newGroup =
-        oldGroup.revise(
-            updateGroup.version,
-            new Name(updateGroup.name),
-            new PrettyName(updateGroup.prettyName),
-            GroupYears.of(updateGroup.yearStart, updateGroup.yearEnd),
-            this.superGroupRepository
-                .get(new SuperGroupId(updateGroup.superGroup))
-                .orElseThrow(SuperGroupNotFoundRuntimeException::new));
-
-    this.groupRepository.save(newGroup);
+    var group =
+        load(new GroupId(details.id()))
+            .revise(
+                details.version(),
+                new Name(details.name()),
+                new PrettyName(details.prettyName()),
+                GroupYears.of(details.yearStart(), details.yearEnd()),
+                new SuperGroupId(details.superGroup()));
+    saveWithRoster(group, members);
   }
 
-  /**
-   * Creates a group with its members, all or nothing: a member or post that no longer exists leaves
-   * no group behind.
-   */
-  @Transactional
-  public UUID createWithMembers(NewGroup newGroup, List<ShallowMember> members) {
-    UUID id = create(newGroup);
-    setMembers(id, members);
-    return id;
+  private Group load(GroupId id) {
+    return groupRepository.get(id).orElseThrow(GroupNotFoundRuntimeException::new);
   }
 
-  /**
-   * Changes a group and its members, all or nothing: a member or post that no longer exists leaves
-   * the group as it was.
-   */
-  @Transactional
-  public void updateWithMembers(UpdateGroup updateGroup, List<ShallowMember> members) {
-    update(updateGroup);
-    setMembers(updateGroup.id, members);
-  }
-
-  public void setMembers(UUID groupId, List<ShallowMember> newMembers)
-      throws GroupNotFoundRuntimeException {
-    accessGuard.require(isAdmin());
-
-    Group oldGroup =
-        this.groupRepository
-            .get(new GroupId(groupId))
-            .orElseThrow(GroupNotFoundRuntimeException::new);
-
-    List<GroupMember> newGroupMembers = new ArrayList<>();
-
-    for (ShallowMember shallowMember : newMembers) {
-      newGroupMembers.add(
-          new GroupMember(
-              this.postRepository
-                  .get(new PostId(shallowMember.postId))
-                  .orElseThrow(PostNotFoundRuntimeException::new),
-              new UnofficialPostName(shallowMember.unofficialPostName),
-              this.userRepository
-                  .get(new UserId(shallowMember.userId))
-                  .orElseThrow(UserNotFoundRuntimeException::new)));
+  private void saveWithRoster(Group group, List<ShallowMember> members) {
+    try {
+      var roster = members.stream().map(ShallowMember::assignment).toList();
+      groupRepository.save(
+          group.withGroupMembers(roster), GroupRepository.Revision.DETAILS_AND_ROSTER);
+    } catch (GroupRepository.SuperGroupNotFoundRuntimeException missing) {
+      throw new SuperGroupNotFoundRuntimeException();
+    } catch (GroupRepository.PostNotFoundRuntimeException missing) {
+      throw new PostNotFoundRuntimeException();
+    } catch (GroupRepository.UserNotFoundRuntimeException missing) {
+      throw new UserNotFoundRuntimeException();
     }
-
-    this.groupRepository.save(oldGroup.withGroupMembers(newGroupMembers));
   }
 
   /**
@@ -191,7 +137,12 @@ public class GroupFacade {
       Integer yearEnd,
       UUID superGroup) {}
 
-  public record ShallowMember(UUID userId, UUID postId, String unofficialPostName) {}
+  public record ShallowMember(UUID userId, UUID postId, String unofficialPostName) {
+    GroupMember assignment() {
+      return new GroupMember(
+          new UserId(userId), new PostId(postId), new UnofficialPostName(unofficialPostName));
+    }
+  }
 
   public static class UserNotFoundRuntimeException extends RuntimeException {}
 

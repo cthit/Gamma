@@ -39,7 +39,7 @@ public class UsableAdminGuard {
   public Check lockAsAdmin() {
     Check check = lock();
     if (!(actors.current() instanceof Actor.SignedIn signedIn)
-        || !this.adminRepository.isUnlockedAdmin(signedIn.gammaUser().id())) {
+        || !this.adminRepository.isUnlockedAdmin(signedIn.userId())) {
       throw new AccessGuard.AccessDeniedException();
     }
     return check;

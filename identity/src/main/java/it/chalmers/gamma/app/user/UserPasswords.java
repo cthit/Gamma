@@ -49,7 +49,7 @@ public class UserPasswords {
       throw new NewPasswordNotConfirmedException();
     }
 
-    UserId id = signedIn.gammaUser().id();
+    UserId id = signedIn.userId();
     userRepository.lockSignInMethods(id);
     if (!recentSignIn.isRecent()) {
       throw new AccessGuard.AccessDeniedException();
@@ -71,7 +71,7 @@ public class UserPasswords {
   }
 
   public boolean hasPassword() {
-    return this.userRepository.hasPassword(accessGuard.requireUser().gammaUser().id());
+    return this.userRepository.hasPassword(accessGuard.requireUser().userId());
   }
 
   public record UpdatePassword(String oldPassword, String newPassword, String confirmNewPassword) {}

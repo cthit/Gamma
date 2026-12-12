@@ -224,8 +224,7 @@ class UnofficialPostNamesTest {
                     }
                     return null;
                   });
-      return new GroupFacade(
-          new AccessGuard(new AuthenticationExtractor(), null), groups, null, null, null);
+      return new GroupFacade(new AccessGuard(new AuthenticationExtractor(), null), groups);
     }
   }
 }

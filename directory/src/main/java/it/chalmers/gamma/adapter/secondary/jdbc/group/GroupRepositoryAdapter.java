@@ -2,8 +2,6 @@ package it.chalmers.gamma.adapter.secondary.jdbc.group;
 
 import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 
-import it.chalmers.gamma.adapter.secondary.jdbc.supergroup.SuperGroupRepositoryAdapter;
-import it.chalmers.gamma.adapter.secondary.jdbc.user.VisibleProfiles;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.group.domain.Group;
@@ -22,9 +20,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
@@ -39,31 +35,45 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class GroupRepositoryAdapter implements GroupRepository {
   private final JdbcTemplate db;
-  private final VisibleProfiles accounts;
 
-  public GroupRepositoryAdapter(JdbcTemplate db, VisibleProfiles accounts) {
+  public GroupRepositoryAdapter(JdbcTemplate db) {
     this.db = db;
-    this.accounts = accounts;
   }
 
-  private static final String SELECT =
-      """
-      SELECT g.group_id, g.version, g.e_name, g.pretty_name, g.year_start, g.year_end, g.created_at,
-             i.avatar_uri, i.banner_uri, m.unofficial_post_name, %s, %s, %s
+  @Override
+  public boolean isEmpty() {
+    return !exists(db, "SELECT 1 FROM g_group");
+  }
+
+  @Override
+  public Optional<Group> get(GroupId id) {
+    return db.query(
+        """
+        SELECT g.group_id,g.version,g.e_name,g.pretty_name,g.year_start,g.year_end,g.created_at,
+               g.super_group_id,i.avatar_uri,i.banner_uri,m.user_id,m.post_id,m.unofficial_post_name
         FROM g_group g
-        JOIN (%s) ON s.super_group_id = g.super_group_id
-        LEFT JOIN g_group_images_uri i ON i.group_id = g.group_id
-        LEFT JOIN g_membership m ON m.group_id = g.group_id
-        LEFT JOIN (%s) ON p.post_id = m.post_id
-        LEFT JOIN (%s) ON u.user_id = m.user_id
-      """
-          .formatted(
-              SuperGroupRepositoryAdapter.COLUMNS,
-              PostRepositoryAdapter.COLUMNS,
-              VisibleProfiles.COLUMNS,
-              SuperGroupRepositoryAdapter.FROM,
-              PostRepositoryAdapter.FROM,
-              VisibleProfiles.FROM);
+        LEFT JOIN g_group_images_uri i ON i.group_id=g.group_id
+        LEFT JOIN g_membership m ON m.group_id=g.group_id
+        WHERE g.group_id=?
+        """,
+        rows -> {
+          if (!rows.next()) return Optional.empty();
+          var group = header(rows);
+          var members = new ArrayList<GroupMember>();
+          do {
+            var user = uuid(rows, "user_id");
+            if (user != null) {
+              members.add(
+                  new GroupMember(
+                      new UserId(user),
+                      new PostId(uuid(rows, "post_id")),
+                      new UnofficialPostName(rows.getString("unofficial_post_name"))));
+            }
+          } while (rows.next());
+          return Optional.of(group.withGroupMembers(members));
+        },
+        id.value());
+  }
 
   private static Group header(ResultSet r) throws SQLException {
     return new Group(
@@ -73,69 +83,25 @@ public class GroupRepositoryAdapter implements GroupRepository {
         new PrettyName(r.getString("pretty_name")),
         GroupYears.of(
             r.getObject("year_start", Integer.class), r.getObject("year_end", Integer.class)),
-        SuperGroupRepositoryAdapter.read(r, 0),
+        new SuperGroupId(uuid(r, "super_group_id")),
         List.of(),
         Optional.ofNullable(r.getString("avatar_uri")).map(ImageUri::new),
         Optional.ofNullable(r.getString("banner_uri")).map(ImageUri::new),
         instant(r, "created_at"));
   }
 
-  private List<Group> groups(String filter, Object... args) {
-    Map<UUID, Group> groups = new LinkedHashMap<>();
-    Map<UUID, List<GroupMember>> rosters = new HashMap<>();
-    db.query(
-        SELECT + filter,
-        (RowCallbackHandler)
-            r -> {
-              UUID id = uuid(r, "group_id");
-              if (!groups.containsKey(id)) {
-                groups.put(id, header(r));
-                rosters.put(id, new ArrayList<>());
-              }
-              if (uuid(r, "user_id") != null) {
-                var user = accounts.visible(r);
-                if (user.isPresent())
-                  rosters
-                      .get(id)
-                      .add(
-                          new GroupMember(
-                              PostRepositoryAdapter.read(r, 0),
-                              new UnofficialPostName(r.getString("unofficial_post_name")),
-                              user.get()));
-              }
-            },
-        args);
-    return groups.values().stream()
-        .map(group -> {
-          var members = rosters.get(group.id().value());
-          members.sort(Comparator.comparingInt(member -> member.post().order().value()));
-          return group.withGroupMembers(members);
-        })
-        .toList();
-  }
-
-  @Override
-  public List<Group> getAll() {
-    return groups("");
-  }
-
-  @Override
-  public List<Group> getAllBySuperGroup(SuperGroupId id) {
-    return groups(" WHERE g.super_group_id=?", id.value());
-  }
-
-  @Override
-  public Optional<Group> get(GroupId id) {
-    return groups(" WHERE g.group_id=?", id.value()).stream().findFirst();
-  }
-
-  @Override
-  public Optional<Group> get(Name name) {
-    return groups(" WHERE g.e_name=?", name.value()).stream().findFirst();
-  }
-
   @Override
   public void save(Group group) {
+    save(group, Revision.SINGLE);
+  }
+
+  @Override
+  public void save(Group group, Revision revision) {
+    int increment =
+        switch (revision) {
+          case SINGLE -> 1;
+          case DETAILS_AND_ROSTER -> 2;
+        };
     var id = group.id().value();
     try {
       var stored =
@@ -150,25 +116,27 @@ public class GroupRepositoryAdapter implements GroupRepository {
         db.update(
             """
             INSERT INTO g_group(group_id,e_name,pretty_name,year_start,year_end,super_group_id,version,created_at,updated_at)
-            VALUES(?,?,?,?,?,?,1,clock_timestamp(),clock_timestamp())
+            VALUES(?,?,?,?,?,?,?,clock_timestamp(),clock_timestamp())
             """,
             id,
             group.name().value(),
             group.prettyName().value(),
             start,
             end,
-            group.superGroup().id().value());
+            group.superGroupId().value(),
+            increment);
       } else {
         db.update(
             """
-            UPDATE g_group SET e_name=?,pretty_name=?,year_start=?,year_end=?,super_group_id=?,version=version+1,updated_at=clock_timestamp()
+            UPDATE g_group SET e_name=?,pretty_name=?,year_start=?,year_end=?,super_group_id=?,version=version+?,updated_at=clock_timestamp()
             WHERE group_id=?
             """,
             group.name().value(),
             group.prettyName().value(),
             start,
             end,
-            group.superGroup().id().value(),
+            group.superGroupId().value(),
+            increment,
             id);
       }
       syncRoster(group);

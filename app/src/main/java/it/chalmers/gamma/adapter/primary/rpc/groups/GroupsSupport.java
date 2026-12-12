@@ -43,7 +43,7 @@ final class GroupsSupport {
   /** The signed in user, or null for other sessions. */
   static UUID signedInUserId() {
     return AuthenticationExtractor.getAuthentication() instanceof UserAuthentication user
-        ? user.gammaUser().id().value()
+        ? user.userId().value()
         : null;
   }
 

@@ -16,24 +16,8 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class GroupTest {
-  private final SuperGroup parent =
-      new SuperGroup(
-          SuperGroupId.generate(),
-          1,
-          new Name("digit"),
-          new PrettyName("digIT"),
-          new SuperGroupType("committee"),
-          new Text());
-  private final GammaUser person =
-      new GammaUser(
-          UserId.generate(),
-          new Cid("alice"),
-          new Nick("Ali"),
-          new FirstName("Alice"),
-          new LastName("Smith"),
-          new AcceptanceYear(2020),
-          Language.EN,
-          null);
+  private final SuperGroupId parent = SuperGroupId.generate();
+  private final UserId person = UserId.generate();
   private final GroupMember member = assignment();
   private final Group group =
       new Group(
@@ -49,8 +33,14 @@ class GroupTest {
           Instant.EPOCH);
 
   private GroupMember assignment() {
-    var position = new Post(PostId.generate(), 1, new Text(), EmailPrefix.none(), new Order(1));
-    return new GroupMember(position, UnofficialPostName.none(), person);
+    return new GroupMember(person, PostId.generate(), UnofficialPostName.none());
+  }
+
+  @Test
+  void membershipDependsOnlyOnIdentity() {
+    assertTrue(group.hasMember(person));
+    assertFalse(group.hasMember(UserId.generate()));
+    assertFalse(group.withGroupMembers(List.of()).hasMember(person));
   }
 
   @Test
@@ -88,7 +78,7 @@ class GroupTest {
 
   @Test
   void theSamePostCannotBeAssignedTwiceByGivingItAnotherName() {
-    var duplicate = new GroupMember(member.post(), new UnofficialPostName("Captain"), person);
+    var duplicate = new GroupMember(person, member.postId(), new UnofficialPostName("Captain"));
     assertThrows(
         IllegalArgumentException.class, () -> group.withGroupMembers(List.of(member, duplicate)));
   }
@@ -108,7 +98,7 @@ class GroupTest {
     var removed = assignment();
     var unchanged = assignment();
     var nickname = new UnofficialPostName("Captain");
-    var renamed = new GroupMember(member.post(), nickname, person);
+    var renamed = new GroupMember(person, member.postId(), nickname);
     var changes =
         group
             .withGroupMembers(List.of(added, unchanged, renamed))

@@ -3,6 +3,7 @@ package it.chalmers.gamma.app.authentication;
 import it.chalmers.gamma.app.apikey.domain.ApiKey;
 import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.domain.UserId;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -10,6 +11,10 @@ import java.util.UUID;
 public interface Actor {
   interface SignedIn extends Actor {
     GammaUser gammaUser();
+
+    default UserId userId() {
+      return gammaUser().id();
+    }
 
     boolean isAdmin();
   }

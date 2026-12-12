@@ -416,7 +416,7 @@ public class ClientsRpc implements ClientsServiceRpc {
 
   private static UUID currentUserId() {
     if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication user) {
-      return user.gammaUser().id().value();
+      return user.userId().value();
     }
     return null;
   }

@@ -27,6 +27,7 @@ import it.chalmers.gamma.app.post.domain.*;
 import it.chalmers.gamma.app.post.domain.Order;
 import it.chalmers.gamma.app.supergroup.domain.*;
 import it.chalmers.gamma.app.user.ProfileVisibility;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.SessionRevocations;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
@@ -153,7 +154,7 @@ class JdbcRepositoriesTest {
             new Name("digit-25"),
             new PrettyName("digIT"),
             Optional.empty(),
-            parents.getAll().getFirst());
+            parents.getAll().getFirst().id());
     groups.save(root.withGroupMembers(List.of(member(user, post), member(hidden, post))));
     group = groups.get(root.id()).orElseThrow();
   }
@@ -177,7 +178,7 @@ class JdbcRepositoriesTest {
   }
 
   private GroupMember member(UserId id, Post position) {
-    return new GroupMember(position, UnofficialPostName.none(), users.get(id).orElseThrow());
+    return new GroupMember(id, position.id(), UnofficialPostName.none());
   }
 
   private Group reload() {
@@ -201,7 +202,7 @@ class JdbcRepositoriesTest {
     assertEquals(2, queries.group(group.id().value(), true).orElseThrow().members().size());
     assertTrue(queries.group(UUID.randomUUID(), true).isEmpty());
     assertEquals(List.of(current), queries.history(user.value(), false));
-    assertEquals(List.of(current), queries.yearbook(group.superGroup().id().value(), false));
+    assertEquals(List.of(current), queries.yearbook(group.superGroupId().value(), false));
     assertEquals(List.of(current), queries.holders(post.id().value(), false));
     assertEquals(2, queries.history(hidden.value(), true).getFirst().members().size());
     var publicIndex = queries.search(false);
@@ -223,12 +224,12 @@ class JdbcRepositoriesTest {
             new Name("digit-older"),
             new PrettyName("digIT"),
             Optional.of(GroupYears.single(2001)),
-            group.superGroup());
+            group.superGroupId());
     groups.save(root);
     assertEquals(group.id().value(), queries.current(false).getFirst().group().id());
     db.update("UPDATE g_group SET year_start=2100 WHERE e_name='digit-older'");
     assertTrue(queries.current(false).getFirst().members().isEmpty());
-    assertEquals(2, queries.yearbook(group.superGroup().id().value(), false).size());
+    assertEquals(2, queries.yearbook(group.superGroupId().value(), false).size());
     assertEquals(1, queries.history(user.value(), false).size());
   }
 
@@ -295,7 +296,7 @@ class JdbcRepositoriesTest {
   @Test
   void groupImageQueriesDistinguishMissingGroupsDefaultsAndUploads() throws Exception {
     var images = new JdbcGroupImages(db);
-    var parent = group.superGroup().id();
+    var parent = group.superGroupId();
     assertTrue(images.imagesOf(GroupId.generate()).isEmpty());
     assertEquals(
         new Images(Optional.empty(), Optional.empty()), images.imagesOf(group.id()).orElseThrow());
@@ -343,7 +344,7 @@ class JdbcRepositoriesTest {
         List.of(
             new JdbcDirectoryQueries(db).group(group.id().value(), false).orElseThrow().group()),
         catalog.groups());
-    var terms = catalog.terms(group.superGroup().id());
+    var terms = catalog.terms(group.superGroupId());
     assertEquals(1, terms.size());
     assertEquals(group.prettyName().value(), terms.getFirst().prettyName());
     assertEquals(group.years(), terms.getFirst().years());
@@ -351,9 +352,86 @@ class JdbcRepositoriesTest {
   }
 
   @Test
+  void aCombinedEditAdvancesTheTwoPublishedRevisionsInOneSave() {
+    var fresh =
+        Group.create(
+            new Name("digit26"),
+            new PrettyName("digIT"),
+            Optional.of(GroupYears.single(2026)),
+            group.superGroupId());
+    groups.save(
+        fresh.withGroupMembers(List.of(member(user, post))),
+        GroupRepository.Revision.DETAILS_AND_ROSTER);
+    var created = groups.get(fresh.id()).orElseThrow();
+    assertEquals(2, created.version());
+    assertTrue(created.hasMember(user));
+    var revised =
+        created.revise(
+            created.version(),
+            new Name("digit27"),
+            created.prettyName(),
+            Optional.of(GroupYears.single(2027)),
+            created.superGroupId());
+    groups.save(
+        revised.withGroupMembers(List.of(member(hidden, post))),
+        GroupRepository.Revision.DETAILS_AND_ROSTER);
+    var updated = groups.get(fresh.id()).orElseThrow();
+    assertEquals(4, updated.version());
+    assertEquals("digIT 27", updated.displayName());
+    assertTrue(updated.hasMember(hidden));
+    assertFalse(updated.hasMember(user));
+    assertThrows(
+        StaleDomainObjectException.class,
+        () -> groups.save(created, GroupRepository.Revision.DETAILS_AND_ROSTER));
+  }
+
+  @Test
+  void aFailedCombinedEditLeavesNoNewGroupOrPartialRoster() {
+    var invalid =
+        Group.create(
+                new Name("digit26"),
+                new PrettyName("digIT"),
+                Optional.empty(),
+                group.superGroupId())
+            .withGroupMembers(List.of(member(user, post), member(UserId.generate(), post)));
+    assertThrows(
+        GroupRepository.UserNotFoundRuntimeException.class,
+        () -> groups.save(invalid, GroupRepository.Revision.DETAILS_AND_ROSTER));
+    assertTrue(groups.get(invalid.id()).isEmpty());
+  }
+
+  @Test
   void newGroupStartsAtFirstVersion() {
     assertEquals(1, group.version());
     assertEquals(2, group.groupMembers().size());
+  }
+
+  @Test
+  void theWriteModelHasEveryAssignmentEvenWhenThePublicReadHidesALockedAccount() {
+    admin = false;
+    assertTrue(reload().hasMember(hidden));
+    assertFalse(groups.isEmpty());
+    var roster = new JdbcDirectoryQueries(db).group(group.id().value(), false).orElseThrow();
+    assertEquals(
+        List.of(user.value()), roster.members().stream().map(row -> row.user().id()).toList());
+  }
+
+  @Test
+  void unknownMemberAndParentLeaveThePriorGroupIntact() {
+    var missingUser = group.withGroupMembers(List.of(member(UserId.generate(), post)));
+    assertThrows(
+        GroupRepository.UserNotFoundRuntimeException.class, () -> groups.save(missingUser));
+    var missingParent =
+        group.revise(
+            group.version(),
+            group.name(),
+            group.prettyName(),
+            group.years(),
+            SuperGroupId.generate());
+    assertThrows(
+        GroupRepository.SuperGroupNotFoundRuntimeException.class, () -> groups.save(missingParent));
+    assertEquals(group.version(), reload().version());
+    assertEquals(2, reload().groupMembers().size());
   }
 
   @Test
@@ -409,14 +487,15 @@ class JdbcRepositoriesTest {
     var other = addPost(0);
     groups.save(group.withGroupMembers(List.of(member(user, post), member(user, other))));
     assertEquals(
-        List.of(other, post), reload().groupMembers().stream().map(GroupMember::post).toList());
+        Set.of(other.id(), post.id()),
+        Set.copyOf(reload().groupMembers().stream().map(GroupMember::postId).toList()));
     var directory = new JdbcDirectoryQueries(db);
     var memberships = directory.memberships(user);
     assertEquals(2, memberships.size());
     assertEquals(
         Set.of(other.id().value(), post.id().value()),
         Set.copyOf(memberships.stream().map(m -> m.post().id()).toList()));
-    assertEquals(Set.of(group.superGroup().id()), directory.superGroupsOf(user));
+    assertEquals(Set.of(group.superGroupId()), directory.superGroupsOf(user));
     assertTrue(directory.memberships(hidden).isEmpty());
     assertTrue(directory.superGroupsOf(hidden).isEmpty());
   }
@@ -439,7 +518,14 @@ class JdbcRepositoriesTest {
         groups
             .changeUnofficialPostNames(group.id(), user, List.of(rename(post, "")))
             .orElseThrow());
-    assertEquals("Captain", reload().groupMembers().getFirst().unofficialPostName().value());
+    assertEquals(
+        "Captain",
+        reload().groupMembers().stream()
+            .filter(m -> m.userId().equals(user))
+            .findFirst()
+            .orElseThrow()
+            .unofficialPostName()
+            .value());
     admin = true;
     assertEquals(2, reload().groupMembers().size());
     assertEquals(
@@ -567,12 +653,13 @@ class JdbcRepositoriesTest {
     assertNull(profile.extended());
     assertEquals(avatar.version(), profile.avatarVersion());
     var teammate =
-        reload().groupMembers().stream()
-            .map(GroupMember::user)
-            .filter(member -> member.id().equals(hidden))
-            .findFirst()
-            .orElseThrow();
-    assertEquals(profile, teammate);
+        new JdbcDirectoryQueries(db)
+            .group(group.id().value(), false).orElseThrow().members().stream()
+                .map(row -> row.user())
+                .filter(member -> member.id().equals(hidden.value()))
+                .findFirst()
+                .orElseThrow();
+    assertEquals(new PublicProfile(profile), teammate);
 
     admin = true;
     users.save(users.get(hidden).orElseThrow().withAvatarUri(null));
@@ -641,7 +728,7 @@ class JdbcRepositoriesTest {
     var types = info.forInfoKey(key);
     assertEquals(1, types.size());
     var roster = types.getFirst().superGroups().getFirst();
-    assertEquals(group.superGroup().id().value(), roster.superGroup().id());
+    assertEquals(group.superGroupId().value(), roster.superGroup().id());
     assertTrue(roster.hasBanner());
     assertFalse(roster.hasAvatar());
     assertEquals(1, roster.members().size());

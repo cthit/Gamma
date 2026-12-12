@@ -292,7 +292,7 @@ public class MeRpc implements MeServiceRpc {
   /** Only called by signed in users, as every method needs a sign-in (see RpcAccessRules). */
   static UUID signedInUserId() {
     if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn) {
-      return signedIn.gammaUser().id().value();
+      return signedIn.userId().value();
     }
     throw new IllegalCallerException("Can only be called by signed in users");
   }

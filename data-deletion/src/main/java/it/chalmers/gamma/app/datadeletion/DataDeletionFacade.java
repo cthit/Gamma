@@ -73,7 +73,7 @@ public class DataDeletionFacade {
     this.accessGuard.require(isAdmin());
 
     if (accessGuard.actor() instanceof Actor.SignedIn admin) {
-      UserId adminId = admin.gammaUser().id();
+      UserId adminId = admin.userId();
       this.dataDeletionRequestRepository.clear(new DataDeletionRequestId(requestId), adminId);
       // The transactional request row is the audit record; do not duplicate user/request
       // associations in logs with a separate, potentially longer retention period.

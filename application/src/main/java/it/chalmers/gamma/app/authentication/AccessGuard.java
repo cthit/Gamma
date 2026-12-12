@@ -66,8 +66,7 @@ public class AccessGuard {
   }
 
   public static AccessChecker isMe(UserId userId) {
-    return (actor, clients) ->
-        actor instanceof Actor.SignedIn user && user.gammaUser().id().equals(userId);
+    return (actor, clients) -> actor instanceof Actor.SignedIn user && user.userId().equals(userId);
   }
 
   public static AccessChecker isApi(ApiKeyType type) {
@@ -84,9 +83,7 @@ public class AccessGuard {
 
   public static AccessChecker isSignedInUserMemberOfGroup(Group group) {
     return (actor, clients) ->
-        actor instanceof Actor.SignedIn user
-            && group.groupMembers().stream()
-                .anyMatch(member -> member.user().equals(user.gammaUser()));
+        actor instanceof Actor.SignedIn user && group.hasMember(user.userId());
   }
 
   public static AccessChecker isSignedIn() {
@@ -122,7 +119,7 @@ public class AccessGuard {
   private static boolean owns(Actor.SignedIn user, Optional<Client> client) {
     return client.isPresent()
         && client.get().owner() instanceof ClientUserOwner(UserId owner)
-        && owner.equals(user.gammaUser().id());
+        && owner.equals(user.userId());
   }
 
   public static AccessChecker isLocalRunner() {

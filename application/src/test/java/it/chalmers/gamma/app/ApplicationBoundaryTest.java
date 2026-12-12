@@ -41,7 +41,9 @@ class ApplicationBoundaryTest {
 
   @Test
   void directoryReadModelsAreIndependentOfWriteServicesAndRepositories() throws Exception {
-    var writes = Pattern.compile("it/chalmers/gamma/app/[\\w/]+(?:Facade|Repository)\\b");
+    var writes =
+        Pattern.compile(
+            "it/chalmers/gamma/app/(?:[\\w/]+(?:Facade|Repository)|group/domain/(?:Group|GroupMember)|user/domain/GammaUser)\\b");
     var violations = new ArrayList<String>();
     int checked = 0;
     for (var path : applicationClasses()) {

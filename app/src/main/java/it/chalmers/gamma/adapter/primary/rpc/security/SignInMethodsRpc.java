@@ -151,7 +151,7 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
     // more than such a code does, so this browser isn't asked and they can still change their
     // email.
     this.trustedBrowsers.trust(
-        RpcContext.request(), RpcContext.response(), user.gammaUser().id(), changedAt);
+        RpcContext.request(), RpcContext.response(), user.userId(), changedAt);
     throw signedOutAfterChange();
   }
 

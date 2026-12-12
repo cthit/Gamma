@@ -4,8 +4,9 @@ import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.group.domain.GroupMember.Assignment;
 import it.chalmers.gamma.app.image.domain.ImageUri;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroup;
+import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.domain.Name;
+import it.chalmers.gamma.app.user.domain.UserId;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -21,7 +22,7 @@ public record Group(
     Name name,
     PrettyName prettyName,
     Optional<GroupYears> years,
-    SuperGroup superGroup,
+    SuperGroupId superGroupId,
     List<GroupMember> groupMembers,
     Optional<ImageUri> avatarUri,
     Optional<ImageUri> bannerUri,
@@ -32,7 +33,7 @@ public record Group(
     Objects.requireNonNull(name);
     Objects.requireNonNull(prettyName);
     Objects.requireNonNull(years);
-    Objects.requireNonNull(superGroup);
+    Objects.requireNonNull(superGroupId);
     Objects.requireNonNull(avatarUri);
     Objects.requireNonNull(bannerUri);
     Objects.requireNonNull(createdAt);
@@ -46,7 +47,7 @@ public record Group(
   }
 
   public static Group create(
-      Name name, PrettyName prettyName, Optional<GroupYears> years, SuperGroup parent) {
+      Name name, PrettyName prettyName, Optional<GroupYears> years, SuperGroupId parent) {
     return new Group(
         GroupId.generate(),
         0,
@@ -65,7 +66,7 @@ public record Group(
       Name name,
       PrettyName prettyName,
       Optional<GroupYears> years,
-      SuperGroup parent) {
+      SuperGroupId parent) {
     if (version != expectedVersion) throw new StaleDomainObjectException();
     return new Group(
         id,
@@ -101,9 +102,22 @@ public record Group(
     return new RosterChanges(removed, changed);
   }
 
+  public boolean hasMember(UserId user) {
+    return groupMembers.stream().anyMatch(member -> member.userId().equals(user));
+  }
+
   public Group withGroupMembers(List<GroupMember> members) {
     return new Group(
-        id, version, name, prettyName, years, superGroup, members, avatarUri, bannerUri, createdAt);
+        id,
+        version,
+        name,
+        prettyName,
+        years,
+        superGroupId,
+        members,
+        avatarUri,
+        bannerUri,
+        createdAt);
   }
 
   /** The name people see, such as "digIT 25", "RevisIT 24/25" or "Kandidatmiddagen". */

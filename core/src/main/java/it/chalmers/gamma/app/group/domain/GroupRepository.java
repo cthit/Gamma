@@ -3,8 +3,6 @@ package it.chalmers.gamma.app.group.domain;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.post.domain.PostId;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
-import it.chalmers.gamma.app.user.domain.Name;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.List;
 import java.util.Optional;
@@ -13,7 +11,14 @@ import java.util.function.Consumer;
 
 public interface GroupRepository {
 
-  void save(Group group)
+  enum Revision {
+    SINGLE,
+    DETAILS_AND_ROSTER
+  }
+
+  void save(Group group);
+
+  void save(Group group, Revision revision)
       throws GroupNameAlreadyExistsRuntimeException,
           SuperGroupNotFoundRuntimeException,
           UserNotFoundRuntimeException,
@@ -77,13 +82,9 @@ public interface GroupRepository {
    */
   record ImageChange(Optional<ImageUri> replaced, Optional<ImageUri> image, int groupVersion) {}
 
-  List<Group> getAll();
-
-  List<Group> getAllBySuperGroup(SuperGroupId superGroupId);
+  boolean isEmpty();
 
   Optional<Group> get(GroupId groupId);
-
-  Optional<Group> get(Name name);
 
   class GroupNotFoundException extends Exception {}
 

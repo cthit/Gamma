@@ -18,7 +18,6 @@ public class DirectorySearch {
 
   public Result load() {
     var caller = access.requireUser();
-    return new Result(
-        caller.gammaUser().id().value(), caller.isAdmin(), queries.search(caller.isAdmin()));
+    return new Result(caller.userId().value(), caller.isAdmin(), queries.search(caller.isAdmin()));
   }
 }

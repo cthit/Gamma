@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.google.protobuf.ByteString;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.PrettyName;
-import it.chalmers.gamma.app.common.Text;
 import it.chalmers.gamma.app.directory.GroupCatalog;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupId;
@@ -17,13 +16,8 @@ import it.chalmers.gamma.app.group.domain.UnofficialPostName;
 import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.image.domain.ImageService;
 import it.chalmers.gamma.app.image.domain.ImageUri;
-import it.chalmers.gamma.app.post.domain.EmailPrefix;
-import it.chalmers.gamma.app.post.domain.Order;
-import it.chalmers.gamma.app.post.domain.Post;
 import it.chalmers.gamma.app.post.domain.PostId;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroup;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroupType;
 import it.chalmers.gamma.app.user.domain.AcceptanceYear;
 import it.chalmers.gamma.app.user.domain.Cid;
 import it.chalmers.gamma.app.user.domain.FirstName;
@@ -294,13 +288,7 @@ class GroupImagesTest {
         new Name("digit25"),
         new PrettyName("digIT 25"),
         Optional.empty(),
-        new SuperGroup(
-            new SuperGroupId(UUID.randomUUID()),
-            0,
-            new Name("digit"),
-            new PrettyName("digIT"),
-            new SuperGroupType("committee"),
-            new Text("", "")),
+        SuperGroupId.generate(),
         members,
         Optional.empty(),
         banner,
@@ -308,15 +296,7 @@ class GroupImagesTest {
   }
 
   private static GroupMember member(GammaUser user) {
-    return new GroupMember(
-        new Post(
-            new PostId(UUID.randomUUID()),
-            0,
-            new Text("Ordförande", "Chairman"),
-            new EmailPrefix("chair"),
-            new Order(0)),
-        UnofficialPostName.none(),
-        user);
+    return new GroupMember(user.id(), PostId.generate(), UnofficialPostName.none());
   }
 
   private static GammaUser user(String cid) {

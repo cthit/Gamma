@@ -115,7 +115,7 @@ public class UserFacade {
 
     if (locked
         && accessGuard.actor() instanceof Actor.SignedIn signedIn
-        && signedIn.gammaUser().id().equals(userId)) {
+        && signedIn.userId().equals(userId)) {
       throw new CannotLockYourselfException();
     }
 
@@ -171,7 +171,7 @@ public class UserFacade {
 
   private UUID actingUserId() {
     if (accessGuard.actor() instanceof Actor.SignedIn signedIn) {
-      return signedIn.gammaUser().id().value();
+      return signedIn.userId().value();
     }
     return null;
   }

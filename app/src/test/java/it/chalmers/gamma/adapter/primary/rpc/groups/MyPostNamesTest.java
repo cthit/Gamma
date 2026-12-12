@@ -173,8 +173,7 @@ class MyPostNamesTest {
   void aNameSomeoneElseChangedMeanwhileAbortsTheSave() {
     GroupsRpc rpc =
         rpc(
-            new GroupFacade(
-                new AccessGuard(new AuthenticationExtractor(), null), null, null, null, null) {
+            new GroupFacade(new AccessGuard(new AuthenticationExtractor(), null), null) {
               @Override
               public OptionalInt changeUnofficialPostNames(
                   UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {
@@ -227,8 +226,7 @@ class MyPostNamesTest {
             GroupFacade.GroupNotFoundRuntimeException::new)) {
       GroupsRpc rpc =
           rpc(
-              new GroupFacade(
-                  new AccessGuard(new AuthenticationExtractor(), null), null, null, null, null) {
+              new GroupFacade(new AccessGuard(new AuthenticationExtractor(), null), null) {
                 @Override
                 public OptionalInt changeUnofficialPostNames(
                     UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {
@@ -257,8 +255,7 @@ class MyPostNamesTest {
 
   /** A facade that records what it is asked to change. */
   private static GroupFacade recording(List<Object> changed) {
-    return new GroupFacade(
-        new AccessGuard(new AuthenticationExtractor(), null), null, null, null, null) {
+    return new GroupFacade(new AccessGuard(new AuthenticationExtractor(), null), null) {
       @Override
       public OptionalInt changeUnofficialPostNames(
           UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {
