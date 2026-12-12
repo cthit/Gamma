@@ -1,4 +1,3 @@
-import { MOTTO } from "@/lib/brand";
 import { use, type ReactNode } from "react";
 import { ScopeContext } from "@/lib/busy";
 import { BusyScope } from "@/lib/busy-scope";
@@ -60,23 +59,17 @@ export function SignInCard({
       <Backdrop />
       <div aria-hidden className="fixed inset-0 -z-10 bg-slate-950/40 print:hidden" />
       {login ? (
-        <header className="flex shrink-0 items-center gap-3 text-white [text-shadow:0_1px_8px_rgb(0_0_0/0.35)] lg:flex-col lg:items-start lg:gap-5">
-          <div className="flex items-center gap-3 lg:gap-5">
-            <img
-              src="/img/itlogo.svg"
-              alt=""
-              width={76}
-              height={76}
-              className="size-11 rounded-full bg-white shadow-raised lg:size-[4.75rem]"
-            />
-            <h1 className="font-mono text-3xl leading-none font-extrabold tracking-tight lg:text-6xl">
-              Gamma
-            </h1>
-          </div>
-          <p className="hidden text-lg font-medium tracking-wide lg:flex lg:items-center lg:gap-3">
-            <span className="h-px w-9 bg-white/80" aria-hidden />
-            {MOTTO}
-          </p>
+        <header className="flex shrink-0 items-center gap-3 text-white [text-shadow:0_1px_8px_rgb(0_0_0/0.35)] lg:gap-5">
+          <img
+            src="/img/itlogo.svg"
+            alt=""
+            width={76}
+            height={76}
+            className="size-11 rounded-full bg-white shadow-raised lg:size-[4.75rem]"
+          />
+          <h1 className="font-mono text-3xl leading-none font-extrabold tracking-tight lg:text-6xl">
+            Gamma
+          </h1>
         </header>
       ) : null}
       <article
@@ -103,11 +96,6 @@ export function SignInCard({
           ) : null}
         </BusyScope>
       </article>
-      {login ? (
-        <p className="text-sm font-medium tracking-wide text-white [text-shadow:0_1px_6px_black] lg:hidden">
-          {MOTTO}
-        </p>
-      ) : null}
     </main>
   );
 }

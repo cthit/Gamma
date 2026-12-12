@@ -1,9 +1,5 @@
 # Gamma
 
-> **The Pragmatic Programmer**
-
-Keep a rule close to the data it protects. Prove it with a failing example. Leave the next change easier to make.
-
 Gamma is a **membership and identity management system** built for [Chalmers IT student division](https://chalmers.it). It serves as the central directory for members, groups, OAuth2 clients, and API keys.
 
 - **Language:** Java 25

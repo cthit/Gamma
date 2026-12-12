@@ -2,7 +2,6 @@ import { DirectoryImages, PersonAvatar } from "@/components/directory-images";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ArrowRight, ExternalLink, LogOut, Menu, TriangleAlert } from "lucide-react";
 import { directoryLinks, accountLinks, adminLinks, type NavItem } from "@/components/navigation";
-import { MOTTO } from "@/lib/brand";
 import { useId, useState, type ReactNode } from "react";
 import { SearchButton } from "@/components/search";
 import { Button } from "@/components/ui/button";
@@ -195,16 +194,13 @@ function Navigation({
           <span className="sr-only">(opens in a new tab)</span>
         </a>
         <div className="flex w-full items-center gap-2">
-          <img src="/img/digit18.svg" alt="digit18 smurf" loading="lazy" width={32} height={37} />
-          <div>
-            <p>
-              Made by{" "}
-              <a href="https://digit.chalmers.it" className="link">
-                digIT
-              </a>
-            </p>
-            <p className="text-[0.71875rem] font-medium">{MOTTO}</p>
-          </div>
+          <img src="/img/digit18.svg" alt="" loading="lazy" width={32} height={37} />
+          <p>
+            Made by{" "}
+            <a href="https://digit.chalmers.it" className="link">
+              digIT
+            </a>
+          </p>
         </div>
       </div>
     </nav>
