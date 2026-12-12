@@ -9,6 +9,7 @@ import it.chalmers.gamma.adapter.secondary.jdbc.client.ClientRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.JdbcClientOwnership;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.approvals.ClientApprovalsRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.approvals.JdbcApprovedClients;
+import it.chalmers.gamma.adapter.secondary.jdbc.client.approvals.JdbcApprovedPeople;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.authority.ClientAuthorityRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.datadeletion.JdbcDeletionClients;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryQueries;
@@ -884,7 +885,7 @@ class JdbcRepositoriesTest {
         VALUES(?,?,?, ?,?,now(),?,?,?)
         """,
         id.value(),
-        id.value().toString(),
+        ClientId.generate().value(),
         "{bcrypt}$unused",
         "https://example.org/callback",
         name,
@@ -986,6 +987,30 @@ class JdbcRepositoriesTest {
     assertTrue(clients.ownsKey(user, key));
     assertFalse(clients.ownsKey(hidden, key));
     assertFalse(clients.ownsKey(user, ApiKeyId.generate()));
+    var linked = context.getBean(ClientRepository.class);
+    var credential = keys.getById(key).orElseThrow();
+    assertEquals(owned, linked.getByApiKey(credential).orElseThrow().clientUid());
+    keys.setNewGeneratedToken(key, new ApiKeyToken("{bcrypt}$rotated"));
+    assertTrue(linked.getByApiKey(credential).isEmpty());
+    assertEquals(
+        owned, linked.getByApiKey(keys.getById(key).orElseThrow()).orElseThrow().clientUid());
+  }
+
+  @Test
+  void approvalListsRespectTheClientAndOnlyAdministratorsCanIncludeLockedAccounts() {
+    var people = new JdbcApprovedPeople(db);
+    var grants = new ClientApprovalsRepositoryAdapter(db);
+    var app = client("App", user);
+    var other = client("Another", null);
+    grants.addClientApproval(user, app);
+    grants.addClientApproval(hidden, app);
+    assertEquals(
+        List.of(user.value()),
+        people.forClient(app, false).stream().map(PublicProfile::id).toList());
+    assertEquals(2, people.forClient(app, true).size());
+    assertTrue(people.forClient(other, true).isEmpty());
+    grants.deleteUserApproval(app, user);
+    assertTrue(people.forClient(app, false).isEmpty());
   }
 
   @Test
@@ -1149,6 +1174,23 @@ class JdbcRepositoriesTest {
     settings.setInfoSettings(key, new ApiKeyInfoSettings(0, List.of(type)));
     assertTrue(query.superGroups(key).isEmpty());
     assertTrue(query.managedUsers(key).isEmpty());
+  }
+
+  @Test
+  void omittingAManagedTypeRemovesItsFlagAndReAddingItStartsUnmanaged() {
+    var id = createKey(ApiKeyType.ACCOUNT_SCAFFOLD);
+    settings.createEmptyAccountScaffoldSettings(id);
+    var row = new ApiKeyAccountScaffoldSettings.Row(type, true);
+    settings.setAccountScaffoldSettings(id, new ApiKeyAccountScaffoldSettings(0, List.of(row)));
+    settings.setAccountScaffoldSettings(id, new ApiKeyAccountScaffoldSettings(1, List.of()));
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM g_api_key_account_scaffold_requires_managed", Integer.class));
+    var unmanaged = new ApiKeyAccountScaffoldSettings.Row(type, false);
+    settings.setAccountScaffoldSettings(
+        id, new ApiKeyAccountScaffoldSettings(2, List.of(unmanaged)));
+    assertEquals(List.of(unmanaged), settings.getAccountScaffoldSettings(id).superGroupTypes());
   }
 
   @Test

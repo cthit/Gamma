@@ -27,10 +27,10 @@ public class ClientApprovalFacade {
 
     accessGuard.requireEither(isAdmin(), ownerOfClient(uid));
 
-    return people.forClient(uid);
+    return people.forClient(uid, accessGuard.requireUser().isAdmin());
   }
 
   public List<PublicProfile> getAllByClientAccepting() {
-    return people.forClient(accessGuard.requireClient());
+    return people.forClient(accessGuard.requireClient(), false);
   }
 }

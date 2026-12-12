@@ -15,7 +15,6 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
-import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -65,18 +64,8 @@ public class ApiKeyRepositoryAdapter implements ApiKeyRepository {
 
   @Override
   public void delete(ApiKeyId key) throws ApiKeyNotFoundException {
-    UUID id = key.value();
-    db.update(
-        "DELETE FROM g_api_key_to_super_group_type WHERE settings_id IN(SELECT settings_id FROM g_api_key_settings WHERE api_key_id=?)",
-        id);
-    var text =
-        one(
-            db,
-            "DELETE FROM g_api_key WHERE api_key_id=? RETURNING description",
-            (r, n) -> uuid(r, "description"),
-            id);
-    if (text.isEmpty()) throw new ApiKeyNotFoundException();
-    db.update("DELETE FROM g_text WHERE text_id=?", text.get());
+    if (db.update("DELETE FROM g_api_key WHERE api_key_id=?", key.value()) == 0)
+      throw new ApiKeyNotFoundException();
   }
 
   @Override

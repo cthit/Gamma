@@ -14,6 +14,14 @@ import java.util.Optional;
 final class DirectoryRows {
   private DirectoryRows() {}
 
+  static final String INFO_TYPES =
+      """
+      (SELECT permitted.super_group_type_name FROM g_api_key k
+       JOIN g_api_key_settings a ON a.api_key_id=k.api_key_id
+       JOIN g_api_key_to_super_group_type permitted ON permitted.settings_id=a.settings_id
+       WHERE k.key_type='INFO' AND k.api_key_id=?)
+      """;
+
   static final String SUPER_GROUP =
       """
       s.super_group_id,s.version AS super_version,s.e_name AS super_name,s.pretty_name AS super_pretty,

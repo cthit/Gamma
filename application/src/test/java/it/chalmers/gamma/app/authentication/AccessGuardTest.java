@@ -82,11 +82,13 @@ class AccessGuardTest {
     assertThrows(AccessDeniedException.class, () -> guard.require(accepted));
     actor = new Api(id, ApiKeyType.CLIENT, Optional.empty());
     assertThrows(AccessDeniedException.class, guard::requireClient);
+    assertThrows(AccessDeniedException.class, () -> guard.require(isClientApi()));
     assertThrows(AccessDeniedException.class, () -> guard.require(accepted));
     actor = new Api(id, ApiKeyType.CLIENT, Optional.of(ClientUid.generate()));
     assertThrows(AccessDeniedException.class, () -> guard.require(accepted));
     actor = new Api(id, ApiKeyType.CLIENT, Optional.of(client));
     assertEquals(client, guard.requireClient());
+    guard.require(isClientApi());
     guard.require(accepted);
   }
 

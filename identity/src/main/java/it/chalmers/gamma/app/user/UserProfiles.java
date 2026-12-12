@@ -34,21 +34,29 @@ public class UserProfiles {
     this.approvals = approvals;
   }
 
-  public Optional<PublicProfile> get(UUID id) {
+  public Optional<PublicProfile> forClient(UUID id) {
     var user = new UserId(id);
-    access.requireEither(
-        isSignedIn(), userHasAcceptedClient(user, approvals), isApi(ApiKeyType.INFO));
+    access.require(userHasAcceptedClient(user, approvals));
     return profiles.publicProfile(user);
   }
 
-  public Optional<WithGroups> getWithGroups(UUID id) {
-    return get(id)
-        .map(profile ->
-            new WithGroups(
-                profile,
-                memberships.memberships(new UserId(id)).stream()
-                    .map(m -> new Membership(m.group(), m.post()))
-                    .toList()));
+  public Optional<WithGroups> withGroupsForClient(UUID id) {
+    return forClient(id)
+        .map(profile -> withGroups(profile, memberships.memberships(new UserId(id))));
+  }
+
+  public Optional<WithGroups> forInfoKey(UUID id) {
+    var key = access.requireApi(ApiKeyType.INFO).keyId();
+    var user = new UserId(id);
+    return profiles
+        .publicProfile(user)
+        .map(profile -> withGroups(profile, memberships.membershipsForInfoKey(user, key)));
+  }
+
+  private static WithGroups withGroups(
+      PublicProfile profile, List<MembershipQueries.Membership> groups) {
+    return new WithGroups(
+        profile, groups.stream().map(m -> new Membership(m.group(), m.post())).toList());
   }
 
   public Optional<AdminProfile> getExtendedAsAdmin(UUID id) {

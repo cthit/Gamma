@@ -4,6 +4,7 @@ import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 import static it.chalmers.gamma.adapter.secondary.jdbc.directory.DirectoryRows.*;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.user.PublicProfileRows;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 import it.chalmers.gamma.app.directory.DirectoryQueries;
 import it.chalmers.gamma.app.directory.GroupRoster;
 import it.chalmers.gamma.app.directory.GroupSummary;
@@ -60,6 +61,15 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
 
   @Override
   public List<Membership> memberships(UserId user) {
+    return memberships("", user.value());
+  }
+
+  @Override
+  public List<Membership> membershipsForInfoKey(UserId user, ApiKeyId key) {
+    return memberships("AND s.super_group_type_name IN " + INFO_TYPES, user.value(), key.value());
+  }
+
+  private List<Membership> memberships(String scope, Object... parameters) {
     return db.query(
         "SELECT "
             + HEADER
@@ -73,13 +83,14 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
             JOIN g_post p ON p.post_id=m.post_id
             JOIN g_text pt ON pt.text_id=p.post_name
             WHERE m.user_id=?
-            """,
+            """
+            + scope,
         (r, n) ->
             new Membership(
                 header(r),
                 post(r, r.getString("email_prefix")),
                 r.getString("unofficial_post_name")),
-        user.value());
+        parameters);
   }
 
   @Override

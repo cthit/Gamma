@@ -98,7 +98,7 @@ export function InfoSettingsCard({
   return (
     <SettingsCard
       title="Info settings"
-      description="Set the super group types from which the information will be query from."
+      description="Choose which group types this key can read in the directory and on user profiles."
       rows={rows}
       setRows={(changed) => {
         setEdit({ version, rows: changed });
@@ -143,7 +143,7 @@ export function AccountScaffoldSettingsCard({
   return (
     <SettingsCard
       title="Account scaffold"
-      description="Set the super group types from which the information will query from"
+      description="Choose which group types to sync and which require managed accounts."
       rows={rows}
       setRows={(changed) => {
         setEdit({ version, rows: changed });

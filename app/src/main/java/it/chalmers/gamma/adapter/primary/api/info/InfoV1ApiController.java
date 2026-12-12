@@ -31,7 +31,7 @@ public class InfoV1ApiController {
 
   @GetMapping("/users/{id}")
   public UserWithGroups getUser(@PathVariable("id") UUID id) {
-    var profile = this.profiles.getWithGroups(id).orElseThrow(UserNotFoundResponse::new);
+    var profile = this.profiles.forInfoKey(id).orElseThrow(UserNotFoundResponse::new);
     return new UserWithGroups(new BlobUser(profile.user()), profile.groups());
   }
 

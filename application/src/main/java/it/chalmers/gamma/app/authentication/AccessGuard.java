@@ -70,7 +70,10 @@ public class AccessGuard {
   }
 
   public static AccessChecker isClientApi() {
-    return isApi(ApiKeyType.CLIENT);
+    return (actor, clients) ->
+        actor instanceof Actor.Api api
+            && api.keyType() == ApiKeyType.CLIENT
+            && api.clientUid().isPresent();
   }
 
   public static AccessChecker isSpecificApi(ApiKeyId id) {

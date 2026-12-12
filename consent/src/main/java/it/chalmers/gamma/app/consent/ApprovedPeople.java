@@ -5,5 +5,5 @@ import it.chalmers.gamma.app.user.PublicProfile;
 import java.util.List;
 
 public interface ApprovedPeople {
-  List<PublicProfile> forClient(ClientUid uid);
+  List<PublicProfile> forClient(ClientUid uid, boolean includeLocked);
 }

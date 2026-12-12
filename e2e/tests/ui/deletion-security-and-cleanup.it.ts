@@ -15,6 +15,7 @@ import {
 } from "../../helpers/oauth";
 import type { APIRequestContext, APIResponse } from "@playwright/test";
 import { adminCredentials } from "../../helpers/gamma";
+import { createUserClientWithApiKeyViaUi } from "../../helpers/client-api";
 
 const userId = "bc605869-9a4d-46ec-8a29-d00819d4c195";
 
@@ -184,11 +185,27 @@ test("deleting a client owner requires acknowledgement on the server and cascade
   env,
 }) => {
   await login(page, gamma.url, "mscott", "password1337", "Boss");
-  const client = await createUserClientViaUi(
+  const client = await createUserClientWithApiKeyViaUi(
     page,
     gamma.url,
     "Owner deletion client",
   );
+  const catalog = () =>
+    request.get(`${gamma.url}/api/client/v1/groups`, {
+      headers: {
+        Authorization: `pre-shared ${client.apiKeyId}:${client.apiKeyToken}`,
+      },
+      maxRedirects: 0,
+    });
+  expect((await catalog()).status()).toBe(200);
+  const descriptions = await sql(
+    env.postgres,
+    `
+    SELECT description FROM g_api_key WHERE api_key_id='${client.apiKeyId}'
+    UNION ALL SELECT description FROM g_client WHERE client_uid='${client.clientUid}'
+  `,
+  );
+  expect(descriptions.split("\n")).toHaveLength(2);
   const actualOwnerId = await sql(
     env.postgres,
     "SELECT user_id FROM g_user WHERE cid = 'mscott'",
@@ -253,6 +270,21 @@ test("deleting a client owner requires acknowledgement on the server and cascade
         `SELECT count(*) FROM g_user WHERE user_id = '${actualOwnerId}'`,
       ),
     ).toBe("0");
+    expect((await catalog()).status()).toBe(401);
+    expect(
+      await sql(
+        env.postgres,
+        `SELECT count(*) FROM g_api_key WHERE api_key_id='${client.apiKeyId}'`,
+      ),
+    ).toBe("0");
+    for (const id of descriptions.split("\n")) {
+      expect(
+        await sql(
+          env.postgres,
+          `SELECT count(*) FROM g_text WHERE text_id='${id}'`,
+        ),
+      ).toBe("0");
+    }
     for (const table of [
       "g_client",
       "g_client_scope",

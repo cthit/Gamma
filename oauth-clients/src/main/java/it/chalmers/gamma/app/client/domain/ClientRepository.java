@@ -1,7 +1,6 @@
 package it.chalmers.gamma.app.client.domain;
 
-import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyToken;
+import it.chalmers.gamma.app.apikey.domain.ApiKey;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.List;
@@ -32,9 +31,7 @@ public interface ClientRepository {
 
   boolean lockForAuthorization(ClientUid clientUid);
 
-  Optional<Client> getByApiKey(ApiKeyToken apiKeyToken);
-
-  Optional<Client> getByApiKey(ApiKeyId apiKeyId);
+  Optional<Client> getByApiKey(ApiKey key);
 
   class ClientNotFoundException extends Exception {}
 

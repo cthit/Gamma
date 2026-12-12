@@ -122,12 +122,7 @@ public class ApiKeySettingsRepositoryAdapter implements ApiKeySettingsRepository
     for (var row : settings.superGroupTypes()) {
       if (row.requiresManaged())
         db.update(
-            "INSERT INTO g_api_key_account_scaffold_requires_managed(settings_id,super_group_type_name,created_at) VALUES(?,?,now()) ON CONFLICT DO NOTHING",
-            id,
-            row.type().value());
-      else
-        db.update(
-            "DELETE FROM g_api_key_account_scaffold_requires_managed WHERE settings_id=? AND super_group_type_name=?",
+            "INSERT INTO g_api_key_account_scaffold_requires_managed(settings_id,super_group_type_name,created_at) VALUES(?,?,now())",
             id,
             row.type().value());
     }

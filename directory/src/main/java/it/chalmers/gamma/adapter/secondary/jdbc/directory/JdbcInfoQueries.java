@@ -38,15 +38,6 @@ public class JdbcInfoQueries implements InfoQueries {
       LEFT JOIN g_text pt ON pt.text_id=p.post_name
       """
           .formatted(SUPER_GROUP, PublicProfileRows.PERSON, SUPER_FROM);
-  private static final String ALLOWED_TYPES =
-      """
-      WHERE EXISTS (
-        SELECT 1 FROM g_api_key k
-        JOIN g_api_key_settings a ON a.api_key_id=k.api_key_id
-        JOIN g_api_key_to_super_group_type permitted ON permitted.settings_id=a.settings_id
-        WHERE k.key_type='INFO' AND k.api_key_id=? AND permitted.super_group_type_name=t.super_group_type_name
-      )
-      """;
   private static final String ORDER = " ORDER BY kind,s.e_name,p.post_order,u.cid,g.group_id";
   private final JdbcTemplate db;
 
@@ -61,7 +52,8 @@ public class JdbcInfoQueries implements InfoQueries {
 
   @Override
   public List<GroupType> forInfoKey(ApiKeyId key) {
-    return groups(ROSTERS + ALLOWED_TYPES + ORDER, false, key.value());
+    return groups(
+        ROSTERS + "WHERE t.super_group_type_name IN " + INFO_TYPES + ORDER, false, key.value());
   }
 
   private List<GroupType> groups(String sql, Object... parameters) {

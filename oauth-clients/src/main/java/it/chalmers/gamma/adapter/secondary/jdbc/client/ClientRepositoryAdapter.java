@@ -4,9 +4,8 @@ import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.Texts;
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.ApiKeyRepositoryAdapter;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
+import it.chalmers.gamma.app.apikey.domain.ApiKey;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyRepository;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyToken;
 import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.client.domain.ClientId;
 import it.chalmers.gamma.app.client.domain.ClientOwnerOfficial;
@@ -153,26 +152,8 @@ public class ClientRepositoryAdapter implements ClientRepository {
 
   @Override
   public void delete(ClientUid id) throws ClientNotFoundException {
-    var key =
-        one(
-            db,
-            "SELECT api_key_id FROM g_client_api_key WHERE client_uid=?",
-            (r, n) -> uuid(r, "api_key_id"),
-            id.value());
-    var text =
-        one(
-                db,
-                "DELETE FROM g_client WHERE client_uid=? RETURNING description",
-                (r, n) -> uuid(r, "description"),
-                id.value())
-            .orElseThrow(ClientNotFoundException::new);
-    db.update("DELETE FROM g_text WHERE text_id=?", text);
-    if (key.isPresent()) {
-      try {
-        keys.delete(new ApiKeyId(key.get()));
-      } catch (ApiKeyRepository.ApiKeyNotFoundException ignored) {
-      }
-    }
+    if (db.update("DELETE FROM g_client WHERE client_uid=?", id.value()) == 0)
+      throw new ClientNotFoundException();
     authorizations.revokeForClient(id.value().toString());
   }
 
@@ -197,13 +178,13 @@ public class ClientRepositoryAdapter implements ClientRepository {
   }
 
   @Override
-  public Optional<Client> getByApiKey(ApiKeyId id) {
-    return one(db, SELECT + " WHERE k.api_key_id=?", this::read, id.value());
-  }
-
-  @Override
-  public Optional<Client> getByApiKey(ApiKeyToken token) {
-    return one(db, SELECT + " WHERE k.token=?", this::read, token.value());
+  public Optional<Client> getByApiKey(ApiKey key) {
+    return one(
+        db,
+        SELECT + " WHERE k.api_key_id=? AND k.token=?",
+        this::read,
+        key.id().value(),
+        key.apiKeyToken().value());
   }
 
   @Override
