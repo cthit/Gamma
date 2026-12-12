@@ -36,6 +36,15 @@ test("pages of missing or forbidden things say so and log no errors", async ({
     expect(errors).toEqual([]);
   });
 
+  for (const section of ["groups", "super-groups"]) {
+    await page.goto(gamma.url + "/" + section + "/" + UNKNOWN);
+    await expect(
+      page.getByText("This group could not be found.", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("main")).not.toContainText(UNKNOWN);
+    expect(errors).toEqual([]);
+  }
+
   const pages: [path: string, message: string][] = [
     [
       `/users/${DELETED_USER}`,
@@ -43,11 +52,6 @@ test("pages of missing or forbidden things say so and log no errors", async ({
     ],
     [`/users/${UNKNOWN}`, `User with the id: [${UNKNOWN}] was not found.`],
     [`/users/${UNKNOWN}/edit`, `User with the id: [${UNKNOWN}] was not found.`],
-    [`/groups/${UNKNOWN}`, `Group with the id: [${UNKNOWN}] was not found.`],
-    [
-      `/super-groups/${UNKNOWN}`,
-      `Super group with the id: [${UNKNOWN}] was not found.`,
-    ],
     ["/types/nosuchtype", "Super group type: [nosuchtype] was not found."],
     [`/posts/${UNKNOWN}`, `Post: [${UNKNOWN}] was not found.`],
     [`/clients/${UNKNOWN}`, `Client with the id: [${UNKNOWN}] was not found.`],

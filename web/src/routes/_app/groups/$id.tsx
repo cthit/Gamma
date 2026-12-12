@@ -30,7 +30,7 @@ import {
 import { isAlumni } from "@/components/groups/alumni";
 import { GroupAvatar, GroupBanner, MemberGrid } from "@/components/groups/yearbook";
 import { Page } from "@/components/page";
-import { Copyable } from "@/components/people/copyable";
+import { GroupTechnicalDetails } from "@/components/groups/technical-details";
 import { KeyValue, KeyValueRow } from "@/components/people/key-value";
 import { Section } from "@/components/section";
 import { Button } from "@/components/ui/button";
@@ -294,9 +294,6 @@ function GroupDetails({
         </CardHeader>
         <CardContent>
           <KeyValue>
-            <KeyValueRow name="Id">
-              <Copyable value={group.id} label="group id" />
-            </KeyValueRow>
             <KeyValueRow name="Name">{admin?.name}</KeyValueRow>
             <KeyValueRow name="Pretty name">
               <GroupName name={group.prettyName} />
@@ -307,6 +304,7 @@ function GroupDetails({
               </Link>
             </KeyValueRow>
           </KeyValue>
+          <GroupTechnicalDetails value={group.id} label="Group ID" />
           {group.members.length > 0 ? (
             <>
               <h3 className="text-eyebrow text-muted-foreground uppercase">Members</h3>
@@ -421,10 +419,9 @@ function EditGroup({
 }
 
 function GroupError({ error }: ErrorComponentProps) {
-  const { id } = Route.useParams();
   return (
     <NotFoundOr error={error} back={{ to: "/groups", label: "Go to all groups" }}>
-      Group with the id: [{id}] was not found.
+      This group could not be found.
     </NotFoundOr>
   );
 }

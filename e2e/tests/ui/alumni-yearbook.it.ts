@@ -82,6 +82,11 @@ test("a student can go directly from a current committee to last year’s roster
   await page.goto(gamma.url + "/super-groups/" + current);
   const data = await edition(page, gamma.url, current);
   expect(data.admin).toBeUndefined();
+  await expect(main.getByText("Technical details")).toHaveCount(0);
+  await expect(main.getByText(current, { exact: true })).toHaveCount(0);
+  await expect(
+    main.getByRole("button", { name: /Copy .*group id/i }),
+  ).toHaveCount(0);
   expect(data.groups).toHaveLength(1);
   expect(data.alumni).toMatchObject([
     {

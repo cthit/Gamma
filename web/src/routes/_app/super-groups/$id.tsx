@@ -26,7 +26,7 @@ import {
 import { isAlumni, superGroupFields } from "@/components/groups/alumni";
 import { GroupAvatar, GroupBanner, MemberGrid } from "@/components/groups/yearbook";
 import { Page } from "@/components/page";
-import { Copyable } from "@/components/people/copyable";
+import { GroupTechnicalDetails } from "@/components/groups/technical-details";
 import { KeyValue, KeyValueRow } from "@/components/people/key-value";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -311,19 +311,21 @@ function SuperGroupDetails({ data, onEdit }: { data: GetSuperGroupResponse; onEd
         </CardHeader>
         <CardContent>
           <KeyValue>
-            <KeyValueRow name="Id">
-              <Copyable value={superGroup.id} label="super group id" />
-            </KeyValueRow>
             <KeyValueRow name="Name">{admin?.name}</KeyValueRow>
             <KeyValueRow name="Pretty name">{superGroup.prettyName}</KeyValueRow>
-            <KeyValueRow name="Swedish description">{admin?.svDescription}</KeyValueRow>
-            <KeyValueRow name="English description">{superGroup.enDescription}</KeyValueRow>
+            {admin?.svDescription.trim() ? (
+              <KeyValueRow name="Swedish description">{admin.svDescription}</KeyValueRow>
+            ) : null}
+            {superGroup.enDescription.trim() ? (
+              <KeyValueRow name="English description">{superGroup.enDescription}</KeyValueRow>
+            ) : null}
             <KeyValueRow name="Type">
               <Link to="/types/$type" params={{ type: superGroup.type }} className="link">
                 {superGroup.type}
               </Link>
             </KeyValueRow>
           </KeyValue>
+          <GroupTechnicalDetails value={superGroup.id} label="Super group ID" />
         </CardContent>
         <CardFooter>
           <Button variant="secondary" onClick={onEdit}>
@@ -414,10 +416,9 @@ function EditSuperGroup({ data, onDone }: { data: GetSuperGroupResponse; onDone:
 }
 
 function SuperGroupError({ error }: ErrorComponentProps) {
-  const { id } = Route.useParams();
   return (
     <NotFoundOr error={error} back={{ to: "/groups", label: "Go to all super groups" }}>
-      Super group with the id: [{id}] was not found.
+      This group could not be found.
     </NotFoundOr>
   );
 }
