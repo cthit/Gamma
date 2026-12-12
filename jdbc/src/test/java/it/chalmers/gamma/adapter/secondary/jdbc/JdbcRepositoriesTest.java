@@ -217,6 +217,86 @@ class JdbcRepositoriesTest {
   }
 
   @Test
+  void alumniLinksExtendTheYearbookWithoutExtendingMembershipOrVisibility() throws Exception {
+    db.update(
+        "INSERT INTO g_super_group_type(super_group_type_name,created_at) VALUES('alumni',now())");
+    var id = SuperGroupId.generate();
+    var owner = group.superGroupId();
+    var former = UserId.generate();
+    users.create(account(former, "charlie", false), null);
+    parents.save(
+        new SuperGroup(
+            id,
+            0,
+            new Name("didit"),
+            new PrettyName("didIT"),
+            new SuperGroupType("alumni"),
+            new Text(),
+            Optional.of(owner)));
+    assertEquals(Optional.of(owner), parents.get(id).orElseThrow().alumniOf());
+    var past =
+        Group.create(
+            new Name("digit-archived"),
+            new PrettyName("digIT"),
+            Optional.of(GroupYears.single(2001)),
+            id);
+    groups.save(past.withGroupMembers(List.of(member(former, post), member(hidden, post))));
+    var queries = new JdbcDirectoryQueries(db);
+    assertEquals(owner.value(), queries.related(id.value()).getFirst().id());
+    assertEquals(id.value(), queries.related(owner.value()).getFirst().id());
+    var publicHistory = queries.yearbook(owner.value(), false);
+    assertEquals(2, publicHistory.size());
+    assertTrue(publicHistory.stream().allMatch(term -> term.members().size() == 1));
+    assertTrue(
+        queries.yearbook(owner.value(), true).stream()
+            .allMatch(term -> term.members().size() == 2));
+    var archive = queries.yearbook(id.value(), false);
+    assertEquals(1, archive.size());
+    assertTrue(publicHistory.contains(archive.getFirst()));
+    assertEquals(archive, queries.history(former.value(), false));
+    assertEquals(Set.of(id), queries.superGroupsOf(former));
+    assertEquals(Set.of(owner), queries.superGroupsOf(user));
+    assertEquals(id.value(), queries.memberships(former).getFirst().group().superGroup().id());
+    assertEquals(past.id().value(), archive.getFirst().group().id());
+  }
+
+  @Test
+  void badAlumniTargetsCannotLeaveHalfCreatedGroupsOrDescriptions() {
+    db.update(
+        "INSERT INTO g_super_group_type(super_group_type_name,created_at) VALUES('alumni',now())");
+    var id = SuperGroupId.generate();
+    var before = db.queryForObject("SELECT count(*) FROM g_text", Integer.class);
+    var invalid =
+        new SuperGroup(
+            id,
+            0,
+            new Name("didit"),
+            new PrettyName("didIT"),
+            new SuperGroupType("alumni"),
+            new Text(),
+            Optional.of(SuperGroupId.generate()));
+    assertThrows(SuperGroup.InvalidAlumniLinkException.class, () -> parents.save(invalid));
+    assertTrue(parents.get(id).isEmpty());
+    assertEquals(before, db.queryForObject("SELECT count(*) FROM g_text", Integer.class));
+    assertThrows(
+        SuperGroup.InvalidAlumniLinkException.class,
+        () ->
+            new SuperGroup(
+                id, 0, invalid.name(), invalid.prettyName(), type, new Text(), invalid.alumniOf()));
+    assertThrows(
+        SuperGroup.InvalidAlumniLinkException.class,
+        () ->
+            new SuperGroup(
+                id,
+                0,
+                invalid.name(),
+                invalid.prettyName(),
+                invalid.type(),
+                new Text(),
+                Optional.of(id)));
+  }
+
+  @Test
   void currentRostersUseTheTermBeforeCreationTimeAndKeepEmptyGroups() {
     var queries = new JdbcDirectoryQueries(db);
     var root =

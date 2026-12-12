@@ -61,7 +61,8 @@ public class SuperGroupFacade {
             new Name(newSuperGroup.name),
             new PrettyName(newSuperGroup.prettyName),
             new SuperGroupType(newSuperGroup.superGroupType),
-            new Text(newSuperGroup.svDescription, newSuperGroup.enDescription)));
+            new Text(newSuperGroup.svDescription, newSuperGroup.enDescription),
+            newSuperGroup.alumni().apply(Optional.empty())));
 
     return superGroupId.value();
   }
@@ -79,7 +80,13 @@ public class SuperGroupFacade {
             new Name(updateSuperGroup.name),
             new PrettyName(updateSuperGroup.prettyName),
             new SuperGroupType(updateSuperGroup.type),
-            new Text(updateSuperGroup.svDescription, updateSuperGroup.enDescription));
+            new Text(updateSuperGroup.svDescription, updateSuperGroup.enDescription),
+            updateSuperGroup
+                .alumni()
+                .apply(
+                    oldSuperGroup
+                        .alumniOf()
+                        .filter(ignored -> SuperGroupType.isAlumni(updateSuperGroup.type()))));
 
     this.superGroupRepository.save(newSuperGroup);
   }
@@ -119,12 +126,33 @@ public class SuperGroupFacade {
         .map(SuperGroupSummary::new);
   }
 
+  public sealed interface AlumniEdit {
+    record Keep() implements AlumniEdit {}
+
+    record Clear() implements AlumniEdit {}
+
+    record Link(SuperGroupId target) implements AlumniEdit {
+      public Link {
+        Objects.requireNonNull(target);
+      }
+    }
+
+    default Optional<SuperGroupId> apply(Optional<SuperGroupId> previous) {
+      return switch (this) {
+        case Keep ignored -> previous;
+        case Clear ignored -> Optional.empty();
+        case Link(var target) -> Optional.of(target);
+      };
+    }
+  }
+
   public record NewSuperGroup(
       String name,
       String prettyName,
       String superGroupType,
       String svDescription,
-      String enDescription) {}
+      String enDescription,
+      AlumniEdit alumni) {}
 
   public record UpdateSuperGroup(
       UUID id,
@@ -133,7 +161,8 @@ public class SuperGroupFacade {
       String prettyName,
       String type,
       String svDescription,
-      String enDescription) {}
+      String enDescription,
+      AlumniEdit alumni) {}
 
   public static class SuperGroupNotFoundException extends Exception {}
 

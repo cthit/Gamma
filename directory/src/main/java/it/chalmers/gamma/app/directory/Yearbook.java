@@ -2,6 +2,7 @@ package it.chalmers.gamma.app.directory;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.group.domain.GroupYears;
+import it.chalmers.gamma.app.supergroup.domain.SuperGroupType;
 import it.chalmers.gamma.app.user.PublicProfile;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -14,6 +15,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Who has been in which group, as the people, person and post pages show it. */
 @Service
@@ -53,12 +56,39 @@ public class Yearbook {
     return queries.superGroups();
   }
 
-  public List<GroupRoster> groups(UUID superGroup) {
-    return queries.yearbook(superGroup, access.requireUser().isAdmin());
+  public record Archive(SuperGroupSummary owner, List<GroupRoster> groups) {
+    public Archive {
+      groups = List.copyOf(groups);
+    }
+  }
+
+  public record Edition(
+      List<GroupRoster> groups, Optional<SuperGroupSummary> alumniOf, List<Archive> alumni) {
+    public Edition {
+      groups = List.copyOf(groups);
+      alumni = List.copyOf(alumni);
+    }
+  }
+
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public Edition edition(UUID id) {
+    boolean admin = access.requireUser().isAdmin();
+    var byOwner =
+        queries.yearbook(id, admin).stream()
+            .sorted(NEWEST_LAST.reversed())
+            .collect(Collectors.groupingBy(group -> group.group().superGroup().id()));
+    var linked = queries.related(id);
+    var parent = linked.stream().filter(group -> !isAlumni(group.type())).findFirst();
+    var alumni =
+        linked.stream()
+            .filter(group -> isAlumni(group.type()))
+            .map(group -> new Archive(group, byOwner.getOrDefault(group.id(), List.of())))
+            .toList();
+    return new Edition(byOwner.getOrDefault(id, List.of()), parent, alumni);
   }
 
   public static boolean isAlumni(String type) {
-    return "alumni".equalsIgnoreCase(type);
+    return SuperGroupType.isAlumni(type);
   }
 
   public record Person(PublicProfile user, List<SuperGroupSummary> currentSuperGroups) {}

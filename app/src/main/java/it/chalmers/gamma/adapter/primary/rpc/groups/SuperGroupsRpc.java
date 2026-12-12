@@ -5,12 +5,17 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.app.common.PrettyName.PrettyNameValidator;
 import it.chalmers.gamma.app.common.TextValue.TextValueValidator;
+import it.chalmers.gamma.app.directory.GroupRoster;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
+import it.chalmers.gamma.app.supergroup.SuperGroupFacade.AlumniEdit;
+import it.chalmers.gamma.app.supergroup.domain.SuperGroup.InvalidAlumniLinkException;
+import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupType.SuperGroupTypeValidator;
 import it.chalmers.gamma.app.user.domain.Name.NameValidator;
+import it.chalmers.gamma.rpc.v1.AlumniYearbook;
 import it.chalmers.gamma.rpc.v1.CreateSuperGroupRequest;
 import it.chalmers.gamma.rpc.v1.CreateSuperGroupResponse;
 import it.chalmers.gamma.rpc.v1.DeleteSuperGroupRequest;
@@ -57,22 +62,15 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
                     .setType(superGroup.type())
                     .setEnDescription(GroupsSupport.nullToEmpty(superGroup.enDescription())));
 
-    this.yearbook.groups(superGroup.id()).stream()
-        .sorted(SuperGroupTypes.NEWEST_LAST.reversed())
-        .forEach(roster -> {
-          var group = roster.group();
-          var entry =
-              YearbookGroup.newBuilder()
-                  .setId(group.id().toString())
-                  .setPrettyName(group.prettyName())
-                  .setYearsOrName(group.yearsOrName())
-                  .setAvatarVersion(group.avatarVersion())
-                  .setBannerVersion(group.bannerVersion())
-                  .addAllMembers(roster.members().stream().map(GroupsSupport::member).toList());
-          if (group.yearStart() != null) entry.setYearStart(group.yearStart());
-          if (group.yearEnd() != null) entry.setYearEnd(group.yearEnd());
-          response.addGroups(entry);
-        });
+    var edition = yearbook.edition(superGroup.id());
+    edition.alumniOf().map(GroupsSupport::superGroupRef).ifPresent(response::setAlumniOf);
+    response.addAllGroups(edition.groups().stream().map(SuperGroupsRpc::term).toList());
+    for (var archive : edition.alumni()) {
+      response.addAlumni(
+          AlumniYearbook.newBuilder()
+              .setSuperGroup(GroupsSupport.superGroupRef(archive.owner()))
+              .addAllGroups(archive.groups().stream().map(SuperGroupsRpc::term).toList()));
+    }
 
     if (GroupsSupport.isAdmin()) {
       response.setAdmin(
@@ -83,6 +81,21 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
               .addAllTypes(sortedTypes(this.superGroupFacade.getAllTypes())));
     }
     return response.build();
+  }
+
+  private static YearbookGroup term(GroupRoster roster) {
+    var group = roster.group();
+    var entry =
+        YearbookGroup.newBuilder()
+            .setId(group.id().toString())
+            .setPrettyName(group.prettyName())
+            .setYearsOrName(group.yearsOrName())
+            .setAvatarVersion(group.avatarVersion())
+            .setBannerVersion(group.bannerVersion())
+            .addAllMembers(roster.members().stream().map(GroupsSupport::member).toList());
+    if (group.yearStart() != null) entry.setYearStart(group.yearStart());
+    if (group.yearEnd() != null) entry.setYearEnd(group.yearEnd());
+    return entry.build();
   }
 
   static List<String> sortedTypes(List<String> types) {
@@ -100,11 +113,14 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
                   fields.getPrettyName(),
                   fields.getType(),
                   fields.getSvDescription(),
-                  fields.getEnDescription()));
+                  fields.getEnDescription(),
+                  alumniChange(fields)));
       return CreateSuperGroupResponse.newBuilder().setId(id.toString()).build();
     } catch (SuperGroupRepository.SuperGroupAlreadyExistsException
         | SuperGroupRepository.NameAlreadyExistsRuntimeException e) {
       throw RpcException.invalidField("name", "Super group with name already exists");
+    } catch (InvalidAlumniLinkException e) {
+      throw invalidAlumni();
     } catch (SuperGroupRepository.TypeNotFoundRuntimeException e) {
       throw RpcException.invalidField("type", "Choose a type");
     }
@@ -125,11 +141,14 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
               fields.getPrettyName(),
               fields.getType(),
               fields.getSvDescription(),
-              fields.getEnDescription()));
+              fields.getEnDescription(),
+              alumniChange(fields)));
     } catch (SuperGroupRepository.SuperGroupNotFoundException | NoSuchElementException e) {
       throw RpcException.notFound("Super group not found");
     } catch (SuperGroupRepository.NameAlreadyExistsRuntimeException e) {
       throw RpcException.invalidField("name", "Super group with name already exists");
+    } catch (InvalidAlumniLinkException e) {
+      throw invalidAlumni();
     } catch (SuperGroupRepository.TypeNotFoundRuntimeException e) {
       throw RpcException.invalidField("type", "Choose a type");
     }
@@ -161,10 +180,25 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
     return DeleteSuperGroupResponse.getDefaultInstance();
   }
 
+  private static RpcException invalidAlumni() {
+    return RpcException.invalidField(
+        "alumniOf", "Choose an existing group outside Alumni or remove the link.");
+  }
+
+  static AlumniEdit alumniChange(SuperGroupFields fields) {
+    if (!fields.hasAlumniOf()) return new AlumniEdit.Keep();
+    if (fields.getAlumniOf().isBlank()) return new AlumniEdit.Clear();
+    if (!SuperGroupTypes.isAlumni(fields.getType())) throw invalidAlumni();
+    var id =
+        GroupsSupport.parseId(fields.getAlumniOf().strip())
+            .orElseThrow(SuperGroupsRpc::invalidAlumni);
+    return new AlumniEdit.Link(new SuperGroupId(id));
+  }
+
   /** The fields, trimmed, once they are valid. */
   static SuperGroupFields checked(SuperGroupFields fields) {
     SuperGroupFields trimmed =
-        SuperGroupFields.newBuilder()
+        fields.toBuilder()
             .setName(fields.getName().strip())
             .setPrettyName(fields.getPrettyName().strip())
             .setType(fields.getType().strip())

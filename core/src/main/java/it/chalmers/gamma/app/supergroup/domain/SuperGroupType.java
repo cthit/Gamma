@@ -13,6 +13,10 @@ public record SuperGroupType(String value) implements Id<String> {
     throwIfFailed(new SuperGroupTypeValidator().validate(value));
   }
 
+  public static boolean isAlumni(String type) {
+    return "alumni".equalsIgnoreCase(type);
+  }
+
   public static SuperGroupType valueOf(String name) {
     return new SuperGroupType(name);
   }

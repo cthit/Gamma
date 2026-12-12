@@ -278,6 +278,13 @@ message GetSuperGroupResponse {
   repeated YearbookGroup groups = 2;
   // Only for admins.
   optional SuperGroupAdminDetails admin = 3;
+  optional SuperGroupRef alumni_of = 4;
+  repeated AlumniYearbook alumni = 5;
+}
+
+message AlumniYearbook {
+  SuperGroupRef super_group = 1;
+  repeated YearbookGroup groups = 2;
 }
 
 message SuperGroup {
@@ -313,6 +320,7 @@ message SuperGroupFields {
   string type = 3;
   string sv_description = 4;
   string en_description = 5;
+  optional string alumni_of = 6;
 }
 
 message CreateSuperGroupRequest {

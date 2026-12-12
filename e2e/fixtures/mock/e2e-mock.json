@@ -355,25 +355,29 @@
       "id": "364a359a-f9eb-4d81-bb99-25cc5adf176d",
       "name": "didit",
       "prettyName": "didIT",
-      "type": "ALUMNI"
+      "type": "ALUMNI",
+      "alumniOf": "aed27030-ad90-4526-855c-1e909b1dcecb"
     },
     {
       "id": "30c2ee3b-b761-46d0-9029-215a9b484f7a",
       "name": "emeritus",
       "prettyName": "EmerITus",
-      "type": "ALUMNI"
+      "type": "ALUMNI",
+      "alumniOf": "2157ee72-04cd-4029-8d57-77142d3ef5fa"
     },
     {
       "id": "5a427d4d-adb7-4de7-9c87-a569014c7b58",
       "name": "dragit",
       "prettyName": "DragIT",
-      "type": "ALUMNI"
+      "type": "ALUMNI",
+      "alumniOf": "b8dbca3a-52e7-4299-9499-e58ec93a0c2c"
     },
     {
       "id": "326807b4-ae68-4626-8382-919a15a8e23c",
       "name": "sprit",
       "prettyName": "S.P.R.I.T.",
-      "type": "ALUMNI"
+      "type": "ALUMNI",
+      "alumniOf": "b3bcbbcc-0b93-4c41-a3c7-1792448c6fc1"
     },
     {
       "id": "712e21f5-f3c6-49fc-a9e7-5b7ec3ff31ab",

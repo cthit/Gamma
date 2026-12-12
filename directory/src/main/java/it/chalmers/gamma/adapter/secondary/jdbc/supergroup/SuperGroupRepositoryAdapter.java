@@ -32,7 +32,7 @@ public class SuperGroupRepositoryAdapter implements SuperGroupRepository {
   public static final String COLUMNS =
       """
       s.super_group_id,s.version AS super_version,s.e_name AS super_name,s.pretty_name AS super_pretty,
-      s.super_group_type_name,st.sv AS super_sv,st.en AS super_en
+      s.super_group_type_name,s.alumni_of,st.sv AS super_sv,st.en AS super_en
       """;
   public static final String FROM = " g_super_group s JOIN g_text st ON st.text_id=s.description ";
   private static final String SELECT = "SELECT " + COLUMNS + " FROM " + FROM;
@@ -44,12 +44,14 @@ public class SuperGroupRepositoryAdapter implements SuperGroupRepository {
         new Name(r.getString("super_name")),
         new PrettyName(r.getString("super_pretty")),
         new SuperGroupType(r.getString("super_group_type_name")),
-        new Text(r.getString("super_sv"), r.getString("super_en")));
+        new Text(r.getString("super_sv"), r.getString("super_en")),
+        Optional.ofNullable(uuid(r, "alumni_of")).map(SuperGroupId::new));
   }
 
   @Override
   public void save(SuperGroup group) {
     UUID id = group.id().value();
+    UUID alumniOf = group.alumniOf().map(SuperGroupId::value).orElse(null);
     var stored =
         one(
             db,
@@ -60,29 +62,33 @@ public class SuperGroupRepositoryAdapter implements SuperGroupRepository {
       if (isNew(stored, group.version())) {
         db.update(
             """
-            INSERT INTO g_super_group(super_group_id,e_name,pretty_name,super_group_type_name,description,version,created_at,updated_at)
-            VALUES(?,?,?,?,?,1,now(),now())
+            INSERT INTO g_super_group(super_group_id,e_name,pretty_name,super_group_type_name,alumni_of,description,version,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,1,now(),now())
             """,
             id,
             group.name().value(),
             group.prettyName().value(),
             group.type().value(),
+            alumniOf,
             Texts.insert(db, group.description()));
       } else {
         UUID text =
             db.queryForObject(
                 """
-                UPDATE g_super_group SET e_name=?,pretty_name=?,super_group_type_name=?,version=version+1,updated_at=clock_timestamp()
+                UPDATE g_super_group SET e_name=?,pretty_name=?,super_group_type_name=?,alumni_of=?,version=version+1,updated_at=clock_timestamp()
                 WHERE super_group_id=? RETURNING description
                 """,
                 UUID.class,
                 group.name().value(),
                 group.prettyName().value(),
                 group.type().value(),
+                alumniOf,
                 id);
         Texts.update(db, text, group.description());
       }
     } catch (DataIntegrityViolationException e) {
+      if (violates(e, "alumni_target") || violates(e, "alumni_source"))
+        throw new SuperGroup.InvalidAlumniLinkException();
       if (violates(e, "g_super_group_super_group_type_name_fkey"))
         throw new TypeNotFoundRuntimeException();
       if (violates(e, "g_super_group_e_name_key")) throw new NameAlreadyExistsRuntimeException();

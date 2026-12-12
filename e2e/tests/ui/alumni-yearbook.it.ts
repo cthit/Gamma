@@ -1,0 +1,143 @@
+import type { Page } from "@playwright/test";
+import { login } from "../../helpers/auth";
+import { adminCredentials } from "../../helpers/gamma";
+import { rpc, rpcErrorCode, rpcJson } from "../../helpers/rpc";
+import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
+
+const current = "aed27030-ad90-4526-855c-1e909b1dcecb";
+const alumni = "364a359a-f9eb-4d81-bb99-25cc5adf176d";
+const previous = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
+const update = "SuperGroupsService/UpdateSuperGroup";
+const fields = { name: "didit", prettyName: "didIT", type: "alumni" };
+
+interface Edition {
+  groups: { id: string; yearStart: number }[];
+  alumni?: {
+    superGroup: { id: string; prettyName: string };
+    groups: { id: string; yearStart: number }[];
+  }[];
+  alumniOf?: { id: string; prettyName: string };
+  admin?: { version: number };
+}
+
+function edition(page: Page, url: string, id: string) {
+  return rpcJson<Edition>(page, url, "SuperGroupsService/GetSuperGroup", {
+    id,
+  });
+}
+
+test("a student can go directly from a current committee to last year’s roster and back", async ({
+  page,
+  gamma,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await login(page, gamma.url, "dschrute", "password1337", "Assistant Manager");
+  const main = page.getByRole("main");
+  await page.goto(gamma.url + "/super-groups/" + current);
+  const data = await edition(page, gamma.url, current);
+  expect(data.admin).toBeUndefined();
+  expect(data.groups).toHaveLength(1);
+  expect(data.alumni).toMatchObject([
+    {
+      superGroup: { id: alumni, prettyName: "didIT" },
+      groups: [{ id: previous }],
+    },
+  ]);
+  const dates = main
+    .getByRole("navigation", { name: "Jump to year" })
+    .getByRole("link");
+  await expect(dates).toHaveText([
+    String(data.groups[0]?.yearStart),
+    String(data.alumni?.[0]?.groups[0]?.yearStart),
+  ]);
+  const years = main.getByRole("region");
+  await expect(years.first()).toContainText("Angela Martin");
+  await expect(years.first()).not.toContainText("Jim Halpert");
+  await dates.last().click();
+  await expect(page).toHaveURL(new RegExp("#g-" + previous + "$"));
+  await expect(years.last().getByText("Jim Halpert")).toBeInViewport();
+  await expect(years.last()).not.toContainText("Angela Martin");
+  await expect(main).not.toContainText("@example.org");
+  await main.getByRole("link", { name: "didIT", exact: true }).click();
+  await expect(
+    main.getByRole("heading", { name: "didIT", exact: true }),
+  ).toBeVisible();
+  await expect(main.getByRole("region")).toHaveCount(1);
+  await expect(main.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await main.getByRole("link", { name: "digIT", exact: true }).click();
+  await expect(
+    main.getByRole("heading", { name: "digIT", exact: true }),
+  ).toBeVisible();
+  await expect(main.getByRole("region")).toHaveCount(2);
+  const forbidden = await rpc(page, gamma.url, update, {
+    id: alumni,
+    version: 1,
+    superGroup: { ...fields, alumniOf: "" },
+  });
+  expect(await rpcErrorCode(forbidden)).toBe("permission_denied");
+  expect((await edition(page, gamma.url, alumni)).alumniOf?.id).toBe(current);
+});
+
+test("admins can correct alumni links and existing clients can omit the link field", async ({
+  page,
+  gamma,
+}) => {
+  const admin = adminCredentials(gamma);
+  await login(page, gamma.url, admin.cid, admin.password, "admin");
+  const url = gamma.url;
+  const before = await edition(page, url, alumni);
+  const saved = {
+    id: alumni,
+    version: before.admin?.version,
+    superGroup: fields,
+  };
+  for (const id of [
+    alumni,
+    "30c2ee3b-b761-46d0-9029-215a9b484f7a",
+    "4b61b1a7-2348-4656-889a-9264fac3ac51",
+  ]) {
+    const rejected = await rpc(page, url, update, {
+      ...saved,
+      superGroup: { ...fields, alumniOf: id },
+    });
+    expect(await rpcErrorCode(rejected)).toBe("invalid_argument");
+  }
+  await rpcJson(page, url, update, saved);
+  expect((await edition(page, url, alumni)).alumniOf?.id).toBe(current);
+  await page.goto(url + "/super-groups/" + alumni);
+  const main = page.getByRole("main");
+  const edit = main.getByRole("button", { name: "Edit", exact: true });
+  const save = main.getByRole("button", { name: "Save", exact: true });
+  const type = main.getByRole("combobox", { name: "Type", exact: true });
+  const link = main.getByRole("combobox", { name: "Alumni of", exact: true });
+  await edit.click();
+  await expect(link).toBeEnabled();
+  await expect(link).toHaveValue(current);
+  await expect(
+    link.getByRole("option", { name: "didIT", exact: true }),
+  ).toHaveCount(0);
+  await type.selectOption("committee");
+  await expect(link).toHaveCount(0);
+  await type.selectOption("alumni");
+  await expect(link).toHaveValue(current);
+  await link.selectOption("");
+  await save.click();
+  await expect(edit).toBeVisible();
+  await expect(
+    main.getByRole("link", { name: "digIT", exact: true }),
+  ).toHaveCount(0);
+  expect((await edition(page, url, current)).alumni ?? []).toHaveLength(0);
+  await edit.click();
+  await link.selectOption(current);
+  await save.click();
+  await expect(edit).toBeVisible();
+  await main.getByRole("link", { name: "digIT", exact: true }).click();
+  await expect(main.getByText("Jim Halpert", { exact: true })).toBeVisible();
+  expect((await edition(page, url, current)).groups).toHaveLength(1);
+  const stale = await rpc(page, url, update, {
+    ...saved,
+    superGroup: { ...fields, alumniOf: "" },
+  });
+  expect(await rpcErrorCode(stale)).toBe("aborted");
+  expect((await edition(page, url, alumni)).alumniOf?.id).toBe(current);
+});

@@ -18,6 +18,8 @@ public interface DirectoryQueries {
 
   List<GroupRoster> yearbook(UUID superGroup, boolean admin);
 
+  List<SuperGroupSummary> related(UUID superGroup);
+
   List<SuperGroupSummary> superGroups();
 
   SearchIndex search(boolean admin);

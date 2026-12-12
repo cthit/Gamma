@@ -143,7 +143,23 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
 
   @Override
   public List<GroupRoster> yearbook(UUID superGroup, boolean admin) {
-    return rosters(" WHERE g.super_group_id=?", admin, superGroup);
+    return rosters(" WHERE g.super_group_id=? OR s.alumni_of=?", admin, superGroup, superGroup);
+  }
+
+  @Override
+  public List<SuperGroupSummary> related(UUID superGroup) {
+    return db.query(
+        "SELECT "
+            + SUPER_GROUP
+            + " FROM "
+            + SUPER_FROM
+            + """
+            WHERE s.alumni_of=? OR s.super_group_id=(SELECT alumni_of FROM g_super_group WHERE super_group_id=?)
+            ORDER BY s.pretty_name
+            """,
+        DirectoryRows::superGroup,
+        superGroup,
+        superGroup);
   }
 
   private record Roster(GroupSummary group, List<RosterEntry> members) {

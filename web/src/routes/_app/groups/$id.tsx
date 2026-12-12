@@ -95,9 +95,10 @@ function GroupPage() {
           to="/super-groups/$id"
           params={{ id: superGroup.id }}
           hash={`g-${group.id}`}
-          className="font-medium hover:text-primary-text hover:underline"
+          className="inline-flex min-h-6 max-w-full flex-wrap items-center gap-x-1 font-medium text-primary-text hover:underline"
         >
           <GroupName name={superGroup.prettyName} />
+          <span>· All years</span>
         </Link>
       }
     >

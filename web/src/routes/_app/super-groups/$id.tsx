@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { GroupName } from "@/components/groups/group-name";
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
@@ -22,7 +23,7 @@ import {
   SuperGroupFormFields,
   type SuperGroupFormState,
 } from "@/components/groups/super-group-form";
-import { isAlumni } from "@/components/groups/alumni";
+import { isAlumni, superGroupFields } from "@/components/groups/alumni";
 import { GroupAvatar, GroupBanner, MemberGrid } from "@/components/groups/yearbook";
 import { Page } from "@/components/page";
 import { Copyable } from "@/components/people/copyable";
@@ -54,9 +55,13 @@ function SuperGroupPage() {
   const { id } = Route.useParams();
   const { data } = useSuspenseQuery(superGroupQuery(id));
   const filters = useLocation({ select: (location) => location.state.groupFilters });
-  const { groups, admin } = data;
+  const { admin } = data;
+  const terms = yearbookTerms(data);
   const superGroup = present(data.superGroup);
   const old = isAlumni(superGroup.type);
+  const related = data.alumniOf
+    ? [data.alumniOf]
+    : data.alumni.map((entry) => present(entry.superGroup));
 
   return (
     <Page
@@ -65,8 +70,34 @@ function SuperGroupPage() {
       title={<GroupName name={superGroup.prettyName} />}
       titleId="sg-name"
       description={
-        superGroup.enDescription ? (
-          <p className="max-w-prose">{superGroup.enDescription}</p>
+        superGroup.enDescription || related.length ? (
+          <>
+            {superGroup.enDescription ? (
+              <p className="max-w-prose">{superGroup.enDescription}</p>
+            ) : null}
+            {related.length > 0 ? (
+              <div className="flex flex-wrap items-baseline gap-x-1.5">
+                <span>
+                  {data.alumniOf
+                    ? "Alumni of"
+                    : related.length > 1
+                      ? "Alumni groups"
+                      : "Alumni group"}
+                </span>
+                {related.map((other) => (
+                  <Link
+                    key={other.id}
+                    to="/super-groups/$id"
+                    params={{ id: other.id }}
+                    state={{ groupFilters: filters ?? {} }}
+                    className="inline-flex min-h-6 max-w-full items-center font-semibold text-primary-text hover:underline"
+                  >
+                    <GroupName name={other.prettyName} />
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+          </>
         ) : undefined
       }
       actions={
@@ -82,34 +113,17 @@ function SuperGroupPage() {
     >
       {admin ? <AdminCard data={data} /> : null}
 
-      {groups.length > 1 ? (
-        <div className="sticky top-header z-10 -my-2 bg-background/95 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/85">
-          {/* One line that scrolls sideways on its own, so it never covers much of the page. */}
-          <nav aria-label="Groups" className="max-w-full overflow-x-auto">
-            <ul className="flex w-max gap-1 rounded-lg border bg-muted p-1">
-              {groups.map((group) => (
-                <li key={group.id}>
-                  <a
-                    href={`#g-${group.id}`}
-                    className="inline-flex h-10 items-center rounded-md px-3 text-sm font-medium text-muted-foreground tabular-nums transition-colors duration-150 hover:bg-card hover:text-foreground sm:h-8"
-                  >
-                    <GroupName name={period(group)} />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        </div>
-      ) : null}
+      {terms.length > 1 ? <YearNavigation terms={terms} /> : null}
 
-      {groups.length > 0 ? (
+      {terms.length > 0 ? (
         <div className="flex flex-col">
-          {groups.map((group) => (
+          {terms.map(({ group, archive }) => (
             <section
               key={group.id}
               id={`g-${group.id}`}
               aria-label={group.prettyName}
-              className="flex scroll-mt-[calc(var(--spacing-header)+4.5rem)] flex-col gap-3 py-5 not-first:border-t first:pt-0"
+              tabIndex={-1}
+              className="flex scroll-mt-14 flex-col gap-2 py-4 not-first:border-t first:pt-0"
             >
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <GroupAvatar
@@ -127,6 +141,16 @@ function SuperGroupPage() {
                     <GroupName name={period(group)} />
                   </Link>
                 </h3>
+                {archive && data.alumni.length > 1 ? (
+                  <Link
+                    to="/super-groups/$id"
+                    params={{ id: archive.id }}
+                    state={{ groupFilters: filters ?? {} }}
+                    className="inline-flex min-h-6 max-w-full items-center text-meta font-medium text-primary-text hover:underline"
+                  >
+                    <GroupName name={archive.prettyName} />
+                  </Link>
+                ) : null}
                 <MemberCount group={group} />
                 {admin ? (
                   <Button asChild variant="secondary" size="sm">
@@ -136,7 +160,15 @@ function SuperGroupPage() {
                   </Button>
                 ) : null}
               </div>
-              <GroupBanner groupId={group.id} bannerVersion={group.bannerVersion} old={old} lazy />
+              {group.bannerVersion ? (
+                <GroupBanner
+                  groupId={group.id}
+                  bannerVersion={group.bannerVersion}
+                  old={old || !!archive}
+                  lazy
+                  className="h-20 sm:h-28"
+                />
+              ) : null}
               {group.members.length > 0 ? <MemberGrid members={group.members} /> : null}
             </section>
           ))}
@@ -146,6 +178,74 @@ function SuperGroupPage() {
       )}
     </Page>
   );
+}
+
+function YearNavigation({ terms }: { terms: ReturnType<typeof yearbookTerms> }) {
+  const compact = terms.length > 5 || terms.some(({ label }) => label.length > 9);
+  return (
+    <nav
+      aria-label="Jump to year"
+      className="sticky top-header z-10 -my-2 flex min-w-0 bg-background/95 py-2 backdrop-blur"
+    >
+      {compact ? (
+        <NativeSelect
+          aria-label="Choose a year"
+          value=""
+          onChange={(event) => {
+            const target = document.getElementById(event.currentTarget.value);
+            target?.focus({ preventScroll: true });
+            target?.scrollIntoView({ block: "start" });
+          }}
+        >
+          <NativeSelectOption value="" disabled>
+            Jump to year
+          </NativeSelectOption>
+          {terms.map(({ group, label }) => (
+            <NativeSelectOption key={group.id} value={"g-" + group.id}>
+              {label}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      ) : (
+        <ul className="flex max-w-full gap-0.5 overflow-x-auto rounded-lg border bg-muted p-1">
+          {terms.map(({ group, label }) => (
+            <li key={group.id}>
+              <a
+                href={"#g-" + group.id}
+                className="inline-flex min-h-9 items-center rounded-md px-2.5 text-sm font-semibold text-primary-text tabular-nums transition-colors hover:bg-card hover:underline sm:min-h-8"
+              >
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </nav>
+  );
+}
+
+function yearbookTerms(data: GetSuperGroupResponse) {
+  const own = data.groups.map((group) => ({ group, archive: undefined }));
+  const linked = data.alumni.flatMap((entry) =>
+    entry.groups.map((group) => ({ group, archive: present(entry.superGroup) })),
+  );
+  const terms = [...own, ...linked];
+  if (linked.length) {
+    terms.sort((a, b) => (b.group.yearStart ?? 0) - (a.group.yearStart ?? 0));
+  }
+  const occurrences = new Map<string, number>();
+  for (const { group } of terms) {
+    const year = period(group);
+    occurrences.set(year, (occurrences.get(year) ?? 0) + 1);
+  }
+  return terms.map(({ group, archive }) => {
+    const year = period(group);
+    const label =
+      occurrences.get(year) === 1
+        ? year
+        : [year, archive?.prettyName ?? group.prettyName].join(" · ");
+    return { group, archive, label };
+  });
 }
 
 function period(group: YearbookGroup) {
@@ -257,11 +357,12 @@ function EditSuperGroup({ data, onDone }: { data: GetSuperGroupResponse; onDone:
     svDescription: admin?.svDescription ?? "",
     enDescription: superGroup.enDescription,
     type: superGroup.type,
+    alumniOf: data.alumniOf?.id ?? "",
   }));
   const errors = fieldErrors<keyof SuperGroupFormState>(update.error);
 
   async function save() {
-    await update.mutateAsync({ id: superGroup.id, version, superGroup: state });
+    await update.mutateAsync({ id: superGroup.id, version, superGroup: superGroupFields(state) });
     await invalidateGroups(queryClient);
     toast.success("Super group updated");
   }
@@ -276,6 +377,7 @@ function EditSuperGroup({ data, onDone }: { data: GetSuperGroupResponse; onDone:
           <div className="flex flex-col gap-5">
             <input type="hidden" name="version" value={version} />
             <SuperGroupFormFields
+              id={superGroup.id}
               state={state}
               onChange={(change) => {
                 setState((current) => ({ ...current, ...change }));
@@ -283,6 +385,19 @@ function EditSuperGroup({ data, onDone }: { data: GetSuperGroupResponse; onDone:
               types={admin?.types ?? []}
               errors={errors}
             />
+            {data.alumni.length && isAlumni(state.type) ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Saving this type removes links from{" "}
+                {data.alumni.map((entry) => present(entry.superGroup).prettyName).join(", ")}. Past
+                rosters will stay with those groups.
+              </p>
+            ) : null}
+            {data.alumniOf && !isAlumni(state.type) ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Saving this type removes the link to {data.alumniOf.prettyName}. Rosters will stay
+                here.
+              </p>
+            ) : null}
           </div>
         </CardContent>
         <CardFooter>
