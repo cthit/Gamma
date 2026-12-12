@@ -7,7 +7,7 @@ import java.util.Optional;
 
 public interface UserActivationRepository {
 
-  UserActivationToken createActivationToken(Cid cid) throws CidNotAllowedException;
+  Optional<UserActivationToken> createActivationToken(Cid cid);
 
   List<UserActivation> getAll();
 
@@ -24,6 +24,4 @@ public interface UserActivationRepository {
   class TokenNotActivatedRuntimeException extends RuntimeException {}
 
   class CidNotActivatedException extends RuntimeException {}
-
-  class CidNotAllowedException extends Exception {}
 }

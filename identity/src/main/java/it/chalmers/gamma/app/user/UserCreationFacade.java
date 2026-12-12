@@ -83,18 +83,11 @@ public class UserCreationFacade {
 
   private void activate(String cidRaw) {
     Cid cid = new Cid(cidRaw);
-    try {
-      if (throttlingService.canProceed(cidRaw + "-activation", 3)) {
-        UserActivationToken userActivationToken =
-            this.userActivationRepository.createActivationToken(cid);
-        sendEmail(cid, userActivationToken);
-      } else {
-        LOGGER.info("Throttling an activation and its email...");
-      }
-      LOGGER.info("Cid {} has been activated", cid);
-    } catch (UserActivationRepository.CidNotAllowedException e) {
-      LOGGER.info("Someone tried to activate the cid: {}", cid);
+    if (!throttlingService.canProceed(cidRaw + "-activation", 3)) {
+      LOGGER.info("Throttling an activation and its email...");
+      return;
     }
+    userActivationRepository.createActivationToken(cid).ifPresent(token -> sendEmail(cid, token));
   }
 
   public UUID createUser(NewUser newUser) throws EmailNotUniqueException, CidNotUniqueException {

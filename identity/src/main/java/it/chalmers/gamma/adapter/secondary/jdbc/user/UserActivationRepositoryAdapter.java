@@ -9,7 +9,6 @@ import it.chalmers.gamma.app.user.domain.Cid;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,22 +23,18 @@ public class UserActivationRepositoryAdapter implements UserActivationRepository
   }
 
   @Override
-  @Transactional(rollbackFor = Exception.class)
-  public UserActivationToken createActivationToken(Cid cid) throws CidNotAllowedException {
+  public Optional<UserActivationToken> createActivationToken(Cid cid) {
     var token = UserActivationToken.generate();
-    try {
-      db.update(
-          """
-          INSERT INTO g_user_activation(cid,token,created_at) VALUES(?,?,clock_timestamp())
-          ON CONFLICT(cid) DO UPDATE SET token=excluded.token,created_at=excluded.created_at
-          """,
-          cid.value(),
-          token.hashed());
-      return token;
-    } catch (DataIntegrityViolationException e) {
-      if (violates(e, "g_user_activation_cid_fkey")) throw new CidNotAllowedException();
-      throw e;
-    }
+    int affected =
+        db.update(
+            """
+            INSERT INTO g_user_activation(cid,token,created_at)
+            SELECT cid,?,clock_timestamp() FROM g_allow_list WHERE cid=? FOR KEY SHARE
+            ON CONFLICT(cid) DO UPDATE SET token=excluded.token,created_at=excluded.created_at
+            """,
+            token.hashed(),
+            cid.value());
+    return affected == 0 ? Optional.empty() : Optional.of(token);
   }
 
   @Override
