@@ -20,7 +20,7 @@ import { useSecretMutation } from "@/lib/secret-mutation";
 import { shownPage } from "@/lib/toast";
 import { ApiKeyDetailsCard } from "./api-key-details";
 import { AuthorityCard, AuthorityForm } from "./authorities";
-import { Copyable } from "./copyable";
+import { CopyableId } from "@/components/copyable";
 import { ClientCredentialsCard } from "./credentials";
 import { KeyValue, KeyValueList } from "./key-value";
 import { useKeepOnPage, useOneTimeCredentials } from "./one-time-credentials";
@@ -144,7 +144,7 @@ function ClientDetailsCard({
           <KeyValue name="Swedish description">{client.svDescription}</KeyValue>
           <KeyValue name="English description">{client.enDescription}</KeyValue>
           <KeyValue name="Client id">
-            <Copyable value={client.clientId} label="client id" />
+            <CopyableId value={client.clientId} label="client id" />
           </KeyValue>
           <KeyValue name="Redirect">
             <span className="font-mono text-[0.8125rem]">{client.redirectUrl}</span>

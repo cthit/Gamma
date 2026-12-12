@@ -120,7 +120,10 @@ test("a reset of a token stays kept when another call on its page is answered wi
 
   releaseReset();
   await expect(
-    articleByHeading(page, "Credentials").getByRole("code").first(),
+    articleByHeading(page, "Credentials").getByRole("button", {
+      name: "Show API key",
+      exact: true,
+    }),
   ).toBeVisible();
   expect(new URL(page.url()).pathname).toBe(path);
 });

@@ -1,3 +1,4 @@
+import { revealSecret } from "./private-fields";
 import { expect, type Page } from "@playwright/test";
 import { articleByHeading } from "./a11y";
 import { defined } from "./defined";
@@ -57,24 +58,13 @@ export async function createUserClientWithApiKeyViaUi(
       .first()
       .innerText()
   ).trim();
-  const clientSecret = (
-    await articleByHeading(page, "Credentials")
-      .getByRole("code")
-      .first()
-      .innerText()
-  ).trim();
+  const clientSecret = await revealSecret(page, "client secret");
   await page.waitForURL(/\/clients\/[0-9a-f-]+$/);
   const clientUid = defined(
     new URL(page.url()).pathname.split("/").at(-1),
     "the client's uid in the url",
   );
-  const authorizationHeader = (
-    await articleByHeading(page, "Credentials")
-      .getByRole("code")
-      .filter({ hasText: "pre-shared" })
-      .first()
-      .innerText()
-  ).trim();
+  const authorizationHeader = await revealSecret(page, "authorization header");
 
   const credentialsMatch = /pre-shared\s+([0-9a-fA-F-]+):(\S+)/.exec(
     authorizationHeader,

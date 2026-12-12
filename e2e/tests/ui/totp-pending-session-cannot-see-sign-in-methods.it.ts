@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import { currentTimeStep, totpCode } from "../../helpers/totp";
@@ -14,11 +15,10 @@ test("a session that has only given the password gets no passkey registration op
   await page
     .getByRole("button", { name: "Set up an authenticator app" })
     .click();
-  const secret = (
-    await page
-      .getByLabel("Key to enter in the app", { exact: true })
-      .innerText()
-  ).replace(/\s/g, "");
+  const secret = (await revealSecret(page, "authenticator app key")).replace(
+    /\s/g,
+    "",
+  );
   const setupStep = currentTimeStep();
   await page
     .getByLabel("Code from the app", { exact: true })

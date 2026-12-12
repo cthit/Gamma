@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { sql } from "../../helpers/sql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
@@ -31,9 +32,7 @@ async function finishSetup(page: Page) {
 
 async function reachRecoveryKeyConfirmation(user: Page): Promise<string> {
   await user.getByRole("button", { name: "Create a recovery key" }).click();
-  const key = (
-    await user.getByLabel("Your recovery key", { exact: true }).innerText()
-  ).trim();
+  const key = await revealSecret(user, "recovery key");
   await user.getByRole("link", { name: "I have saved it" }).click();
   return key;
 }

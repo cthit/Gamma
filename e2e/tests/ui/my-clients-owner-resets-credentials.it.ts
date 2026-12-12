@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { confirmReset } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import type { APIRequestContext } from "@playwright/test";
@@ -50,11 +51,7 @@ test("a non-admin owner can reset the secret of a client that has an api key", a
   expect(resetResponse.status()).toBe(200);
   expect(resetResponse.headers()["cache-control"]).toBe("no-store");
 
-  const secret = articleByHeading(page, "Credentials")
-    .getByRole("code")
-    .first();
-  await expect(secret).toBeVisible();
-  const newSecret = (await secret.innerText()).trim();
+  const newSecret = await revealSecret(page, "client secret");
   expect(newSecret.length).toBeGreaterThan(0);
   expect(newSecret).not.toBe(client.clientSecret);
 
@@ -135,7 +132,10 @@ test("a non-admin owner can open and reset the api key of their client", async (
   expect(resetResponse.status()).toBe(200);
   expect(resetResponse.headers()["cache-control"]).toBe("no-store");
   await expect(
-    articleByHeading(page, "Credentials").getByRole("code").first(),
+    articleByHeading(page, "Credentials").getByRole("button", {
+      name: "Show API key",
+      exact: true,
+    }),
   ).toBeVisible();
 
   const reset = await readApiKeyCredentials(page);

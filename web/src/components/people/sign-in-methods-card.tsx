@@ -2,7 +2,7 @@ import { ShieldCheck } from "lucide-react";
 import { useSuspenseQuery } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useKeepOnPage, useOneTimeCredentials } from "@/components/clients/one-time-credentials";
-import { Copyable } from "@/components/people/copyable";
+import { PrivateCode } from "@/components/private-fields";
 import { KeyValue, KeyValueRow } from "@/components/people/key-value";
 import { refreshPeople } from "@/components/people/queries";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -59,7 +59,7 @@ export function SignInMethodsCard({ userId }: { userId: string }) {
                   user. It expires in 15 minutes. Email recovery is off.
                 </Callout>
               </div>
-              <Copyable value={recoveryLink} label="recovery link" />
+              <PrivateCode value={recoveryLink} label="recovery link" />
             </>
           ) : null}
           {reset.error ? (

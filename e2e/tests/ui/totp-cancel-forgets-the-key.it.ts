@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 
@@ -10,9 +11,10 @@ test("cancelling setting up an authenticator app forgets its key", async ({
   await page
     .getByRole("button", { name: "Set up an authenticator app" })
     .click();
-  const key = page.getByLabel("Key to enter in the app", { exact: true });
-  await expect(key).toBeVisible();
-  const secret = (await key.innerText()).replace(/\s/g, "");
+  const secret = (await revealSecret(page, "authenticator app key")).replace(
+    /\s/g,
+    "",
+  );
   expect(secret).not.toBe("");
 
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -28,6 +30,7 @@ test("cancelling setting up an authenticator app forgets its key", async ({
   await page
     .getByRole("button", { name: "Set up an authenticator app" })
     .click();
-  await expect(key).toBeVisible();
-  expect((await key.innerText()).replace(/\s/g, "")).not.toBe(secret);
+  expect(
+    (await revealSecret(page, "authenticator app key")).replace(/\s/g, ""),
+  ).not.toBe(secret);
 });

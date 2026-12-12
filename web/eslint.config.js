@@ -121,6 +121,21 @@ function secretNamedOutsideHelpers(names) {
   );
 }
 
+function exposedValue(names) {
+  const pattern = `/^(${names.join("|")})$/`;
+  const value = `:matches(MemberExpression[property.name=${pattern}], Identifier[name=${pattern}])`;
+  return [
+    ":matches(JSXElement, JSXFragment)",
+    "JSXAttribute[name.name=/^(aria-label|aria-description|title|alt)$/]",
+    "JSXOpeningElement[name.name=/^(CopyableId|CopyButton)$/] > JSXAttribute[name.name='value']",
+  ]
+    .flatMap((parent) => [
+      `${parent} > JSXExpressionContainer > ${value}`,
+      `${parent} > JSXExpressionContainer > TemplateLiteral > ${value}`,
+    ])
+    .join(", ");
+}
+
 const restricted = {
   everywhere: [
     {
@@ -250,13 +265,33 @@ const restricted = {
     privateFields: [
       {
         selector:
+          "JSXOpeningElement[name.name=/^(Input|input|Textarea|textarea)$/] > JSXAttribute[name.name='name'][value.value=/^(code|recoveryKey)$/]",
+        message: "Use OneTimeCodeInput or RecoveryKeyInput for a sign-in code or key.",
+      },
+      {
+        selector: exposedValue([
+          "secret",
+          "clientSecret",
+          "token",
+          "recoveryKey",
+          "recoveryLink",
+          "apiKeyToken",
+          "password",
+        ]),
+        message: "Use PrivateCode to display a credential.",
+      },
+      {
+        selector: "JSXOpeningElement[name.name='QrCode']",
+        message: "Use AuthenticatorQrCode to hide setup codes until requested.",
+      },
+      {
+        selector:
           "JSXOpeningElement[name.name=/^(Input|input)$/] > JSXAttribute[name.name='type'][value.value=/^(email|password)$/]",
         message:
           "Use EmailInput or PasswordInput from private-fields so the value is only revealed temporarily.",
       },
       {
-        selector:
-          ":matches(JSXElement, JSXFragment) > JSXExpressionContainer > :matches(MemberExpression[property.name=/^(email|emailAddress|newEmail|oldEmail)$/], Identifier[name=/^(email|emailAddress|newEmail|oldEmail)$/])",
+        selector: exposedValue(["email", "emailAddress", "ownerEmail", "newEmail", "oldEmail"]),
         message: "Use PrivateEmail to display an address on screen.",
       },
     ],

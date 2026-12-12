@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
@@ -16,11 +17,10 @@ async function enableTotp(page: Page, baseUrl: string) {
   await page
     .getByRole("button", { name: "Set up an authenticator app" })
     .click();
-  const secret = (
-    await page
-      .getByLabel("Key to enter in the app", { exact: true })
-      .innerText()
-  ).replace(/\s/g, "");
+  const secret = (await revealSecret(page, "authenticator app key")).replace(
+    /\s/g,
+    "",
+  );
   const step = currentTimeStep();
   await page
     .getByLabel("Code from the app", { exact: true })

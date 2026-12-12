@@ -377,18 +377,18 @@
   }
 }
 
-input[data-private-email] {
+[data-private-input] {
   -webkit-text-security: disc;
 }
 
 @supports not (-webkit-text-security: disc) {
-  input[data-private-email] {
+  [data-private-input] {
     caret-color: var(--color-foreground);
     color: transparent;
     text-shadow: 0 0 6px var(--color-foreground);
   }
 
-  input[data-private-email]::selection {
+  [data-private-input]::selection {
     color: transparent;
   }
 }

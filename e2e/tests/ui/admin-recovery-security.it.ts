@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { sql } from "../../helpers/sql";
 import { confirmReset } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
@@ -133,10 +134,9 @@ test("a replacement admin recovery link invalidates the old link and links expir
   env,
 }) => {
   const oldLink = await issueAdminRecoveryLink(page, gamma, "jhalpert");
-  const article = articleByHeading(page, "How the user signs in");
   await confirmReset(page, "Reset sign-in");
-  await expect(article.getByRole("code")).not.toHaveText(oldLink);
-  const newLink = (await article.getByRole("code").innerText()).trim();
+  const newLink = await revealSecret(page, "recovery link");
+  expect(newLink).not.toBe(oldLink);
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const user = await context.newPage();
@@ -322,12 +322,13 @@ test("another admin can be demoted, recovered without email, and restored after 
         exact: false,
       }),
     ).toBeVisible();
-    await expect(article.getByRole("code")).toHaveCount(0);
+    await expect(
+      article.getByRole("group", { name: "recovery link", exact: true }),
+    ).toHaveCount(0);
     await setAdmin(false);
     await page.goto(`${gamma.url}/users/${targetId}`);
     await confirmReset(page, "Reset sign-in");
-    await expect(article.getByRole("code")).toBeVisible();
-    const link = (await article.getByRole("code").innerText()).trim();
+    const link = await revealSecret(page, "recovery link");
     await user.goto(gamma.url);
     await expect(user).toHaveURL(/\/login/);
     await startAdminRecovery(user, link);

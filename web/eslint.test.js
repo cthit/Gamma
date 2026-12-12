@@ -83,6 +83,8 @@ test("addresses and credentials stay behind the shared reveal controls", () => {
     "<span>{user.email}</span>",
     "<>{email}</>",
     "<div>{owner.emailAddress}</div>",
+    "<button aria-label={`Remove ${email}`} />",
+    "<span title={client.ownerEmail} />",
   ]) {
     assert.match(refused(code).join(), /PrivateEmail/);
   }
@@ -91,6 +93,30 @@ test("addresses and credentials stay behind the shared reveal controls", () => {
     "<PasswordInput />",
     "<PrivateEmail email={account.email} />",
     "<Field error={errors.email} />",
+  ]) {
+    assert.deepEqual(refused(code), []);
+  }
+});
+
+test("sign-in codes and credentials stay hidden until requested", () => {
+  for (const code of [
+    '<Input name="code" />',
+    '<textarea name="recoveryKey" />',
+    "<QrCode code={setup.qrCode} />",
+    "<CopyableId value={client.clientSecret} />",
+    "<code>{setup.secret}</code>",
+    "<p>{recoveryKey}</p>",
+    "<span title={client.secret} />",
+    "<CopyButton value={credentials.token} />",
+    "<div>{credentials.token}</div>",
+  ]) {
+    assert.match(refused(code).join(), /OneTimeCodeInput|AuthenticatorQrCode|PrivateCode/);
+  }
+  for (const code of [
+    '<PrivateCode label="API key" value={credentials.token} />',
+    "<AuthenticatorQrCode code={setup.qrCode} />",
+    "<CopyableId value={account.id} />",
+    '<input type="hidden" name="token" value={token} />',
   ]) {
     assert.deepEqual(refused(code), []);
   }

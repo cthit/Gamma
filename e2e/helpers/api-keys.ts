@@ -1,5 +1,5 @@
+import { revealSecret } from "./private-fields";
 import { expect, type Page } from "@playwright/test";
-import { articleByHeading } from "./a11y";
 
 export interface ApiKeyInput {
   prettyName: string;
@@ -57,18 +57,8 @@ export async function createApiKeyViaUi(
 export async function readApiKeyCredentials(
   page: Page,
 ): Promise<ApiKeyCredentials> {
-  const credentials = articleByHeading(page, "Credentials");
-  const apiKeyToken = (
-    await credentials.getByRole("code").first().innerText()
-  ).trim();
-
-  const authorizationHeader = (
-    await credentials
-      .getByRole("code")
-      .filter({ hasText: "pre-shared" })
-      .first()
-      .innerText()
-  ).trim();
+  const apiKeyToken = await revealSecret(page, "API key");
+  const authorizationHeader = await revealSecret(page, "authorization header");
 
   const apiKeyIdMatch = /pre-shared\s+([0-9a-fA-F-]+):/.exec(
     authorizationHeader,

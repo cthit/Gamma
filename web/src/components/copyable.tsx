@@ -43,7 +43,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-export function Copyable({
+export function CopyableId({
   value,
   label,
   className,

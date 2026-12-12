@@ -78,7 +78,10 @@ test("resetting a user's sign-in with a token that is no longer the session's lo
   await expect(reset).toBeEnabled();
   expect(dialogs).toEqual([]);
   await expect(
-    articleByHeading(page, "How the user signs in").getByRole("code"),
+    articleByHeading(page, "How the user signs in").getByRole("group", {
+      name: "recovery link",
+      exact: true,
+    }),
   ).toHaveCount(0);
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/");

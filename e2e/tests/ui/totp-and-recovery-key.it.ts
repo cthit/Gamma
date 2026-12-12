@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import { currentTimeStep, totpCode } from "../../helpers/totp";
@@ -38,18 +39,34 @@ test("a user signs in with their password and authenticator app, and gets back i
   await page
     .getByRole("button", { name: "Set up an authenticator app" })
     .click();
-  await expect(
-    page.getByRole("img", {
-      name: "QR code for setting up your authenticator app",
-    }),
-  ).toBeVisible();
-  const secret = (
-    await page
-      .getByLabel("Key to enter in the app", { exact: true })
-      .innerText()
-  ).replace(/\s/g, "");
+  const qr = page.getByRole("img", {
+    name: "QR code for setting up your authenticator app",
+  });
+  const showQr = page.getByRole("button", {
+    name: "Show QR code",
+    exact: true,
+  });
+  await expect(showQr).toBeVisible();
+  await expect(qr).toHaveCount(0);
+  await showQr.click();
+  await expect(qr).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(qr).toHaveCount(0);
+  await expect(showQr).toBeFocused();
+  const secret = (await revealSecret(page, "authenticator app key")).replace(
+    /\s/g,
+    "",
+  );
 
-  await page.getByLabel("Code from the app", { exact: true }).fill("000000");
+  const codeInput = page.getByLabel("Code from the app", { exact: true });
+  await codeInput.fill("000000");
+  await expect(page.getByRole("code")).toHaveCount(0);
+  await expect(codeInput).toHaveAttribute("data-private-input", "");
+  await page.getByRole("button", { name: "Show code", exact: true }).click();
+  await expect(codeInput).not.toHaveAttribute("data-private-input", "");
+  await codeInput.press("Escape");
+  await expect(codeInput).toHaveAttribute("data-private-input", "");
+  await expect(codeInput).toHaveValue("000000");
   await page.getByRole("button", { name: "Turn on" }).click();
   await expect(page.getByText("That code wasn't right")).toBeVisible();
 
@@ -59,16 +76,22 @@ test("a user signs in with their password and authenticator app, and gets back i
     .fill(totpCode(secret, setupStep));
   await page.getByRole("button", { name: "Turn on" }).click();
 
-  const key = (
-    await page.getByLabel("Your recovery key", { exact: true }).innerText()
-  ).trim();
+  const key = await revealSecret(page, "recovery key");
   await page.getByRole("link", { name: "I have saved it" }).click();
   await expect(
-    page.getByLabel("Your recovery key", { exact: true }),
+    page.getByRole("group", { name: "recovery key", exact: true }),
   ).toHaveCount(0);
+  const keyInput = page.getByLabel("Recovery key", { exact: true });
+  await keyInput.fill("0000 0000 0000 0000");
+  await expect(keyInput).toHaveAttribute("data-private-input", "");
   await page
-    .getByLabel("Recovery key", { exact: true })
-    .fill("0000 0000 0000 0000");
+    .getByRole("button", { name: "Show recovery key", exact: true })
+    .click();
+  await expect(keyInput).not.toHaveAttribute("data-private-input", "");
+  await keyInput.press("Escape");
+  await expect(keyInput).toBeFocused();
+  await expect(keyInput).toHaveAttribute("data-private-input", "");
+  await expect(keyInput).toHaveValue("0000 0000 0000 0000");
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByText("That isn't the recovery key.")).toBeVisible();
   await page.getByRole("link", { name: "Show the key again" }).click();

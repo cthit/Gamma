@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { signal } from "../../helpers/hold-calls";
 import type { Browser, Locator, Page, Request } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
@@ -14,11 +15,10 @@ async function turnOnTotpInAnotherSession(browser: Browser, baseUrl: string) {
     await page
       .getByRole("button", { name: "Set up an authenticator app" })
       .click();
-    const secret = (
-      await page
-        .getByLabel("Key to enter in the app", { exact: true })
-        .innerText()
-    ).replace(/\s/g, "");
+    const secret = (await revealSecret(page, "authenticator app key")).replace(
+      /\s/g,
+      "",
+    );
     await page
       .getByLabel("Code from the app", { exact: true })
       .fill(totpCode(secret, currentTimeStep()));

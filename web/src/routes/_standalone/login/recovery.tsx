@@ -1,10 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { EmailInput } from "@/components/private-fields";
+import { EmailInput, RecoveryKeyInput } from "@/components/private-fields";
 import { FlagMessages, FooterLinks, StepHeading, THROTTLED } from "@/components/signin/parts";
 import { SignInCard } from "@/components/sign-in-card";
 import { useSearchFlags } from "@/components/signin/search";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { Field, NativeForm } from "@/lib/forms";
 
 export const Route = createFileRoute("/_standalone/login/recovery")({
@@ -44,18 +43,7 @@ function Recovery() {
               : undefined
           }
         >
-          {(control) => (
-            <Textarea
-              {...control}
-              name="recoveryKey"
-              rows={4}
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              required
-              className="min-h-28 bg-card font-mono [field-sizing:fixed]"
-            />
-          )}
+          {(control) => <RecoveryKeyInput {...control} />}
         </Field>
         <Button type="submit" className="w-full">
           Continue

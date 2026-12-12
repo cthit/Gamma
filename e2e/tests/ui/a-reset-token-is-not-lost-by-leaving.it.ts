@@ -47,7 +47,10 @@ test("an api key's page can't be left while its token is reset", async ({
 
   release();
   await expect(
-    articleByHeading(page, "Credentials").getByRole("code").first(),
+    articleByHeading(page, "Credentials").getByRole("button", {
+      name: "Show API key",
+      exact: true,
+    }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/");

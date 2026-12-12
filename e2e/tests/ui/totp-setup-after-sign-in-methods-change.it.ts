@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
@@ -16,11 +17,7 @@ async function startTotpSetup(page: Page, url: string): Promise<string> {
   await page
     .getByRole("button", { name: "Set up an authenticator app" })
     .click();
-  return (
-    await page
-      .getByLabel("Key to enter in the app", { exact: true })
-      .innerText()
-  ).replace(/\s/g, "");
+  return (await revealSecret(page, "authenticator app key")).replace(/\s/g, "");
 }
 
 async function replacePasswordWithPasskey(page: Page, url: string) {
@@ -91,9 +88,7 @@ test("a stale recovery key step of an authenticator app setup is dropped once th
   await expect(
     page.getByRole("heading", { name: "Save your recovery key" }),
   ).toBeVisible();
-  const key = (
-    await page.getByLabel("Your recovery key", { exact: true }).innerText()
-  ).trim();
+  const key = await revealSecret(page, "recovery key");
   await page.getByRole("link", { name: "I have saved it" }).click();
   await expect(
     page.getByRole("heading", { name: "Type your recovery key" }),

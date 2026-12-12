@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Callout } from "@/components/sign-in-card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { OneTimeCodeInput } from "@/components/private-fields";
 import { Field, LogoutForm } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
@@ -23,21 +23,7 @@ export function CodeField({
   }, []);
   return (
     <Field label="Six digit code" error={error}>
-      {(control) => (
-        <Input
-          {...control}
-          ref={inputRef}
-          name="code"
-          type="text"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          pattern="[0-9 ]*"
-          maxLength={7}
-          required
-          defaultValue={defaultValue}
-          className="h-12 max-w-44 font-mono text-xl tracking-[0.25em] sm:text-xl"
-        />
-      )}
+      {(control) => <OneTimeCodeInput {...control} ref={inputRef} defaultValue={defaultValue} />}
     </Field>
   );
 }

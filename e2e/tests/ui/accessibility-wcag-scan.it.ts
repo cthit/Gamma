@@ -42,6 +42,17 @@ const darkModePages = [
 ];
 
 async function expectNoViolations(page: Page, pageName: string) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(
+          (animation) => animation.effect?.getTiming().iterations !== Infinity,
+        )
+        .map((animation) => animation.finished),
+    );
+  });
   const results = await new AxeBuilder({ page }).withTags(wcagTags).analyze();
   const report = results.violations
     .map((violation) =>
@@ -62,6 +73,36 @@ async function expectNoViolations(page: Page, pageName: string) {
     )
     .toEqual([]);
 }
+
+test("authenticator setup is accessible on a narrow phone, including both reveal controls", async ({
+  page,
+  gamma,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
+  await page.goto(gamma.url + "/me/security");
+  await page
+    .getByRole("button", { name: "Set up an authenticator app" })
+    .click();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expectNoViolations(page, "Authenticator setup " + colorScheme);
+    for (const name of ["QR code", "authenticator app key"]) {
+      const show = page.getByRole("button", {
+        name: "Show " + name,
+        exact: true,
+      });
+      await show.click();
+      const panel = page.getByRole("dialog", { name, exact: true });
+      await expect(panel).toBeVisible();
+      await expectNoViolations(page, name + " " + colorScheme);
+      await expect(panel).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Escape");
+      await expect(show).toBeFocused();
+      await expect(panel).toHaveCount(0);
+    }
+  }
+});
 
 test("given the pages of gamma when scanned with axe then they have no WCAG 2.2 AA violations", async ({
   page,

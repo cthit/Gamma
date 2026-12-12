@@ -1,3 +1,4 @@
+import { revealSecret } from "./private-fields";
 import {
   createHash,
   randomBytes,
@@ -74,12 +75,7 @@ export async function createUserClientViaUi(
     timeout: 10000,
   });
 
-  const clientSecret = (
-    await articleByHeading(page, "Credentials")
-      .getByRole("code")
-      .first()
-      .innerText()
-  ).trim();
+  const clientSecret = await revealSecret(page, "client secret");
   const clientId = (
     await articleByHeading(page, "Client details")
       .getByRole("code")

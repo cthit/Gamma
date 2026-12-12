@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import {
@@ -146,9 +147,7 @@ test("replacing an authenticator app revokes old completed MFA sessions", async 
     expect(start.location).toBe("/me/security/totp");
     await page.goto(`${gamma.url}/me/security/totp`);
     const replacement = (
-      await page
-        .getByLabel("Key to enter in the app", { exact: true })
-        .innerText()
+      await revealSecret(page, "authenticator app key")
     ).replace(/\s/g, "");
     await page
       .getByLabel("Code from the app", { exact: true })
@@ -251,11 +250,10 @@ async function enableTotp(page: Page, baseUrl: string) {
   await page
     .getByRole("button", { name: "Set up an authenticator app" })
     .click();
-  const secret = (
-    await page
-      .getByLabel("Key to enter in the app", { exact: true })
-      .innerText()
-  ).replace(/\s/g, "");
+  const secret = (await revealSecret(page, "authenticator app key")).replace(
+    /\s/g,
+    "",
+  );
   const step = currentTimeStep();
   await page
     .getByLabel("Code from the app", { exact: true })

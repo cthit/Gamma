@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
@@ -74,11 +75,7 @@ test("the key of an authenticator app and a new recovery key are gone from the p
     .getByRole("button", { name: "Set up an authenticator app" })
     .click();
   const readKey = async () =>
-    (
-      await page
-        .getByLabel("Key to enter in the app", { exact: true })
-        .innerText()
-    ).replace(/\s/g, "");
+    (await revealSecret(page, "authenticator app key")).replace(/\s/g, "");
   const secret = await readKey();
   await holdQueryClient(page);
   expect(
@@ -103,9 +100,10 @@ test("the key of an authenticator app and a new recovery key are gone from the p
   await expect(
     page.getByRole("heading", { name: "Save your recovery key" }),
   ).toBeVisible();
-  const recoveryKey = (
-    await page.getByLabel("Your recovery key", { exact: true }).innerText()
-  ).replace(/\s/g, "");
+  const recoveryKey = (await revealSecret(page, "recovery key")).replace(
+    /\s/g,
+    "",
+  );
   expect(recoveryKey).toHaveLength(64);
   await holdQueryClient(page);
   expect(

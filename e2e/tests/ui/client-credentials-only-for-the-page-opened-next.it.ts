@@ -51,7 +51,9 @@ test("a new client's secret is forgotten when its page fails to load and the use
   await expect(
     page.getByRole("heading", { name: "Credentials", exact: true }),
   ).toHaveCount(0);
-  await expect(page.getByText("will not be shown again")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Show client secret", exact: true }),
+  ).toHaveCount(0);
 });
 
 test("a new client's page shows its secret once", async ({ page, gamma }) => {

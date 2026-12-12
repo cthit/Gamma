@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import {
   issueAdminRecoveryLink,
@@ -16,9 +17,7 @@ test("the recovery key can't be shown again while it is being confirmed", async 
     const user = await ctx.newPage();
     await startAdminRecovery(user, link);
     await user.getByRole("button", { name: "Create a recovery key" }).click();
-    const key = (
-      await user.getByLabel("Your recovery key", { exact: true }).innerText()
-    ).trim();
+    const key = await revealSecret(user, "recovery key");
     await user.getByRole("link", { name: "I have saved it" }).click();
     await expect(
       user.getByRole("heading", { name: "Type your recovery key" }),

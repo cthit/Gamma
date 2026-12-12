@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { articleByHeading, pickUser } from "../../helpers/a11y";
@@ -65,9 +66,7 @@ test("a step of changing how a user signs in can't be changed or left by its lin
   await page
     .getByRole("button", { name: "Turn off email recovery", exact: true })
     .click();
-  const key = (
-    await page.getByLabel("Your recovery key", { exact: true }).innerText()
-  ).trim();
+  const key = await revealSecret(page, "recovery key");
   await page.getByRole("link", { name: "I have saved it" }).click();
   const field = page.getByLabel("Recovery key", { exact: true });
   await field.fill(key);

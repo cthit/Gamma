@@ -9,7 +9,7 @@ import {
 } from "@/components/data-table";
 import { TableBody, TableCell, TableRow } from "@/components/ui/table";
 import type { ClientSummary } from "@/gen/gamma/web/v1/clients_pb";
-import { Copyable } from "./copyable";
+import { CopyableId } from "@/components/copyable";
 
 const noColumns: string[] = [];
 
@@ -40,7 +40,7 @@ export function ClientsTable({
                 </Link>
               </TableCell>
               <TableCell>
-                <Copyable value={client.clientId} label={`client id ${client.clientId}`} />
+                <CopyableId value={client.clientId} label={`client id ${client.clientId}`} />
               </TableCell>
               {cells}
             </TableRow>
