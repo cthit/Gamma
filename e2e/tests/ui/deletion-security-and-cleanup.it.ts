@@ -403,7 +403,7 @@ test("deleted accounts lose stored sessions and avatar files; failed file remova
         uri,
       ]);
       expect(result.exitCode).toBe(0);
-      return result.output.trim();
+      return result.stdout.trim();
     };
     await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
     const idlePage = await idle.newPage();
