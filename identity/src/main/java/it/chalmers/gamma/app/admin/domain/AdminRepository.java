@@ -5,6 +5,8 @@ import java.util.List;
 
 public interface AdminRepository {
 
+  boolean hasAdminOrPendingRecovery();
+
   boolean isAdmin(UserId userId);
 
   boolean isUnlockedAdmin(UserId userId);

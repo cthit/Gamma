@@ -38,13 +38,12 @@ public class EnsureAnAdminUserBootstrap {
     LOGGER.info("========== ENSURE AN ADMIN BOOTSTRAP ==========");
 
     if (!this.bootstrapSettings.adminSetup()) {
-      LOGGER.info("Ensuring admin setup is disabled. I hope you know what you're doing...");
+      LOGGER.info("Administrator setup is disabled.");
       return;
     }
 
-    if (!adminRepository.getAll().isEmpty()) {
-      LOGGER.info(
-          "There is already at least one user that is admin. Not creating a new admin user...");
+    if (adminRepository.hasAdminOrPendingRecovery()) {
+      LOGGER.info("An administrator already exists or is recovering access.");
       return;
     }
 

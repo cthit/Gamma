@@ -124,6 +124,11 @@ class UsableAdminGuardTest {
     private UserId unlockedAdmin;
 
     @Override
+    public boolean hasAdminOrPendingRecovery() {
+      throw new AssertionError();
+    }
+
+    @Override
     public void lockAdminChanges() {
       this.calls.add("lock");
     }

@@ -8,6 +8,7 @@ WHERE u.user_id = :'user_id' AND u.locked IS NOT TRUE
 FOR UPDATE OF u, a
 \gset
 
+INSERT INTO g_admin_recovery (user_id) VALUES (:'admin_id');
 DELETE FROM user_entities WHERE name = :'admin_id';
 DELETE FROM g_admin_user WHERE user_id = :'admin_id';
 DELETE FROM g_user_totp WHERE user_id = :'admin_id';

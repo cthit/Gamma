@@ -34,6 +34,11 @@ public class AdminRepositoryAdapter implements AdminRepository {
       """;
 
   @Override
+  public boolean hasAdminOrPendingRecovery() {
+    return exists(db, "SELECT 1 FROM g_admin_user UNION ALL SELECT 1 FROM g_admin_recovery");
+  }
+
+  @Override
   public boolean isAdmin(UserId id) {
     return exists(db, "SELECT 1 FROM g_admin_user WHERE user_id=?", id.value());
   }

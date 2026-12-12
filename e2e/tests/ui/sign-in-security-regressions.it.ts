@@ -318,12 +318,11 @@ test("removing a passkey revokes sessions and prevents the removed device enroll
     await page.goto(`${gamma.url}/me/security`);
     await expect(page.getByRole("row", { name: /Lost laptop/ })).toHaveCount(0);
     await expect(page.getByRole("row", { name: /Safe phone/ })).toBeVisible();
-    const notice = await waitForMail(
-      env.gotify,
-      "jhalpert@example.org",
-      /sign-in security/,
-    );
-    expect(notice).toContain("A passkey was removed");
+    await expect
+      .poll(() =>
+        waitForMail(env.gotify, "jhalpert@example.org", /sign-in security/),
+      )
+      .toContain("A passkey was removed");
   } finally {
     await ctx.close();
   }
@@ -532,7 +531,7 @@ test("concurrent TOTP code redemption succeeds only once with encrypted secrets"
   }
 });
 
-test("last-admin recovery requires a new passkey and keeps revoked sessions out after restoration", async ({
+test("last-admin recovery survives a restart and requires a new passkey without reviving old sessions", async ({
   page,
   browser,
   gamma,
@@ -543,11 +542,13 @@ test("last-admin recovery requires a new passkey and keeps revoked sessions out 
   const oldSession = await page.context().storageState();
   const sql = sqlIn(env);
   const userId = await sql(`SELECT user_id FROM g_user WHERE cid='${cid}'`);
-  const email = await sql(`SELECT email FROM g_user WHERE user_id='${userId}'`);
+  const operator = "operator";
+  const email = "operator@example.org";
   const adminCount = () =>
     sql(`SELECT count(*) FROM g_admin_user WHERE user_id='${userId}'`);
   await sql(
-    `UPDATE g_user SET email_recovery=FALSE, email_recovery_requires_verification=TRUE WHERE user_id='${userId}'`,
+    `UPDATE g_user SET cid='${operator}', email='${email}', email_recovery=FALSE,
+       email_recovery_requires_verification=TRUE WHERE user_id='${userId}'`,
   );
   await env.postgres.copyFilesToContainer(
     ["recover-admin.sql", "restore-admin.sql"].map((file) => ({
@@ -582,21 +583,33 @@ test("last-admin recovery requires a new passkey and keeps revoked sessions out 
 
   await page.goto(gamma.url);
   await expect(page).toHaveURL(/\/login/);
-  await useAnotherVirtualAuthenticator(page);
-  await startPasskeyRecovery(page, gamma.url, env, cid, email);
-  await addPasskey(page, "Replacement device");
-  await expect(
-    page.getByRole("heading", { name: "You're all set" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Continue to signing in" }).click();
-  await expect(page).toHaveURL(/\/login/);
-  const restored = await run("restore");
-  expect(restored.exitCode, restored.stderr).toBe(0);
-  expect(await adminCount()).toBe("1");
-  await signInWithPasskey(page);
-  await expect(
-    page.getByRole("link", { name: "Admins", exact: true }),
-  ).toBeVisible();
+  const restarted = await startMockGamma(env, {
+    waitForAdminCredentials: false,
+    waitForBootstrapApiKeys: false,
+  });
+  try {
+    await useAnotherVirtualAuthenticator(page);
+    await startPasskeyRecovery(page, restarted.url, env, operator, email);
+    await addPasskey(page, "Replacement device");
+    await expect(
+      page.getByRole("heading", { name: "You're all set" }),
+    ).toBeVisible();
+    expect(await sql("SELECT count(*) FROM g_admin_user")).toBe("0");
+    expect(await sql("SELECT count(*) FROM g_user WHERE cid='admin'")).toBe(
+      "0",
+    );
+    await page.getByRole("button", { name: "Continue to signing in" }).click();
+    await expect(page).toHaveURL(/\/login/);
+    const restored = await run("restore");
+    expect(restored.exitCode, restored.stderr).toBe(0);
+    expect(await adminCount()).toBe("1");
+    await signInWithPasskey(page);
+    await expect(
+      page.getByRole("link", { name: "Admins", exact: true }),
+    ).toBeVisible();
+  } finally {
+    await stopGammaInstance(restarted);
+  }
 
   const old = await browser.newContext({
     ignoreHTTPSErrors: true,

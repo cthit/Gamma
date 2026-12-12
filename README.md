@@ -39,7 +39,7 @@ Use the same persistent [RSA private key](app/src/main/java/it/chalmers/gamma/se
 
 ### Recovery
 
-Keep administrator passkeys on independent devices. Before helping a user recover access, verify their identity and control of the stored recovery address.
+Set `ADMIN_SETUP=false` on every instance after initial provisioning and keep it disabled during recovery. Keep administrator passkeys on independent devices. Verify the user's identity and control of the stored recovery address before helping them recover access.
 
 If the last administrator loses every passkey, a database operator can run these scripts with `psql -X -v user_id=UUID -f FILE` against the intended database. Verify the account UUID before each step.
 
