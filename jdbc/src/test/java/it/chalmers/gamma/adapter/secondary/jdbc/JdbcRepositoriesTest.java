@@ -563,6 +563,21 @@ class JdbcRepositoriesTest {
   }
 
   @Test
+  void rosterWritesAndRemovalsContinuePastTheFirstBatch() {
+    var assignments = new ArrayList<GroupMember>();
+    for (int n = 0; n < 257; n++) {
+      var position = addPost(n + 2);
+      var title = n % 2 == 0 ? UnofficialPostName.none() : new UnofficialPostName("Team " + n);
+      assignments.add(new GroupMember(user, position.id(), title));
+    }
+    groups.save(group.withGroupMembers(assignments));
+    var expanded = reload();
+    assertEquals(Set.copyOf(assignments), Set.copyOf(expanded.groupMembers()));
+    groups.save(expanded.withGroupMembers(List.of()));
+    assertTrue(reload().groupMembers().isEmpty());
+  }
+
+  @Test
   void replacingMembersOnlyChangesRequestedAssignments() {
     var other = addPost(0);
     groups.save(group.withGroupMembers(List.of(member(user, post), member(user, other))));

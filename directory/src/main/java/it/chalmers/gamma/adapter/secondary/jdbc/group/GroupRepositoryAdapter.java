@@ -25,6 +25,8 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Gatherers;
+import java.util.stream.Stream;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
@@ -164,28 +166,28 @@ public class GroupRepositoryAdapter implements GroupRepository {
                     new UnofficialPostName(row.getString("unofficial_post_name"))),
         id);
     var changes = group.rosterChangesSince(previous);
-    db.batchUpdate(
+    applyBatches(
         "DELETE FROM g_membership WHERE group_id=? AND user_id=? AND post_id=?",
-        changes.removed(),
-        256,
-        (statement, assignment) -> {
-          statement.setObject(1, id);
-          statement.setObject(2, assignment.userId().value());
-          statement.setObject(3, assignment.postId().value());
-        });
-    db.batchUpdate(
+        changes.removed().stream()
+            .map(assignment ->
+                new Object[] {id, assignment.userId().value(), assignment.postId().value()}));
+    applyBatches(
         """
         INSERT INTO g_membership(group_id,user_id,post_id,unofficial_post_name,created_at) VALUES(?,?,?,?,now())
         ON CONFLICT (user_id,group_id,post_id) DO UPDATE SET unofficial_post_name=excluded.unofficial_post_name
         """,
-        changes.changed().entrySet(),
-        256,
-        (statement, entry) -> {
-          statement.setObject(1, id);
-          statement.setObject(2, entry.getKey().userId().value());
-          statement.setObject(3, entry.getKey().postId().value());
-          statement.setString(4, entry.getValue().value());
-        });
+        changes.changed().entrySet().stream()
+            .map(entry ->
+                new Object[] {
+                  id,
+                  entry.getKey().userId().value(),
+                  entry.getKey().postId().value(),
+                  entry.getValue().value()
+                }));
+  }
+
+  private void applyBatches(String sql, Stream<Object[]> assignments) {
+    assignments.gather(Gatherers.windowFixed(256)).forEach(batch -> db.batchUpdate(sql, batch));
   }
 
   @Override
