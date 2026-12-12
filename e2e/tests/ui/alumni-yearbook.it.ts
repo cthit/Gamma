@@ -273,9 +273,13 @@ test("long yearbooks offer distinct, shareable jumps that focus the selected ros
   await expect(
     page.getByRole("heading", { name: "2019", exact: true }),
   ).toBeInViewport();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    320,
-  );
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.offsetWidth,
+    ),
+  ).toBe(0);
 });
 
 test("a suggestion is optional, reversible and cannot be accepted from a stale review", async ({
@@ -330,7 +334,11 @@ test("a suggestion is optional, reversible and cannot be accepted from a stale r
     await page.setViewportSize({ width, height: 800 });
     await expect
       .poll(() =>
-        page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+        page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.offsetWidth,
+        ),
       )
       .toBe(0);
   }

@@ -11,7 +11,9 @@ async function fitsTheScreen(page: Page) {
     await expect
       .poll(() =>
         page.evaluate(
-          () => document.documentElement.scrollWidth - window.innerWidth,
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.offsetWidth,
         ),
       )
       .toBe(0);

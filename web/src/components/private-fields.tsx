@@ -205,7 +205,7 @@ function RevealSecret({
         align="start"
         side="top"
         collisionPadding={12}
-        className="max-h-(--radix-popover-content-available-height) w-fit max-w-[min(26rem,calc(100vw-1.5rem))] overflow-auto p-3 print:hidden"
+        className="max-h-(--radix-popover-content-available-height) w-fit max-w-[min(26rem,var(--radix-popover-content-available-width,calc(100vw-1.5rem)))] overflow-auto p-3 print:hidden"
       >
         <div className="mb-1 flex items-center justify-between gap-4">
           <span className="text-sm font-semibold first-letter:uppercase">{label}</span>
