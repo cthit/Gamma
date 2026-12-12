@@ -58,6 +58,7 @@ class AdminEmailChangeTest {
         List.of(
             "lockSignInMethods",
             "get",
+            "findId",
             "save",
             "requireEmailRecoveryVerification",
             "emailChange.delete"),
@@ -65,6 +66,16 @@ class AdminEmailChangeTest {
     assertEquals(
         List.of(new EmailChangedByAdmin(this.targetId, new Email("target@example.org"))),
         this.events);
+  }
+
+  @Test
+  void anEmailOfAnotherAccountIsRefusedBeforeAnythingIsSaved() {
+    UserFacade facade = facade(true);
+    assertThrows(
+        UserFacade.EmailNotUniqueException.class,
+        () -> facade.updateUser(update("Taken@Example.org")));
+    assertEquals(List.of("lockSignInMethods", "get", "findId"), this.calls);
+    assertTrue(this.events.isEmpty());
   }
 
   @Test
@@ -88,14 +99,23 @@ class AdminEmailChangeTest {
                 (proxy, method, args) -> {
                   String name = method.getName();
                   if (!List.of(
-                          "lockSignInMethods", "get", "save", "requireEmailRecoveryVerification")
+                          "lockSignInMethods",
+                          "get",
+                          "findId",
+                          "save",
+                          "requireEmailRecoveryVerification")
                       .contains(name)) {
                     throw new AssertionError("Unexpected call: " + name);
+                  }
+                  this.calls.add(name);
+                  if (name.equals("findId")) {
+                    return ((Email) args[0]).value().equalsIgnoreCase("taken@example.org")
+                        ? Optional.of(UserId.generate())
+                        : Optional.empty();
                   }
                   if (!name.equals("save")) {
                     assertEquals(this.targetId, args[0]);
                   }
-                  this.calls.add(name);
                   return name.equals("get")
                       ? Optional.of(user(this.targetId, "target@example.org"))
                       : null;

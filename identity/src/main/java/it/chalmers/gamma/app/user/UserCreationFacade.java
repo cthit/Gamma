@@ -100,6 +100,10 @@ public class UserCreationFacade {
     this.accessGuard.require(isAdmin());
 
     UserId userId = UserId.generate();
+    Email email = new Email(newUser.email);
+    if (this.userRepository.findId(email).isPresent()) {
+      throw new EmailNotUniqueException();
+    }
 
     try {
       this.userRepository.create(
@@ -111,7 +115,7 @@ public class UserCreationFacade {
               new LastName(newUser.lastName),
               new AcceptanceYear(newUser.acceptanceYear),
               Language.valueOf(newUser.language),
-              new UserExtended(new Email(newUser.email), 0, false, null)),
+              new UserExtended(email, 0, false, null)),
           new UnencryptedPassword(newUser.password));
 
       return userId.value();

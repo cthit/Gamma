@@ -3,6 +3,9 @@ package it.chalmers.gamma.adapter.secondary.jdbc.user;
 import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 
 import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
+import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
 import it.chalmers.gamma.app.user.SessionRevocations;
 import it.chalmers.gamma.app.user.domain.Cid;
@@ -29,13 +32,16 @@ public class UserRepositoryAdapter implements UserRepository {
   private final PasswordEncoder passwords;
   private final AuthorizationRevocations authorizations;
   private final SessionRevocations sessions;
+  private final MailService mail;
 
   public UserRepositoryAdapter(
       JdbcTemplate db,
       AccountQueries accounts,
       PasswordEncoder passwords,
       AuthorizationRevocations authorizations,
-      SessionRevocations sessions) {
+      SessionRevocations sessions,
+      MailService mail) {
+    this.mail = mail;
     this.db = db;
     this.accounts = accounts;
     this.passwords = passwords;
@@ -237,6 +243,7 @@ public class UserRepositoryAdapter implements UserRepository {
         id,
         "sessions_revoked_at=greatest(sessions_revoked_at,?)",
         timestamp(Instant.now().truncatedTo(ChronoUnit.MICROS)));
+    mail.cancelChallenge(new Challenge(Flow.PASSWORD_RESET, id.value().toString()));
   }
 
   @Override
@@ -266,7 +273,6 @@ public class UserRepositoryAdapter implements UserRepository {
   }
 
   @Override
-  @Transactional(rollbackFor = EmailAlreadyInUseException.class)
   public void setEmail(UserId id, Email current, Email next)
       throws EmailAlreadyInUseException, EmailChangedException {
     try {

@@ -133,6 +133,20 @@ class ApiKeysRpcTest {
   }
 
   @Test
+  void anApiKeyNameLongerThanCanBeStoredIsAFieldError() {
+    RpcException error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                this.rpc.createApiKey(
+                    CreateApiKeyRequest.newBuilder()
+                        .setKeyType("INFO")
+                        .setPrettyName("A".repeat(31))
+                        .build()));
+    assertEquals(List.of("prettyName"), fields(error));
+  }
+
+  @Test
   void infoSettingsOnlyTakeSuperGroupTypesThatExist() {
     RpcException error =
         assertThrows(

@@ -257,6 +257,8 @@ public class PeopleRpc implements PeopleServiceRpc {
               request.getEmail(),
               request.getLanguage(),
               request.getAcceptanceYear()));
+    } catch (UserFacade.EmailNotUniqueException e) {
+      throw RpcException.invalidField("email", "Email is already in use");
     } catch (IllegalArgumentException e) {
       throw new RpcException(RpcCode.INVALID_ARGUMENT, e.getMessage());
     }

@@ -59,7 +59,6 @@ public class SignInChangeNotifications {
     String previous = change.previousEmail().value();
     String owner = change.userId().value().toString();
     this.mail.cancelChallenge(new Challenge(Flow.PASSWORD_RESET, owner));
-    this.mail.cancelChallenge(new Challenge(Flow.EMAIL_CHANGE, owner));
     this.users
         .findById(change.userId().value())
         .ifPresent(user -> {

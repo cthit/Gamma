@@ -36,6 +36,9 @@ import it.chalmers.gamma.app.group.domain.*;
 import it.chalmers.gamma.app.group.domain.GroupRepository.UnofficialPostNameChange;
 import it.chalmers.gamma.app.image.GroupImageQueries.Images;
 import it.chalmers.gamma.app.image.domain.ImageUri;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
+import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
 import it.chalmers.gamma.app.post.domain.*;
 import it.chalmers.gamma.app.post.domain.Order;
@@ -80,6 +83,7 @@ class JdbcRepositoriesTest {
   private final UserId user = UserId.generate();
   private final UserId hidden = UserId.generate();
   private boolean admin;
+  private final List<Challenge> cancelled = new ArrayList<>();
   private Group group;
   private Post post;
 
@@ -97,6 +101,23 @@ class JdbcRepositoriesTest {
     context.register(NotificationOutbox.class);
     context.registerBean(BCryptPasswordEncoder.class, () -> new BCryptPasswordEncoder(4));
     context.registerBean(SessionRevocations.class, () -> id -> {});
+    context.registerBean(
+        MailService.class,
+        () ->
+            new MailService() {
+              public void sendChallenge(
+                  Challenge challenge, String to, String subject, String body) {}
+
+              public void cancelChallenge(Challenge challenge) {
+                cancelled.add(challenge);
+              }
+
+              public void sendSecurityNotification(String to, String subject, String body) {}
+
+              public boolean sendSystemMail(String to, String subject, String body) {
+                return true;
+              }
+            });
     context.registerBean(
         AuthorizationRevocations.class,
         () ->
@@ -1026,6 +1047,15 @@ class JdbcRepositoriesTest {
     assertThrows(
         PasswordResetRepository.TokenNotFoundRuntimeException.class,
         () -> resets.useAdminRecoveryToken(token));
+  }
+
+  @Test
+  void revokingSessionsWithdrawsTheQueuedResetLinkItInvalidates() {
+    cancelled.clear();
+
+    users.revokeSessions(user);
+
+    assertEquals(List.of(new Challenge(Flow.PASSWORD_RESET, user.value().toString())), cancelled);
   }
 
   @Test

@@ -111,7 +111,11 @@ public class SignInPagesController {
     if (sent.isPresent() && !sent.get().canResend(Instant.now())) {
       return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL + "?wait");
     }
-    PendingEmailCode.clear(session);
+    Optional<SentCode> next = this.emailSignInCodes.send(UserId.valueOf(name), session.getId());
+    if (next.isEmpty()) {
+      return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL + "?not-sent");
+    }
+    PendingEmailCode.save(session, name, next.get());
     return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL + "?resent");
   }
 

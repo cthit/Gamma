@@ -26,6 +26,7 @@ public record EmailPrefix(String value) {
       return withValidators(
               IS_NOT_NULL,
               SANITIZED_HTML,
+              prefix -> result(prefix.length() <= 20, "Must be at most 20 characters"),
               MATCHES_REGEX.apply(
                   new ValidationHelper.RegexMatcher(
                       pattern,

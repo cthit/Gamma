@@ -1,0 +1,29 @@
+package it.chalmers.gamma.app.user.domain;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import it.chalmers.gamma.app.user.domain.UnencryptedPassword.UnencryptedPasswordValidator;
+import it.chalmers.gamma.app.validation.FailedValidation;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+class UnencryptedPasswordTest {
+
+  @Test
+  void aPasswordIsRefusedUpFrontWhenItIsLongerThanCanBeHashed() {
+    String longest = "a".repeat(72);
+    assertDoesNotThrow(() -> new UnencryptedPassword(longest));
+    assertDoesNotThrow(() -> new BCryptPasswordEncoder(4).encode(longest));
+
+    for (String tooLong : new String[] {"a".repeat(73), "å".repeat(37)}) {
+      assertEquals(
+          "Must be at most 72 bytes",
+          ((FailedValidation) new UnencryptedPasswordValidator().validate(tooLong)).message());
+      assertThrows(IllegalArgumentException.class, () -> new UnencryptedPassword(tooLong));
+      assertThrows(
+          IllegalArgumentException.class, () -> new BCryptPasswordEncoder(4).encode(tooLong));
+    }
+  }
+}

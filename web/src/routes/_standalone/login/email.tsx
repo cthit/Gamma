@@ -26,6 +26,7 @@ function EmailCode() {
     "too-many-codes",
     "expired",
     "resent",
+    "not-sent",
     "wait",
     "error",
   ]);
@@ -58,9 +59,11 @@ function EmailCode() {
         <FlagMessages
           flags={[
             ...flags.filter((flag) => flag === "throttle" || flag === "too-many-codes"),
-            ...(!sent && !tooManyCodes ? (["not-sent"] as const) : []),
+            ...(has("not-sent") || (!sent && !tooManyCodes) ? (["not-sent"] as const) : []),
             ...(has("expired") && sent ? (["expired"] as const) : []),
-            ...(has("resent") && sent && !has("expired") ? (["resent"] as const) : []),
+            ...(has("resent") && sent && !has("expired") && !has("not-sent")
+              ? (["resent"] as const)
+              : []),
             ...(has("wait") ? (["wait"] as const) : []),
           ]}
           messages={{

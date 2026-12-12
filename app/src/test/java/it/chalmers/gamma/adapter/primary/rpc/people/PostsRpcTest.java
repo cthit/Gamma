@@ -102,6 +102,26 @@ class PostsRpcTest {
   }
 
   @Test
+  void anEmailPrefixLongerThanCanBeStoredIsAFieldError() {
+    signIn(true);
+    RpcException error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                rpc()
+                    .createPost(
+                        CreatePostRequest.newBuilder()
+                            .setSvName("Ordförande")
+                            .setEnName("Chairman")
+                            .setEmailPrefix("a".repeat(21))
+                            .build()));
+    FieldViolation violation =
+        ((FieldViolations) error.details().getFirst()).getViolationsList().getFirst();
+    assertEquals("emailPrefix", violation.getField());
+    assertEquals("Must be at most 20 characters", violation.getMessage());
+  }
+
+  @Test
   void unknownPostsAreNotFound() {
     signIn(true);
     RpcException error =

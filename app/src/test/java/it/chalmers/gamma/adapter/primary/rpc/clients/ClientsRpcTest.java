@@ -198,6 +198,36 @@ class ClientsRpcTest {
   }
 
   @Test
+  void aClientNameOrRedirectUrlThatCannotBeStoredIsAFieldErrorInsteadOfAFailure() {
+    RpcException error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                rpc(this.allowingClients)
+                    .createMyClient(
+                        CreateMyClientRequest.newBuilder()
+                            .setPrettyName("A".repeat(31))
+                            .setRedirectUrl("https://example.org/callback#done")
+                            .build()));
+    Map<String, String> violations = violations(error);
+    assertEquals("Must be between 2 and 30", violations.get("prettyName"));
+    assertEquals("Cannot contain a fragment (#)", violations.get("redirectUrl"));
+
+    error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                rpc(this.allowingClients)
+                    .createMyClient(
+                        CreateMyClientRequest.newBuilder()
+                            .setPrettyName("A".repeat(30))
+                            .setRedirectUrl("https://example.org/" + "a".repeat(237))
+                            .build()));
+    assertEquals(Map.of("redirectUrl", "Must be at most 256 characters"), violations(error));
+    assertTrue(this.calls.isEmpty());
+  }
+
+  @Test
   void anOfficialClientCanOnlyBeRestrictedToSuperGroupsThatExist() {
     RpcException error =
         assertThrows(

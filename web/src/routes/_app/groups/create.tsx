@@ -24,7 +24,7 @@ import {
   type SuggestNextGroupResponse,
 } from "@/gen/gamma/web/v1/groups_pb";
 import { fieldFailuresShownInPlace } from "@/lib/failures";
-import { ensureQuery, loadQueryOptions } from "@/lib/query";
+import { ensureQuery, fetchFreshQuery, loadQueryOptions } from "@/lib/query";
 import { fieldErrors } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 import type { ActionContext } from "@/lib/busy";
@@ -39,12 +39,20 @@ export const Route = createFileRoute("/_app/groups/create")({
   loader: async ({ context: { queryClient }, deps, ...load }) => {
     await requireAdmin(queryClient, load);
     prefetchPeople(queryClient, load);
-    const options = await ensureQuery(
+    let options = await ensureQuery(
       queryClient,
       load,
       GroupsService.method.getGroupFormOptions,
       {},
     );
+    if (deps.superGroup && !options.superGroups.some((option) => option.id === deps.superGroup)) {
+      options = await fetchFreshQuery(
+        queryClient,
+        load,
+        GroupsService.method.getGroupFormOptions,
+        {},
+      );
+    }
     const superGroupId = options.superGroups.some((option) => option.id === deps.superGroup)
       ? deps.superGroup
       : options.superGroups[0]?.id;

@@ -10,7 +10,6 @@ import it.chalmers.gamma.app.client.ClientFacade;
 import it.chalmers.gamma.app.client.domain.ClientRedirectUrl.ClientRedirectUrlValidator;
 import it.chalmers.gamma.app.client.domain.authority.AuthorityName.AuthorityNameValidator;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
-import it.chalmers.gamma.app.common.PrettyName.PrettyNameValidator;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.common.TextValue.TextValueValidator;
 import it.chalmers.gamma.app.directory.PostSummary;
@@ -21,6 +20,8 @@ import it.chalmers.gamma.app.user.AdminProfile;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.UserProfiles;
 import it.chalmers.gamma.app.validation.SuccessfulValidation;
+import it.chalmers.gamma.app.validation.ValidationHelper;
+import it.chalmers.gamma.app.validation.Validator;
 import it.chalmers.gamma.rpc.v1.ApiKeyCredentials;
 import it.chalmers.gamma.rpc.v1.ApiKeyDetails;
 import it.chalmers.gamma.rpc.v1.ClientAuthority;
@@ -381,13 +382,19 @@ public class ClientsRpc implements ClientsServiceRpc {
         .orElseThrow(() -> RpcException.invalidField("members", "Choose who has the authority."));
   }
 
+  private static final Validator<String> REDIRECT_URL =
+      ValidationHelper.withValidators(
+          new ClientRedirectUrlValidator(),
+          url -> ValidationHelper.result(url.length() <= 256, "Must be at most 256 characters"),
+          url -> ValidationHelper.result(url.indexOf('#') < 0, "Cannot contain a fragment (#)"));
+
   private static FieldErrors validateClient(
       String prettyName, String svDescription, String enDescription, String redirectUrl) {
     return new FieldErrors()
-        .check("prettyName", new PrettyNameValidator(), prettyName)
+        .check("prettyName", CredentialNames.VALIDATOR, prettyName)
         .check("svDescription", new TextValueValidator(), svDescription)
         .check("enDescription", new TextValueValidator(), enDescription)
-        .check("redirectUrl", new ClientRedirectUrlValidator(), redirectUrl);
+        .check("redirectUrl", REDIRECT_URL, redirectUrl);
   }
 
   private boolean superGroupExists(UUID id) {

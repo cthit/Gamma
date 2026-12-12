@@ -81,6 +81,8 @@ public class UserFacade {
 
   public static class CannotLockYourselfException extends Exception {}
 
+  public static class EmailNotUniqueException extends RuntimeException {}
+
   @Transactional
   public void updateUser(UpdateUser updateUser) {
     accessGuard.require(isAdmin());
@@ -94,6 +96,13 @@ public class UserFacade {
 
     if (emailChanged && !this.recentSignIn.isRecent()) {
       throw new AccessGuard.AccessDeniedException();
+    }
+    if (emailChanged
+        && this.userRepository
+            .findId(newEmail)
+            .filter(owner -> !owner.equals(userId))
+            .isPresent()) {
+      throw new EmailNotUniqueException();
     }
 
     this.userRepository.save(

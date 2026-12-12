@@ -3,6 +3,9 @@ package it.chalmers.gamma.adapter.secondary.jdbc.user;
 import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 
 import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
+import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeToken;
@@ -16,9 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class UserEmailChangeRepositoryAdapter implements EmailChangeRepository {
   private final JdbcTemplate db;
+  private final MailService mail;
 
-  public UserEmailChangeRepositoryAdapter(JdbcTemplate db) {
+  public UserEmailChangeRepositoryAdapter(JdbcTemplate db, MailService mail) {
     this.db = db;
+    this.mail = mail;
   }
 
   private static final String VALID =
@@ -61,6 +66,7 @@ public class UserEmailChangeRepositoryAdapter implements EmailChangeRepository {
   @Override
   public void delete(UserId id) {
     db.update("DELETE FROM g_email_change WHERE user_id=?", id.value());
+    mail.cancelChallenge(new Challenge(Flow.EMAIL_CHANGE, id.value().toString()));
   }
 
   @Override

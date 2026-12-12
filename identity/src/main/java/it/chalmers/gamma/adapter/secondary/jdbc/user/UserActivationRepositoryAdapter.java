@@ -2,6 +2,9 @@ package it.chalmers.gamma.adapter.secondary.jdbc.user;
 
 import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
+import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.user.activation.domain.UserActivation;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationToken;
@@ -17,9 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class UserActivationRepositoryAdapter implements UserActivationRepository {
   private final JdbcTemplate db;
+  private final MailService mail;
 
-  public UserActivationRepositoryAdapter(JdbcTemplate db) {
+  public UserActivationRepositoryAdapter(JdbcTemplate db, MailService mail) {
     this.db = db;
+    this.mail = mail;
   }
 
   @Override
@@ -72,6 +77,7 @@ public class UserActivationRepositoryAdapter implements UserActivationRepository
   @Override
   public void removeActivation(Cid cid) {
     db.update("DELETE FROM g_user_activation WHERE cid=?", cid.value());
+    mail.cancelChallenge(new Challenge(Flow.ACTIVATION, cid.value()));
   }
 
   @Override

@@ -26,6 +26,7 @@ export function forgetClientLists(queryClient: QueryClient) {
   ]) {
     queryClient.removeQueries({ queryKey });
   }
+  forgetApiKeyList(queryClient);
 }
 
 export function forgetApiKeyList(queryClient: QueryClient) {
