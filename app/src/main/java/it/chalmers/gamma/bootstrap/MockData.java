@@ -36,12 +36,7 @@ public record MockData(
   public record MockPost(UUID id, MockText postName) {}
 
   public record MockSuperGroup(
-      UUID id,
-      String name,
-      String prettyName,
-      String type,
-      List<String> authorities,
-      UUID alumniOf) {}
+      UUID id, String name, String prettyName, String type, List<String> authorities) {}
 
   public record MockUser(
       UUID id,

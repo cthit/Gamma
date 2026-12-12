@@ -15,6 +15,7 @@ const signedInPages = [
   { name: "users", path: "/users" },
   { name: "user details", path: `/users/${jhalpertUserId}` },
   { name: "groups", path: "/groups" },
+  { name: "alumni links", path: "/groups/alumni-links" },
   { name: "group details", path: `/groups/${digitGroupId}` },
   { name: "super group yearbook", path: `/super-groups/${digitSuperGroupId}` },
   { name: "posts", path: "/posts" },
@@ -36,6 +37,7 @@ const darkModePages = [
   "groups",
   "group details",
   "super group yearbook",
+  "alumni links",
   "create official client",
 ];
 

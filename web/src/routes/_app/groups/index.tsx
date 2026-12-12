@@ -5,7 +5,7 @@ import { GroupCover } from "@/components/directory-images";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { GroupsService } from "@/gen/gamma/web/v1/groups_pb";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Plus, SearchX } from "lucide-react";
+import { Link2, Plus, SearchX } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { groupsOverviewQuery } from "@/components/groups/queries";
@@ -69,6 +69,15 @@ function GroupsPage() {
       actions={
         admin ? (
           <>
+            <Button asChild variant="secondary">
+              <Link
+                to="/groups/alumni-links"
+                state={{ groupFilters: groupFilters({ q: query, type }) }}
+              >
+                <Link2 aria-hidden />
+                Alumni links
+              </Link>
+            </Button>
             <Button asChild variant="secondary">
               <Link to="/super-groups/create">
                 <Plus aria-hidden />

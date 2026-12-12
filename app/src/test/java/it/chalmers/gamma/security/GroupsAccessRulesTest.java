@@ -20,6 +20,8 @@ class GroupsAccessRulesTest {
           "GroupsService/CreateGroup",
           "GroupsService/UpdateGroup",
           "GroupsService/DeleteGroup",
+          "SuperGroupsService/ListAlumniLinks",
+          "SuperGroupsService/ReviewAlumniSuggestion",
           "SuperGroupsService/CreateSuperGroup",
           "SuperGroupsService/UpdateSuperGroup",
           "SuperGroupsService/DeleteSuperGroup",

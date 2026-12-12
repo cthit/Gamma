@@ -2,7 +2,16 @@ package it.chalmers.gamma.adapter.secondary.jdbc;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import it.chalmers.gamma.adapter.secondary.jdbc.supergroup.JdbcAlumniLinks;
+import it.chalmers.gamma.app.common.StaleDomainObjectException;
+import it.chalmers.gamma.app.supergroup.AlumniLinks;
+import it.chalmers.gamma.app.supergroup.AlumniLinks.Decision;
+import it.chalmers.gamma.app.supergroup.AlumniLinks.Review;
+import it.chalmers.gamma.app.supergroup.AlumniLinks.Suggestion;
+import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -12,7 +21,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 class AlumniMigrationTest {
   @Test
-  void upgradeLinksOnlyUnambiguousHistoriesOnceAndPreservesOriginalTerms() {
+  void upgradeSuggestsOnlyCompleteHistoriesAndWaitsForAnExplicitDecision() {
     try (var postgres = new PostgreSQLContainer("postgres:16")) {
       postgres.start();
       var source =
@@ -72,22 +81,55 @@ class AlumniMigrationTest {
       dated(db, punctuation, "PRIT");
       var flyway = Flyway.configure().dataSource(source).load();
       flyway.migrate();
-      assertEquals(digit, link(db, didit));
-      assertEquals(renamed, link(db, older));
-      assertNull(link(db, noName));
-      assertNull(link(db, onlyBlank));
-      assertNull(link(db, punctuation));
-      assertEquals(2, version(db, didit));
+      var reviews = new JdbcAlumniLinks(db);
+      assertEquals(
+          0,
+          db.queryForObject(
+              "SELECT count(*) FROM g_super_group WHERE alumni_of IS NOT NULL", Integer.class));
+      var proposed =
+          reviews.list().stream()
+              .filter(entry -> entry.status() instanceof Suggestion)
+              .collect(
+                  Collectors.toMap(
+                      entry -> entry.alumni().id().value(),
+                      entry -> ((Suggestion) entry.status()).current().id().value()));
+      assertEquals(
+          Map.of(didit, digit, older, renamed, emeritus, board, drag, draw, sprit, prit), proposed);
+      var diditEntry = entry(reviews, didit);
+      var evidence = assertInstanceOf(Suggestion.class, diditEntry.status());
+      assertEquals(2, evidence.terms());
+      assertEquals(2023, evidence.firstYear());
+      assertEquals(2024, evidence.lastYear());
+      assertFalse(evidence.dismissed());
+      assertEquals(1, version(db, didit));
       assertEquals(1, version(db, empty));
-      assertEquals(board, link(db, emeritus));
-      assertEquals(draw, link(db, drag));
-      assertEquals(prit, link(db, sprit));
-      assertNull(link(db, ambiguous));
-      assertNull(link(db, mixed));
-      assertNull(link(db, unknown));
-      assertNull(link(db, undated));
-      assertNull(link(db, empty));
-      assertNull(link(db, digit));
+      assertNull(link(db, didit));
+      assertInstanceOf(AlumniLinks.Separate.class, entry(reviews, ambiguous).status());
+      assertThrows(
+          StaleDomainObjectException.class,
+          () -> reviews.review(review(ambiguous, board, Decision.CONNECT)));
+      assertThrows(
+          StaleDomainObjectException.class,
+          () -> reviews.review(review(didit, board, Decision.CONNECT)));
+      var connect = review(didit, digit, Decision.CONNECT);
+      reviews.review(connect);
+      assertEquals(digit, link(db, didit));
+      assertEquals(2, version(db, didit));
+      assertInstanceOf(AlumniLinks.Linked.class, entry(reviews, didit).status());
+      assertThrows(StaleDomainObjectException.class, () -> reviews.review(connect));
+      reviews.review(review(emeritus, board, Decision.CONNECT));
+      reviews.review(review(sprit, prit, Decision.CONNECT));
+      reviews.review(review(drag, draw, Decision.KEEP_SEPARATE));
+      assertNull(link(db, drag));
+      assertTrue(assertInstanceOf(Suggestion.class, entry(reviews, drag).status()).dismissed());
+      assertThrows(
+          StaleDomainObjectException.class,
+          () -> reviews.review(review(drag, draw, Decision.CONNECT)));
+      dated(db, older, "No longer a match");
+      assertThrows(
+          StaleDomainObjectException.class,
+          () -> reviews.review(review(older, renamed, Decision.CONNECT)));
+      assertNull(link(db, older));
       assertEquals(
           didit,
           db.queryForObject(
@@ -99,6 +141,12 @@ class AlumniMigrationTest {
       assertThrows(DataIntegrityViolationException.class, () -> link(db, didit, UUID.randomUUID()));
       link(db, didit, null);
       assertEquals(0, flyway.migrate().migrationsExecuted);
+      assertEquals(board, link(db, emeritus));
+      assertNull(link(db, drag));
+      assertTrue(assertInstanceOf(Suggestion.class, entry(reviews, drag).status()).dismissed());
+      reviews.review(
+          new Review(new SuperGroupId(drag), 2, new SuperGroupId(draw), 1, Decision.CONNECT));
+      assertEquals(draw, link(db, drag));
       assertNull(link(db, didit));
       db.update("DELETE FROM g_super_group WHERE super_group_id=?", board);
       assertNull(link(db, emeritus));
@@ -108,6 +156,17 @@ class AlumniMigrationTest {
       assertNull(link(db, sprit));
       assertEquals(3, version(db, sprit));
     }
+  }
+
+  private static AlumniLinks.Entry entry(JdbcAlumniLinks links, UUID id) {
+    return links.list().stream()
+        .filter(entry -> entry.alumni().id().value().equals(id))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private static Review review(UUID alumni, UUID current, Decision decision) {
+    return new Review(new SuperGroupId(alumni), 1, new SuperGroupId(current), 1, decision);
   }
 
   private static int version(JdbcTemplate db, UUID id) {

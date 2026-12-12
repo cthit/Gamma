@@ -272,6 +272,7 @@ class DeletingWhatIsStillUsedTest {
     return new SuperGroupsRpc(
         new SuperGroupFacade(
             new AccessGuard(new AuthenticationExtractor(), null), superGroups, null),
+        null,
         null);
   }
 

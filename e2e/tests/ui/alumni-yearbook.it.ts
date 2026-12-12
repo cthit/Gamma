@@ -1,3 +1,4 @@
+import { defined } from "../../helpers/defined";
 import { sql } from "../../helpers/sql";
 import type { Page } from "@playwright/test";
 import { login } from "../../helpers/auth";
@@ -9,6 +10,8 @@ const current = "aed27030-ad90-4526-855c-1e909b1dcecb";
 const alumni = "364a359a-f9eb-4d81-bb99-25cc5adf176d";
 const previous = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
 const update = "SuperGroupsService/UpdateSuperGroup";
+const suggestions = "SuperGroupsService/ListAlumniLinks";
+const review = "SuperGroupsService/ReviewAlumniSuggestion";
 const fields = { name: "didit", prettyName: "didIT", type: "alumni" };
 
 interface Edition {
@@ -27,13 +30,55 @@ function edition(page: Page, url: string, id: string) {
   });
 }
 
+async function approve(page: Page, url: string) {
+  await page.goto(url + "/groups");
+  await page.getByRole("link", { name: "Alumni links", exact: true }).click();
+  const match = page.getByRole("article", { name: "didIT", exact: true });
+  await match.getByRole("button", { name: "Connect", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Connect yearbooks", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("region", { name: "Linked yearbooks" })
+      .getByRole("link", { name: "didIT", exact: true }),
+  ).toBeVisible();
+}
+
 test("a student can go directly from a current committee to last year’s roster and back", async ({
   page,
   gamma,
+  browser,
 }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await login(page, gamma.url, "dschrute", "password1337", "Assistant Manager");
   const main = page.getByRole("main");
+  await page.goto(gamma.url + "/groups");
+  await expect(main.getByRole("link", { name: "Alumni links" })).toHaveCount(0);
+  expect(await rpcErrorCode(await rpc(page, gamma.url, suggestions))).toBe(
+    "permission_denied",
+  );
+  expect(
+    await rpcErrorCode(
+      await rpc(page, gamma.url, review, {
+        alumniId: alumni,
+        currentId: current,
+        decision: "ALUMNI_DECISION_CONNECT",
+      }),
+    ),
+  ).toBe("permission_denied");
+  expect((await edition(page, gamma.url, current)).alumni ?? []).toHaveLength(
+    0,
+  );
+  const admin = adminCredentials(gamma);
+  const approval = await browser.newPage({ ignoreHTTPSErrors: true });
+  try {
+    await login(approval, gamma.url, admin.cid, admin.password, "admin");
+    await approve(approval, gamma.url);
+  } finally {
+    await approval.close();
+  }
   await page.goto(gamma.url + "/super-groups/" + current);
   const data = await edition(page, gamma.url, current);
   expect(data.admin).toBeUndefined();
@@ -86,6 +131,7 @@ test("admins can correct alumni links and existing clients can omit the link fie
   const admin = adminCredentials(gamma);
   await login(page, gamma.url, admin.cid, admin.password, "admin");
   const url = gamma.url;
+  await approve(page, url);
   const before = await edition(page, url, alumni);
   const saved = {
     id: alumni,
@@ -151,6 +197,7 @@ test("long yearbooks offer distinct, shareable jumps that focus the selected ros
   await sql(
     env.postgres,
     `
+    UPDATE g_super_group SET alumni_of='${current}' WHERE super_group_id='${alumni}';
     INSERT INTO g_group(group_id,e_name,pretty_name,super_group_id,created_at,updated_at,version,year_start)
     SELECT md5('history'||n)::uuid,'history'||n,
       CASE n WHEN 2009 THEN 'Spring' WHEN 2010 THEN 'Autumn' ELSE 'digIT' END,
@@ -182,4 +229,104 @@ test("long yearbooks offer distinct, shareable jumps that focus the selected ros
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );
+});
+
+test("a suggestion is optional, reversible and cannot be accepted from a stale review", async ({
+  page,
+  gamma,
+  env,
+}) => {
+  const admin = adminCredentials(gamma);
+  const url = gamma.url;
+  await login(page, url, admin.cid, admin.password, "admin");
+  const proposed = await rpcJson<{
+    links: {
+      alumni: { id: string; version: number };
+      suggestion?: {
+        current: { id: string; version: number };
+        terms: number;
+        names: string[];
+      };
+    }[];
+  }>(page, url, suggestions);
+  expect(proposed.links).toHaveLength(4);
+  const match = defined(
+    proposed.links.find((item) => item.alumni.id === alumni),
+    "didIT",
+  );
+  const suggestion = defined(match.suggestion, "suggested group");
+  expect(suggestion).toMatchObject({
+    current: { id: current },
+    terms: 1,
+    names: ["digIT"],
+  });
+  const decision = {
+    alumniId: alumni,
+    version: match.alumni.version,
+    currentId: current,
+    currentVersion: suggestion.current.version,
+  };
+  expect(await rpcErrorCode(await rpc(page, url, review, decision))).toBe(
+    "invalid_argument",
+  );
+  await page.goto(url + "/groups?type=alumni");
+  await page.getByRole("link", { name: "Alumni links", exact: true }).click();
+  const main = page.getByRole("main");
+  const row = main.getByRole("article", { name: "didIT", exact: true });
+  await expect(row).toContainText("1 past term");
+  await expect(
+    row.getByRole("link", { name: "digIT", exact: true }),
+  ).toBeVisible();
+  for (const width of [1440, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      )
+      .toBe(0);
+  }
+  await row.getByRole("button", { name: "Connect", exact: true }).click();
+  const dialog = page.getByRole("alertdialog", {
+    name: "Connect didIT to digIT?",
+  });
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(
+    row.getByRole("button", { name: "Connect", exact: true }),
+  ).toBeFocused();
+  expect((await edition(page, url, alumni)).alumniOf).toBeUndefined();
+  await row.getByRole("button", { name: "Keep separate" }).click();
+  await expect(main.getByText("Separate groups (1)")).toBeVisible();
+  await page.reload();
+  await expect(row).toBeHidden();
+  await main.getByText("Separate groups (1)").click();
+  await expect(row).toBeVisible();
+  expect((await edition(page, url, alumni)).alumniOf).toBeUndefined();
+  expect(
+    await rpcErrorCode(
+      await rpc(page, url, review, {
+        ...decision,
+        decision: "ALUMNI_DECISION_CONNECT",
+      }),
+    ),
+  ).toBe("aborted");
+  expect(
+    await sql(
+      env.postgres,
+      "SELECT count(*) FROM g_super_group WHERE alumni_of IS NOT NULL",
+    ),
+  ).toBe("0");
+  await row.getByRole("button", { name: "Connect", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Connect yearbooks", exact: true })
+    .click();
+  await expect(
+    main.getByRole("region", { name: "Linked yearbooks" }),
+  ).toContainText("didIT");
+  await main.getByRole("link", { name: "Groups", exact: true }).click();
+  await expect(
+    main.getByRole("link", { name: "Alumni", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  expect((await edition(page, url, alumni)).alumniOf?.id).toBe(current);
 });

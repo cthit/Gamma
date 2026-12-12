@@ -8,6 +8,7 @@ import it.chalmers.gamma.app.common.TextValue.TextValueValidator;
 import it.chalmers.gamma.app.directory.GroupRoster;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.directory.Yearbook;
+import it.chalmers.gamma.app.supergroup.AlumniLinks;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade.AlumniEdit;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroup.InvalidAlumniLinkException;
@@ -15,6 +16,9 @@ import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupType.SuperGroupTypeValidator;
 import it.chalmers.gamma.app.user.domain.Name.NameValidator;
+import it.chalmers.gamma.rpc.v1.AlumniLink;
+import it.chalmers.gamma.rpc.v1.AlumniLinkGroup;
+import it.chalmers.gamma.rpc.v1.AlumniSuggestion;
 import it.chalmers.gamma.rpc.v1.AlumniYearbook;
 import it.chalmers.gamma.rpc.v1.CreateSuperGroupRequest;
 import it.chalmers.gamma.rpc.v1.CreateSuperGroupResponse;
@@ -22,6 +26,10 @@ import it.chalmers.gamma.rpc.v1.DeleteSuperGroupRequest;
 import it.chalmers.gamma.rpc.v1.DeleteSuperGroupResponse;
 import it.chalmers.gamma.rpc.v1.GetSuperGroupRequest;
 import it.chalmers.gamma.rpc.v1.GetSuperGroupResponse;
+import it.chalmers.gamma.rpc.v1.ListAlumniLinksRequest;
+import it.chalmers.gamma.rpc.v1.ListAlumniLinksResponse;
+import it.chalmers.gamma.rpc.v1.ReviewAlumniSuggestionRequest;
+import it.chalmers.gamma.rpc.v1.ReviewAlumniSuggestionResponse;
 import it.chalmers.gamma.rpc.v1.SuperGroup;
 import it.chalmers.gamma.rpc.v1.SuperGroupAdminDetails;
 import it.chalmers.gamma.rpc.v1.SuperGroupFields;
@@ -40,10 +48,70 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
 
   private final SuperGroupFacade superGroupFacade;
   private final Yearbook yearbook;
+  private final AlumniLinks alumniLinks;
 
-  public SuperGroupsRpc(SuperGroupFacade superGroupFacade, Yearbook yearbook) {
+  public SuperGroupsRpc(
+      SuperGroupFacade superGroupFacade, Yearbook yearbook, AlumniLinks alumniLinks) {
     this.superGroupFacade = superGroupFacade;
     this.yearbook = yearbook;
+    this.alumniLinks = alumniLinks;
+  }
+
+  @Override
+  public ListAlumniLinksResponse listAlumniLinks(ListAlumniLinksRequest request) {
+    GroupsSupport.requireAdmin();
+    var response = ListAlumniLinksResponse.newBuilder();
+    for (var entry : alumniLinks.list()) {
+      var link = AlumniLink.newBuilder().setAlumni(group(entry.alumni()));
+      switch (entry.status()) {
+        case AlumniLinks.Separate ignored -> {}
+        case AlumniLinks.Linked(var current) -> link.setLinked(group(current));
+        case AlumniLinks.Suggestion suggestion ->
+            link.setSuggestion(
+                AlumniSuggestion.newBuilder()
+                    .setCurrent(group(suggestion.current()))
+                    .setTerms(suggestion.terms())
+                    .setFirstYear(suggestion.firstYear())
+                    .setLastYear(suggestion.lastYear())
+                    .addAllNames(suggestion.names())
+                    .setDismissed(suggestion.dismissed()));
+      }
+      response.addLinks(link);
+    }
+    return response.build();
+  }
+
+  private static AlumniLinkGroup group(AlumniLinks.Group group) {
+    return AlumniLinkGroup.newBuilder()
+        .setId(group.id().value().toString())
+        .setPrettyName(group.name())
+        .setVersion(group.version())
+        .build();
+  }
+
+  @Override
+  public ReviewAlumniSuggestionResponse reviewAlumniSuggestion(
+      ReviewAlumniSuggestionRequest request) {
+    GroupsSupport.requireAdmin();
+    var decision =
+        switch (request.getDecision()) {
+          case ALUMNI_DECISION_CONNECT -> AlumniLinks.Decision.CONNECT;
+          case ALUMNI_DECISION_KEEP_SEPARATE -> AlumniLinks.Decision.KEEP_SEPARATE;
+          case ALUMNI_DECISION_UNSPECIFIED, UNRECOGNIZED ->
+              throw RpcException.invalidField("decision", "Choose how to handle the suggestion.");
+        };
+    var alumni =
+        GroupsSupport.parseId(request.getAlumniId()).orElseThrow(SuperGroupsRpc::invalidAlumni);
+    var current =
+        GroupsSupport.parseId(request.getCurrentId()).orElseThrow(SuperGroupsRpc::invalidAlumni);
+    alumniLinks.review(
+        new AlumniLinks.Review(
+            new SuperGroupId(alumni),
+            request.getVersion(),
+            new SuperGroupId(current),
+            request.getCurrentVersion(),
+            decision));
+    return ReviewAlumniSuggestionResponse.getDefaultInstance();
   }
 
   @Override

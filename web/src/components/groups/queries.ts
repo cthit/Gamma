@@ -25,6 +25,9 @@ export const groupFormOptionsQuery = () =>
 export const nextGroupQuery = (superGroupId: string) =>
   createQueryOptions(GroupsService.method.suggestNextGroup, { superGroupId }, { transport });
 
+export const alumniLinksQuery = () =>
+  createQueryOptions(SuperGroupsService.method.listAlumniLinks, {}, { transport });
+
 export const superGroupQuery = (id: string) =>
   createQueryOptions(SuperGroupsService.method.getSuperGroup, { id }, { transport });
 

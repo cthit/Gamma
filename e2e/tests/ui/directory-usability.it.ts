@@ -74,7 +74,7 @@ test("a student can explore people by group, return to their results and browse 
   await expect(
     main.getByRole("heading", { name: "digIT", exact: true }),
   ).toBeVisible();
-  await expect(main.getByRole("heading", { name: /^20\d\d$/ })).toHaveCount(2);
+  await expect(main.getByRole("heading", { name: /^20\d\d$/ })).toHaveCount(1);
   await fitsTheScreen(page);
   await main.getByRole("link", { name: "Groups", exact: true }).click();
   await expect(main.getByRole("searchbox")).toHaveValue("digit");

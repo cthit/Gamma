@@ -107,6 +107,8 @@ final class RpcAccessRules {
           method("GroupsService", "CreateGroup"),
           method("GroupsService", "UpdateGroup"),
           method("GroupsService", "DeleteGroup"),
+          method("SuperGroupsService", "ListAlumniLinks"),
+          method("SuperGroupsService", "ReviewAlumniSuggestion"),
           method("SuperGroupsService", "CreateSuperGroup"),
           method("SuperGroupsService", "UpdateSuperGroup"),
           method("SuperGroupsService", "DeleteSuperGroup"),

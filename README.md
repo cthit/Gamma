@@ -31,7 +31,7 @@ The mail service must honor `Idempotency-Key` to prevent duplicate delivery when
 
 ### Yearbooks
 
-Flyway links alumni histories once on upgrade. Every past term must be dated and match the same single current group by name or historical name. Ambiguous histories stay separate. An administrator can open the alumni group, choose **Edit → Alumni of**, and select a group or **No link**. This changes yearbook navigation only. Membership and access stay with the original group.
+Administrators can review suggestions under **Groups → Alumni links**. A match appears only when every past term is dated and points to the same current group by name or historical name. Choose **Connect** to share a yearbook or **Keep separate** to set a suggestion aside. To change a link manually, open the alumni group and choose **Edit → Alumni of**. Memberships and access stay with the original group.
 
 ### Signing keys
 

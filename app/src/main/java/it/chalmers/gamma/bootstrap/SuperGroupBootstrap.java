@@ -4,8 +4,6 @@ import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
 import it.chalmers.gamma.app.supergroup.domain.*;
 import it.chalmers.gamma.app.user.domain.Name;
-import java.util.Comparator;
-import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -51,8 +49,8 @@ public class SuperGroupBootstrap {
 
     LOGGER.info("Supergroup types created");
 
-    mockData.superGroups().stream()
-        .sorted(Comparator.comparing(group -> group.alumniOf() != null))
+    mockData
+        .superGroups()
         .forEach(mockSuperGroup -> {
           this.superGroupRepository.save(
               new SuperGroup(
@@ -61,8 +59,7 @@ public class SuperGroupBootstrap {
                   new Name(mockSuperGroup.name()),
                   new PrettyName(mockSuperGroup.prettyName()),
                   new SuperGroupType(mockSuperGroup.type().toLowerCase()),
-                  new Text(),
-                  Optional.ofNullable(mockSuperGroup.alumniOf()).map(SuperGroupId::new)));
+                  new Text()));
         });
 
     LOGGER.info("Supergroups created");

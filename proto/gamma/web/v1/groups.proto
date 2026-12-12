@@ -19,6 +19,8 @@ service GroupsService {
 }
 
 service SuperGroupsService {
+  rpc ListAlumniLinks(ListAlumniLinksRequest) returns (ListAlumniLinksResponse);
+  rpc ReviewAlumniSuggestion(ReviewAlumniSuggestionRequest) returns (ReviewAlumniSuggestionResponse);
   rpc GetSuperGroup(GetSuperGroupRequest) returns (GetSuperGroupResponse);
   rpc CreateSuperGroup(CreateSuperGroupRequest) returns (CreateSuperGroupResponse);
   rpc UpdateSuperGroup(UpdateSuperGroupRequest) returns (UpdateSuperGroupResponse);
@@ -221,6 +223,51 @@ message RemoveGroupImageResponse {
   string version = 1;
   optional int32 group_version = 2;
 }
+
+message ListAlumniLinksRequest {}
+
+message ListAlumniLinksResponse {
+  repeated AlumniLink links = 1;
+}
+
+message AlumniLink {
+  AlumniLinkGroup alumni = 1;
+  oneof status {
+    AlumniLinkGroup linked = 2;
+    AlumniSuggestion suggestion = 3;
+  }
+}
+
+message AlumniLinkGroup {
+  string id = 1;
+  string pretty_name = 2;
+  int32 version = 3;
+}
+
+message AlumniSuggestion {
+  AlumniLinkGroup current = 1;
+  int32 terms = 2;
+  int32 first_year = 3;
+  int32 last_year = 4;
+  repeated string names = 5;
+  bool dismissed = 6;
+}
+
+enum AlumniDecision {
+  ALUMNI_DECISION_UNSPECIFIED = 0;
+  ALUMNI_DECISION_CONNECT = 1;
+  ALUMNI_DECISION_KEEP_SEPARATE = 2;
+}
+
+message ReviewAlumniSuggestionRequest {
+  string alumni_id = 1;
+  int32 version = 2;
+  string current_id = 3;
+  int32 current_version = 4;
+  AlumniDecision decision = 5;
+}
+
+message ReviewAlumniSuggestionResponse {}
 
 message GetSuperGroupRequest {
   string id = 1;
