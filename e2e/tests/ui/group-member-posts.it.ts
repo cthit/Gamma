@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { articleByHeading, pickUser } from "../../helpers/a11y";
+import { articleByHeading, chooseUser } from "../../helpers/a11y";
 import { login } from "../../helpers/auth";
 import { adminCredentials } from "../../helpers/gamma";
 import { sql } from "../../helpers/sql";
@@ -147,7 +147,7 @@ test("a post added for someone already in the group joins their entry before it 
   const entries = await editor.getByRole("group").count();
   await editor.getByRole("button", { name: "Add member" }).click();
   await expect(editor.getByRole("group")).toHaveCount(entries + 1);
-  await pickUser(
+  await chooseUser(
     editor.getByRole("combobox", { name: "User", exact: true }),
     "Big Tuna",
   );
@@ -177,4 +177,74 @@ test("a post added for someone already in the group joins their entry before it 
   WHERE u.cid='jhalpert' AND m.group_id='${group}'`,
     ),
   ).toBe([chairman, deputy].sort().join(","));
+});
+
+test("someone new to the group is one named entry however many posts they are given", async ({
+  page,
+  env,
+  gamma,
+}) => {
+  const admin = adminCredentials(gamma);
+  await login(page, gamma.url, admin.cid, admin.password, "admin");
+  await page.goto(gamma.url + "/groups/" + group);
+  const details = articleByHeading(page, "Group details");
+  await details.getByRole("button", { name: "Edit", exact: true }).click();
+  const editor = articleByHeading(page, "Edit group details");
+  const entries = await editor.getByRole("group").count();
+  const picker = editor.getByRole("combobox", { name: "User", exact: true });
+  const member = editor.getByRole("group", { name: "Pumpkin", exact: true });
+  const posts = member.getByLabel("Post", { exact: true });
+
+  await editor.getByRole("button", { name: "Add member" }).click();
+  await expect(
+    editor.getByRole("button", { name: "Delete new member", exact: true }),
+  ).toBeVisible();
+  await chooseUser(picker, "Pumpkin");
+  await expect(picker).toHaveCount(0);
+  await expect(member).toHaveCount(1);
+  await expect(posts).toHaveCount(1);
+  await expect(posts).toBeFocused();
+  await expect(
+    member.getByRole("button", { name: "Delete Pumpkin", exact: true }),
+  ).toBeVisible();
+
+  await editor.getByRole("button", { name: "Add member" }).click();
+  await chooseUser(picker, "Pumpkin");
+  await expect(picker).toHaveCount(0);
+  await expect(editor.getByRole("group")).toHaveCount(entries + 1);
+  await expect(member).toHaveCount(1);
+  await expect(posts).toHaveCount(2);
+  await expect(posts.last()).toBeFocused();
+  await posts.first().selectOption({ label: "Treasurer" });
+  await posts.last().selectOption({ label: "Vice-chairman" });
+  await member
+    .getByLabel("Unofficial post name", { exact: true })
+    .last()
+    .fill("Deputy boss");
+  await expect(editor.getByRole("button", { name: /new member/ })).toHaveCount(
+    0,
+  );
+  await expect(
+    member.getByRole("button", { name: "Delete Treasurer for Pumpkin" }),
+  ).toBeVisible();
+  await member
+    .getByRole("button", { name: "Delete Vice-chairman for Pumpkin" })
+    .click();
+  await expect(posts).toHaveCount(1);
+  await editor.getByRole("button", { name: "Add member" }).click();
+  await chooseUser(picker, "Pumpkin");
+  await posts.last().selectOption({ label: "Vice-chairman" });
+
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  const person = details.getByRole("listitem").filter({ hasText: "Pumpkin" });
+  await expect(person).toHaveCount(1);
+  await expect(person).toContainText("Treasurer");
+  await expect(person).toContainText("Vice-chairman");
+  expect(
+    await sql(
+      env.postgres,
+      `SELECT string_agg(m.post_id::text, ',' ORDER BY m.post_id) FROM g_membership m JOIN g_user u USING(user_id)
+  WHERE u.cid='amartin' AND m.group_id='${group}'`,
+    ),
+  ).toBe(["844067b3-e95d-4a28-a586-7388f155b8fb", deputy].sort().join(","));
 });

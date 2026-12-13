@@ -20,7 +20,7 @@ export function UserPicker({
 }: {
   label?: string | undefined;
   value: string | undefined;
-  onChange: (userId: string | undefined) => void;
+  onChange: (userId: string | undefined, person?: SearchPerson) => void;
   people?: SearchPerson[];
   required?: boolean;
   invalid?: boolean;
@@ -54,7 +54,7 @@ export function UserPicker({
     shown,
     typed,
     onChoose: (person) => {
-      onChange(person.id);
+      onChange(person.id, person);
     },
     onClose: () => {
       setQuery(undefined);

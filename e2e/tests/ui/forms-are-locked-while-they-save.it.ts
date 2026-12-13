@@ -1,7 +1,7 @@
 import { revealSecret } from "../../helpers/private-fields";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
-import { articleByHeading, pickUser } from "../../helpers/a11y";
+import { articleByHeading, chooseUser } from "../../helpers/a11y";
 import { adminCredentials } from "../../helpers/gamma";
 import { clickWithTheMouse, holdCalls } from "../../helpers/hold-calls";
 
@@ -26,8 +26,14 @@ test("the edit form of a group can't be changed or cancelled while it saves", as
   });
   await expect(removeTuna).toBeEnabled();
   await form.getByRole("button", { name: "Add member", exact: true }).click();
-  const newMember = form.getByRole("combobox", { name: "User", exact: true });
-  await pickUser(newMember, "admin");
+  await chooseUser(
+    form.getByRole("combobox", { name: "User", exact: true }),
+    "admin",
+  );
+  const newMember = form.getByRole("button", {
+    name: "Delete admin",
+    exact: true,
+  });
 
   const release = await holdCalls(page, "GroupsService/UpdateGroup");
   await form.getByRole("button", { name: "Save", exact: true }).click();

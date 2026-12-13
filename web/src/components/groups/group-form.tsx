@@ -291,18 +291,17 @@ function MemberRowFields({
   onRemove: () => void;
 }) {
   const id = useId();
-  const isNew = member.nick === undefined;
+  const unnamed = member.userId === undefined;
   const postName = multiple ? posts.find((post) => post.id === member.postId)?.enName : undefined;
   const person = nick ?? "new member";
   const rowRef = useRef<HTMLDivElement>(null);
-  const focusOnMountRef = useRef(focused ? (member.userId ? "select" : "input") : undefined);
+  const focusOnMountRef = useRef(focused);
   useEffect(() => {
-    if (focusOnMountRef.current)
-      rowRef.current?.querySelector<HTMLElement>(focusOnMountRef.current)?.focus();
+    if (focusOnMountRef.current) rowRef.current?.querySelector<HTMLElement>("select")?.focus();
   }, []);
   return (
     <div ref={rowRef} className="not-first:border-t not-first:pt-4">
-      {isNew ? (
+      {unnamed ? (
         <div className="mb-4 flex flex-col gap-1.5">
           <span aria-hidden className="text-sm leading-5 font-medium">
             User
@@ -311,8 +310,8 @@ function MemberRowFields({
             label="User"
             required
             value={member.userId}
-            onChange={(userId) => {
-              onChange({ userId });
+            onChange={(userId, person) => {
+              if (person) onChange({ userId, nick: person.nick });
             }}
             invalid={Boolean(error)}
             describedBy={error ? `${id}-error` : undefined}

@@ -63,7 +63,7 @@ export async function csrfTokenOf(control: Locator): Promise<string> {
   return token;
 }
 
-export async function pickUser(combobox: Locator, nick: string) {
+export async function chooseUser(combobox: Locator, nick: string) {
   await combobox.fill(nick);
   const page = combobox.page();
   const name = (await combobox.getAttribute("aria-label")) ?? "User";
@@ -72,5 +72,9 @@ export async function pickUser(combobox: Locator, nick: string) {
     .getByRole("option")
     .filter({ has: page.getByText(nick, { exact: true }) })
     .click();
+}
+
+export async function pickUser(combobox: Locator, nick: string) {
+  await chooseUser(combobox, nick);
   await expect(combobox).toHaveValue(nick);
 }
