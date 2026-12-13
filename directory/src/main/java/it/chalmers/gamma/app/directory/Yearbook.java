@@ -174,10 +174,12 @@ public class Yearbook {
   public record Holder(PublicProfile user, GroupSummary group) {}
 
   public List<HolderRow> holders(UUID postId) {
-    return holders(postId, queries.holders(postId, visibility()));
+    return holders(
+        postId, queries.holders(postId, visibility()), queries.newestGroupsWhereHeld(postId));
   }
 
-  static List<HolderRow> holders(UUID postId, List<GroupRoster> matches) {
+  static List<HolderRow> holders(
+      UUID postId, List<GroupRoster> matches, Map<UUID, GroupSummary> newest) {
     Map<UUID, List<GroupRoster>> bySuperGroup =
         matches.stream()
             .sorted(NEWEST_LAST.reversed())
@@ -191,7 +193,9 @@ public class Yearbook {
         .map(superGroupGroups ->
             new HolderRow(
                 superGroupGroups.getFirst().group().superGroup(),
-                superGroupGroups.getFirst().group(),
+                newest.getOrDefault(
+                    superGroupGroups.getFirst().group().superGroup().id(),
+                    superGroupGroups.getFirst().group()),
                 superGroupGroups.stream()
                     .flatMap(roster ->
                         roster.members().stream()

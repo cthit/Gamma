@@ -6,6 +6,7 @@ import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryQueries;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.common.Text;
+import it.chalmers.gamma.app.directory.GroupSummary;
 import it.chalmers.gamma.app.group.domain.Group;
 import it.chalmers.gamma.app.group.domain.GroupId;
 import it.chalmers.gamma.app.group.domain.GroupMember;
@@ -13,11 +14,11 @@ import it.chalmers.gamma.app.group.domain.GroupRepository;
 import it.chalmers.gamma.app.group.domain.GroupYears;
 import it.chalmers.gamma.app.group.domain.UnofficialPostName;
 import it.chalmers.gamma.app.image.domain.ImageUri;
-import it.chalmers.gamma.app.post.domain.Order;
 import it.chalmers.gamma.app.post.domain.EmailPrefix;
-import it.chalmers.gamma.app.post.domain.PostRepository;
+import it.chalmers.gamma.app.post.domain.Order;
 import it.chalmers.gamma.app.post.domain.Post;
 import it.chalmers.gamma.app.post.domain.PostId;
+import it.chalmers.gamma.app.post.domain.PostRepository;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroup;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository.SuperGroupIsUsedException;
@@ -27,8 +28,8 @@ import it.chalmers.gamma.app.user.domain.Name;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.*;
 import java.util.concurrent.*;
-import org.junit.jupiter.api.*;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.*;
 
 class GroupRepositoryTest extends DirectoryFixture {
   @Test
@@ -175,6 +176,33 @@ class GroupRepositoryTest extends DirectoryFixture {
         new JdbcDirectoryQueries(db).holders(post.id().value(), DirectoryVisibility.ADMINISTRATOR);
     assertEquals(1, holders.size());
     assertEquals(2, holders.getFirst().members().size());
+  }
+
+  @Test
+  void thePostPageShowsTheNewestGroupOfASuperGroupEvenWhenNoOneThereHoldsThePost() {
+    var directory = new JdbcDirectoryQueries(db);
+    var held = post.id().value();
+    assertEquals(
+        Map.of(group.superGroupId().value(), group.id().value()),
+        newestIds(directory.newestGroupsWhereHeld(held)));
+    var later =
+        Group.create(
+            new Name("later"),
+            new PrettyName("Later"),
+            GroupYears.of(2090, null),
+            group.superGroupId());
+    groups.save(later, GroupRepository.Revision.DETAILS_AND_ROSTER);
+
+    assertEquals(
+        Map.of(group.superGroupId().value(), later.id().value()),
+        newestIds(withinQueries(1, () -> directory.newestGroupsWhereHeld(held))));
+    assertTrue(directory.newestGroupsWhereHeld(UUID.randomUUID()).isEmpty());
+  }
+
+  private static Map<UUID, UUID> newestIds(Map<UUID, GroupSummary> newest) {
+    var ids = new HashMap<UUID, UUID>();
+    newest.forEach((superGroup, shown) -> ids.put(superGroup, shown.id()));
+    return ids;
   }
 
   @Test

@@ -73,7 +73,7 @@ class DirectoryScaleTest extends PostgresTest {
     assertEquals(10, edition.alumni().getFirst().groups().size());
     assertTrue(withinQueries(1, () -> yearbook.group(term)).orElseThrow().members().size() >= 10);
     assertTrue(withinQueries(1, () -> yearbook.history(member)).memberships().size() > 1);
-    assertFalse(withinQueries(1, () -> yearbook.holders(chair)).isEmpty());
+    assertFalse(withinQueries(2, () -> yearbook.holders(chair)).isEmpty());
   }
 
   @Test

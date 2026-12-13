@@ -165,6 +165,30 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
   }
 
   @Override
+  public Map<UUID, GroupSummary> newestGroupsWhereHeld(UUID post) {
+    var newest = new HashMap<UUID, GroupSummary>();
+    db.query(
+        "SELECT DISTINCT ON (g.super_group_id) "
+            + HEADER
+            + GROUPS
+            + """
+            WHERE g.super_group_id IN (
+              SELECT held.super_group_id FROM g_membership m JOIN g_group held USING(group_id)
+              WHERE m.post_id=?
+            )
+            ORDER BY g.super_group_id,
+            """
+            + NEWEST,
+        (RowCallbackHandler)
+            r -> {
+              var group = header(r);
+              newest.put(group.superGroup().id(), group);
+            },
+        post);
+    return newest;
+  }
+
+  @Override
   public List<GroupRoster> yearbook(UUID superGroup, DirectoryVisibility visibility) {
     return rosters(
         " WHERE g.super_group_id=? OR s.alumni_of=?",

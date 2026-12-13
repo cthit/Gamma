@@ -17,6 +17,8 @@ public interface DirectoryQueries {
 
   List<GroupRoster> holders(UUID post, DirectoryVisibility visibility);
 
+  Map<UUID, GroupSummary> newestGroupsWhereHeld(UUID post);
+
   List<GroupRoster> yearbook(UUID superGroup, DirectoryVisibility visibility);
 
   List<SuperGroupSummary> related(UUID superGroup);

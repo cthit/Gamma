@@ -8,6 +8,7 @@ import it.chalmers.gamma.app.authentication.TestActor;
 import it.chalmers.gamma.app.user.PublicProfile;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -69,10 +70,13 @@ class YearbookTest {
 
   @Test
   void holdersAreBySuperGroupTheMostRecentFirst() {
-    List<Yearbook.HolderRow> chairs = Yearbook.holders(CHAIR.id(), ALL);
+    GroupRoster withoutChair = group(STYRIT, 2025, member(DWIGHT, TREASURER));
+    List<Yearbook.HolderRow> chairs =
+        Yearbook.holders(CHAIR.id(), ALL, Map.of(STYRIT.id(), withoutChair.group()));
     assertEquals(2, chairs.size());
     assertEquals(STYRIT, chairs.get(0).superGroup());
-    assertEquals(STYRIT_24.group(), chairs.get(0).latest());
+    assertEquals(withoutChair.group(), chairs.get(0).latest());
+    assertEquals(OLD_22.group(), chairs.get(1).latest());
     assertEquals(
         List.of(
             new Yearbook.Holder(PAM, STYRIT_24.group()),
