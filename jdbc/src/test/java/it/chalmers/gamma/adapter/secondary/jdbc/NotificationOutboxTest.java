@@ -72,6 +72,31 @@ class NotificationOutboxTest extends PostgresTest {
   }
 
   @Test
+  void theSameDeliveryQueuedFromSeveralRequestsAtOnceIsQueuedOnce() throws Exception {
+    var outbox = context.getBean(NotificationOutbox.class);
+    var lifetime = Duration.ofMinutes(10);
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      for (int round = 0; round < 40; round++) {
+        var key = UUID.randomUUID();
+        var id = UUID.randomUUID();
+        var start = new CountDownLatch(1);
+        Callable<Void> queue =
+            () -> {
+              start.await();
+              outbox.replace(key, id, "code", lifetime);
+              return null;
+            };
+        var requests = List.of(pool.submit(queue), pool.submit(queue), pool.submit(queue));
+        start.countDown();
+        for (var request : requests) request.get(5, TimeUnit.SECONDS);
+        assertEquals("code", outbox.payload(outbox.claim(id).orElseThrow()));
+      }
+    }
+    assertEquals(
+        40, db.queryForObject("SELECT count(*) FROM g_notification_outbox", Integer.class));
+  }
+
+  @Test
   void aCancelledChallengeIsNeitherDeliveredNorRetriedAndCanBeIssuedAgain() {
     var outbox = context.getBean(NotificationOutbox.class);
     var key = UUID.randomUUID();

@@ -35,6 +35,10 @@ public class NotificationOutbox {
 
   @Transactional
   public void replace(UUID challengeId, UUID id, String payload, Duration lifetime) {
+    db.query(
+        "SELECT pg_advisory_xact_lock(7102467, hashtext(?))",
+        (row, n) -> null,
+        challengeId.toString());
     db.update(
         """
         INSERT INTO g_notification_outbox(challenge_id,delivery_id,payload,expires_at)
