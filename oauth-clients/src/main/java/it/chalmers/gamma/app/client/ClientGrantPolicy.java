@@ -17,6 +17,12 @@ public class ClientGrantPolicy {
     AUTHORIZED
   }
 
+  public enum Issuance {
+    GRANTED,
+    REFUSED,
+    MEMBERSHIP_REQUIRED
+  }
+
   private final ClientRepository clients;
   private final ClientGrants approvals;
   private final MembershipQueries memberships;
@@ -29,19 +35,17 @@ public class ClientGrantPolicy {
   }
 
   @Transactional(propagation = Propagation.MANDATORY)
-  public boolean mayIssue(UserId user, ClientUid id, Stage stage) {
+  public Issuance issuance(UserId user, ClientUid id, Stage stage) {
     var client = clients.lockForAuthorization(id);
-    if (client.isEmpty() || !mayRead(user, id, stage)) return false;
+    if (client.isEmpty() || !mayRead(user, id, stage)) return Issuance.REFUSED;
     var restriction = client.get().restrictions().filter(ClientRestriction::requiresMembership);
     if (restriction.isPresent() && !restriction.get().allows(memberships.superGroupsOf(user))) {
-      throw new MembershipRequiredException();
+      return Issuance.MEMBERSHIP_REQUIRED;
     }
-    return true;
+    return Issuance.GRANTED;
   }
 
   public boolean mayRead(UserId user, ClientUid id, Stage stage) {
     return stage == Stage.CONSENT_REQUEST || approvals.isApprovedByUser(user, id);
   }
-
-  public static final class MembershipRequiredException extends RuntimeException {}
 }

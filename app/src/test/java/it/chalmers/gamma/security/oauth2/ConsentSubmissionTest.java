@@ -272,6 +272,25 @@ class ConsentSubmissionTest extends PostgresTest {
     checkConsent(true);
   }
 
+  @Test
+  void aCodeIsWithdrawnWithoutTheChecksForIssuingAndQuietlyOnceItsGrantIsGone() {
+    assertTrue(submit().isAuthenticated());
+    var issued = grants.findById(grantId);
+    var code = issued.getToken(OAuth2AuthorizationCode.class).getToken();
+    var withdrawn = OAuth2Authorization.from(issued).invalidate(code).build();
+    db.update("DELETE FROM g_user_approval WHERE client_uid=?", client.value());
+
+    grants.save(withdrawn);
+    grants.save(withdrawn);
+
+    var stored = context.getBean(GammaAuthorizationRepository.class).findById(grantId);
+    assertTrue(stored.orElseThrow().getToken(OAuth2AuthorizationCode.class).isInvalidated());
+    context.getBean(AuthorizationRevocations.class).revokeUser(user);
+    grants.save(withdrawn);
+    assertNull(grants.findById(grantId));
+    assertThrows(OAuth2AuthenticationException.class, () -> grants.save(issued));
+  }
+
   @ParameterizedTest
   @ValueSource(booleans = {true, false})
   void revokedPendingStateCannotReapproveTheClient(boolean revokeAccount) throws Exception {

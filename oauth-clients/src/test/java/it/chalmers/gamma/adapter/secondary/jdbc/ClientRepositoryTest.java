@@ -17,6 +17,7 @@ import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyAccountScaffoldSetting
 import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyInfoSettings;
 import it.chalmers.gamma.app.apikey.domain.settings.ApiKeySettingsRepository;
 import it.chalmers.gamma.app.client.ClientGrantPolicy;
+import it.chalmers.gamma.app.client.ClientGrantPolicy.Issuance;
 import it.chalmers.gamma.app.client.ClientGrantPolicy.Stage;
 import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.client.domain.ClientId;
@@ -197,19 +198,18 @@ class ClientRepositoryTest extends DirectoryFixture {
             .allows(Set.of(parent)));
     var policy = context.getBean(ClientGrantPolicy.class);
     assertThrows(
-        IllegalTransactionStateException.class, () -> policy.mayIssue(user, id, Stage.AUTHORIZED));
+        IllegalTransactionStateException.class, () -> policy.issuance(user, id, Stage.AUTHORIZED));
     var tx = new TransactionTemplate(context.getBean(JdbcTransactionManager.class));
     tx.executeWithoutResult(status -> {
-      assertTrue(withinQueries(2, () -> policy.mayIssue(user, id, Stage.AUTHORIZED)));
-      assertTrue(policy.mayIssue(hidden, id, Stage.CONSENT_REQUEST));
-      assertFalse(policy.mayIssue(hidden, id, Stage.AUTHORIZED));
-      assertFalse(policy.mayIssue(user, ClientUid.generate(), Stage.AUTHORIZED));
+      assertEquals(
+          Issuance.GRANTED, withinQueries(2, () -> policy.issuance(user, id, Stage.AUTHORIZED)));
+      assertEquals(Issuance.GRANTED, policy.issuance(hidden, id, Stage.CONSENT_REQUEST));
+      assertEquals(Issuance.REFUSED, policy.issuance(hidden, id, Stage.AUTHORIZED));
+      assertEquals(Issuance.REFUSED, policy.issuance(user, ClientUid.generate(), Stage.AUTHORIZED));
+      assertEquals(
+          Issuance.MEMBERSHIP_REQUIRED,
+          policy.issuance(UserId.generate(), id, Stage.CONSENT_REQUEST));
     });
-    assertThrows(
-        ClientGrantPolicy.MembershipRequiredException.class,
-        () ->
-            tx.executeWithoutResult(
-                status -> policy.mayIssue(UserId.generate(), id, Stage.CONSENT_REQUEST)));
   }
 
   @Test

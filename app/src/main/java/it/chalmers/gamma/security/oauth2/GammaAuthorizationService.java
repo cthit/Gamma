@@ -1,6 +1,7 @@
 package it.chalmers.gamma.security.oauth2;
 
 import it.chalmers.gamma.app.client.ClientGrantPolicy;
+import it.chalmers.gamma.app.client.ClientGrantPolicy.Issuance;
 import it.chalmers.gamma.app.client.ClientGrantPolicy.Stage;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.user.domain.AccountLock;
@@ -47,11 +48,18 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
     var client = ClientUid.valueOf(authorization.getRegisteredClientId());
     accounts.lockForUpdate(user);
     var grant = withoutCredentials(authorization);
-    if (withdrawsAccess(grant) && authorizations.invalidate(grant)) return;
-    if (!isSignInValid(authorization) || !clients.mayIssue(user, client, stage(authorization)))
-      throw invalidGrant();
-    if (!authorizations.save(grant)) throw invalidGrant();
+    if (withdrawsAccess(grant)) {
+      authorizations.invalidate(grant);
+      return;
+    }
+    if (!isSignInValid(authorization)) throw invalidGrant();
+    var decision = clients.issuance(user, client, stage(authorization));
+    if (decision == Issuance.MEMBERSHIP_REQUIRED && grant.getAccessToken() == null)
+      throw new MembershipRequiredException();
+    if (decision != Issuance.GRANTED || !authorizations.save(grant)) throw invalidGrant();
   }
+
+  public static final class MembershipRequiredException extends RuntimeException {}
 
   private static OAuth2Authorization withoutCredentials(OAuth2Authorization authorization) {
     Authentication principal = authorization.getAttribute(Principal.class.getName());
@@ -67,7 +75,11 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
   }
 
   private static boolean withdrawsAccess(OAuth2Authorization grant) {
-    return grant.getAccessToken() != null && grant.getAccessToken().isInvalidated();
+    var newest =
+        grant.getAccessToken() != null
+            ? grant.getAccessToken()
+            : grant.getToken(OAuth2AuthorizationCode.class);
+    return newest != null && newest.isInvalidated();
   }
 
   private static Stage stage(OAuth2Authorization grant) {
