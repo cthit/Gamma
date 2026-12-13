@@ -28,7 +28,7 @@ subprojects {
     }
 }
 
-[directory: "benchmarkDirectory", "oauth-clients": "benchmarkAuthorizations"].each { module, benchmark ->
+[directory: "benchmarkDirectory", "oauth-clients": "benchmarkAuthorizations", identity: "benchmarkAccounts"].each { module, benchmark ->
     project(":$module") {
         tasks.named("test", Test) {
             useJUnitPlatform { excludeTags "benchmark" }
