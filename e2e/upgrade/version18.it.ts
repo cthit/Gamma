@@ -208,8 +208,8 @@ test("a CLIENT key whose client is gone is reported before the upgrade and delet
     path.resolve(__dirname, "../../operations/check-client-keys.sql"),
     "utf8",
   );
-  const groups = () =>
-    request.get(original.url + "/api/client/v1/groups", {
+  const superGroups = () =>
+    request.get(original.url + "/api/client/v1/superGroups", {
       headers: { Authorization: `pre-shared ${key.id}:${key.token}` },
     });
   expect(await sql(env.postgres, report)).toBe("");
@@ -217,10 +217,10 @@ test("a CLIENT key whose client is gone is reported before the upgrade and delet
     env.postgres,
     `UPDATE g_api_key SET key_type='CLIENT' WHERE api_key_id='${key.id}'`,
   );
-  expect((await groups()).status()).toBe(200);
+  expect((await superGroups()).status()).toBe(200);
   expect(await sql(env.postgres, report)).toContain(key.id);
   await restart();
-  expect((await groups()).status()).toBe(401);
+  expect((await superGroups()).status()).toBe(401);
   expect(await sql(env.postgres, report)).toBe("");
 });
 
