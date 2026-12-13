@@ -199,6 +199,7 @@ public class SignInMethodsFacade {
     lockAndRecheck(me);
     replaceKey(me, newRecoveryKey);
     this.recoverySettings.setEmailRecoveryEnabled(me, false);
+    this.revocations.withdrawPasswordReset(me);
     changed(me, "Email recovery was turned off and a new recovery key was saved.");
     LOGGER.info("User {} turned off email recovery", me.value());
   }

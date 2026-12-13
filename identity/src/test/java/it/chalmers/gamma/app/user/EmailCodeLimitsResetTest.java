@@ -7,6 +7,7 @@ import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.TestActor;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.mail.domain.MailService;
+import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.SignInLimitReset;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
@@ -91,6 +92,8 @@ class EmailCodeLimitsResetTest {
             new AccountRevocations(
                 users,
                 null,
+                null,
+                proxy(AuthorizationRevocations.class, name -> null),
                 proxy(MailService.class, name -> null),
                 event ->
                     new SignInLimitReset(totpCodes, emailCodes)
@@ -135,6 +138,8 @@ class EmailCodeLimitsResetTest {
             new AccountRevocations(
                 users,
                 null,
+                null,
+                proxy(AuthorizationRevocations.class, name -> null),
                 proxy(MailService.class, name -> null),
                 event ->
                     new SignInLimitReset(totpCodes, emailCodes)

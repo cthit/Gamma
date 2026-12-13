@@ -29,6 +29,8 @@ public interface PasswordResetRepository {
 
   UserId useToken(PasswordResetToken token);
 
+  void withdraw(UserId user);
+
   int removeInvalidPasswordResetTokens();
 
   class TokenNotFoundRuntimeException extends RuntimeException {}

@@ -4,11 +4,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.IdentityFixture;
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.signin.SignInConfirmation.Verification;
 import it.chalmers.gamma.app.signin.domain.Passkey;
 import it.chalmers.gamma.app.signin.domain.RecoveryKey;
 import it.chalmers.gamma.app.signin.domain.RecoveryKeyRepository;
 import it.chalmers.gamma.app.user.domain.*;
+import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
+import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetToken;
 import java.util.List;
 import org.junit.jupiter.api.*;
 
@@ -62,6 +65,21 @@ class SignInSettingsTest extends IdentityFixture {
     context.getBean(RecoverySettings.class).requireEmailRecoveryVerification(user);
     assertThrows(
         SignInMethodsFacade.RecoveryEmailUnverifiedException.class, facade::enableEmailRecovery);
+  }
+
+  @Test
+  void aResetLinkRequestedBeforeEmailRecoveryWasTurnedOffStaysUnusableAfterItIsTurnedOnAgain()
+      throws Exception {
+    var resets = context.getBean(PasswordResetRepository.class);
+    var link = PasswordResetToken.generate();
+    resets.issue(user, link, PasswordResetRepository.Purpose.EMAIL);
+    queue(Flow.PASSWORD_RESET, user);
+    facade.disableEmailRecovery(RecoveryKey.generate());
+    assertEquals(0, queued());
+    facade.enableEmailRecovery();
+    assertTrue(resets.getUserOfValidToken(link).isEmpty());
+    assertThrows(
+        PasswordResetRepository.TokenNotFoundRuntimeException.class, () -> resets.useToken(link));
   }
 
   @Test

@@ -9,6 +9,8 @@ public interface GammaAuthorizationRepository {
 
   boolean save(OAuth2Authorization authorization);
 
+  boolean invalidate(OAuth2Authorization authorization);
+
   void remove(OAuth2Authorization authorization);
 
   Optional<OAuth2Authorization> findById(String id);

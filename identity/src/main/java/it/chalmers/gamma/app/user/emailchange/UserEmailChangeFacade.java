@@ -109,7 +109,7 @@ public class UserEmailChangeFacade {
       throw new TooManyRequestsException();
     }
 
-    if (!deliveryLimit.reserve()) return;
+    if (!deliveryLimit.reserve()) throw new TooManyRequestsException();
     transactions.executeWithoutResult(status -> {
       GammaUser current = lockSignedInUser();
       if (current.extended().version() != me.extended().version())

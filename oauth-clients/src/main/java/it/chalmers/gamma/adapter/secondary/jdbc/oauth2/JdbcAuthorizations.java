@@ -48,6 +48,27 @@ public class JdbcAuthorizations
     return persist(authorization, previous, Duration.ofHours(1));
   }
 
+  @Override
+  public boolean invalidate(OAuth2Authorization authorization) {
+    UUID previous = authorization.getAttribute(REVISION);
+    if (previous == null) return false;
+    UUID revision = UUID.randomUUID();
+    return db.update(
+            """
+            UPDATE g_oauth_authorization SET revision=?,payload=?
+            WHERE authorization_id=? AND revision=? AND user_id=? AND client_uid=?
+              AND expires_at>statement_timestamp() AND token_hashes @> ?::text[]
+            """,
+            revision,
+            payload.encrypt(revision, AuthorizationPayload.encode(authorization)),
+            authorization.getId(),
+            previous,
+            UUID.fromString(authorization.getPrincipalName()),
+            UUID.fromString(authorization.getRegisteredClientId()),
+            AuthorizationTokens.hashes(authorization))
+        == 1;
+  }
+
   boolean importLegacy(OAuth2Authorization authorization, Duration remaining) {
     return persist(authorization, null, remaining);
   }
@@ -154,6 +175,11 @@ public class JdbcAuthorizations
         "DELETE FROM g_oauth_authorization WHERE user_id=? AND client_uid=?",
         user.value(),
         client.value());
+  }
+
+  @Override
+  public void revokeUser(UserId user) {
+    db.update("DELETE FROM g_oauth_authorization WHERE user_id=?", user.value());
   }
 
   @Override

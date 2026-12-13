@@ -15,6 +15,7 @@ DELETE FROM g_user_totp WHERE user_id = :'admin_id';
 DELETE FROM g_user_recovery_key WHERE user_id = :'admin_id';
 DELETE FROM g_password_reset WHERE user_id = :'admin_id';
 DELETE FROM g_email_change WHERE user_id = :'admin_id';
+DELETE FROM g_oauth_authorization WHERE user_id = :'admin_id';
 UPDATE g_user
 SET password = NULL,
     email_recovery = true,

@@ -20,19 +20,18 @@ CREATE INDEX g_oauth_authorization_client ON g_oauth_authorization (client_uid);
 CREATE INDEX g_oauth_authorization_expiry ON g_oauth_authorization (expires_at);
 CREATE INDEX g_oauth_authorization_tokens ON g_oauth_authorization USING GIN (token_hashes);
 
-CREATE FUNCTION g_revoke_user_authorizations() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION g_start_session_generation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     NEW.session_generation := OLD.session_generation + 1;
     NEW.sessions_revoked_at := greatest(OLD.sessions_revoked_at, NEW.sessions_revoked_at);
     DELETE FROM g_password_reset WHERE user_id = NEW.user_id;
-    DELETE FROM g_oauth_authorization WHERE user_id = NEW.user_id;
     RETURN NEW;
 END;
 $$;
 
-CREATE TRIGGER revoke_user_authorizations BEFORE UPDATE OF sessions_revoked_at ON g_user
+CREATE TRIGGER start_session_generation BEFORE UPDATE OF sessions_revoked_at ON g_user
     FOR EACH ROW
-    EXECUTE FUNCTION g_revoke_user_authorizations();
+    EXECUTE FUNCTION g_start_session_generation();
 
 CREATE TABLE g_oauth_upgrade (
     pending BOOLEAN PRIMARY KEY CHECK (pending),

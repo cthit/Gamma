@@ -6,10 +6,12 @@ import it.chalmers.gamma.adapter.secondary.jdbc.PostgresTest;
 import it.chalmers.gamma.adapter.secondary.jdbc.datadeletion.DataDeletionRequestRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.datadeletion.JdbcDeletionClients;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.*;
+import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.datadeletion.DataDeletionRecorder;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.mail.domain.MailService;
+import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.SignInLimitReset;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
@@ -43,6 +45,20 @@ class AccountRemovalTest extends PostgresTest {
     context.registerBean(BCryptPasswordEncoder.class, () -> new BCryptPasswordEncoder(4));
     context.registerBean(
         ProfileVisibility.class, () -> (person, locked) -> ProfileVisibility.Access.HIDDEN);
+    context.registerBean(
+        AuthorizationRevocations.class,
+        () ->
+            new AuthorizationRevocations() {
+              @Override
+              public void revokeApproval(UserId user, ClientUid client) {
+                fail();
+              }
+
+              @Override
+              public void revokeUser(UserId user) {
+                assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
+              }
+            });
     context.registerBean(
         SessionRevocations.class,
         () ->
@@ -85,6 +101,7 @@ class AccountRemovalTest extends PostgresTest {
         UserRepositoryAdapter.class,
         JdbcAccountSecurity.class,
         UserEmailChangeRepositoryAdapter.class,
+        UserPasswordResetRepositoryAdapter.class,
         AccountRevocations.class,
         AccountRemoval.class,
         JdbcDeletionClients.class,

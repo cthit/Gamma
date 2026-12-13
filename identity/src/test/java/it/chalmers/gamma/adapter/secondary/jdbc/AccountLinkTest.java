@@ -158,6 +158,25 @@ class AccountLinkTest extends IdentityFixture {
     revocations.revokeSessions(user);
     assertEquals(0, queued());
     assertEquals(List.of(new Challenge(Flow.PASSWORD_RESET, user.value().toString())), cancelled);
+    assertEquals(List.of(user), revokedGrants);
+  }
+
+  @Test
+  void withdrawingAnEmailResetKeepsAnAdministratorsRecoveryLink() {
+    var link = PasswordResetToken.generate();
+    resets.issue(user, link, PasswordResetRepository.Purpose.EMAIL);
+    queue(Flow.PASSWORD_RESET, user);
+    revocations.withdrawPasswordReset(user);
+    assertTrue(resets.getUserOfValidToken(link).isEmpty());
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM g_password_reset", Integer.class));
+    assertEquals(0, queued());
+    assertEquals(List.of(new Challenge(Flow.PASSWORD_RESET, user.value().toString())), cancelled);
+    assertTrue(revokedGrants.isEmpty());
+
+    var recovery = PasswordResetToken.generate();
+    resets.issue(user, recovery, PasswordResetRepository.Purpose.ADMIN_RECOVERY);
+    revocations.withdrawPasswordReset(user);
+    assertEquals(Optional.of(user), resets.getUserOfValidAdminRecoveryToken(recovery));
   }
 
   @Test
@@ -165,10 +184,12 @@ class AccountLinkTest extends IdentityFixture {
     revocations.setLocked(user, true);
     assertTrue(credentials.isLocked(user));
     assertEquals(List.of(new Challenge(Flow.PASSWORD_RESET, user.value().toString())), cancelled);
+    assertEquals(List.of(user), revokedGrants);
     cancelled.clear();
     revocations.setLocked(user, false);
     assertFalse(credentials.isLocked(user));
     assertTrue(cancelled.isEmpty());
+    assertEquals(List.of(user), revokedGrants);
   }
 
   @Test

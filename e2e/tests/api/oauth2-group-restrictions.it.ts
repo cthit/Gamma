@@ -72,3 +72,71 @@ test("a restricted client admits a member of its super group and refuses a nonme
   await page.goto(`${gamma.url}/me/accepted-clients`);
   await expect(rowWithText(page, "Restricted client")).toHaveCount(0);
 });
+
+test("a restricted client can revoke a token after its user left the required group", async ({
+  page,
+  request,
+  gamma,
+  env,
+}) => {
+  await login(
+    page,
+    gamma.url,
+    adminCredentials(gamma).cid,
+    adminCredentials(gamma).password,
+  );
+  const client = await createUserClientViaUi(
+    page,
+    gamma.url,
+    uniqueLabel("Restricted client"),
+    {
+      official: true,
+      superGroupId: "364a359a-f9eb-4d81-bb99-25cc5adf176d",
+    },
+  );
+  await logout(page);
+  await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
+  const grant = await authorizeClientWithPkce(
+    page,
+    gamma.url,
+    client.clientId,
+    client.redirectUri,
+    { consent: "required" },
+  );
+  const issued = await exchangeCode(request, gamma.url, client, grant);
+  expect(issued.status()).toBe(200);
+  const { access_token: token } = (await issued.json()) as {
+    access_token: string;
+  };
+  const userInfo = () =>
+    request.get(`${gamma.url}/oauth2/userinfo`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  expect((await userInfo()).status()).toBe(200);
+
+  expect(
+    await sql(
+      env.postgres,
+      "DELETE FROM g_membership m USING g_user u WHERE u.user_id=m.user_id AND u.cid='jhalpert'",
+    ),
+  ).toMatch(/^DELETE [1-9]/);
+  const url = new URL("/oauth2/authorize", gamma.url);
+  url.search = new URLSearchParams({
+    response_type: "code",
+    client_id: client.clientId,
+    redirect_uri: client.redirectUri,
+    scope: "openid profile email",
+    state: "left-the-group",
+  }).toString();
+  await page.goto(url.toString());
+  expect(new URL(page.url()).searchParams.has("code")).toBe(false);
+
+  const revoked = await request.post(`${gamma.url}/oauth2/revoke`, {
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString("base64")}`,
+    },
+    form: { token },
+  });
+  expect(revoked.status()).toBe(200);
+  expect((await userInfo()).status()).toBe(401);
+});

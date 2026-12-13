@@ -45,20 +45,28 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
     var user = UserId.valueOf(authorization.getPrincipalName());
     var client = ClientUid.valueOf(authorization.getRegisteredClientId());
     accounts.lockForUpdate(user);
+    var grant = withoutCredentials(authorization);
+    if (withdrawsAccess(grant) && authorizations.invalidate(grant)) return;
     if (!isSignInValid(authorization) || !clients.mayIssue(user, client, stage(authorization)))
       throw invalidGrant();
+    if (!authorizations.save(grant)) throw invalidGrant();
+  }
 
+  private static OAuth2Authorization withoutCredentials(OAuth2Authorization authorization) {
     Authentication principal = authorization.getAttribute(Principal.class.getName());
+    if (principal == null) return authorization;
     var sanitized =
         UsernamePasswordAuthenticationToken.authenticated(
             new User(principal.getName(), "", principal.getAuthorities()),
             null,
             principal.getAuthorities());
-    var grant =
-        OAuth2Authorization.from(authorization)
-            .attribute(Principal.class.getName(), sanitized)
-            .build();
-    if (!authorizations.save(grant)) throw invalidGrant();
+    return OAuth2Authorization.from(authorization)
+        .attribute(Principal.class.getName(), sanitized)
+        .build();
+  }
+
+  private static boolean withdrawsAccess(OAuth2Authorization grant) {
+    return grant.getAccessToken() != null && grant.getAccessToken().isInvalidated();
   }
 
   private static Stage stage(OAuth2Authorization grant) {

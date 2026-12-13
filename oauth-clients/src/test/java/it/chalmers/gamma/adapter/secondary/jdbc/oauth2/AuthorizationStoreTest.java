@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationCode;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -90,6 +91,26 @@ class AuthorizationStoreTest extends AuthorizationFixture {
     }
     assertTrue(store.findById(other.getId()).isPresent());
     assertEquals(1, db.queryForObject("SELECT count(*) FROM g_oauth_authorization", Integer.class));
+  }
+
+  @Test
+  void invalidationKeepsTheStoredTokensAndNeverAddsOne() {
+    var pending = issue(user, client);
+    assertFalse(store.invalidate(code(user, client)));
+    assertFalse(store.invalidate(exchanged(pending)));
+    assertTrue(store.save(exchanged(pending)));
+    var issued = store.findById(pending.getId()).orElseThrow();
+    var token = issued.getAccessToken().getToken();
+    assertFalse(store.invalidate(exchanged(issued)));
+    var revoked = OAuth2Authorization.from(issued).invalidate(token).build();
+    assertTrue(store.invalidate(revoked));
+    assertFalse(store.invalidate(revoked));
+    assertFalse(store.save(exchanged(issued)));
+    var stored =
+        store.findByToken(token.getTokenValue(), OAuth2TokenType.ACCESS_TOKEN).orElseThrow();
+    assertTrue(stored.getAccessToken().isInvalidated());
+    db.update("UPDATE g_oauth_authorization SET expires_at=statement_timestamp()");
+    assertFalse(store.invalidate(stored));
   }
 
   @Test
@@ -224,11 +245,13 @@ class AuthorizationStoreTest extends AuthorizationFixture {
   }
 
   @Test
-  void passwordRevocationAndExpiryRejectAlreadyLoadedGrants() {
+  void accountRevocationAndExpiryRejectAlreadyLoadedGrants() {
     var revoked = issue(user, client);
-    db.update("UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?", user.value());
+    var other = issue(hidden, client);
+    store.revokeUser(user);
     assertTrue(store.findById(revoked.getId()).isEmpty());
     assertFalse(store.save(exchanged(revoked)));
+    assertTrue(store.findById(other.getId()).isPresent());
     var expired = issue(user, client);
     db.update("UPDATE g_oauth_authorization SET expires_at=now()");
     assertTrue(store.findById(expired.getId()).isEmpty());

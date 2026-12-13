@@ -48,11 +48,19 @@ class ClientApprovalsTest extends PostgresTest {
     context.registerBean(
         AuthorizationRevocations.class,
         () ->
-            (owner, client) -> {
-              assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
-              assertFalse(approvals.isApprovedByUser(owner, client));
-              revocations.add(new Revocation(owner, client));
-              if (failRevocation) throw new IllegalStateException("Revocation unavailable");
+            new AuthorizationRevocations() {
+              @Override
+              public void revokeApproval(UserId owner, ClientUid client) {
+                assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
+                assertFalse(approvals.isApprovedByUser(owner, client));
+                revocations.add(new Revocation(owner, client));
+                if (failRevocation) throw new IllegalStateException("Revocation unavailable");
+              }
+
+              @Override
+              public void revokeUser(UserId owner) {
+                fail();
+              }
             });
     context.registerBean(
         ProfileVisibility.class, () -> (id, locked) -> ProfileVisibility.Access.HIDDEN);

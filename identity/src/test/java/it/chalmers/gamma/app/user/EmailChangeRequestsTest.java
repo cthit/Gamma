@@ -175,7 +175,9 @@ class EmailChangeRequestsTest extends PostgresTest {
   void aDeniedReservationOrQueueFailurePreservesTheLastUsableLink() throws Exception {
     var previous = links.create(user, new Email("previous@example.org"));
     deliveryLimit = () -> false;
-    changes.requestEmailChange("new@example.org", "");
+    assertThrows(
+        UserEmailChangeFacade.TooManyRequestsException.class,
+        () -> changes.requestEmailChange("new@example.org", ""));
     assertTrue(links.get(previous, user).isPresent());
     assertTrue(sent.isEmpty());
 

@@ -9,8 +9,10 @@ import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.TestActor;
+import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.*;
 import it.chalmers.gamma.app.mail.domain.MailService;
+import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
 import it.chalmers.gamma.app.signin.SignInChanged;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.AccountRevocations;
@@ -26,6 +28,7 @@ public abstract class IdentityFixture extends PostgresTest {
   protected final TestActor actors = new TestActor();
   protected final UserId admin = UserId.generate();
   protected final List<Object> events = new ArrayList<>();
+  protected final List<UserId> revokedGrants = new ArrayList<>();
   protected boolean recent;
   protected boolean current;
   protected boolean rejectNotification;
@@ -39,6 +42,20 @@ public abstract class IdentityFixture extends PostgresTest {
     context.registerBean(
         ProfilePolicy.class, () -> new ProfilePolicy(actors, (users, client) -> Set.of()));
     context.registerBean(AccessGuard.class, () -> new AccessGuard(actors, null));
+    context.registerBean(
+        AuthorizationRevocations.class,
+        () ->
+            new AuthorizationRevocations() {
+              @Override
+              public void revokeApproval(UserId user, ClientUid client) {
+                throw new AssertionError();
+              }
+
+              @Override
+              public void revokeUser(UserId user) {
+                revokedGrants.add(user);
+              }
+            });
     context.registerBean(
         RecentSignIn.class,
         () ->
@@ -79,6 +96,7 @@ public abstract class IdentityFixture extends PostgresTest {
   @BeforeEach
   protected void prepareIdentity() {
     actors.signOut();
+    revokedGrants.clear();
     recent = true;
     current = true;
     rejectNotification = false;

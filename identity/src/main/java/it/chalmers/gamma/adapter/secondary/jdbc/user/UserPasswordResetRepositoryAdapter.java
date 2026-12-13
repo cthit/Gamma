@@ -94,6 +94,11 @@ public class UserPasswordResetRepositoryAdapter implements PasswordResetReposito
   }
 
   @Override
+  public void withdraw(UserId user) {
+    db.update("DELETE FROM g_password_reset WHERE user_id=? AND NOT admin_recovery", user.value());
+  }
+
+  @Override
   public int removeInvalidPasswordResetTokens() {
     return db.update(
         "DELETE FROM g_password_reset WHERE NOT (" + VALID + ")",

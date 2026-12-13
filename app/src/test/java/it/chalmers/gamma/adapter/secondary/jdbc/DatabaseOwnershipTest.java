@@ -188,7 +188,6 @@ class DatabaseOwnershipTest extends PostgresTest {
             "g_group_images_uri.queue_removed_group_images -> g_image_removal",
             "g_post.delete_post_name -> g_text",
             "g_super_group.delete_super_group_description -> g_text",
-            "g_user.revoke_user_authorizations -> g_oauth_authorization",
             "g_user_avatar_uri.queue_removed_avatar -> g_image_removal"),
         writes);
   }
