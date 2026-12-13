@@ -16,7 +16,8 @@ public record PersonalProfile(
     List<Membership> groups,
     String language,
     boolean isAdmin,
-    boolean recoveryEmailUnverified) {
+    boolean recoveryEmailUnverified,
+    int version) {
   public PersonalProfile {
     groups = List.copyOf(groups);
   }
@@ -34,6 +35,7 @@ public record PersonalProfile(
         groups,
         user.language().name(),
         isAdmin,
-        recoveryEmailUnverified);
+        recoveryEmailUnverified,
+        user.extended().version());
   }
 }

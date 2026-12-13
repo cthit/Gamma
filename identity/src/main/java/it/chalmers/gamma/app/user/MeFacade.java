@@ -2,6 +2,7 @@ package it.chalmers.gamma.app.user;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.Actor;
+import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.directory.MembershipQueries;
 import it.chalmers.gamma.app.image.domain.Image;
 import it.chalmers.gamma.app.image.domain.ImageService;
@@ -14,6 +15,7 @@ import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.RecoverySettings;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -60,12 +62,17 @@ public class MeFacade {
   @Transactional
   public void updateMe(UpdateMe updateMe) {
     lockMe()
-        .map(me ->
-            me.editProfile(
-                new Nick(updateMe.nick),
-                new FirstName(updateMe.firstName),
-                new LastName(updateMe.lastName),
-                Language.valueOf(updateMe.language)))
+        .map(me -> {
+          if (updateMe.loadedVersion.isPresent()
+              && updateMe.loadedVersion.getAsInt() != me.extended().version()) {
+            throw new StaleDomainObjectException();
+          }
+          return me.editProfile(
+              new Nick(updateMe.nick),
+              new FirstName(updateMe.firstName),
+              new LastName(updateMe.lastName),
+              Language.valueOf(updateMe.language));
+        })
         .ifPresent(this.userRepository::save);
   }
 
@@ -95,5 +102,6 @@ public class MeFacade {
     return ImageUri.defaultUserAvatar().version();
   }
 
-  public record UpdateMe(String nick, String firstName, String lastName, String language) {}
+  public record UpdateMe(
+      String nick, String firstName, String lastName, String language, OptionalInt loadedVersion) {}
 }

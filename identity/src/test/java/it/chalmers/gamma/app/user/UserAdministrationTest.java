@@ -39,6 +39,15 @@ class UserAdministrationTest extends IdentityFixture {
         DataDeletionRequestRepositoryAdapter.class,
         DataDeletionRecorder.class,
         JdbcSessionCleanupQueue.class);
+    context.registerBean(
+        MeFacade.class,
+        () ->
+            new MeFacade(
+                context.getBean(AccessGuard.class),
+                context.getBean(UserRepository.class),
+                null,
+                null,
+                null));
   }
 
   @BeforeEach
@@ -174,6 +183,27 @@ class UserAdministrationTest extends IdentityFixture {
         db.queryForObject("SELECT nick FROM g_user WHERE user_id=?", String.class, user.value()));
     update("verified@example.org");
     assertEquals("verified@example.org", email());
+  }
+
+  @Test
+  void aProfileFormOpenedBeforeAnAdministratorsCorrectionCannotOverwriteIt() {
+    int opened = version();
+    update("alice@example.org");
+    signIn(user);
+    var me = context.getBean(MeFacade.class);
+    assertThrows(
+        StaleDomainObjectException.class,
+        () ->
+            me.updateMe(new MeFacade.UpdateMe("Mine", "Al", "Ice", "EN", OptionalInt.of(opened))));
+    assertEquals("Target", nick());
+    me.updateMe(new MeFacade.UpdateMe("Mine", "Tar", "Get", "EN", OptionalInt.of(version())));
+    assertEquals("Mine", nick());
+    me.updateMe(new MeFacade.UpdateMe("Again", "Tar", "Get", "EN", OptionalInt.empty()));
+    assertEquals("Again", nick());
+  }
+
+  private String nick() {
+    return db.queryForObject("SELECT nick FROM g_user WHERE user_id=?", String.class, user.value());
   }
 
   private void assertLinksWithdrawn() {

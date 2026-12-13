@@ -49,6 +49,7 @@ import it.chalmers.gamma.security.authentication.UserAuthentication;
 import it.chalmers.gamma.security.signin.CurrentSignIn;
 import it.chalmers.gamma.security.signin.PageRedirects;
 import java.util.Comparator;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -108,6 +109,7 @@ public class MeRpc implements MeServiceRpc {
             .setAdmin(me.isAdmin())
             .setGdprTrained(this.userGdprTrainingFacade.hasGdprTraining(me.id()))
             .setRecoveryEmailUnverified(me.recoveryEmailUnverified())
+            .setVersion(me.version())
             .setHasAvatar(!avatarVersion.equals(ImageUri.defaultUserAvatar().version()));
 
     me.groups().stream()
@@ -150,7 +152,8 @@ public class MeRpc implements MeServiceRpc {
             request.getNick(),
             request.getFirstName(),
             request.getLastName(),
-            request.getLanguage()));
+            request.getLanguage(),
+            request.hasVersion() ? OptionalInt.of(request.getVersion()) : OptionalInt.empty()));
     return UpdateMeResponse.getDefaultInstance();
   }
 
