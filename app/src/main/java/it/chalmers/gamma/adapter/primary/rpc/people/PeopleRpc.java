@@ -246,9 +246,6 @@ public class PeopleRpc implements PeopleServiceRpc {
         .check("language", PeopleRpc::validateLanguage, request.getLanguage())
         .throwIfAny();
 
-    if (profiles.getExtendedAsAdmin(id).isEmpty()) {
-      throw userNotFound();
-    }
     try {
       this.administration.updateUser(
           new UserAdministration.UpdateUser(

@@ -3,6 +3,7 @@ package it.chalmers.gamma.adapter.primary.rpc;
 import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
+import it.chalmers.gamma.app.user.domain.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -27,6 +28,11 @@ class RpcExceptionAdvice {
   void denied(HttpServletResponse response) throws IOException {
     RpcErrors.write(
         response, RpcCode.PERMISSION_DENIED, "You are not authorized to view this page.");
+  }
+
+  @ExceptionHandler(UserRepository.UserNotFoundException.class)
+  void userGone(HttpServletResponse response) throws IOException {
+    RpcErrors.write(response, RpcCode.NOT_FOUND, "The user was not found.");
   }
 
   @ExceptionHandler(StaleDomainObjectException.class)

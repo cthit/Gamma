@@ -1,7 +1,7 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import { collectConsoleErrors } from "../../helpers/console-errors";
-import { rpcJson } from "../../helpers/rpc";
+import { rpc, rpcErrorCode, rpcJson } from "../../helpers/rpc";
 
 const DELETED_USER = "4fcf6566-45d8-4d5d-b7d4-4f6f52bb0ac2";
 const UNKNOWN = "5c3a7a43-9d0f-4c43-bb3c-2f0d7c1b3e57";
@@ -35,6 +35,34 @@ test("pages of missing or forbidden things say so and log no errors", async ({
     ).toBeVisible();
     expect(errors).toEqual([]);
   });
+
+  const changes: [method: string, body: object][] = [
+    ["SetUserLocked", { id: DELETED_USER, locked: true }],
+    ["ResetSignIn", { id: DELETED_USER }],
+    [
+      "UpdateUser",
+      {
+        id: DELETED_USER,
+        nick: "Kelly",
+        firstName: "Kelly",
+        lastName: "Kapoor",
+        email: "kkapoor@example.org",
+        acceptanceYear: 2018,
+        language: "EN",
+      },
+    ],
+  ];
+  for (const [method, body] of changes) {
+    await test.step(`${method} for a user deleted in the meantime`, async () => {
+      const response = await rpc(
+        page,
+        gamma.url,
+        `PeopleService/${method}`,
+        body,
+      );
+      expect(await rpcErrorCode(response)).toBe("not_found");
+    });
+  }
 
   for (const section of ["groups", "super-groups"]) {
     await page.goto(gamma.url + "/" + section + "/" + UNKNOWN);

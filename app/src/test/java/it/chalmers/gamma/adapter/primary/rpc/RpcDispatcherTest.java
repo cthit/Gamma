@@ -10,6 +10,7 @@ import com.google.protobuf.ByteString;
 import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
+import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.rpc.v1.GetSessionRequest;
 import it.chalmers.gamma.rpc.v1.GetSessionResponse;
 import it.chalmers.gamma.rpc.v1.MyPostName;
@@ -194,6 +195,8 @@ class RpcDispatcherTest {
     assertError(call(CALL, new byte[0]), 409, "aborted");
     this.failure = new UsableAdminGuard.NoUsableAdminLeftException();
     assertError(call(CALL, new byte[0]), 400, "failed_precondition");
+    this.failure = new UserRepository.UserNotFoundException();
+    assertError(call(CALL, new byte[0]), 404, "not_found");
     this.failure = new IllegalStateException("private error");
     MockHttpServletResponse response = call(CALL, new byte[0]);
     assertError(response, 500, "internal");
