@@ -4,7 +4,7 @@ import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.uuid;
 
 import it.chalmers.gamma.app.accountscaffold.AccountScaffoldQueries;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
-import it.chalmers.gamma.app.group.domain.GroupYears;
+import it.chalmers.gamma.app.directory.GroupSummary;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -75,15 +75,14 @@ public class JdbcAccountScaffold implements AccountScaffoldQueries {
                       r.getString("parent_pretty"),
                       r.getString("super_group_type_name"),
                       r.getBoolean("managed"));
-              var years =
-                  GroupYears.of(
-                      r.getObject("year_start", Integer.class),
-                      r.getObject("year_end", Integer.class));
               var term =
                   new Term(
                       uuid(r, "group_id"),
                       r.getString("e_name"),
-                      GroupYears.displayName(r.getString("pretty_name"), years));
+                      GroupSummary.displayName(
+                          r.getString("pretty_name"),
+                          r.getObject("year_start", Integer.class),
+                          r.getObject("year_end", Integer.class)));
               var members =
                   rows.computeIfAbsent(parent, ignored -> new LinkedHashMap<>())
                       .computeIfAbsent(term, ignored -> new ArrayList<>());

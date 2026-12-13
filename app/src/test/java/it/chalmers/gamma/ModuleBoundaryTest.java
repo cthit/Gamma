@@ -20,6 +20,13 @@ import org.junit.jupiter.api.Test;
 class ModuleBoundaryTest {
   private static final Pattern ADAPTER = Pattern.compile("it/chalmers/gamma/adapter/[\\w/$]+");
 
+  private static final Pattern TYPE = Pattern.compile("it/chalmers/gamma/[\\w/$]+");
+
+  private static final Map<String, String> PUBLISHED =
+      Map.of(
+          "directory", "it/chalmers/gamma/app/directory/",
+          "data-deletion", "it/chalmers/gamma/app/datadeletion/");
+
   private static final Pattern REPOSITORY =
       Pattern.compile("it/chalmers/gamma/app/[\\w/]+Repository\\b");
 
@@ -34,6 +41,20 @@ class ModuleBoundaryTest {
   @Test
   void onlyTheShellUsesAnotherModulesRepository() throws Exception {
     assertEquals(Set.of(), references(REPOSITORY, Set.of("app")));
+  }
+
+  @Test
+  void aModuleUsesOnlyWhatAnotherModulePublishes() throws Exception {
+    var violations = new TreeSet<String>();
+    for (String use : references(TYPE, Set.of("app"))) {
+      var parts = use.split(" ");
+      var published = PUBLISHED.get(parts[3]);
+      if (published == null
+          || !parts[4].startsWith(published)
+          || parts[4].indexOf('/', published.length()) >= 0) violations.add(use);
+    }
+    assertTrue(modules().keySet().containsAll(PUBLISHED.keySet()));
+    assertEquals(Set.of(), violations);
   }
 
   private static Set<String> references(Pattern pattern, Set<String> exempt) throws Exception {
