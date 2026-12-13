@@ -20,8 +20,6 @@ spring:
       host: "${REDIS_HOST:redis}"
       password: "${REDIS_PASSWORD:}"
       port: "${REDIS_PORT:6379}"
-      repositories:
-        enabled: true
   web:
     error:
       whitelabel:
