@@ -1,10 +1,9 @@
 package it.chalmers.gamma.security.oauth2;
 
+import it.chalmers.gamma.app.client.ClientGrantIssuing;
 import it.chalmers.gamma.app.client.ClientGrantPolicy;
-import it.chalmers.gamma.app.client.ClientGrantPolicy.Issuance;
 import it.chalmers.gamma.app.client.ClientGrantPolicy.Stage;
 import it.chalmers.gamma.app.client.domain.ClientUid;
-import it.chalmers.gamma.app.user.domain.AccountLock;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.security.signin.SignInAuthorizationManagers;
 import java.security.Principal;
@@ -26,40 +25,63 @@ import org.springframework.transaction.annotation.Transactional;
 public class GammaAuthorizationService implements OAuth2AuthorizationService {
 
   private final GammaAuthorizationRepository authorizations;
-  private final AccountLock accounts;
+  private final ClientGrantIssuing issuing;
   private final ClientGrantPolicy clients;
   private final SignInAuthorizationManagers signIn;
 
   public GammaAuthorizationService(
       GammaAuthorizationRepository authorizations,
-      AccountLock accounts,
+      ClientGrantIssuing issuing,
       ClientGrantPolicy clients,
       SignInAuthorizationManagers signIn) {
     this.authorizations = authorizations;
-    this.accounts = accounts;
+    this.issuing = issuing;
     this.clients = clients;
     this.signIn = signIn;
   }
 
   @Override
-  @Transactional
   public void save(OAuth2Authorization authorization) {
-    var user = UserId.valueOf(authorization.getPrincipalName());
-    var client = ClientUid.valueOf(authorization.getRegisteredClientId());
-    accounts.lockForUpdate(user);
     var grant = withoutCredentials(authorization);
-    if (withdrawsAccess(grant)) {
-      authorizations.invalidate(grant);
-      return;
-    }
-    if (!isSignInValid(authorization)) throw invalidGrant();
-    var decision = clients.issuance(user, client, stage(authorization));
-    if (decision == Issuance.MEMBERSHIP_REQUIRED && grant.getAccessToken() == null)
-      throw new MembershipRequiredException();
-    if (decision != Issuance.GRANTED || !authorizations.save(grant)) throw invalidGrant();
-  }
+    try {
+      issuing.record(
+          UserId.valueOf(authorization.getPrincipalName()),
+          ClientUid.valueOf(authorization.getRegisteredClientId()),
+          new ClientGrantIssuing.Grant() {
+            @Override
+            public boolean withdrawsAccess() {
+              return GammaAuthorizationService.withdrawsAccess(grant);
+            }
 
-  public static final class MembershipRequiredException extends RuntimeException {}
+            @Override
+            public boolean isSignedIn() {
+              return isSignInValid(authorization);
+            }
+
+            @Override
+            public boolean givesAccess() {
+              return grant.getAccessToken() != null;
+            }
+
+            @Override
+            public Stage stage() {
+              return GammaAuthorizationService.stage(authorization);
+            }
+
+            @Override
+            public void withdraw() {
+              authorizations.invalidate(grant);
+            }
+
+            @Override
+            public boolean store() {
+              return authorizations.save(grant);
+            }
+          });
+    } catch (ClientGrantIssuing.RefusedException refused) {
+      throw invalidGrant();
+    }
+  }
 
   private static OAuth2Authorization withoutCredentials(OAuth2Authorization authorization) {
     Authentication principal = authorization.getAttribute(Principal.class.getName());

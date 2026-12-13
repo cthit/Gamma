@@ -16,6 +16,7 @@ import it.chalmers.gamma.adapter.secondary.jdbc.signin.JdbcSignInRequirements;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.JdbcAccountSecurity;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.Actor;
+import it.chalmers.gamma.app.client.ClientGrantIssuing;
 import it.chalmers.gamma.app.client.ClientGrantPolicy;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.approval.ClientGrants;
@@ -91,6 +92,7 @@ class ConsentSubmissionTest extends PostgresTest {
         ApiKeyRepositoryAdapter.class,
         JdbcDirectoryQueries.class,
         ClientGrantPolicy.class,
+        ClientGrantIssuing.class,
         ClientApprovalsRepositoryAdapter.class,
         JdbcApprovedClients.class,
         JdbcDeletionClients.class,
