@@ -9,11 +9,9 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationCode;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class AuthorizationStoreTest extends AuthorizationFixture {
   @Test
@@ -55,24 +53,15 @@ class AuthorizationStoreTest extends AuthorizationFixture {
   }
 
   @Test
-  void unreadableOrMismatchedGrantsAreRejectedWithoutAffectingOtherSessions() {
+  void unreadableOrMismatchedGrantsAreNeverReturnedAndLeaveOtherSessionsAlone() {
     var broken = issue(user, client);
     var other = issue(user, client);
     String code = broken.getToken(OAuth2AuthorizationCode.class).getToken().getTokenValue();
     db.update(
         "UPDATE g_oauth_authorization SET payload='corrupt' WHERE authorization_id=?",
         broken.getId());
-    var readOnly = new TransactionTemplate(context.getBean(JdbcTransactionManager.class));
-    readOnly.setReadOnly(true);
-    readOnly.executeWithoutResult(status -> assertTrue(store.findById(broken.getId()).isEmpty()));
-    assertTrue(store.findByToken(code, null).isEmpty());
-    assertEquals(
-        0,
-        db.queryForObject(
-            "SELECT count(*) FROM g_oauth_authorization WHERE authorization_id=?",
-            Integer.class,
-            broken.getId()));
-    assertFalse(store.save(exchanged(broken)));
+    assertTrue(withinQueries(1, () -> store.findById(broken.getId())).isEmpty());
+    assertTrue(withinQueries(1, () -> store.findByToken(code, null)).isEmpty());
 
     var encrypted = new EncryptedBytes(secret, "Gamma OAuth authorization v1");
     for (byte[] invalid : List.of(new byte[] {1, 2, 3}, AuthorizationPayload.encode(other))) {
@@ -87,10 +76,10 @@ class AuthorizationStoreTest extends AuthorizationFixture {
           encrypted.encrypt(revision, invalid),
           grant.getId());
       assertTrue(store.findById(grant.getId()).isEmpty());
-      assertFalse(store.save(exchanged(grant)));
     }
     assertTrue(store.findById(other.getId()).isPresent());
-    assertEquals(1, db.queryForObject("SELECT count(*) FROM g_oauth_authorization", Integer.class));
+    db.update("UPDATE g_oauth_authorization SET expires_at=statement_timestamp()");
+    assertEquals(4, store.removeExpired(10));
   }
 
   @Test

@@ -21,7 +21,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Repository
 public class JdbcAuthorizations
@@ -150,10 +149,7 @@ public class JdbcAuthorizations
             OAuth2Authorization.from(grant).attribute(REVISION, stored.revision()).build());
       }
     } catch (IllegalStateException | IllegalArgumentException | ClassCastException incompatible) {
-      LOGGER.warn("Discarding an unreadable OAuth authorization");
-    }
-    if (!TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
-      deleteRevision(stored.id(), stored.revision());
+      LOGGER.warn("Ignoring an unreadable OAuth authorization");
     }
     return Optional.empty();
   }
