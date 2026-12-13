@@ -228,7 +228,11 @@ public class ClientFacade {
     return this.clientRepository.getUserOwnerEmail(client.clientUid()).map(Email::value);
   }
 
-  public record NewClientRestrictions(List<UUID> superGroups) {}
+  public record NewClientRestrictions(List<UUID> superGroups) {
+    public NewClientRestrictions {
+      superGroups = superGroups.stream().distinct().toList();
+    }
+  }
 
   public record NewClient(
       String redirectUrl,
@@ -252,7 +256,10 @@ public class ClientFacade {
     }
     var groups = directory.superGroups(groupIds);
     var owners = profiles.publicProfiles(ownerIds);
-    if (!groups.keySet().containsAll(groupIds) || !owners.keySet().containsAll(ownerIds)) {
+    if (!groups.keySet().containsAll(groupIds)) {
+      throw new ClientRepository.SuperGroupNotFoundRuntimeException();
+    }
+    if (!owners.keySet().containsAll(ownerIds)) {
       throw new NoSuchElementException();
     }
     return clients.stream().map(client -> createDTO(client, groups, owners)).toList();

@@ -9,6 +9,7 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.client.ClientAuthorityFacade;
 import it.chalmers.gamma.app.client.ClientFacade;
+import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
@@ -243,18 +244,35 @@ class ClientsRpcTest {
 
   @Test
   void anOfficialClientCanOnlyBeRestrictedToSuperGroupsThatExist() {
+    List<List<UUID>> asked = new ArrayList<>();
+    ClientFacade refusing =
+        new ClientFacade(null, null, null, null, null) {
+          @Override
+          public CreatedClientDTO createOfficialClient(NewClient newClient) {
+            asked.add(newClient.restrictions().superGroups());
+            throw new ClientRepository.SuperGroupNotFoundRuntimeException();
+          }
+        };
+    UUID gone = UUID.randomUUID();
+    CreateOfficialClientRequest.Builder request =
+        CreateOfficialClientRequest.newBuilder()
+            .setPrettyName("Client")
+            .setRedirectUrl("https://example.org/callback")
+            .addRestrictions(gone.toString())
+            .addRestrictions(gone.toString());
+
     RpcException error =
+        assertThrows(RpcException.class, () -> rpc(refusing).createOfficialClient(request.build()));
+    assertEquals(Map.of("restrictions", ClientsRpc.NO_SUCH_SUPER_GROUP), violations(error));
+    assertEquals(List.of(List.of(gone)), asked);
+
+    error =
         assertThrows(
             RpcException.class,
             () ->
                 rpc(this.allowingClients)
-                    .createOfficialClient(
-                        CreateOfficialClientRequest.newBuilder()
-                            .setPrettyName("Client")
-                            .setRedirectUrl("https://example.org/callback")
-                            .addRestrictions(UUID.randomUUID().toString())
-                            .build()));
-    assertTrue(violations(error).containsKey("restrictions"));
+                    .createOfficialClient(request.addRestrictions("not an id").build()));
+    assertEquals(Map.of("restrictions", ClientsRpc.NO_SUCH_SUPER_GROUP), violations(error));
     assertTrue(this.calls.isEmpty());
   }
 

@@ -8,6 +8,7 @@ import it.chalmers.gamma.app.client.ClientApprovalFacade;
 import it.chalmers.gamma.app.client.ClientAuthorityFacade;
 import it.chalmers.gamma.app.client.ClientFacade;
 import it.chalmers.gamma.app.client.domain.ClientRedirectUrl.ClientRedirectUrlValidator;
+import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.authority.AuthorityName.AuthorityNameValidator;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
@@ -66,7 +67,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -75,6 +75,8 @@ public class ClientsRpc implements ClientsServiceRpc {
 
   static final String CLIENT_NOT_FOUND = "This client was not found.";
   static final String AUTHORITY_NOT_FOUND = "This authority was not found.";
+  static final String NO_SUCH_SUPER_GROUP =
+      "A super group to restrict the client to was not found.";
 
   private final ClientFacade clientFacade;
   private final ClientAuthorityFacade clientAuthorityFacade;
@@ -206,27 +208,27 @@ public class ClientsRpc implements ClientsServiceRpc {
             request.getRedirectUrl());
     List<UUID> restrictions = new ArrayList<>();
     for (String superGroupId : request.getRestrictionsList()) {
-      Optional<UUID> id = Ids.parse(superGroupId).filter(this::superGroupExists);
-      if (id.isEmpty()) {
-        errors.add("restrictions", "A super group to restrict the client to was not found.");
-        break;
-      }
-      if (!restrictions.contains(id.get())) {
-        restrictions.add(id.get());
-      }
+      Ids.parse(superGroupId)
+          .ifPresentOrElse(
+              restrictions::add, () -> errors.add("restrictions", NO_SUCH_SUPER_GROUP));
     }
     errors.throwIfAny();
 
-    ClientFacade.CreatedClientDTO created =
-        this.clientFacade.createOfficialClient(
-            new ClientFacade.NewClient(
-                request.getRedirectUrl(),
-                request.getPrettyName(),
-                request.getSvDescription(),
-                request.getEnDescription(),
-                request.getGenerateApiKey(),
-                request.getEmailScope(),
-                new ClientFacade.NewClientRestrictions(restrictions)));
+    ClientFacade.CreatedClientDTO created;
+    try {
+      created =
+          this.clientFacade.createOfficialClient(
+              new ClientFacade.NewClient(
+                  request.getRedirectUrl(),
+                  request.getPrettyName(),
+                  request.getSvDescription(),
+                  request.getEnDescription(),
+                  request.getGenerateApiKey(),
+                  request.getEmailScope(),
+                  new ClientFacade.NewClientRestrictions(restrictions)));
+    } catch (ClientRepository.SuperGroupNotFoundRuntimeException e) {
+      throw errors.add("restrictions", NO_SUCH_SUPER_GROUP).failure();
+    }
 
     return CreateOfficialClientResponse.newBuilder()
         .setId(created.client().clientUid().toString())
@@ -399,11 +401,6 @@ public class ClientsRpc implements ClientsServiceRpc {
         .check("svDescription", new TextValueValidator(), svDescription)
         .check("enDescription", new TextValueValidator(), enDescription)
         .check("redirectUrl", REDIRECT_URL, redirectUrl);
-  }
-
-  private boolean superGroupExists(UUID id) {
-    return this.superGroupFacade.getAll().stream()
-        .anyMatch(superGroup -> superGroup.id().equals(id));
   }
 
   private static UUID currentUserId() {

@@ -5,6 +5,7 @@ import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 
 public interface ClientRepository {
@@ -12,6 +13,7 @@ public interface ClientRepository {
   void create(Client client)
       throws AuthorityNotFoundRuntimeException,
           UserNotFoundRuntimeException,
+          SuperGroupNotFoundRuntimeException,
           ClientIdAlreadyExistsRuntimeException;
 
   void rotateSecret(ClientUid id, ClientSecret secret);
@@ -43,4 +45,6 @@ public interface ClientRepository {
   class AuthorityNotFoundRuntimeException extends RuntimeException {}
 
   class UserNotFoundRuntimeException extends RuntimeException {}
+
+  class SuperGroupNotFoundRuntimeException extends NoSuchElementException {}
 }

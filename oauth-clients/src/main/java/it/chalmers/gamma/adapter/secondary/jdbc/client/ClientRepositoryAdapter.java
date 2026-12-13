@@ -128,13 +128,20 @@ public class ClientRepositoryAdapter implements ClientRepository {
                 "INSERT INTO g_client_restriction(client_uid,restriction_id,created_at) VALUES(?,?,now())",
                 id,
                 restriction.id().value());
-            for (var group : restriction.superGroups())
-              db.update(
-                  "INSERT INTO g_client_restriction_super_group(restriction_id,super_group_id,created_at) VALUES(?,?,now())",
-                  id,
-                  group.value());
+            db.update(
+                """
+                INSERT INTO g_client_restriction_super_group(restriction_id,super_group_id,created_at)
+                SELECT ?,super_group_id,now() FROM unnest(?::uuid[]) AS chosen(super_group_id)
+                """,
+                id,
+                (Object)
+                    restriction.superGroups().stream()
+                        .map(SuperGroupId::value)
+                        .toArray(UUID[]::new));
           });
     } catch (DataIntegrityViolationException e) {
+      if (violates(e, "g_client_restriction_super_group_super_group_id_fkey"))
+        throw new SuperGroupNotFoundRuntimeException();
       if (violates(e, "g_client_created_by_fkey")) throw new UserNotFoundRuntimeException();
       if (violates(e, "g_client_client_id_key")) throw new ClientIdAlreadyExistsRuntimeException();
       throw e;

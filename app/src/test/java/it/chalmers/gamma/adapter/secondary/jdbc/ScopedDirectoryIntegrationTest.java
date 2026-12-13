@@ -41,6 +41,7 @@ import it.chalmers.gamma.app.directory.InfoDirectory;
 import it.chalmers.gamma.app.directory.MembershipQueries;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.post.domain.EmailPrefix;
+import it.chalmers.gamma.app.supergroup.domain.SuperGroup;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.ProfilePolicy;
 import it.chalmers.gamma.app.user.ProfileQueries;
@@ -50,6 +51,7 @@ import it.chalmers.gamma.app.user.domain.*;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.*;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 
 class ScopedDirectoryIntegrationTest extends DirectoryFixture {
   private record Api(ApiKeyId keyId, ApiKeyType keyType, Optional<ClientUid> clientUid)
@@ -103,7 +105,7 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
                 context.getBean(ClientRepository.class),
                 context.getBean(DirectoryReferences.class),
                 context.getBean(PublicProfiles.class),
-                null));
+                PasswordEncoderFactories.createDelegatingPasswordEncoder()));
     context.registerBean(
         UserProfiles.class,
         () ->
@@ -196,6 +198,50 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     assertEquals(21, many.stream().map(ClientFacade.UserClient::ownerEmail).distinct().count());
     actor = new Viewer(hidden, false);
     assertThrows(AccessGuard.AccessDeniedException.class, clients::getUserClients);
+  }
+
+  private ClientFacade.NewClient restrictedTo(String name, List<UUID> superGroups) {
+    return new ClientFacade.NewClient(
+        "https://example.org/callback",
+        name,
+        "Beskrivning",
+        "Description",
+        false,
+        false,
+        new ClientFacade.NewClientRestrictions(superGroups));
+  }
+
+  @Test
+  void anOfficialClientCostsTheSameToRestrictToOneSuperGroupAsToMany() {
+    var clients = context.getBean(ClientFacade.class);
+    actor = new Viewer(user, true);
+    var first = group.superGroupId().value();
+    var many = new ArrayList<>(List.of(first, first));
+    for (int i = 0; i < 6; i++) {
+      var id = SuperGroupId.generate();
+      parents.save(
+          new SuperGroup(
+              id, 0, new Name("extra" + i), new PrettyName("Extra " + i), type, new Text()));
+      many.add(id.value());
+    }
+
+    var one =
+        withinQueries(7, () -> clients.createOfficialClient(restrictedTo("One", List.of(first))));
+    var several =
+        withinQueries(7, () -> clients.createOfficialClient(restrictedTo("Several", many)));
+
+    assertEquals(1, one.client().restriction().superGroups().size());
+    assertEquals(7, several.client().restriction().superGroups().size());
+    assertEquals(
+        7,
+        clients.get(several.client().clientUid()).orElseThrow().restriction().superGroups().size());
+    many.add(UUID.randomUUID());
+    assertThrows(
+        ClientRepository.SuperGroupNotFoundRuntimeException.class,
+        () -> clients.createOfficialClient(restrictedTo("Gone", many)));
+    assertEquals(
+        0,
+        db.queryForObject("SELECT count(*) FROM g_client WHERE pretty_name='Gone'", Integer.class));
   }
 
   @Test

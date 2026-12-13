@@ -28,7 +28,11 @@ public final class FieldErrors {
 
   public void throwIfAny() {
     if (!isEmpty()) {
-      throw RpcException.invalidFields(this.violations.build());
+      throw failure();
     }
+  }
+
+  public RpcException failure() {
+    return RpcException.invalidFields(this.violations.build());
   }
 }
