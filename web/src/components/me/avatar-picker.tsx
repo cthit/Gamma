@@ -33,7 +33,7 @@ import { useSavedChanges } from "@/lib/query";
 import { RpcForm } from "@/lib/rpc-form";
 import { useMe, useSession, useSessionUpdatedAt } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { refreshAvatar } from "./queries";
+import { reloadMe } from "./queries";
 
 const avatarSize = "size-16 sm:size-20";
 
@@ -59,13 +59,13 @@ export function AvatarPicker({ hasAvatar }: { hasAvatar: boolean }) {
   async function uploadChosen() {
     if (!chosen) return;
     const { avatarVersion } = await upload.mutateAsync({ image: chosen.data });
-    lastSaves.record({ avatarVersion, hasAvatar: true }, await refreshAvatar(queryClient));
+    lastSaves.record({ avatarVersion, hasAvatar: true }, await reloadMe(queryClient));
     toast.success("You have uploaded a new avatar");
   }
 
   async function removeAvatar() {
     const { avatarVersion } = await remove.mutateAsync({});
-    lastSaves.record({ avatarVersion, hasAvatar: false }, await refreshAvatar(queryClient));
+    lastSaves.record({ avatarVersion, hasAvatar: false }, await reloadMe(queryClient));
     toast.success("You have removed your avatar");
   }
 
