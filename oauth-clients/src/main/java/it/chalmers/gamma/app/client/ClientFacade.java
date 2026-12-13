@@ -144,6 +144,7 @@ public class ClientFacade {
     }
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Optional<ClientDTO> get(UUID clientUid) {
     ClientUid uid = new ClientUid(clientUid);
 
@@ -152,6 +153,7 @@ public class ClientFacade {
     return this.clientRepository.get(uid).map(client -> describe(List.of(client)).getFirst());
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public List<ClientDTO> getAll() {
     this.accessGuard.require(isAdmin());
 
@@ -179,6 +181,7 @@ public class ClientFacade {
     return this.clientRepository.getUserOwnerEmail(new ClientUid(clientUid)).map(Email::value);
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public List<ClientDTO> getAllMyClients() {
     var user = accessGuard.requireUser().userId();
 

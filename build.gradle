@@ -86,9 +86,13 @@ project(":app").tasks.named("check") { dependsOn checkModules }
 def applicationClasses = files((["core", "application"] + contexts.keySet()).collect {
     project(":$it").sourceSets.main.output.classesDirs
 })
+def productionClasses = applicationClasses + files(["jdbc", "app"].collect {
+    project(":$it").sourceSets.main.output.classesDirs
+})
 project(":application").tasks.named("test", Test) {
-    inputs.files(applicationClasses)
+    inputs.files(productionClasses)
     systemProperty "gamma.application.classes", applicationClasses.asPath
+    systemProperty "gamma.production.classes", productionClasses.asPath
 }
 
 def productionSources = files(subprojects.collect { it.file("src/main/java") })

@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.DirectoryProperty;
@@ -24,6 +25,14 @@ import org.gradle.api.tasks.TaskAction;
 public abstract class GenerateRpcServices extends DefaultTask {
 
   private static final String RUNTIME = "it.chalmers.gamma.adapter.primary.rpc";
+
+  private static final Set<String> QUERIES = Set.of("Get", "List", "Suggest");
+
+  private static final Set<String> COMMANDS =
+      Set.of(
+          "Activate", "Add", "Allow", "Cancel", "Change", "Clear", "Confirm", "Create", "Delete",
+          "Disable", "Dismiss", "Enable", "Finish", "Prepare", "Remove", "Replace", "Request",
+          "Resend", "Reset", "Retract", "Review", "Set", "Start", "Update");
 
   @InputFile
   @PathSensitive(PathSensitivity.NONE)
@@ -105,7 +114,9 @@ public abstract class GenerateRpcServices extends DefaultTask {
       definitions
           .append("            ")
           .append(RUNTIME)
-          .append(".RpcMethod.of(\"")
+          .append(".RpcMethod.")
+          .append(kind(fullName, method.getName()))
+          .append("(\"")
           .append(method.getName())
           .append("\", ")
           .append(input)
@@ -140,6 +151,19 @@ public abstract class GenerateRpcServices extends DefaultTask {
             RUNTIME,
             RUNTIME,
             definitions);
+  }
+
+  private static String kind(String service, String method) {
+    int end = 1;
+    while (end < method.length() && Character.isLowerCase(method.charAt(end))) end++;
+    String verb = method.substring(0, end);
+    if (QUERIES.contains(verb)) return "query";
+    if (COMMANDS.contains(verb)) return "command";
+    throw new GradleException(
+        service
+            + "/"
+            + method
+            + " starts with a verb that is listed neither as a query nor as a command");
   }
 
   private static String resolve(

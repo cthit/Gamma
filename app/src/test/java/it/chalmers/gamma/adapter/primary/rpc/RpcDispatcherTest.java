@@ -77,7 +77,7 @@ class RpcDispatcherTest {
               new RpcServiceDefinition(
                   SERVICE,
                   List.of(
-                      RpcMethod.of(
+                      RpcMethod.query(
                           "GetSession",
                           GetSessionRequest.getDefaultInstance(),
                           request -> {
@@ -87,11 +87,11 @@ class RpcDispatcherTest {
                             }
                             return GetSessionResponse.newBuilder().setCsrfToken("t").build();
                           }),
-                      RpcMethod.of(
+                      RpcMethod.command(
                           "SetAvatar",
                           SetAvatarRequest.getDefaultInstance(),
                           request -> SetAvatarResponse.getDefaultInstance()),
-                      RpcMethod.of(
+                      RpcMethod.command(
                           "UpdateMyPostNames",
                           UpdateMyPostNamesRequest.getDefaultInstance(),
                           request -> {

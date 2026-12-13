@@ -67,7 +67,7 @@ class ApplicationBoundaryTest {
   void readOnlyTransactionsReadOneSnapshot() throws Exception {
     var violations = new ArrayList<String>();
     int checked = 0;
-    for (var path : applicationClasses()) {
+    for (var path : classes("gamma.production.classes", "it/chalmers/gamma")) {
       var type = ClassFile.of().parse(path);
       var declarations = new ArrayList<AttributedElement>(type.methods());
       declarations.add(type);
@@ -87,7 +87,7 @@ class ApplicationBoundaryTest {
           violations.add(path.getFileName().toString());
       }
     }
-    assertTrue(checked > 0);
+    assertTrue(checked > 10, "Only " + checked + " read-only transactions were checked");
     assertTrue(violations.isEmpty(), () -> String.join("\n", violations));
   }
 
@@ -108,10 +108,13 @@ class ApplicationBoundaryTest {
   }
 
   static List<Path> applicationClasses() throws Exception {
+    return classes("gamma.application.classes", "it/chalmers/gamma/app");
+  }
+
+  private static List<Path> classes(String property, String packages) throws Exception {
     var classes = new ArrayList<Path>();
-    for (String directory :
-        System.getProperty("gamma.application.classes").split(java.io.File.pathSeparator)) {
-      var root = Path.of(directory, "it/chalmers/gamma/app");
+    for (String directory : System.getProperty(property).split(java.io.File.pathSeparator)) {
+      var root = Path.of(directory, packages);
       try (var files = Files.walk(root)) {
         var found = files.filter(path -> path.toString().endsWith(".class")).toList();
         assertTrue(!found.isEmpty(), directory);

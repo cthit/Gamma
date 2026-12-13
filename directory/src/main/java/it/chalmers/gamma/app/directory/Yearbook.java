@@ -173,6 +173,7 @@ public class Yearbook {
 
   public record Holder(PublicProfile user, GroupSummary group) {}
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public List<HolderRow> holders(UUID postId) {
     return holders(
         postId, queries.holders(postId, visibility()), queries.newestGroupsWhereHeld(postId));
