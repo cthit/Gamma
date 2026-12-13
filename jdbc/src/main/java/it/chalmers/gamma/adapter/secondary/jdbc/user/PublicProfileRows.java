@@ -15,6 +15,10 @@ public final class PublicProfileRows {
       u.user_id,u.cid,u.nick,u.first_name,u.last_name,u.acceptance_year,u.avatar_uri AS user_avatar
       """;
 
+  public static String visible(String account) {
+    return "(NOT " + account + ".locked OR ?)";
+  }
+
   public static PublicProfile profile(ResultSet r, int row) throws SQLException {
     String avatar = r.getString("user_avatar");
     return new PublicProfile(

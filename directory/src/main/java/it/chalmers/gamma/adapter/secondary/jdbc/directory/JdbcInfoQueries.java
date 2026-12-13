@@ -31,11 +31,12 @@ public class JdbcInfoQueries implements InfoQueries {
       LEFT JOIN g_group g ON g.super_group_id=s.super_group_id
       LEFT JOIN g_group_images_uri i ON i.group_id=g.group_id
       LEFT JOIN g_membership m ON m.group_id=g.group_id
-      LEFT JOIN g_public_profile u ON u.user_id=m.user_id AND (NOT u.locked OR ?)
+      LEFT JOIN g_public_profile u ON u.user_id=m.user_id AND %s
       LEFT JOIN g_post p ON p.post_id=m.post_id
       LEFT JOIN g_text pt ON pt.text_id=p.post_name
       """
-          .formatted(SUPER_GROUP, PublicProfileRows.PERSON, SUPER_FROM);
+          .formatted(
+              SUPER_GROUP, PublicProfileRows.PERSON, SUPER_FROM, PublicProfileRows.visible("u"));
   private static final String ORDER = " ORDER BY kind,s.e_name,p.post_order,u.cid,g.group_id";
   private final JdbcTemplate db;
 
@@ -46,11 +47,12 @@ public class JdbcInfoQueries implements InfoQueries {
   @Override
   public List<GroupType> groups(Scope scope) {
     return switch (scope) {
-      case Scope.Administrator admin -> read(ROSTERS + ORDER, admin.includesLockedAccounts());
+      case Scope.Administrator admin ->
+          read(ROSTERS + ORDER, admin.visibility().includesLockedAccounts());
       case Scope.InfoKey key ->
           read(
               ROSTERS + "WHERE t.super_group_type_name IN " + INFO_TYPES + ORDER,
-              key.includesLockedAccounts(),
+              key.visibility().includesLockedAccounts(),
               key.id().value());
     };
   }

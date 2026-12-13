@@ -34,10 +34,8 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
   private static final String PEOPLE =
       "SELECT "
           + PublicProfileRows.PERSON
-          + """
-          FROM g_public_profile u
-          WHERE (NOT u.locked OR ?)
-          """;
+          + " FROM g_public_profile u WHERE "
+          + PublicProfileRows.visible("u");
   private static final String NEWEST =
       """
       COALESCE(g.year_start,EXTRACT(YEAR FROM g.created_at AT TIME ZONE 'UTC')) DESC,
@@ -54,10 +52,11 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
           + GROUPS
           + """
           LEFT JOIN g_membership m ON m.group_id=g.group_id
-          LEFT JOIN g_public_profile u ON u.user_id=m.user_id AND (NOT u.locked OR ?)
+          LEFT JOIN g_public_profile u ON u.user_id=m.user_id AND %s
           LEFT JOIN g_post p ON p.post_id=m.post_id
           LEFT JOIN g_text pt ON pt.text_id=p.post_name
-          """;
+          """
+              .formatted(PublicProfileRows.visible("u"));
 
   @Override
   public List<Membership> memberships(UserId user) {
@@ -151,9 +150,10 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
         """
         WHERE g.group_id = ANY(ARRAY(
           SELECT own.group_id FROM g_membership own JOIN g_public_profile person USING(user_id)
-          WHERE own.user_id=? AND (NOT person.locked OR ?)
+          WHERE own.user_id=? AND %s
         ))
-        """,
+        """
+            .formatted(PublicProfileRows.visible("person")),
         visibility.includesLockedAccounts(),
         user,
         visibility.includesLockedAccounts());
@@ -250,8 +250,9 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
         """
         SELECT m.group_id,m.user_id,m.post_id,m.unofficial_post_name
         FROM g_membership m JOIN g_public_profile u ON u.user_id=m.user_id JOIN g_post p ON p.post_id=m.post_id
-        WHERE NOT u.locked OR ? ORDER BY p.post_order
-        """,
+        WHERE %s ORDER BY p.post_order
+        """
+            .formatted(PublicProfileRows.visible("u")),
         (RowCallbackHandler)
             r ->
                 assignments

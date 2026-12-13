@@ -1,6 +1,7 @@
 package it.chalmers.gamma.app.directory;
 
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
+import it.chalmers.gamma.app.user.DirectoryVisibility;
 import java.util.List;
 
 public interface InfoQueries {
@@ -9,8 +10,10 @@ public interface InfoQueries {
 
     record InfoKey(ApiKeyId id) implements Scope {}
 
-    default boolean includesLockedAccounts() {
-      return this instanceof Administrator;
+    default DirectoryVisibility visibility() {
+      return this instanceof Administrator
+          ? DirectoryVisibility.ADMINISTRATOR
+          : DirectoryVisibility.PUBLIC;
     }
   }
 

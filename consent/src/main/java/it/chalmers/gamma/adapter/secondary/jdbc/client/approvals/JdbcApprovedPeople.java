@@ -24,9 +24,9 @@ public class JdbcApprovedPeople implements ApprovedPeople {
         SELECT %s
         FROM g_user_approval ua
         JOIN g_public_profile u ON u.user_id=ua.user_id
-        WHERE ua.client_uid=? AND (NOT u.locked OR ?)
+        WHERE ua.client_uid=? AND %s
         """
-            .formatted(PublicProfileRows.PERSON),
+            .formatted(PublicProfileRows.PERSON, PublicProfileRows.visible("u")),
         PublicProfileRows::profile,
         id.value(),
         visibility.includesLockedAccounts());

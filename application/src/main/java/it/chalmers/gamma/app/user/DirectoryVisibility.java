@@ -14,6 +14,10 @@ public enum DirectoryVisibility {
     return this == ADMINISTRATOR;
   }
 
+  public boolean shows(boolean locked) {
+    return !locked || includesLockedAccounts();
+  }
+
   public boolean includesPostEmail() {
     return this == ADMINISTRATOR;
   }

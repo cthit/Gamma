@@ -36,7 +36,10 @@ public final class ProfilePolicy implements ProfileVisibility {
     return switch (actors.current()) {
       case Actor.SignedIn caller ->
           (user, locked) ->
-              caller.isAdmin() || caller.userId().equals(user) ? EXTENDED : publicAccess(locked);
+              DirectoryVisibility.forUser(caller) == DirectoryVisibility.ADMINISTRATOR
+                      || caller.userId().equals(user)
+                  ? EXTENDED
+                  : publicAccess(locked);
       case Actor.SigningIn caller ->
           (user, locked) -> caller.userId().equals(user) ? EXTENDED : HIDDEN;
       case Actor.Setup caller ->
@@ -55,19 +58,21 @@ public final class ProfilePolicy implements ProfileVisibility {
             }
             case ALLOW_LIST -> (user, locked) -> HIDDEN;
           };
-      case Actor.LocalRunner ignored -> (user, locked) -> locked ? HIDDEN : EXTENDED;
+      case Actor.LocalRunner ignored ->
+          (user, locked) -> DirectoryVisibility.PUBLIC.shows(locked) ? EXTENDED : HIDDEN;
       case null, default -> (user, locked) -> HIDDEN;
     };
   }
 
   public Access access(OAuthGrant grant, UserId user, boolean locked) {
-    if (locked || !grant.subject().equals(user) || !grants.isApprovedByUser(user, grant.client()))
-      return HIDDEN;
+    if (!DirectoryVisibility.PUBLIC.shows(locked)
+        || !grant.subject().equals(user)
+        || !grants.isApprovedByUser(user, grant.client())) return HIDDEN;
     if (grant.scopes().contains("email")) return EXTENDED;
     return grant.scopes().contains("profile") ? PUBLIC : HIDDEN;
   }
 
   private static Access publicAccess(boolean locked) {
-    return locked ? HIDDEN : PUBLIC;
+    return DirectoryVisibility.PUBLIC.shows(locked) ? PUBLIC : HIDDEN;
   }
 }
