@@ -24,7 +24,6 @@ import {
   groupFormOptionsQuery,
   groupQuery,
   groupsOverviewQuery,
-  invalidateGroups,
   prefetchPeople,
   present,
 } from "@/components/groups/queries";
@@ -54,6 +53,7 @@ import { fieldErrors } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 import { loadSession, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { refreshDirectory } from "@/lib/refresh-directory";
 
 export const Route = createFileRoute("/_app/groups/$id")({
   loader: async ({ context: { queryClient }, params, ...load }) => {
@@ -286,7 +286,7 @@ function GroupDetails({
 
   async function deleteGroup({ leadTo }: ActionContext) {
     await remove.mutateAsync({ id: group.id });
-    await invalidateGroups(queryClient, "none");
+    await refreshDirectory(queryClient, "none");
     await queryClient.query(groupsOverviewQuery()).catch(() => undefined);
     await leadTo(() => navigate({ to: "/groups" }));
   }
@@ -395,7 +395,7 @@ function EditGroup({
   async function save() {
     setSentRows(state.members.map((member) => member.key));
     await update.mutateAsync({ id: group.id, version, group: toGroupFields(state) });
-    await invalidateGroups(queryClient);
+    await refreshDirectory(queryClient);
   }
 
   return (

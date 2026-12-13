@@ -1,13 +1,11 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { createConnectQueryKey, createQueryOptions } from "@connectrpc/connect-query";
+import { createQueryOptions } from "@connectrpc/connect-query";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   GroupsService,
   SuperGroupsService,
   SuperGroupTypesService,
 } from "@/gen/gamma/web/v1/groups_pb";
-import { MeService } from "@/gen/gamma/web/v1/me_pb";
-import { PeopleService } from "@/gen/gamma/web/v1/people_pb";
 import { SearchService } from "@/gen/gamma/web/v1/search_pb";
 import { transport } from "@/lib/rpc";
 import { loadSession } from "@/lib/session";
@@ -39,23 +37,6 @@ export const superGroupTypeQuery = (type: string) =>
 
 export function prefetchPeople(queryClient: QueryClient, load: Load) {
   void prefetchQuery(queryClient, load, SearchService.method.getSearchIndex, {});
-}
-
-export async function invalidateGroups(
-  queryClient: QueryClient,
-  refetch: "active" | "none" = "active",
-) {
-  const queryKeys = [
-    ...[GroupsService, SuperGroupsService, SuperGroupTypesService, SearchService].map((schema) =>
-      createConnectQueryKey({ schema, cardinality: undefined }),
-    ),
-    createConnectQueryKey({ schema: MeService.method.getMe, cardinality: undefined }),
-    createConnectQueryKey({ schema: PeopleService.method.getPerson, cardinality: undefined }),
-    createConnectQueryKey({ schema: PeopleService.method.listPeople, cardinality: undefined }),
-  ];
-  await Promise.all(
-    queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey, refetchType: refetch })),
-  );
 }
 
 export async function requireAdmin(queryClient: QueryClient, load: Load) {

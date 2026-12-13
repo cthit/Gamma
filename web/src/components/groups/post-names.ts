@@ -3,7 +3,8 @@ import type { GetGroupResponse, GroupMember } from "@/gen/gamma/web/v1/groups_pb
 import type { GetMeResponse } from "@/gen/gamma/web/v1/me_pb";
 import { meQueryKey } from "@/components/me/queries";
 import { showSaved, type Saved } from "@/lib/query";
-import { groupQuery, invalidateGroups } from "./queries";
+import { groupQuery } from "./queries";
+import { refreshDirectory } from "@/lib/refresh-directory";
 
 export interface SavedPostNames {
   groupId: string;
@@ -71,5 +72,5 @@ export function showSavedPostNames(
         },
     { invalidate: false },
   );
-  return { saved: shown, loaded: invalidateGroups(queryClient) };
+  return { saved: shown, loaded: refreshDirectory(queryClient) };
 }

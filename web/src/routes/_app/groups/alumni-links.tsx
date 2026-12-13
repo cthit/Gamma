@@ -7,12 +7,7 @@ import { useRef } from "react";
 import { ActionButton } from "@/components/action-button";
 import { ConfirmButton } from "@/components/confirm-button";
 import { GroupName } from "@/components/groups/group-name";
-import {
-  alumniLinksQuery,
-  invalidateGroups,
-  present,
-  requireAdmin,
-} from "@/components/groups/queries";
+import { alumniLinksQuery, present, requireAdmin } from "@/components/groups/queries";
 import { Page } from "@/components/page";
 import {
   AlumniDecision,
@@ -24,6 +19,7 @@ import {
 import { BusyScope } from "@/lib/busy-scope";
 import { ensureQuery } from "@/lib/query";
 import { toast } from "@/lib/toast";
+import { refreshDirectory } from "@/lib/refresh-directory";
 
 export const Route = createFileRoute("/_app/groups/alumni-links")({
   loader: async ({ context: { queryClient }, ...load }) => {
@@ -64,7 +60,7 @@ function AlumniLinksPage() {
         decision,
       });
     } finally {
-      await invalidateGroups(queryClient);
+      await refreshDirectory(queryClient);
     }
     toast.success(
       decision === AlumniDecision.CONNECT

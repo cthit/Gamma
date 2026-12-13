@@ -3,7 +3,8 @@ import { useMutation, useSuspenseQuery } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { KeyValue, KeyValueRow } from "@/components/people/key-value";
-import { queryKey, refreshPeople } from "@/components/people/queries";
+import { queryKey } from "@/components/people/queries";
+import { refreshDirectory } from "@/lib/refresh-directory";
 import { ActionButton } from "@/components/action-button";
 import { PrivateEmail } from "@/components/private-fields";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ export function UserDetailsCard({ userId }: { userId: string }) {
 
   async function changeLocked(locked: boolean) {
     await setLocked.mutateAsync({ id: userId, locked });
-    await refreshPeople(queryClient);
+    await refreshDirectory(queryClient, "all");
     toast.success(locked ? "User locked" : "User unlocked");
   }
 
@@ -39,7 +40,7 @@ export function UserDetailsCard({ userId }: { userId: string }) {
     queryClient.removeQueries({
       queryKey: queryKey(PeopleService.method.getUserAccount, { id: userId }),
     });
-    await refreshPeople(queryClient);
+    await refreshDirectory(queryClient, "all");
   }
 
   return (

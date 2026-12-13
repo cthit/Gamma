@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { UnauthorizedPage } from "@/components/error-pages";
-import { refreshPeople } from "@/components/people/queries";
+import { refreshDirectory } from "@/lib/refresh-directory";
 import { AcceptanceYearField, LanguageField } from "@/components/people/user-fields";
 import { EmailInput, PasswordInput } from "@/components/private-fields";
 import { Button } from "@/components/ui/button";
@@ -58,7 +58,7 @@ function CreateUser() {
       ...values,
       acceptanceYear: Number(values.acceptanceYear),
     });
-    await refreshPeople(queryClient);
+    await refreshDirectory(queryClient, "all");
     await leadTo(() => navigate({ to: "/users/$id", params: { id } }));
   }
 

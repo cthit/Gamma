@@ -1,7 +1,7 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { refreshPeople } from "@/components/people/queries";
+import { refreshDirectory } from "@/lib/refresh-directory";
 import { AcceptanceYearField, LanguageField } from "@/components/people/user-fields";
 import { EmailInput } from "@/components/private-fields";
 import { Button } from "@/components/ui/button";
@@ -54,7 +54,7 @@ function EditUser() {
       acceptanceYear: Number(values.acceptanceYear),
       version: user.version,
     });
-    await refreshPeople(queryClient);
+    await refreshDirectory(queryClient, "all");
     toast.success("User updated");
   }
 

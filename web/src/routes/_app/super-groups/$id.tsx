@@ -14,12 +14,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { NotFoundOr } from "@/components/groups/not-found";
-import {
-  groupsOverviewQuery,
-  invalidateGroups,
-  present,
-  superGroupQuery,
-} from "@/components/groups/queries";
+import { groupsOverviewQuery, present, superGroupQuery } from "@/components/groups/queries";
 import {
   SuperGroupFormFields,
   type SuperGroupFormState,
@@ -44,6 +39,7 @@ import { fieldFailuresShownInPlace } from "@/lib/failures";
 import { RpcForm } from "@/lib/rpc-form";
 import { toast } from "@/lib/toast";
 import { ensureQuery } from "@/lib/query";
+import { refreshDirectory } from "@/lib/refresh-directory";
 
 export const Route = createFileRoute("/_app/super-groups/$id")({
   loader: ({ context: { queryClient }, params, ...load }) =>
@@ -301,7 +297,7 @@ function SuperGroupDetails({ data, onEdit }: { data: GetSuperGroupResponse; onEd
 
   async function deleteSuperGroup({ leadTo }: ActionContext) {
     await remove.mutateAsync({ id: superGroup.id });
-    await invalidateGroups(queryClient, "none");
+    await refreshDirectory(queryClient, "none");
     await queryClient.query(groupsOverviewQuery()).catch(() => undefined);
     await leadTo(() => navigate({ to: "/groups" }));
   }
@@ -375,7 +371,7 @@ function EditSuperGroup({ data, onDone }: { data: GetSuperGroupResponse; onDone:
       version,
       superGroup: superGroupEdit(state, loadedAlumniOf),
     });
-    await invalidateGroups(queryClient);
+    await refreshDirectory(queryClient);
     toast.success("Super group updated");
   }
 

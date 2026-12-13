@@ -9,7 +9,6 @@ import {
 import { ConfirmButton } from "@/components/confirm-button";
 import { NotFoundOr } from "@/components/groups/not-found";
 import {
-  invalidateGroups,
   requireAdmin,
   superGroupTypeQuery,
   superGroupTypesQuery,
@@ -26,6 +25,7 @@ import { TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { SuperGroupTypesService } from "@/gen/gamma/web/v1/groups_pb";
 import type { ActionContext } from "@/lib/busy";
 import { ensureQuery } from "@/lib/query";
+import { refreshDirectory } from "@/lib/refresh-directory";
 
 export const Route = createFileRoute("/_app/types/$type")({
   loader: async ({ context: { queryClient }, params, ...load }) => {
@@ -47,7 +47,7 @@ function TypePage() {
 
   async function deleteType({ leadTo }: ActionContext) {
     await remove.mutateAsync({ type });
-    await invalidateGroups(queryClient, "none");
+    await refreshDirectory(queryClient, "none");
     await queryClient.query(superGroupTypesQuery()).catch(() => undefined);
     await leadTo(() => navigate({ to: "/types" }));
   }

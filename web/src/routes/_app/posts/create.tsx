@@ -4,7 +4,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { UnauthorizedPage } from "@/components/error-pages";
 import { PostFields } from "@/components/people/post-fields";
 import { postValues } from "@/components/people/post-values";
-import { refreshPeople } from "@/components/people/queries";
+import { refreshDirectory } from "@/lib/refresh-directory";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Page } from "@/components/page";
@@ -38,7 +38,7 @@ function CreatePost() {
 
   async function submit(form: HTMLFormElement, { leadTo }: ActionContext) {
     const { id } = await create.mutateAsync(postValues(form));
-    await refreshPeople(queryClient);
+    await refreshDirectory(queryClient, "all");
     await leadTo(() => navigate({ to: "/posts/$id", params: { id } }));
   }
 

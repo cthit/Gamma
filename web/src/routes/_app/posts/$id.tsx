@@ -13,7 +13,8 @@ import { Page } from "@/components/page";
 import { KeyValue, KeyValueRow } from "@/components/people/key-value";
 import { PostFields } from "@/components/people/post-fields";
 import { postValues } from "@/components/people/post-values";
-import { queryKey, refreshPeople } from "@/components/people/queries";
+import { queryKey } from "@/components/people/queries";
+import { refreshDirectory } from "@/lib/refresh-directory";
 import { Button } from "@/components/ui/button";
 import type { ActionContext } from "@/lib/busy";
 import { BusyScope } from "@/lib/busy-scope";
@@ -93,7 +94,7 @@ function PostDetailsCard({ post, onEdit }: { post: GetPostResponse; onEdit: () =
     queryClient.removeQueries({
       queryKey: queryKey(PostService.method.getPost, { id: post.id }),
     });
-    await refreshPeople(queryClient);
+    await refreshDirectory(queryClient, "all");
   }
 
   return (
@@ -144,7 +145,7 @@ function EditPostCard({ post, onDone }: { post: GetPostResponse; onDone: () => v
 
   async function save(form: HTMLFormElement) {
     await update.mutateAsync({ id: post.id, version, ...postValues(form) });
-    await refreshPeople(queryClient);
+    await refreshDirectory(queryClient, "all");
   }
 
   return (

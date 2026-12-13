@@ -3,7 +3,7 @@ import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery, type QueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
-import { groupQuery, invalidateGroups } from "@/components/groups/queries";
+import { groupQuery } from "@/components/groups/queries";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -20,6 +20,7 @@ import { errorMessage, hasCode } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { refreshDirectory } from "@/lib/refresh-directory";
 
 const kinds = {
   avatar: {
@@ -83,7 +84,7 @@ function showSavedImage(
         },
     { invalidate: false },
   );
-  return { saved, loaded: invalidateGroups(queryClient) };
+  return { saved, loaded: refreshDirectory(queryClient) };
 }
 
 interface SavedImage {

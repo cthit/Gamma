@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useKeepOnPage, useOneTimeCredentials } from "@/components/clients/one-time-credentials";
 import { PrivateCode } from "@/components/private-fields";
 import { KeyValue, KeyValueRow } from "@/components/people/key-value";
-import { refreshPeople } from "@/components/people/queries";
+import { refreshDirectory } from "@/lib/refresh-directory";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Callout } from "@/components/sign-in-card";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,7 +38,7 @@ export function SignInMethodsCard({ userId }: { userId: string }) {
       value: link,
       what: "recovery link",
     });
-    await refreshPeople(queryClient);
+    await refreshDirectory(queryClient, "all");
   }
 
   return (

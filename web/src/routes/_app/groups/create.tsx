@@ -10,7 +10,6 @@ import {
 } from "@/components/groups/group-form-state";
 import {
   groupFormOptionsQuery,
-  invalidateGroups,
   nextGroupQuery,
   prefetchPeople,
   requireAdmin,
@@ -28,6 +27,7 @@ import { ensureQuery, fetchFreshQuery, loadQueryOptions } from "@/lib/query";
 import { fieldErrors } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 import type { ActionContext } from "@/lib/busy";
+import { refreshDirectory } from "@/lib/refresh-directory";
 
 export const Route = createFileRoute("/_app/groups/create")({
   validateSearch: (search: Record<string, unknown>): { superGroup?: string } =>
@@ -130,7 +130,7 @@ function CreateGroupPage() {
   async function submit(_form: HTMLFormElement, { leadTo }: ActionContext) {
     setSentRows(state.members.map((member) => member.key));
     const { id } = await create.mutateAsync({ group: toGroupFields(state) });
-    await invalidateGroups(queryClient, "none");
+    await refreshDirectory(queryClient, "none");
     await leadTo(() => navigate({ to: "/groups/$id", params: { id } }));
   }
 

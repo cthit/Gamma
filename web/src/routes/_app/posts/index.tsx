@@ -11,7 +11,7 @@ import {
   rowLinkClass,
 } from "@/components/data-table";
 import { Page } from "@/components/page";
-import { refreshPeople } from "@/components/people/queries";
+import { refreshDirectory } from "@/lib/refresh-directory";
 import { Button } from "@/components/ui/button";
 import { TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { PostService, type ListedPost, type ListPostsResponse } from "@/gen/gamma/web/v1/people_pb";
@@ -44,7 +44,7 @@ function Posts() {
     scope: postOrder,
     onSettled: (_data, error) =>
       error !== null || queryClient.isMutating({ predicate: isPostOrder }) <= 1
-        ? refreshPeople(queryClient)
+        ? refreshDirectory(queryClient, "all")
         : undefined,
   });
 
