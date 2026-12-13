@@ -28,6 +28,7 @@ public record Email(String value) implements UserIdentifier, Serializable {
       return withValidators(
               IS_NOT_EMPTY,
               SANITIZED_HTML,
+              MAX_LENGTH.apply(100),
               MATCHES_REGEX.apply(
                   new RegexMatcher(emailPattern, "Does not look like a valid email")))
           .validate(value);
