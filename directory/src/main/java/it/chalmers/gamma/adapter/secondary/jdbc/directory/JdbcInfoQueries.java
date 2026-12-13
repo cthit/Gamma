@@ -4,9 +4,11 @@ import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.uuid;
 import static it.chalmers.gamma.adapter.secondary.jdbc.directory.DirectoryRows.*;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.user.PublicProfileRows;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 import it.chalmers.gamma.app.directory.InfoQueries;
 import it.chalmers.gamma.app.directory.RosterEntry;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
+import it.chalmers.gamma.app.user.DirectoryVisibility;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,16 +48,11 @@ public class JdbcInfoQueries implements InfoQueries {
   }
 
   @Override
-  public List<GroupType> groups(Scope scope) {
-    return switch (scope) {
-      case Scope.Administrator admin ->
-          read(ROSTERS + ORDER, admin.visibility().includesLockedAccounts());
-      case Scope.InfoKey key ->
-          read(
-              ROSTERS + "WHERE t.super_group_type_name IN " + INFO_TYPES + ORDER,
-              key.visibility().includesLockedAccounts(),
-              key.id().value());
-    };
+  public List<GroupType> groups(ApiKeyId key) {
+    return read(
+        ROSTERS + "WHERE t.super_group_type_name IN " + INFO_TYPES + ORDER,
+        DirectoryVisibility.PUBLIC.includesLockedAccounts(),
+        key.value());
   }
 
   private List<GroupType> read(String sql, Object... parameters) {

@@ -43,6 +43,7 @@ import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.post.domain.EmailPrefix;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroup;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
+import it.chalmers.gamma.app.supergroup.domain.SuperGroupType;
 import it.chalmers.gamma.app.user.ProfilePolicy;
 import it.chalmers.gamma.app.user.ProfileQueries;
 import it.chalmers.gamma.app.user.PublicProfiles;
@@ -309,12 +310,13 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     assertEquals(1, roster.members().size());
     assertEquals(user.value(), roster.members().getFirst().user().id());
     assertEquals("board", roster.members().getFirst().post().emailPrefix());
-    actor = viewer(true);
+    settings.setInfoSettings(
+        key, new ApiKeyInfoSettings(1, List.of(type, new SuperGroupType("spare"))));
     var all = withinQueries(1, info::groups);
     assertEquals(2, all.size());
     assertTrue(all.stream().anyMatch(t -> t.type().equals("spare") && t.superGroups().isEmpty()));
     assertEquals(
-        2,
+        1,
         all.stream()
             .flatMap(t -> t.superGroups().stream())
             .findFirst()
@@ -340,6 +342,8 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     actor = null;
     assertThrows(AccessGuard.AccessDeniedException.class, info::groups);
     actor = viewer(false);
+    assertThrows(AccessGuard.AccessDeniedException.class, info::groups);
+    actor = viewer(true);
     assertThrows(AccessGuard.AccessDeniedException.class, info::groups);
     for (var kind :
         List.of(ApiKeyType.CLIENT, ApiKeyType.ACCOUNT_SCAFFOLD, ApiKeyType.ALLOW_LIST)) {
