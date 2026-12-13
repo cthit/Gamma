@@ -1,19 +1,48 @@
 package it.chalmers.gamma.app.signin.domain;
 
 import it.chalmers.gamma.app.user.domain.UserId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 public final class SignInState {
   private SignInState() {}
+
+  public enum Factor {
+    PASSWORD,
+    TOTP,
+    EMAIL,
+    PASSKEY
+  }
 
   public enum Requirement {
     PASSKEY,
     PASSWORD_AND_TOTP,
     PASSWORD_AND_EMAIL,
     ADMIN_ENROLLMENT;
+
+    public List<List<Factor>> accepts(boolean hasPasskey, Set<Factor> shown) {
+      var passkey = List.of(Factor.PASSKEY);
+      var options = new ArrayList<List<Factor>>();
+      switch (this) {
+        case PASSKEY -> {
+          return List.of(passkey);
+        }
+        case PASSWORD_AND_TOTP -> options.add(List.of(Factor.PASSWORD, Factor.TOTP));
+        case PASSWORD_AND_EMAIL -> {
+          options.add(List.of(Factor.PASSWORD, Factor.EMAIL));
+          if (shown.contains(Factor.TOTP)) options.add(List.of(Factor.PASSWORD, Factor.TOTP));
+        }
+        case ADMIN_ENROLLMENT -> options.add(List.of(Factor.PASSWORD));
+      }
+      boolean passwordFirst =
+          shown.contains(Factor.PASSWORD) || (!shown.contains(Factor.PASSKEY) && !hasPasskey);
+      options.add(passwordFirst ? options.size() : 0, passkey);
+      return List.copyOf(options);
+    }
 
     public static Requirement forSession(
         boolean admin, boolean password, boolean totp, boolean enrollingFirstPasskey) {

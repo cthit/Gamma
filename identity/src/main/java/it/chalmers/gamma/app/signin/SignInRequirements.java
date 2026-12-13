@@ -3,7 +3,9 @@ package it.chalmers.gamma.app.signin;
 import it.chalmers.gamma.app.signin.domain.SignInState;
 import it.chalmers.gamma.app.user.domain.SessionState;
 import it.chalmers.gamma.app.user.domain.UserId;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @FunctionalInterface
 public interface SignInRequirements {
@@ -31,6 +33,11 @@ public interface SignInRequirements {
     public SignInState.Requirement requirement(boolean addingPasskey) {
       return SignInState.Requirement.forSession(
           admin, hasPassword, hasTotp, addingPasskey && !hasPasskey);
+    }
+
+    public List<List<SignInState.Factor>> accepts(
+        boolean addingPasskey, Set<SignInState.Factor> shown) {
+      return requirement(addingPasskey).accepts(hasPasskey, shown);
     }
 
     public Optional<SignInState.Recovery> recovery() {

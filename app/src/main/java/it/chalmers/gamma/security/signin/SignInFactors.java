@@ -1,9 +1,12 @@
 package it.chalmers.gamma.security.signin;
 
+import it.chalmers.gamma.app.signin.domain.SignInState;
 import it.chalmers.gamma.app.user.domain.SessionState;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -53,6 +56,23 @@ public final class SignInFactors {
             .toList();
     return factors.isEmpty()
         || factors.stream().anyMatch(factor -> !sessions.acceptsLegacy(factor.getIssuedAt()));
+  }
+
+  public static String authority(SignInState.Factor factor) {
+    return switch (factor) {
+      case PASSWORD -> PASSWORD;
+      case TOTP -> TOTP;
+      case EMAIL -> EMAIL;
+      case PASSKEY -> PASSKEY;
+    };
+  }
+
+  public static Set<SignInState.Factor> shown(Authentication authentication) {
+    var shown = EnumSet.noneOf(SignInState.Factor.class);
+    for (var factor : SignInState.Factor.values()) {
+      if (has(authentication, authority(factor))) shown.add(factor);
+    }
+    return shown;
   }
 
   public static boolean has(Authentication authentication, String factor) {

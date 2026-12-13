@@ -198,33 +198,12 @@ public class SignInAuthorizationManagers {
       Authentication current,
       @Nullable Duration validity,
       boolean addingPasskey) {
-    AllRequiredFactorsAuthorizationManager<T> passkey = require(validity, SignInFactors.PASSKEY);
-
-    var requirement = user.requirement(addingPasskey);
-    AllRequiredFactorsAuthorizationManager<T> password =
-        switch (requirement) {
-          case PASSKEY -> passkey;
-          case PASSWORD_AND_TOTP -> require(validity, SignInFactors.PASSWORD, SignInFactors.TOTP);
-          case PASSWORD_AND_EMAIL -> require(validity, SignInFactors.PASSWORD, SignInFactors.EMAIL);
-          case ADMIN_ENROLLMENT -> require(validity, SignInFactors.PASSWORD);
-        };
-    if (requirement == SignInState.Requirement.PASSKEY) return passkey;
-
     List<AllRequiredFactorsAuthorizationManager<T>> options = new ArrayList<>();
-    boolean passwordFirst =
-        SignInFactors.has(current, SignInFactors.PASSWORD)
-            || (!SignInFactors.has(current, SignInFactors.PASSKEY) && !user.hasPasskey());
-    if (!passwordFirst) {
-      options.add(passkey);
+    for (var factors : user.accepts(addingPasskey, SignInFactors.shown(current))) {
+      options.add(
+          require(validity, factors.stream().map(SignInFactors::authority).toArray(String[]::new)));
     }
-    options.add(password);
-    if (needsEmailCode(user) && SignInFactors.has(current, SignInFactors.TOTP)) {
-      options.add(require(validity, SignInFactors.PASSWORD, SignInFactors.TOTP));
-    }
-    if (passwordFirst) {
-      options.add(passkey);
-    }
-    return anyOf(options);
+    return options.size() == 1 ? options.getFirst() : anyOf(options);
   }
 
   @SuppressWarnings("unchecked")
