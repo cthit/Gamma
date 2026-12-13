@@ -206,6 +206,73 @@ class DirectoryQueriesTest extends DirectoryFixture {
   }
 
   @Test
+  void twoAlumniGroupsCanExchangeTheirCurrentGroupsAtTheSameTime() throws Exception {
+    db.update(
+        "INSERT INTO g_super_group_type(super_group_type_name,created_at) VALUES('alumni',now())");
+    var first = group.superGroupId();
+    var second = SuperGroupId.generate();
+    parents.save(
+        new SuperGroup(second, 0, new Name("styrit"), new PrettyName("styrIT"), type, new Text()));
+    var former = alumniOf(first, "didit");
+    var retired = alumniOf(second, "dstyrit");
+    var held = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var transaction = new TransactionTemplate(context.getBean(JdbcTransactionManager.class));
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var reader =
+          pool.submit(() ->
+              transaction.execute(status -> {
+                db.queryForList(
+                    "SELECT 1 FROM g_super_group WHERE super_group_id=? FOR NO KEY UPDATE",
+                    Integer.class,
+                    former.id().value());
+                held.countDown();
+                try {
+                  return release.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                  throw new IllegalStateException(interrupted);
+                }
+              }));
+      assertTrue(held.await(5, TimeUnit.SECONDS));
+      var one = pool.submit(() -> parents.save(moved(former, second)));
+      assertThrows(TimeoutException.class, () -> one.get(500, TimeUnit.MILLISECONDS));
+      var other = pool.submit(() -> parents.save(moved(retired, first)));
+      assertThrows(TimeoutException.class, () -> other.get(500, TimeUnit.MILLISECONDS));
+      release.countDown();
+      assertEquals(true, reader.get(10, TimeUnit.SECONDS));
+      one.get(10, TimeUnit.SECONDS);
+      other.get(10, TimeUnit.SECONDS);
+    }
+    assertEquals(Optional.of(second), parents.get(former.id()).orElseThrow().alumniOf());
+    assertEquals(Optional.of(first), parents.get(retired.id()).orElseThrow().alumniOf());
+  }
+
+  private SuperGroup alumniOf(SuperGroupId current, String name) {
+    var id = SuperGroupId.generate();
+    parents.save(
+        new SuperGroup(
+            id,
+            0,
+            new Name(name),
+            new PrettyName(name),
+            new SuperGroupType("alumni"),
+            new Text(),
+            Optional.of(current)));
+    return parents.get(id).orElseThrow();
+  }
+
+  private static SuperGroup moved(SuperGroup alumni, SuperGroupId current) {
+    return new SuperGroup(
+        alumni.id(),
+        alumni.version(),
+        alumni.name(),
+        alumni.prettyName(),
+        alumni.type(),
+        alumni.description(),
+        Optional.of(current));
+  }
+
+  @Test
   void badAlumniTargetsCannotLeaveHalfCreatedGroupsOrDescriptions() {
     db.update(
         "INSERT INTO g_super_group_type(super_group_type_name,created_at) VALUES('alumni',now())");

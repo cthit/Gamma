@@ -64,11 +64,7 @@ public class JdbcAlumniLinks implements AlumniLinks.Store {
   @Transactional
   public void review(Review review) {
     boolean connect = review.decision() == Decision.CONNECT;
-    for (var group : List.of(review.current(), review.alumni()))
-      db.query(
-          "SELECT 1 FROM g_super_group WHERE super_group_id=? FOR NO KEY UPDATE",
-          (row, n) -> null,
-          group.value());
+    SuperGroupWrites.serialize(db);
     requireUpdated(
         db.update(
             """
