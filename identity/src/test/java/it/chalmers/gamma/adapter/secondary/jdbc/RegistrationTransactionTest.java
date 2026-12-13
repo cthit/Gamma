@@ -79,9 +79,17 @@ class RegistrationTransactionTest extends PostgresTest {
     var token = activations.createActivationToken(invitee).orElseThrow();
     var mail = context.getBean(MailService.class);
     mail.sendChallenge(
-        new Challenge(Flow.ACTIVATION, invitee.value()), email, "Activation", token.value());
+        new Challenge(Flow.ACTIVATION, invitee.value()),
+        email,
+        "Activation",
+        token.value(),
+        UserActivation.LIFETIME);
     mail.sendChallenge(
-        new Challenge(Flow.REGISTRATION, invitee.value()), email, "Registration", "code");
+        new Challenge(Flow.REGISTRATION, invitee.value()),
+        email,
+        "Registration",
+        "code",
+        UserActivation.LIFETIME);
     return new PendingRegistration(
         token.value(),
         email,

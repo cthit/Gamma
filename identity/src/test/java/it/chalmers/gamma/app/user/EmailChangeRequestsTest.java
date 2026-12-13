@@ -14,6 +14,7 @@ import it.chalmers.gamma.app.throttling.ThrottlingService;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.app.user.emailchange.UserEmailChangeFacade;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,7 +71,7 @@ class EmailChangeRequestsTest extends PostgresTest {
     var mail =
         new MailService() {
           public void sendChallenge(
-              Challenge challenge, String email, String subject, String body) {
+              Challenge challenge, String email, String subject, String body, Duration usableFor) {
             assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
             assertEquals(new Challenge(Flow.EMAIL_CHANGE, user.value().toString()), challenge);
             if (failDelivery) throw new IllegalStateException("Outbox unavailable");

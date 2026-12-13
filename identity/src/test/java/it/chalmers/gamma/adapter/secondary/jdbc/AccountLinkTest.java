@@ -232,7 +232,11 @@ class AccountLinkTest extends IdentityFixture {
     context
         .getBean(MailService.class)
         .sendChallenge(
-            new Challenge(Flow.ACTIVATION, "newbie"), "test@example.org", "Invitation", "fixture");
+            new Challenge(Flow.ACTIVATION, "newbie"),
+            "test@example.org",
+            "Invitation",
+            "fixture",
+            Duration.ofMinutes(15));
     assertEquals(2, queued());
     signIn(admin);
     context.getBean(ActivationCodeFacade.class).removeUserActivation("newbie");

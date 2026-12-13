@@ -28,6 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class NotificationDelivery implements MailService, DataDeletionDigestService.Delivery {
   private static final Logger LOGGER = LoggerFactory.getLogger(NotificationDelivery.class);
+  private static final Duration LONGEST_CHALLENGE_DELIVERY = Duration.ofMinutes(10);
   private final NotificationOutbox outbox;
   private final GotifyMailClient client;
   private final JsonMapper json;
@@ -57,21 +58,31 @@ class NotificationDelivery implements MailService, DataDeletionDigestService.Del
   }
 
   @Override
-  public void sendChallenge(Challenge challenge, String email, String subject, String body) {
-    submit(challenge, email, subject, body);
+  public void sendChallenge(
+      Challenge challenge, String email, String subject, String body, Duration usableFor) {
+    var lifetime =
+        usableFor.compareTo(LONGEST_CHALLENGE_DELIVERY) < 0
+            ? usableFor
+            : LONGEST_CHALLENGE_DELIVERY;
+    if (lifetime.toSeconds() <= 0) {
+      outbox.cancel(key(challenge));
+      return;
+    }
+    submit(challenge, email, subject, body, lifetime);
   }
 
   @Override
   public boolean enqueueDigest(Email recipient, String subject, String body) {
-    return submit(Notice.DAILY_DIGEST, recipient.value(), subject, body);
+    return submit(Notice.DAILY_DIGEST, recipient.value(), subject, body, Duration.ofDays(1));
   }
 
   @Override
   public void sendSecurityNotification(String email, String subject, String body) {
-    submit(Notice.SECURITY, email, subject, body);
+    submit(Notice.SECURITY, email, subject, body, Duration.ofDays(1));
   }
 
-  private boolean submit(MailPurpose purpose, String email, String subject, String body) {
+  private boolean submit(
+      MailPurpose purpose, String email, String subject, String body, Duration lifetime) {
     var id =
         switch (purpose) {
           case Notice.DAILY_DIGEST -> identifier(digestKey, LocalDate.now(zone) + "|" + email);
@@ -81,8 +92,8 @@ class NotificationDelivery implements MailService, DataDeletionDigestService.Del
         };
     var payload = json.writeValueAsString(new Message(email, subject, body));
     if (purpose instanceof Challenge challenge) {
-      outbox.replace(key(challenge), id, payload, Duration.ofMinutes(10));
-    } else if (!outbox.enqueue(id, payload, Duration.ofDays(1))) {
+      outbox.replace(key(challenge), id, payload, lifetime);
+    } else if (!outbox.enqueue(id, payload, lifetime)) {
       return false;
     }
     if (!TransactionSynchronizationManager.isActualTransactionActive()) {

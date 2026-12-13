@@ -21,8 +21,9 @@ public class QueuedMail implements MailService {
         (challenge.flow() + "|" + challenge.scope()).getBytes(StandardCharsets.UTF_8));
   }
 
-  public void sendChallenge(Challenge challenge, String email, String subject, String body) {
-    outbox.replace(key(challenge), UUID.randomUUID(), body, Duration.ofMinutes(15));
+  public void sendChallenge(
+      Challenge challenge, String email, String subject, String body, Duration usableFor) {
+    outbox.replace(key(challenge), UUID.randomUUID(), body, usableFor);
   }
 
   public void cancelChallenge(Challenge challenge) {

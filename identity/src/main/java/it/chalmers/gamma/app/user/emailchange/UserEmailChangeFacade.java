@@ -198,7 +198,8 @@ public class UserEmailChangeFacade {
         new Challenge(Flow.EMAIL_CHANGE, owner.value().toString()),
         newEmail.value(),
         "Confirm your new email at the IT division of Chalmers",
-        message);
+        message,
+        EmailChangeRepository.VALIDITY);
   }
 
   private void sendChangedNotificationMail(GammaUser me, Email oldEmail, Email newEmail) {

@@ -17,6 +17,7 @@ import it.chalmers.gamma.app.signin.SignInLimitReset;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
 import it.chalmers.gamma.app.user.domain.UserId;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -76,7 +77,11 @@ class AccountRemovalTest extends PostgresTest {
               }
 
               public void sendChallenge(
-                  Challenge challenge, String email, String subject, String body) {
+                  Challenge challenge,
+                  String email,
+                  String subject,
+                  String body,
+                  Duration usableFor) {
                 fail();
               }
 

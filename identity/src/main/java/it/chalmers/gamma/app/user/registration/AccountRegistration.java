@@ -4,6 +4,7 @@ import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.mail.domain.MailService;
+import it.chalmers.gamma.app.user.activation.domain.UserActivation;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationToken;
 import it.chalmers.gamma.app.user.allowlist.AllowListRepository;
@@ -110,7 +111,11 @@ public class AccountRegistration {
             .formatted(resetUrl);
 
     this.mailService.sendChallenge(
-        new Challenge(Flow.ACTIVATION, cid.value()), to, "Gamma activation url", message);
+        new Challenge(Flow.ACTIVATION, cid.value()),
+        to,
+        "Gamma activation url",
+        message,
+        UserActivation.LIFETIME);
   }
 
   public record NewUserByCode(

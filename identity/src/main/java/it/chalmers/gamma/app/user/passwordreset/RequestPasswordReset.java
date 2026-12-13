@@ -110,6 +110,7 @@ public class RequestPasswordReset {
         new Challenge(Flow.PASSWORD_RESET, owner.value().toString()),
         email.value(),
         subject,
-        message);
+        message,
+        PasswordResetToken.LIFETIME);
   }
 }

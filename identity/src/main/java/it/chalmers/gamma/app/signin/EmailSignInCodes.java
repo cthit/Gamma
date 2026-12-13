@@ -84,7 +84,8 @@ public class EmailSignInCodes extends WrongCodeLimit {
 
         If you need help getting into your account, contact ita@chalmers.it.
         """
-            .formatted(user.get().cid().value(), sent.code(), VALIDITY.toMinutes()));
+            .formatted(user.get().cid().value(), sent.code(), VALIDITY.toMinutes()),
+        sent.usableFor(Instant.now()));
     return Optional.of(new MailedCode(sent, email));
   }
 
@@ -158,6 +159,10 @@ public class EmailSignInCodes extends WrongCodeLimit {
       return new SentCode(
           "%06d".formatted(RANDOM.nextInt(1_000_000)),
           Instant.now().truncatedTo(ChronoUnit.MILLIS));
+    }
+
+    public Duration usableFor(Instant now) {
+      return Duration.between(now, this.sentAt.plus(VALIDITY));
     }
 
     public boolean isExpired(Instant now) {

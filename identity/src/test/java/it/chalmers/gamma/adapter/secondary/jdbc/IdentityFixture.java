@@ -18,6 +18,7 @@ import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.AccountRevocations;
 import it.chalmers.gamma.app.user.ProfilePolicy;
 import it.chalmers.gamma.app.user.domain.*;
+import java.time.Duration;
 import java.util.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.context.PayloadApplicationEvent;
@@ -116,7 +117,8 @@ public abstract class IdentityFixture extends PostgresTest {
             new Challenge(flow, id.value().toString()),
             "test@example.org",
             "Verification",
-            "fixture");
+            "fixture",
+            Duration.ofMinutes(15));
   }
 
   protected int queued() {

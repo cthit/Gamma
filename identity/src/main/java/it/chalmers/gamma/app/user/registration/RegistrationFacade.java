@@ -12,7 +12,6 @@ import it.chalmers.gamma.app.common.TimerBlock;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.mail.domain.MailService;
-import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
 import it.chalmers.gamma.app.user.LinkDeliveryLimit;
@@ -257,6 +256,11 @@ public class RegistrationFacade {
   }
 
   private void mailCode(String id, PendingRegistration pending) {
+    var now = Instant.now();
+    var untilRegistrationEnds = Duration.between(now, pending.expiresAt());
+    var code = pending.code().usableFor(now);
+    var usableFor = code.compareTo(untilRegistrationEnds) < 0 ? code : untilRegistrationEnds;
+    long minutes = Math.max(1, usableFor.plusSeconds(59).toMinutes());
     this.mailService.sendChallenge(
         new Challenge(Flow.REGISTRATION, id),
         pending.email(),
@@ -266,11 +270,12 @@ public class RegistrationFacade {
 
         %s
 
-        The code is valid for %d minutes. Never share it with anyone.
+        The code is valid for %s. Never share it with anyone.
 
         If you didn't create an account, someone typed your email by mistake and you can ignore this email.
         """
-            .formatted(pending.code().code(), EmailSignInCodes.VALIDITY.toMinutes()));
+            .formatted(pending.code().code(), minutes == 1 ? "1 minute" : minutes + " minutes"),
+        usableFor);
   }
 
   public boolean isValidToken(String token) {

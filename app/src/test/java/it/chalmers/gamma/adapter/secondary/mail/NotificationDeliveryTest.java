@@ -9,6 +9,7 @@ import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -22,6 +23,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.json.JsonMapper;
 
 class NotificationDeliveryTest {
+  private static final Duration TEN_MINUTES = Duration.ofMinutes(10);
+
   @Test
   void independentChallengesForOneAddressKeepTheirOwnLatestMessage() {
     try (var postgres = new PostgreSQLContainer("postgres:16")) {
@@ -42,11 +45,16 @@ class NotificationDeliveryTest {
       assertFalse(first.toString().contains("session-a"));
       new TransactionTemplate(new JdbcTransactionManager(source))
           .executeWithoutResult(status -> {
-            queue.sendChallenge(first, email, "login", "obsolete");
-            queue.sendChallenge(new Challenge(Flow.SIGN_IN, "session-b"), email, "login", "other");
+            queue.sendChallenge(first, email, "login", "obsolete", TEN_MINUTES);
             queue.sendChallenge(
-                new Challenge(Flow.REGISTRATION, "session-a"), email, "register", "registration");
-            queue.sendChallenge(first, email, "login", "latest");
+                new Challenge(Flow.SIGN_IN, "session-b"), email, "login", "other", TEN_MINUTES);
+            queue.sendChallenge(
+                new Challenge(Flow.REGISTRATION, "session-a"),
+                email,
+                "register",
+                "registration",
+                TEN_MINUTES);
+            queue.sendChallenge(first, email, "login", "latest", TEN_MINUTES);
           });
       var bodies = new java.util.HashSet<String>();
       for (int i = 0; i < 3; i++) {
@@ -59,17 +67,36 @@ class NotificationDeliveryTest {
       var issued = new Challenge(Flow.SIGN_IN, "session-c", "first");
       assertFalse(issued.toString().contains("first"));
       transaction.executeWithoutResult(
-          status -> queue.sendChallenge(issued, email, "login", "code"));
+          status -> queue.sendChallenge(issued, email, "login", "code", TEN_MINUTES));
       outbox.acknowledge(outbox.next().orElseThrow());
       transaction.executeWithoutResult(
-          status -> queue.sendChallenge(issued, email, "login", "code"));
+          status -> queue.sendChallenge(issued, email, "login", "code", TEN_MINUTES));
       assertTrue(outbox.next().isEmpty());
       transaction.executeWithoutResult(status ->
           queue.sendChallenge(
-              new Challenge(Flow.SIGN_IN, "session-c", "second"), email, "login", "next"));
+              new Challenge(Flow.SIGN_IN, "session-c", "second"),
+              email,
+              "login",
+              "next",
+              TEN_MINUTES));
       assertEquals(
           "next",
           json.readTree(outbox.payload(outbox.next().orElseThrow())).get("body").asString());
+      var ending = new Challenge(Flow.REGISTRATION, "session-d");
+      String remaining =
+          "SELECT extract(epoch FROM max(expires_at)-clock_timestamp()) FROM g_notification_outbox"
+              + " WHERE payload IS NOT NULL AND attempts=0";
+      transaction.executeWithoutResult(
+          status -> queue.sendChallenge(ending, email, "register", "soon", Duration.ofMinutes(3)));
+      double brief = db.queryForObject(remaining, Double.class);
+      assertTrue(brief > 170 && brief <= 180, () -> "" + brief);
+      transaction.executeWithoutResult(
+          status -> queue.sendChallenge(ending, email, "register", "long", Duration.ofHours(1)));
+      double capped = db.queryForObject(remaining, Double.class);
+      assertTrue(capped > 590 && capped <= 600, () -> "" + capped);
+      transaction.executeWithoutResult(
+          status -> queue.sendChallenge(ending, email, "register", "late", Duration.ofMillis(900)));
+      assertTrue(outbox.next().isEmpty());
     }
   }
 

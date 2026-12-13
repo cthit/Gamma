@@ -46,6 +46,7 @@ class RegistrationEmailConfirmationTest {
   private boolean failCreation;
   private boolean failCleanup;
   private final List<String[]> mails = new ArrayList<>();
+  private final List<Duration> usableFor = new ArrayList<>();
   private final List<Object[]> created = new ArrayList<>();
   private final List<String> usedTokens = new ArrayList<>();
   private final Map<String, Long> counts = new HashMap<>();
@@ -103,6 +104,7 @@ class RegistrationEmailConfirmationTest {
               assertEquals("sendChallenge", name);
               this.challenges.add((Challenge) args[0]);
               this.mails.add(new String[] {(String) args[1], (String) args[3]});
+              this.usableFor.add((Duration) args[4]);
               return null;
             });
     ThrottlingService throttling =
@@ -216,6 +218,29 @@ class RegistrationEmailConfirmationTest {
     String id = this.facade.startRegistration(TOKEN, EMAIL);
 
     assertEquals(this.linkExpiresAt, this.stored.get(id).expiresAt());
+  }
+
+  @Test
+  void aCodeIsMailedNoLongerThanTheRegistrationItConfirmsCanBeFinished() throws Exception {
+    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    assertTrue(this.mails.getLast()[1].contains("The code is valid for 10 minutes."));
+    assertFalse(this.usableFor.getLast().compareTo(Duration.ofMinutes(10)) > 0);
+    assertTrue(this.usableFor.getLast().compareTo(Duration.ofMinutes(9)) > 0);
+
+    PendingRegistration pending = this.stored.get(id);
+    this.stored.put(
+        id,
+        new PendingRegistration(
+            pending.token(),
+            pending.email(),
+            new SentCode(pending.code().code(), pending.code().sentAt().minusSeconds(60)),
+            false,
+            Instant.now().plus(Duration.ofMinutes(3))));
+    this.facade.resendRegistrationCode(id);
+
+    assertTrue(this.mails.getLast()[1].contains("The code is valid for 3 minutes."));
+    assertFalse(this.usableFor.getLast().compareTo(Duration.ofMinutes(3)) > 0);
+    assertTrue(this.usableFor.getLast().compareTo(Duration.ofMinutes(2)) > 0);
   }
 
   @Test
