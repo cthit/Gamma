@@ -15,20 +15,34 @@ function checkedIds(users: AdminPageUser[]) {
   return new Set(users.filter((user) => user.checked).map((user) => user.id));
 }
 
+export interface Checklist {
+  users: AdminPageUser[];
+  revision?: string;
+}
+
+export interface ChecklistChange {
+  userIds: string[];
+  loadedUserIds: string[];
+  added: string[];
+  removed: string[];
+  revision: string;
+}
+
 export function PeopleChecklist({
   title,
   column,
   users,
+  revision,
   save,
-}: {
+}: Checklist & {
   title: string;
   column: string;
-  users: AdminPageUser[];
-  save: (userIds: string[], loadedUserIds: string[]) => Promise<AdminPageUser[] | undefined>;
+  save: (change: ChecklistChange) => Promise<Checklist | undefined>;
 }) {
   const titleId = useId();
   const bodyId = useId();
   const [loaded, setLoaded] = useState(() => checkedIds(users));
+  const [loadedRevision, setLoadedRevision] = useState(revision ?? "");
   const [checked, setChecked] = useState(() => checkedIds(users));
   const [query, setQuery] = useState("");
 
@@ -43,10 +57,17 @@ export function PeopleChecklist({
   const shownIds = new Set(shown.map((user) => user.id));
 
   async function submit() {
-    const saved = await save([...checked], [...loaded]);
+    const saved = await save({
+      userIds: [...checked],
+      loadedUserIds: [...loaded],
+      added: [...checked].filter((id) => !loaded.has(id)),
+      removed: [...loaded].filter((id) => !checked.has(id)),
+      revision: loadedRevision,
+    });
     if (saved) {
-      setLoaded(checkedIds(saved));
-      setChecked(checkedIds(saved));
+      setLoaded(checkedIds(saved.users));
+      setChecked(checkedIds(saved.users));
+      setLoadedRevision(saved.revision ?? "");
       if (filter === "changed") setFilter("all");
     }
   }

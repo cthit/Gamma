@@ -24,7 +24,7 @@ test("the boxes of the GDPR checklist can't be changed while it saves", async ({
   const { promise: saveStarted, resolve: saving } = signal();
   const { promise: through, resolve: letThrough } = signal();
   await page.route(
-    (url) => url.pathname.endsWith(".GdprTrainingService/SetGdprTrained"),
+    (url) => url.pathname.endsWith(".GdprTrainingService/ChangeGdprTrained"),
     async (route) => {
       saving();
       await through;
@@ -75,7 +75,7 @@ test("the GDPR checklist shows what was saved when it can't load the list again"
   await tuna.setChecked(tunaWasTrained);
   const [saved] = await Promise.all([
     page.waitForResponse((response) =>
-      response.url().endsWith(".GdprTrainingService/SetGdprTrained"),
+      response.url().endsWith(".GdprTrainingService/ChangeGdprTrained"),
     ),
     page.getByRole("button", { name: "Save" }).click(),
   ]);

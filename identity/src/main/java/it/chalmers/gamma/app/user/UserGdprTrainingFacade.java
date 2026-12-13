@@ -7,8 +7,12 @@ import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.gdpr.GdprTrainedRepository;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Collection;
-import java.util.List;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -27,10 +31,16 @@ public class UserGdprTrainingFacade {
     this.gdprTrainedRepository = gdprTrainedRepository;
   }
 
-  public List<UUID> getGdprTrained() {
+  public record GdprTrained(Set<UUID> users, String revision) {
+    GdprTrained(Set<UUID> users) {
+      this(users, revisionOf(users));
+    }
+  }
+
+  public GdprTrained getGdprTrained() {
     this.accessGuard.require(isAdmin());
 
-    return this.gdprTrainedRepository.getAll().stream().map(UserId::value).toList();
+    return trained();
   }
 
   @Transactional
@@ -38,22 +48,61 @@ public class UserGdprTrainingFacade {
     this.accessGuard.require(isAdmin());
     this.gdprTrainedRepository.lockChanges();
 
-    Set<UUID> before =
-        this.gdprTrainedRepository.getAll().stream().map(UserId::value).collect(Collectors.toSet());
+    Set<UUID> before = trained().users();
     if (!before.equals(Set.copyOf(loaded))) {
       throw new StaleDomainObjectException();
     }
     Set<UUID> after = Set.copyOf(trained);
+    change(
+        before,
+        trained.stream().filter(user -> !before.contains(user)).toList(),
+        before.stream().filter(user -> !after.contains(user)).toList());
+  }
 
-    for (UUID userId : trained) {
-      if (!before.contains(userId)) {
+  @Transactional
+  public String changeGdprTrained(
+      String loadedRevision, Collection<UUID> added, Collection<UUID> removed) {
+    this.accessGuard.require(isAdmin());
+    this.gdprTrainedRepository.lockChanges();
+
+    GdprTrained before = trained();
+    if (!before.revision().equals(loadedRevision)) {
+      throw new StaleDomainObjectException();
+    }
+    return change(before.users(), added, removed).revision();
+  }
+
+  private GdprTrained change(Set<UUID> before, Collection<UUID> added, Collection<UUID> removed) {
+    Set<UUID> after = new HashSet<>(before);
+    for (UUID userId : added) {
+      if (after.add(userId)) {
         this.gdprTrainedRepository.setGdprTrainedStatus(new UserId(userId), true);
       }
     }
-    for (UUID userId : before) {
-      if (!after.contains(userId)) {
+    for (UUID userId : removed) {
+      if (after.remove(userId)) {
         this.gdprTrainedRepository.setGdprTrainedStatus(new UserId(userId), false);
       }
+    }
+    return new GdprTrained(after);
+  }
+
+  private GdprTrained trained() {
+    return new GdprTrained(
+        this.gdprTrainedRepository.getAll().stream()
+            .map(UserId::value)
+            .collect(Collectors.toUnmodifiableSet()));
+  }
+
+  private static String revisionOf(Set<UUID> users) {
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      users.stream()
+          .sorted()
+          .forEach(user -> digest.update(user.toString().getBytes(StandardCharsets.US_ASCII)));
+      return HexFormat.of().formatHex(digest.digest(), 0, 16);
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
     }
   }
 

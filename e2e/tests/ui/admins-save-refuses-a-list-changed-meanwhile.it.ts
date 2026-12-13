@@ -204,7 +204,7 @@ test("the GDPR page refuses to save over a change made meanwhile", async ({
   await checkbox(page, "Big Tuna").setChecked(!tunaWasTrained);
   const [refused] = await Promise.all([
     page.waitForResponse((response) =>
-      response.url().endsWith(".GdprTrainingService/SetGdprTrained"),
+      response.url().endsWith(".GdprTrainingService/ChangeGdprTrained"),
     ),
     page.getByRole("button", { name: "Save" }).click(),
   ]);
@@ -309,7 +309,7 @@ test("a save refused after another page opened says so, but offers to reload nei
 
   const { promise: home, resolve: release } = signal();
   const isSave = (url: URL) =>
-    url.pathname.endsWith(".GdprTrainingService/SetGdprTrained");
+    url.pathname.endsWith(".GdprTrainingService/ChangeGdprTrained");
   await page.route(isSave, async (route) => {
     await home;
     await route.continue();

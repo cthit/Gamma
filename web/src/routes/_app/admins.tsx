@@ -1,7 +1,7 @@
 import { createQueryOptions, useMutation, useSuspenseQuery } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PeopleChecklist } from "@/components/admin/people-checklist";
+import { PeopleChecklist, type ChecklistChange } from "@/components/admin/people-checklist";
 import { AdminService } from "@/gen/gamma/web/v1/admin_pb";
 import { transport } from "@/lib/rpc";
 import { sessionQueryKey } from "@/lib/session";
@@ -25,7 +25,7 @@ function Admins() {
   const { data, refetch } = useSuspenseQuery(AdminService.method.listAdmins, {});
   const setAdmins = useMutation(AdminService.method.setAdmins);
 
-  async function save(userIds: string[], loadedUserIds: string[]) {
+  async function save({ userIds, loadedUserIds }: ChecklistChange) {
     await setAdmins.mutateAsync({ userIds, loadedUserIds });
     toast.success("Saved who is an admin.");
     void queryClient.invalidateQueries({ queryKey: sessionQueryKey });
@@ -34,7 +34,7 @@ function Admins() {
       await queryClient.resetQueries({ queryKey: adminsQuery.queryKey });
       return undefined;
     }
-    return result.data?.users;
+    return result.data;
   }
 
   return <PeopleChecklist title="Admins" column="Admin" users={data.users} save={save} />;

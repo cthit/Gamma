@@ -33,6 +33,7 @@ import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.gdpr.GdprTrainedRepository;
 import it.chalmers.gamma.rpc.v1.AddDataDeletionRecipientRequest;
 import it.chalmers.gamma.rpc.v1.AllowCidRequest;
+import it.chalmers.gamma.rpc.v1.ChangeGdprTrainedRequest;
 import it.chalmers.gamma.rpc.v1.ClearDataDeletionRequestRequest;
 import it.chalmers.gamma.rpc.v1.DeleteActivationCodeRequest;
 import it.chalmers.gamma.rpc.v1.DeleteThrottlingKeyRequest;
@@ -96,6 +97,12 @@ class AdminRpcsTest {
                 gdpr()
                     .setGdprTrained(
                         SetGdprTrainedRequest.newBuilder().addUserIds(this.me.toString()).build()),
+            () ->
+                gdpr()
+                    .changeGdprTrained(
+                        ChangeGdprTrainedRequest.newBuilder()
+                            .addAddedUserIds(this.me.toString())
+                            .build()),
             () -> dataDeletion().getDataDeletion(GetDataDeletionRequest.getDefaultInstance()),
             () ->
                 dataDeletion()
@@ -271,6 +278,45 @@ class AdminRpcsTest {
                 .build());
 
     assertEquals(List.of(third + "=true", this.other + "=false"), changes);
+  }
+
+  @Test
+  void aChangeToWhoIsGdprTrainedIsSavedOnlyFromTheListItWasMadeOn() {
+    signIn(true);
+    UUID third = UUID.randomUUID();
+    List<UserId> trained = new ArrayList<>(List.of(new UserId(this.me), new UserId(this.other)));
+    this.answers.put("lockChanges", args -> null);
+    this.answers.put("people", args -> List.of());
+    this.answers.put("getAll", args -> List.copyOf(trained));
+    this.answers.put(
+        "setGdprTrainedStatus",
+        args -> {
+          if ((boolean) args[1]) trained.add((UserId) args[0]);
+          else trained.remove((UserId) args[0]);
+          return null;
+        });
+    String loaded =
+        gdpr().listGdprTrained(ListGdprTrainedRequest.getDefaultInstance()).getRevision();
+    ChangeGdprTrainedRequest change =
+        ChangeGdprTrainedRequest.newBuilder()
+            .setLoadedRevision(loaded)
+            .addAddedUserIds(third.toString())
+            .addRemovedUserIds(this.other.toString())
+            .build();
+
+    String saved = gdpr().changeGdprTrained(change).getRevision();
+
+    assertEquals(List.of(new UserId(this.me), new UserId(third)), trained);
+    assertEquals(
+        saved, gdpr().listGdprTrained(ListGdprTrainedRequest.getDefaultInstance()).getRevision());
+    assertEquals(false, saved.equals(loaded));
+    this.calls.clear();
+    RpcException error = assertThrows(RpcException.class, () -> gdpr().changeGdprTrained(change));
+    assertEquals(RpcCode.ABORTED, error.code());
+    assertEquals(GdprTrainingRpc.CHANGED_MEANWHILE, error.getMessage());
+    assertEquals(false, this.calls.contains("setGdprTrainedStatus"));
+    assertTrue(this.calls.indexOf("lockChanges") < this.calls.indexOf("getAll"));
+    assertEquals(List.of(new UserId(this.me), new UserId(third)), trained);
   }
 
   @Test

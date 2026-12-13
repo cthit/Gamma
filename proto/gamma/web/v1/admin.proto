@@ -57,12 +57,14 @@ message SetAdminsResponse {}
 service GdprTrainingService {
   rpc ListGdprTrained(ListGdprTrainedRequest) returns (ListGdprTrainedResponse);
   rpc SetGdprTrained(SetGdprTrainedRequest) returns (SetGdprTrainedResponse);
+  rpc ChangeGdprTrained(ChangeGdprTrainedRequest) returns (ChangeGdprTrainedResponse);
 }
 
 message ListGdprTrainedRequest {}
 
 message ListGdprTrainedResponse {
   repeated AdminPageUser users = 1;
+  string revision = 2;
 }
 
 message SetGdprTrainedRequest {
@@ -71,6 +73,16 @@ message SetGdprTrainedRequest {
 }
 
 message SetGdprTrainedResponse {}
+
+message ChangeGdprTrainedRequest {
+  string loaded_revision = 1;
+  repeated string added_user_ids = 2;
+  repeated string removed_user_ids = 3;
+}
+
+message ChangeGdprTrainedResponse {
+  string revision = 1;
+}
 
 service DataDeletionService {
   rpc GetDataDeletion(GetDataDeletionRequest) returns (GetDataDeletionResponse);
