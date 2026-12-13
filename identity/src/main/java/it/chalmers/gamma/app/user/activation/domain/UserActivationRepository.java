@@ -17,6 +17,8 @@ public interface UserActivationRepository {
     return validUntil(token).isPresent();
   }
 
+  Optional<Cid> hold(UserActivationToken token);
+
   Optional<Cid> useToken(UserActivationToken token);
 
   void removeActivation(Cid cid) throws CidNotActivatedException;

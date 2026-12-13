@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
@@ -53,6 +54,20 @@ public class UserActivationRepositoryAdapter implements UserActivationRepository
           AND created_at>statement_timestamp()-? * INTERVAL '1 second'
         """,
         (r, n) -> instant(r, "created_at").plus(UserActivation.LIFETIME),
+        token.hashed(),
+        UserActivation.LIFETIME.toSeconds());
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public Optional<Cid> hold(UserActivationToken token) {
+    return one(
+        db,
+        """
+        SELECT cid FROM g_user_activation WHERE token=?
+          AND created_at>statement_timestamp()-? * INTERVAL '1 second' FOR SHARE
+        """,
+        (r, n) -> new Cid(r.getString(1)),
         token.hashed(),
         UserActivation.LIFETIME.toSeconds());
   }

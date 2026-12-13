@@ -31,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -56,6 +57,7 @@ class RegistrationEmailConfirmationTest {
   private final List<Challenge> cancelled = new ArrayList<>();
   private Optional<Object> existingAccount = Optional.empty();
   private boolean tokenValid = true;
+  private boolean holdable = true;
   private Instant linkExpiresAt = Instant.now().plus(Duration.ofMinutes(15));
   private RegistrationFacade facade;
 
@@ -81,6 +83,10 @@ class RegistrationEmailConfirmationTest {
                 switch (name) {
                   case "isTokenValid" -> this.tokenValid;
                   case "validUntil" -> tokenValid ? Optional.of(linkExpiresAt) : Optional.empty();
+                  case "hold" ->
+                      this.tokenValid && this.holdable
+                          ? Optional.of(new Cid("newcid"))
+                          : Optional.empty();
                   case "useToken" -> {
                     if (!this.tokenValid) {
                       yield Optional.empty();
@@ -165,7 +171,6 @@ class RegistrationEmailConfirmationTest {
     this.facade =
         new RegistrationFacade(
             new AccessGuard(new TestActor(), null),
-            mail,
             activations,
             users,
             throttling,
@@ -198,7 +203,7 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void theEmailIsAllThatIsKeptWhileWaitingForTheCode() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
 
     assertEquals(1, this.mails.size());
     assertEquals(EMAIL, this.mails.getLast()[0]);
@@ -215,14 +220,14 @@ class RegistrationEmailConfirmationTest {
   void theEmailIsKeptNoLongerThanTheLink() throws Exception {
     this.linkExpiresAt = Instant.now().plus(Duration.ofMinutes(3));
 
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
 
     assertEquals(this.linkExpiresAt, this.stored.get(id).expiresAt());
   }
 
   @Test
   void aCodeIsMailedNoLongerThanTheRegistrationItConfirmsCanBeFinished() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     assertTrue(this.mails.getLast()[1].contains("The code is valid for 10 minutes."));
     assertFalse(this.usableFor.getLast().compareTo(Duration.ofMinutes(10)) > 0);
     assertTrue(this.usableFor.getLast().compareTo(Duration.ofMinutes(9)) > 0);
@@ -247,7 +252,7 @@ class RegistrationEmailConfirmationTest {
   void theEmailIsKeptAtMostFifteenMinutes() throws Exception {
     this.linkExpiresAt = Instant.now().plus(Duration.ofHours(1));
 
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
 
     assertFalse(
         this.stored
@@ -258,7 +263,7 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void noAccountCanBeCreatedBeforeTheEmailIsConfirmed() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
 
     assertThrows(
         RegistrationFacade.EmailNotConfirmedException.class,
@@ -275,7 +280,7 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void theConfirmedEmailIsTheOneTheAccountGets() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     this.facade.confirmRegistrationEmail(id, mailedCode());
 
     assertTrue(this.facade.pendingRegistration(id).orElseThrow().emailConfirmed());
@@ -291,7 +296,8 @@ class RegistrationEmailConfirmationTest {
     assertEquals(new UnencryptedPassword(PASSWORD), this.created.getFirst()[1]);
     assertEquals(1, this.usedTokens.size());
     assertEquals(
-        List.of(new Challenge(Flow.ACTIVATION, "newcid"), new Challenge(Flow.REGISTRATION, id)),
+        List.of(
+            new Challenge(Flow.ACTIVATION, "newcid"), new Challenge(Flow.REGISTRATION, "newcid")),
         cancelled);
     assertTrue(this.stored.isEmpty());
     assertThrows(
@@ -301,7 +307,7 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void aPasskeyAccountHasNoPassword() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     this.facade.confirmRegistrationEmail(id, mailedCode());
 
     AccountRegistration.Registered registered =
@@ -317,7 +323,7 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void badDetailsLeaveTheLinkAndTheConfirmedEmailAsTheyWere() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     this.facade.confirmRegistrationEmail(id, mailedCode());
 
     assertThrows(
@@ -335,7 +341,7 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void aNewCodeReplacesTheOldOne() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     String firstCode = mailedCode();
     allowResendNow(id);
     this.facade.resendRegistrationCode(id);
@@ -345,7 +351,7 @@ class RegistrationEmailConfirmationTest {
     }
 
     assertEquals(2, this.mails.size());
-    var challenge = new Challenge(Flow.REGISTRATION, id);
+    var challenge = new Challenge(Flow.REGISTRATION, "newcid");
     assertEquals(List.of(challenge, challenge), this.challenges);
     assertEquals(EMAIL, this.mails.getLast()[0]);
     assertThrows(
@@ -357,7 +363,7 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void aResendOvertakenByAnotherKeepsTheCodeThatWasMailed() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     allowResendNow(id);
     this.facade.resendRegistrationCode(id);
     String mailed = mailedCode();
@@ -379,14 +385,14 @@ class RegistrationEmailConfirmationTest {
     failSave = true;
     assertThrows(
         org.springframework.dao.DataAccessResourceFailureException.class,
-        () -> facade.startRegistration(TOKEN, EMAIL));
+        () -> facade.startRegistration(TOKEN, EMAIL, Optional.empty()));
     assertTrue(mails.isEmpty());
     assertTrue(stored.isEmpty());
   }
 
   @Test
   void aCodeReplacedDuringConfirmationIsNoLongerAccepted() throws Exception {
-    var id = facade.startRegistration(TOKEN, EMAIL);
+    var id = facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     var previous = mailedCode();
     var next = new SentCode(wrongCode(), Instant.now());
     beforeUpdate = () -> stored.put(id, stored.get(id).withCode(next));
@@ -400,12 +406,12 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void confirmationAndResendCannotRecreateADiscardedRegistration() throws Exception {
-    var first = facade.startRegistration(TOKEN, EMAIL);
+    var first = facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     beforeUpdate = () -> stored.remove(first);
     assertThrows(
         RegistrationFacade.RegistrationGoneException.class,
         () -> facade.confirmRegistrationEmail(first, mailedCode()));
-    var second = facade.startRegistration(TOKEN, EMAIL);
+    var second = facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     allowResendNow(second);
     beforeUpdate = () -> stored.remove(second);
     assertThrows(
@@ -417,16 +423,47 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void anAbandonedRegistrationWithdrawsItsUndeliveredCode() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
 
     this.facade.discardRegistration(id);
 
-    assertEquals(List.of(new Challenge(Flow.REGISTRATION, id)), this.cancelled);
+    assertEquals(List.of(new Challenge(Flow.REGISTRATION, "newcid")), this.cancelled);
+  }
+
+  @Test
+  void startingOverWithdrawsTheEarlierCodeBeforeTheNewOneIsMailed() throws Exception {
+    String first = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
+    this.challenges.clear();
+
+    String second = this.facade.startRegistration(TOKEN, "other@example.org", Optional.of(first));
+
+    var code = new Challenge(Flow.REGISTRATION, "newcid");
+    assertEquals(List.of(code), this.cancelled);
+    assertEquals(List.of(code), this.challenges);
+    assertEquals(Set.of(second), this.stored.keySet());
+    assertEquals("other@example.org", this.mails.getLast()[0]);
+  }
+
+  @Test
+  void aCodeIsNotMailedForALinkWithdrawnWhileItsRegistrationWasStarted() throws Exception {
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
+    allowResendNow(id);
+    this.holdable = false;
+
+    assertThrows(
+        RegistrationFacade.RegistrationGoneException.class,
+        () -> this.facade.resendRegistrationCode(id));
+    assertThrows(
+        UserActivationRepository.TokenNotActivatedRuntimeException.class,
+        () -> this.facade.startRegistration(TOKEN, EMAIL, Optional.empty()));
+
+    assertEquals(1, this.mails.size());
+    assertTrue(this.stored.isEmpty());
   }
 
   @Test
   void aNewCodeCantBeAskedForRightAway() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
 
     assertThrows(
         RegistrationFacade.ResendTooSoonException.class,
@@ -436,7 +473,7 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void tooManyWrongCodesDeleteTheEmailAndEndTheLink() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     String code = mailedCode();
     String wrong = wrongCode();
 
@@ -455,7 +492,7 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void theCodesMailedPerRegistrationLinkAreLimited() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     for (int i = 1; i < RegistrationFacade.MAX_REGISTRATION_CODES; i++) {
       allowResendNow(id);
       this.facade.resendRegistrationCode(id);
@@ -467,13 +504,13 @@ class RegistrationEmailConfirmationTest {
         () -> this.facade.resendRegistrationCode(id));
     assertThrows(
         RegistrationFacade.TooManyRegistrationCodesException.class,
-        () -> this.facade.startRegistration(TOKEN, "other@example.org"));
+        () -> this.facade.startRegistration(TOKEN, "other@example.org", Optional.empty()));
     assertEquals(RegistrationFacade.MAX_REGISTRATION_CODES, this.mails.size());
   }
 
   @Test
   void aRegistrationWhoseLinkExpiredIsHiddenAndDeletedByItsNextStep() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     this.facade.confirmRegistrationEmail(id, mailedCode());
     this.tokenValid = false;
 
@@ -488,7 +525,7 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void failedCreationDoesNotDiscardTheConfirmedRegistration() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     this.facade.confirmRegistrationEmail(id, mailedCode());
     failCreation = true;
     assertThrows(
@@ -499,7 +536,7 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void failureToClearConsumedRegistrationCannotRepeatOrUndoCreation() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     this.facade.confirmRegistrationEmail(id, mailedCode());
     failCleanup = true;
     this.facade.createAccount(id, DETAILS, PASSWORD, true);
@@ -514,7 +551,7 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void cancellingDeletesTheEmailAndEndsTheLink() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
 
     this.facade.cancelRegistration(id);
 
@@ -525,7 +562,7 @@ class RegistrationEmailConfirmationTest {
 
   @Test
   void cancellingAfterTheLinkExpiredStillDeletesTheEmail() throws Exception {
-    String id = this.facade.startRegistration(TOKEN, EMAIL);
+    String id = this.facade.startRegistration(TOKEN, EMAIL, Optional.empty());
     this.tokenValid = false;
 
     this.facade.cancelRegistration(id);
@@ -540,7 +577,7 @@ class RegistrationEmailConfirmationTest {
 
     assertThrows(
         AccountRegistration.RegistrationConflictException.class,
-        () -> this.facade.startRegistration(TOKEN, EMAIL));
+        () -> this.facade.startRegistration(TOKEN, EMAIL, Optional.empty()));
     assertEquals(List.of(), this.mails);
     assertTrue(this.stored.isEmpty());
   }

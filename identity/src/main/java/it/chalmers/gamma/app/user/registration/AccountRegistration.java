@@ -9,6 +9,7 @@ import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationToken;
 import it.chalmers.gamma.app.user.allowlist.AllowListRepository;
 import it.chalmers.gamma.app.user.domain.*;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,19 +44,61 @@ public class AccountRegistration {
 
   @Transactional
   public void activate(Cid cid) {
-    userActivationRepository.createActivationToken(cid).ifPresent(token -> sendEmail(cid, token));
-  }
-
-  @Transactional
-  public void cancel(String id, UserActivationToken token) {
     userActivationRepository
-        .useToken(token)
-        .ifPresent(cid -> mailService.cancelChallenge(new Challenge(Flow.ACTIVATION, cid.value())));
-    mailService.cancelChallenge(new Challenge(Flow.REGISTRATION, id));
+        .createActivationToken(cid)
+        .ifPresent(token -> {
+          mailService.cancelChallenge(new Challenge(Flow.REGISTRATION, cid.value()));
+          sendEmail(cid, token);
+        });
   }
 
   @Transactional
-  public Registered register(String id, PendingRegistration pending, NewUserByCode data) {
+  public boolean mailCode(PendingRegistration pending) {
+    var cid = userActivationRepository.hold(new UserActivationToken(pending.token()));
+    if (cid.isEmpty()) return false;
+    var now = Instant.now();
+    var untilRegistrationEnds = Duration.between(now, pending.expiresAt());
+    var code = pending.code().usableFor(now);
+    var usableFor = code.compareTo(untilRegistrationEnds) < 0 ? code : untilRegistrationEnds;
+    long minutes = Math.max(1, usableFor.plusSeconds(59).toMinutes());
+    mailService.sendChallenge(
+        new Challenge(Flow.REGISTRATION, cid.get().value()),
+        pending.email(),
+        "Confirm your email for the IT division of Chalmers",
+        """
+        Use this code to confirm your email and finish creating your account:
+
+        %s
+
+        The code is valid for %s. Never share it with anyone.
+
+        If you didn't create an account, someone typed your email by mistake and you can ignore this email.
+        """
+            .formatted(pending.code().code(), minutes == 1 ? "1 minute" : minutes + " minutes"),
+        usableFor);
+    return true;
+  }
+
+  @Transactional
+  public void withdrawCode(PendingRegistration pending) {
+    userActivationRepository
+        .hold(new UserActivationToken(pending.token()))
+        .ifPresent(
+            cid -> mailService.cancelChallenge(new Challenge(Flow.REGISTRATION, cid.value())));
+  }
+
+  @Transactional
+  public void cancel(UserActivationToken token) {
+    userActivationRepository.useToken(token).ifPresent(this::withdrawMail);
+  }
+
+  private void withdrawMail(Cid cid) {
+    mailService.cancelChallenge(new Challenge(Flow.ACTIVATION, cid.value()));
+    mailService.cancelChallenge(new Challenge(Flow.REGISTRATION, cid.value()));
+  }
+
+  @Transactional
+  public Registered register(PendingRegistration pending, NewUserByCode data) {
     if (!pending.emailConfirmed() || !pending.expiresAt().isAfter(Instant.now()))
       throw new UserActivationRepository.TokenNotActivatedRuntimeException();
     Nick nick = new Nick(data.nick);
@@ -88,8 +131,7 @@ public class AccountRegistration {
       throw new RegistrationConflictException();
     }
 
-    mailService.cancelChallenge(new Challenge(Flow.ACTIVATION, cid.value()));
-    mailService.cancelChallenge(new Challenge(Flow.REGISTRATION, id));
+    withdrawMail(cid);
     try {
       this.allowListRepository.remove(cid);
     } catch (AllowListRepository.HasActivationCodeException e) {

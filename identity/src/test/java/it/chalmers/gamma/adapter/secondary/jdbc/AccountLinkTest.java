@@ -237,12 +237,23 @@ class AccountLinkTest extends IdentityFixture {
             "Invitation",
             "fixture",
             Duration.ofMinutes(15));
-    assertEquals(2, queued());
+    context
+        .getBean(MailService.class)
+        .sendChallenge(
+            new Challenge(Flow.REGISTRATION, "newbie"),
+            "typed@example.org",
+            "Code",
+            "fixture",
+            Duration.ofMinutes(15));
+    assertEquals(3, queued());
     signIn(admin);
     context.getBean(ActivationCodeFacade.class).removeUserActivation("newbie");
     assertEquals(1, queued());
     assertFalse(activations.isTokenValid(activation));
-    assertEquals(List.of(new Challenge(Flow.ACTIVATION, "newbie")), cancelled);
+    assertEquals(
+        List.of(
+            new Challenge(Flow.ACTIVATION, "newbie"), new Challenge(Flow.REGISTRATION, "newbie")),
+        cancelled);
 
     cancelled.clear();
     revocations.cancelEmailChange(user);

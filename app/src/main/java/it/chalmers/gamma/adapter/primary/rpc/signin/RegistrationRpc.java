@@ -116,9 +116,12 @@ public class RegistrationRpc implements RegistrationServiceRpc {
   public StartRegistrationResponse startRegistration(StartRegistrationRequest request) {
     new FieldErrors().check("email", new EmailValidator(), request.getEmail()).throwIfAny();
 
+    HttpServletRequest http = RpcContext.request();
     String id;
     try {
-      id = this.registrations.startRegistration(request.getToken(), request.getEmail());
+      id =
+          this.registrations.startRegistration(
+              request.getToken(), request.getEmail(), pendingId(http));
     } catch (AccountRegistration.RegistrationConflictException e) {
       LOGGER.info("An email in use was given when registering");
       throw RpcException.failedPrecondition(NOT_UNIQUE);
@@ -130,8 +133,6 @@ public class RegistrationRpc implements RegistrationServiceRpc {
           "No more codes can be mailed for this registration link. Request a new registration link to try again, or contact IT support for help.");
     }
 
-    HttpServletRequest http = RpcContext.request();
-    pendingId(http).ifPresent(this.registrations::discardRegistration);
     http.getSession().setAttribute(PENDING_REGISTRATION, id);
     return StartRegistrationResponse.getDefaultInstance();
   }

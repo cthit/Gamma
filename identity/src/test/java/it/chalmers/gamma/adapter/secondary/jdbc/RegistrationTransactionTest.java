@@ -24,9 +24,11 @@ import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.registration.AccountRegistration;
 import it.chalmers.gamma.app.user.registration.AccountRegistration.NewUserByCode;
 import it.chalmers.gamma.app.user.registration.PendingRegistration;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.jdbc.support.JdbcTransactionManager;
@@ -113,7 +115,7 @@ class RegistrationTransactionTest extends PostgresTest {
           resume.orTimeout(10, TimeUnit.SECONDS).join();
         };
     try (var pool = Executors.newFixedThreadPool(2)) {
-      var completed = pool.submit(() -> registration.register(cid.value(), pending, details));
+      var completed = pool.submit(() -> registration.register(pending, details));
       var checked = new CompletableFuture<Boolean>();
       try {
         consumed.get(10, TimeUnit.SECONDS);
@@ -166,7 +168,7 @@ class RegistrationTransactionTest extends PostgresTest {
                 tx.executeWithoutResult(status -> {
                   assertTrue(activations.isTokenValid(new UserActivationToken(pending.token())));
                   started.complete(null);
-                  registration.register(cid.value(), pending, details);
+                  registration.register(pending, details);
                 }));
         started.get(10, TimeUnit.SECONDS);
         resume.complete(null);
@@ -183,7 +185,8 @@ class RegistrationTransactionTest extends PostgresTest {
     assertTrue(registration.canActivate(cid));
     assertFalse(activations.isTokenValid(new UserActivationToken(pending.token())));
     assertEquals(1, activations.getAll().size());
-    assertEquals(2, deliveries());
+    assertEquals(1, deliveries());
+    assertFalse(codeQueued());
   }
 
   @Test
@@ -215,7 +218,7 @@ class RegistrationTransactionTest extends PostgresTest {
       throws Exception {
     start.await(5, TimeUnit.SECONDS);
     try {
-      return Optional.of(new UserId(registration.register(cid.value(), pending, details).userId()));
+      return Optional.of(new UserId(registration.register(pending, details).userId()));
     } catch (AccountRegistration.RegistrationConflictException conflict) {
       return Optional.empty();
     }
@@ -264,8 +267,7 @@ class RegistrationTransactionTest extends PostgresTest {
         () -> {
           throw new IllegalStateException("Outbox unavailable");
         };
-    assertThrows(
-        IllegalStateException.class, () -> registration.register(cid.value(), pending, details));
+    assertThrows(IllegalStateException.class, () -> registration.register(pending, details));
     assertTrue(activations.isTokenValid(new UserActivationToken(pending.token())));
     assertTrue(registration.canActivate(cid));
     assertTrue(accounts.findId(cid).isEmpty());
@@ -275,7 +277,85 @@ class RegistrationTransactionTest extends PostgresTest {
         challenge -> {
           if (challenge.flow() == Flow.ACTIVATION) beforeCancel.run();
         };
-    registration.register(cid.value(), pending, details);
+    registration.register(pending, details);
+    assertEquals(0, deliveries());
+  }
+
+  private boolean codeQueued() {
+    return db.queryForObject(
+            "SELECT count(*) FROM g_notification_outbox WHERE challenge_id=?",
+            Integer.class,
+            UUID.nameUUIDFromBytes(
+                (Flow.REGISTRATION + "|" + cid.value()).getBytes(StandardCharsets.UTF_8)))
+        == 1;
+  }
+
+  private void withdraw(Flow flow) {
+    context.getBean(MailService.class).cancelChallenge(new Challenge(flow, cid.value()));
+  }
+
+  @Test
+  void aCodeIsOnlyMailedForALiveActivationAndIsWithdrawnWithIt() throws Exception {
+    var pending = invite(cid, "newbie@example.org");
+    withdraw(Flow.REGISTRATION);
+    assertTrue(registration.mailCode(pending));
+    assertTrue(codeQueued());
+
+    registration.activate(cid);
+    assertFalse(codeQueued());
+    assertFalse(registration.mailCode(pending));
+    assertFalse(codeQueued());
+    assertEquals(1, deliveries());
+
+    var replacement = activations.createActivationToken(cid).orElseThrow();
+    var again =
+        new PendingRegistration(
+            replacement.value(),
+            "newbie@example.org",
+            SentCode.generate(),
+            false,
+            Instant.now().plus(UserActivation.LIFETIME));
+    assertTrue(registration.mailCode(again));
+    assertTrue(codeQueued());
+    registration.cancel(replacement);
+    assertEquals(0, deliveries());
+    assertFalse(registration.mailCode(again));
+    assertEquals(0, deliveries());
+  }
+
+  @Test
+  void anActivationRemovedWhileItsCodeIsBeingMailedLeavesNoCodeQueued() throws Exception {
+    var pending = invite(cid, "newbie@example.org");
+    var mailed = new CompletableFuture<Void>();
+    var resume = new CompletableFuture<Void>();
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var mailing =
+          pool.submit(() ->
+              tx.execute(status -> {
+                boolean sent = registration.mailCode(pending);
+                mailed.complete(null);
+                resume.orTimeout(10, TimeUnit.SECONDS).join();
+                return sent;
+              }));
+      try {
+        mailed.get(10, TimeUnit.SECONDS);
+        var removal =
+            pool.submit(() ->
+                tx.executeWithoutResult(status -> {
+                  activations.removeActivation(cid);
+                  withdraw(Flow.ACTIVATION);
+                  withdraw(Flow.REGISTRATION);
+                }));
+        assertThrows(TimeoutException.class, () -> removal.get(500, TimeUnit.MILLISECONDS));
+        resume.complete(null);
+        assertTrue(mailing.get(10, TimeUnit.SECONDS));
+        removal.get(10, TimeUnit.SECONDS);
+      } finally {
+        resume.complete(null);
+      }
+    }
+    assertEquals(0, deliveries());
+    assertFalse(registration.mailCode(pending));
     assertEquals(0, deliveries());
   }
 }

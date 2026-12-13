@@ -9,9 +9,6 @@ import it.chalmers.gamma.app.Tokens;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.common.TimerBlock;
-import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
-import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
-import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
 import it.chalmers.gamma.app.user.LinkDeliveryLimit;
@@ -40,7 +37,6 @@ public class RegistrationFacade {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(RegistrationFacade.class);
   private final AccessGuard accessGuard;
-  private final MailService mailService;
   private final UserActivationRepository userActivationRepository;
   private final AccountLookup accounts;
   private final ThrottlingService throttlingService;
@@ -50,7 +46,6 @@ public class RegistrationFacade {
 
   public RegistrationFacade(
       AccessGuard accessGuard,
-      MailService mailService,
       UserActivationRepository userActivationRepository,
       AccountLookup accounts,
       ThrottlingService throttlingService,
@@ -60,7 +55,6 @@ public class RegistrationFacade {
     this.deliveryLimit = deliveryLimit;
     this.registration = registration;
     this.accessGuard = accessGuard;
-    this.mailService = mailService;
     this.userActivationRepository = userActivationRepository;
     this.accounts = accounts;
     this.throttlingService = throttlingService;
@@ -82,7 +76,7 @@ public class RegistrationFacade {
     if (registration.canActivate(cid) && deliveryLimit.reserve()) registration.activate(cid);
   }
 
-  public String startRegistration(String token, String emailRaw)
+  public String startRegistration(String token, String emailRaw, Optional<String> replaced)
       throws TooManyRegistrationCodesException {
     this.accessGuard.require(isNotSignedIn());
 
@@ -103,8 +97,12 @@ public class RegistrationFacade {
     reserveCode(token);
     var pending =
         new PendingRegistration(token, email.value(), SentCode.generate(), false, expiresAt);
+    replaced.ifPresent(this::forget);
     pendingRegistrations.save(id, pending);
-    mailCode(id, pending);
+    if (!registration.mailCode(pending)) {
+      pendingRegistrations.delete(id);
+      throw new UserActivationRepository.TokenNotActivatedRuntimeException();
+    }
     return id;
   }
 
@@ -132,8 +130,9 @@ public class RegistrationFacade {
     var reservation = reserveCode(pending.token());
     var replacement = pending.withCode(SentCode.generate());
     if (pendingRegistrations.replaceCode(id, pending.code(), replacement.code())) {
-      mailCode(id, replacement);
-      return;
+      if (registration.mailCode(replacement)) return;
+      pendingRegistrations.delete(id);
+      throw new RegistrationGoneException();
     }
     throttlingService.uncount(reservation);
     if (pendingRegistrations.get(id).isEmpty()) throw new RegistrationGoneException();
@@ -189,7 +188,7 @@ public class RegistrationFacade {
       throw new EmailNotConfirmedException();
     }
 
-    var registered = registration.register(id, pending, data);
+    var registered = registration.register(pending, data);
     clearConsumed(id);
     return registered;
   }
@@ -208,7 +207,7 @@ public class RegistrationFacade {
   }
 
   private void forget(String id) {
-    this.mailService.cancelChallenge(new Challenge(Flow.REGISTRATION, id));
+    pendingRegistrations.get(id).ifPresent(registration::withdrawCode);
     pendingRegistrations.delete(id);
   }
 
@@ -221,7 +220,7 @@ public class RegistrationFacade {
   }
 
   private void endRegistration(String id, PendingRegistration pending) {
-    registration.cancel(id, new UserActivationToken(pending.token()));
+    registration.cancel(new UserActivationToken(pending.token()));
     clearConsumed(id);
   }
 
@@ -253,29 +252,6 @@ public class RegistrationFacade {
     }
 
     return key;
-  }
-
-  private void mailCode(String id, PendingRegistration pending) {
-    var now = Instant.now();
-    var untilRegistrationEnds = Duration.between(now, pending.expiresAt());
-    var code = pending.code().usableFor(now);
-    var usableFor = code.compareTo(untilRegistrationEnds) < 0 ? code : untilRegistrationEnds;
-    long minutes = Math.max(1, usableFor.plusSeconds(59).toMinutes());
-    this.mailService.sendChallenge(
-        new Challenge(Flow.REGISTRATION, id),
-        pending.email(),
-        "Confirm your email for the IT division of Chalmers",
-        """
-        Use this code to confirm your email and finish creating your account:
-
-        %s
-
-        The code is valid for %s. Never share it with anyone.
-
-        If you didn't create an account, someone typed your email by mistake and you can ignore this email.
-        """
-            .formatted(pending.code().code(), minutes == 1 ? "1 minute" : minutes + " minutes"),
-        usableFor);
   }
 
   public boolean isValidToken(String token) {

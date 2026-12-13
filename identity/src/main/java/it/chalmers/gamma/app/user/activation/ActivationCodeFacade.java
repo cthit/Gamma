@@ -43,6 +43,7 @@ public class ActivationCodeFacade {
     var account = new Cid(cid);
     userActivationRepository.removeActivation(account);
     mail.cancelChallenge(new Challenge(Flow.ACTIVATION, account.value()));
+    mail.cancelChallenge(new Challenge(Flow.REGISTRATION, account.value()));
   }
 
   public record UserActivationDTO(String cid, Instant createdAt) {
