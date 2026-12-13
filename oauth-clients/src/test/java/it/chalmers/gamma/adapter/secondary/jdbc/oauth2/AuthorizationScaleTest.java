@@ -11,22 +11,28 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 
-@Tag("benchmark")
 class AuthorizationScaleTest extends AuthorizationFixture {
   private record Student(UserId id, String email) {}
 
   private record Grant(UserId owner, ClientUid app, String token) {}
 
-  @Test
-  void measureTokenReadsAndRevocations() {
-    var grants = populate();
+  private List<Grant> grants;
+
+  @BeforeEach
+  void issueGrants() {
+    grants = populate();
     assertEquals(10000, grants.size());
+  }
+
+  @Test
+  void aTokenLookupIsOneIndexedQueryAmongTenThousandGrants() {
     var first = grants.getFirst();
     transactions.executeWithoutResult(status -> {
       assertEquals(
@@ -41,7 +47,14 @@ class AuthorizationScaleTest extends AuthorizationFixture {
             "SELECT idx_scan > 0 FROM pg_stat_user_indexes WHERE indexrelname='g_oauth_authorization_tokens'",
             Boolean.class),
         "A token lookup must use the token index at this scale");
+    store.revokeApproval(first.owner(), first.app());
+    assertTrue(store.findByToken(first.token(), null).isEmpty());
+    read(grants.get(9800));
+  }
 
+  @Test
+  @Tag("benchmark")
+  void measureTokenReadsAndRevocations() {
     measure("token", i -> read(grants.get(i * 193)));
     measure("revoke", i -> revoke(grants.get(i)));
     try (var pool = Executors.newFixedThreadPool(4)) {
@@ -55,7 +68,7 @@ class AuthorizationScaleTest extends AuthorizationFixture {
                       runAsync(() -> revoke(grants.get(100 + i)), pool))
                   .join());
     }
-    assertTrue(store.findByToken(first.token(), null).isEmpty());
+    assertTrue(store.findByToken(grants.getFirst().token(), null).isEmpty());
     assertTrue(store.findByToken(grants.get(100).token(), null).isEmpty());
     read(grants.get(9800));
   }

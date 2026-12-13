@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { chmod, mkdir, rm } from "node:fs/promises";
 import { articleByHeading } from "../helpers/a11y";
 import { submitUserClientWithApiKey } from "../helpers/client-api";
 import {
@@ -27,8 +28,11 @@ export const test = testWithEnvironment.extend<{
     restart: (target?: "v18" | "candidate") => Promise<void>;
   };
 }>({
-  upgrade: async ({ env }, use) => {
-    const original = await startMockGamma(env, legacy);
+  upgrade: async ({ env }, use, testInfo) => {
+    const uploads = testInfo.outputPath("uploads");
+    await mkdir(uploads, { recursive: true });
+    await chmod(uploads, 0o777);
+    const original = await startMockGamma(env, { ...legacy, uploads });
     const { url } = original;
     let current: GammaInstance | undefined = original;
     const stop = async () => {
@@ -39,6 +43,7 @@ export const test = testWithEnvironment.extend<{
       await stop();
       current = await startGammaInstance(env, {
         ...(target === "v18" ? legacy : {}),
+        uploads,
         waitForAdminCredentials: false,
         restartOnPort: Number(new URL(url).port),
         env: { ADMIN_SETUP: "false" },
@@ -56,6 +61,9 @@ export const test = testWithEnvironment.extend<{
       await use({ original, restart, stop });
     } finally {
       await stop();
+      await rm(uploads, { recursive: true, force: true }).catch(
+        () => undefined,
+      );
     }
   },
 });

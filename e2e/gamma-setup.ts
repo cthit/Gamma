@@ -45,6 +45,7 @@ export interface GammaStartOptions {
   env?: Record<string, string>;
   filesToCopy?: GammaFileToCopy[];
   restartOnPort?: number;
+  uploads?: string;
   waitForAdminCredentials?: boolean;
   waitForBootstrapApiKeys?: boolean;
 }
@@ -251,8 +252,14 @@ async function startGammaOnPort(
       ...defaultEnvironment,
       ...options.env,
     })
-    .withTmpFs({ "/tmp/uploads": "rw,noexec,nosuid,size=100m" })
     .withExposedPorts({ container: 8080, host: hostPort });
+  gammaContainerBuilder = options.uploads
+    ? gammaContainerBuilder.withBindMounts([
+        { source: options.uploads, target: "/tmp/uploads", mode: "rw" },
+      ])
+    : gammaContainerBuilder.withTmpFs({
+        "/tmp/uploads": "rw,noexec,nosuid,size=100m",
+      });
 
   if (options.startupTimeoutMs !== undefined) {
     gammaContainerBuilder = gammaContainerBuilder.withStartupTimeout(

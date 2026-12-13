@@ -44,6 +44,36 @@ test("v18 clients, tokens, pending codes, profiles and sessions survive upgrade 
      INSERT INTO g_gdpr_trained(user_id,created_at) VALUES ('${member}',now()) ON CONFLICT DO NOTHING`,
   );
   await login(page, url, "mscott", "password1337", "Boss");
+  const picture = async () => {
+    const response = await page.request.get(
+      `${url}/images/user/avatar/${owner}`,
+    );
+    expect(response.status()).toBe(200);
+    return (await response.body()).toString("base64");
+  };
+  const placeholder = await picture();
+  await page.getByLabel("Choose a new avatar", { exact: true }).setInputFiles({
+    name: "avatar.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9l8AAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
+  await page
+    .getByRole("dialog", { name: "Your new avatar" })
+    .getByRole("button", { name: "Upload avatar", exact: true })
+    .click();
+  await expect(
+    page.getByText("You have uploaded a new avatar", { exact: true }),
+  ).toBeVisible();
+  const uploaded = await picture();
+  expect(uploaded).not.toBe(placeholder);
+  const stored = await sql(
+    env.postgres,
+    `SELECT avatar_uri FROM g_user_avatar_uri WHERE user_id='${owner}'`,
+  );
+  expect(stored).not.toBe("");
   const client = await createLegacyClient(page, url);
   const awaiting = await createLegacyClient(page, url, "Pending consent");
   const grant = await authorizeClientWithPkce(
@@ -138,6 +168,16 @@ test("v18 clients, tokens, pending codes, profiles and sessions survive upgrade 
   const verify = async () => {
     await page.goto(url);
     await expect(page.getByText("Hey, Boss!")).toBeVisible();
+    expect(await picture()).toBe(uploaded);
+    expect(
+      await sql(
+        env.postgres,
+        `SELECT avatar_uri FROM g_user_avatar_uri WHERE user_id='${owner}'`,
+      ),
+    ).toBe(stored);
+    expect(
+      await sql(env.postgres, "SELECT count(*) FROM g_image_removal"),
+    ).toBe("0");
     expect(await api()).toEqual(before);
     expect(await userInfo(issued.access_token)).toEqual(before.claims);
     await page.goto(url + "/groups/" + group);

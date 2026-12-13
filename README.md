@@ -14,7 +14,7 @@ One Spring Boot process serves the UI, API and background jobs. The five busines
 | `consent` | Approvals, withdrawals and contact reminders |
 | `data-deletion` | Deletion requests and recipient notifications |
 
-`app` wires the modules to Spring and the external protocols. `core` holds shared domain types, `application` holds shared policies and contracts, and `jdbc` provides database utilities. The build checks module dependencies and the [database ownership test](app/src/test/java/it/chalmers/gamma/adapter/secondary/jdbc/DatabaseOwnershipTest.java) checks table access, cross-module foreign keys and trigger writes against the migrated schema. Revoking sessions advances the account generation and deletes outstanding reset links and OAuth grants in the same PostgreSQL transaction. Redis session cleanup can retry independently. INFO keys can only read memberships for their configured group types.
+`app` wires the modules to Spring and the external protocols. `core` holds shared domain types, `application` holds shared policies and contracts, and `jdbc` provides database utilities. The build checks module dependencies and the [database ownership test](app/src/test/java/it/chalmers/gamma/adapter/secondary/jdbc/DatabaseOwnershipTest.java) checks table access, cross-module foreign keys and trigger writes against the migrated schema. Revoking sessions advances the account generation and withdraws outstanding reset links in `identity`, which asks `oauth-clients` to delete the account's OAuth grants in the same PostgreSQL transaction. Redis session cleanup can retry independently. INFO keys can only read memberships for their configured group types.
 
 ## Run locally
 
@@ -67,10 +67,10 @@ Run both read-only checks against the existing database before the maintenance w
 - [check-info-key-scopes.sql](operations/check-info-key-scopes.sql) lists INFO keys and group types that individual profile responses previously included outside the key's configured access. Review affected integrations before deployment. Both `/api/info/v1/users/{id}` and `/api/info/v1/blob` now enforce the configured types. Grant a missing type only if the integration is entitled to both views.
 
 1. Rehearse on an isolated restore of the database with external mail disabled or directed to a test service. Check the restore before scheduling downtime.
-2. Stop all old instances and run the checks again. Take a consistent backup of PostgreSQL, Redis, uploads and signing keys. Keep the existing public origin, database secrets and signing keys.
-3. Start one new instance. Flyway applies the pending migrations in a single PostgreSQL transaction. If a migration fails, verify that the schema history still ends at v18, resolve the cause and retry. A failure after the transaction commits needs separate recovery. Never run the v18 binary against the upgraded schema.
+2. Stop Gamma and run the checks again. Take a consistent backup of PostgreSQL, Redis, uploads and signing keys. Keep the existing public origin, database secrets and signing keys.
+3. Start the new version. Flyway applies the pending migrations in a single PostgreSQL transaction. If a migration fails, verify that the schema history still ends at v18, resolve the cause and retry. A failure after the transaction commits needs separate recovery. Never run the v18 binary against the upgraded schema.
 4. Gamma imports live OAuth grants from the Redis authorization index into PostgreSQL on startup and retires the old keys. If import is interrupted, restart the new version to resume. The import window closes one hour after migration. Later restarts skip completed imports. Redis continues to hold sessions, sign-in challenges and rate limits.
-5. Check login, an existing session, a client authorization and the affected INFO integrations before starting the remaining new instances and reopening traffic.
+5. Check login, an existing session, a client authorization and the affected INFO integrations before reopening traffic.
 
 The mail service must honor `Idempotency-Key` to prevent duplicate delivery when a response is lost. For the [service API](app/src/main/java/it/chalmers/gamma/adapter/primary/api), use a scoped key with `Authorization: pre-shared <id>:<token>`.
 
@@ -80,11 +80,11 @@ Administrators can review suggestions under **Groups → Alumni links**. A match
 
 ### Signing keys
 
-Use the same persistent [RSA private key](app/src/main/java/it/chalmers/gamma/security/SigningKeys.java) for `OAUTH2_SIGNING_KEY` on all instances. Without one, Gamma generates a temporary key at startup. To rotate it without interrupting clients, publish the next public key through `OAUTH2_VERIFICATION_KEYS` on every instance first. Wait for clients to refresh `/oauth2/jwks`. Switch signing keys and keep the previous public key in the verification list until its tokens expire. Never put the current signing key in both settings.
+Use a persistent [RSA private key](app/src/main/java/it/chalmers/gamma/security/SigningKeys.java) for `OAUTH2_SIGNING_KEY`. Without one, Gamma generates a temporary key at startup. To rotate it without interrupting clients, publish the next public key through `OAUTH2_VERIFICATION_KEYS` first. Wait for clients to refresh `/oauth2/jwks`. Switch signing keys and keep the previous public key in the verification list until its tokens expire. Never put the current signing key in both settings.
 
 ### Recovery
 
-Set `ADMIN_SETUP=false` on every instance after initial provisioning and keep it disabled during recovery. Keep administrator passkeys on independent devices. Verify the user's identity and control of the stored recovery address before helping them recover access.
+Set `ADMIN_SETUP=false` after initial provisioning and keep it disabled during recovery. Keep administrator passkeys on independent devices. Verify the user's identity and control of the stored recovery address before helping them recover access.
 
 If the last administrator loses every passkey, a database operator can run these scripts with `psql -X -v user_id=UUID -f FILE` against the intended database. Verify the account UUID before each step.
 
