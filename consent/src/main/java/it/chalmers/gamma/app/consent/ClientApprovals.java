@@ -6,7 +6,6 @@ import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
 import it.chalmers.gamma.app.datadeletion.DataDeletionRecorder;
 import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
 import it.chalmers.gamma.app.user.domain.AccountLock;
-import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.List;
 import java.util.Locale;
@@ -73,13 +72,13 @@ public class ClientApprovals {
 
   @Transactional
   public void deleteUserApproval(UUID clientUid) {
-    GammaUser me = accessGuard.requireUser().gammaUser();
+    UserId me = accessGuard.requireUser().userId();
     ClientUid uid = new ClientUid(clientUid);
-    users.lockForUpdate(me.id());
+    users.lockForUpdate(me);
     this.dataDeletionRecorder.recordApprovalRevoked(me, uid);
-    this.approvals.rememberWithdrawnContact(me.id(), uid);
-    this.approvals.deleteUserApproval(uid, me.id());
-    this.authorizations.revokeApproval(me.id(), uid);
+    this.approvals.rememberWithdrawnContact(me, uid);
+    this.approvals.deleteUserApproval(uid, me);
+    this.authorizations.revokeApproval(me, uid);
   }
 
   public List<ApprovedClients.Summary> getWithdrawnContacts() {

@@ -17,7 +17,6 @@ import it.chalmers.gamma.app.signin.SignInLimitReset;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -38,7 +37,6 @@ class AccountRemovalTest extends PostgresTest {
   private TransactionTemplate tx;
   private SessionCleanupQueue queue;
   private SessionCleanup worker;
-  private UserRepository accounts;
 
   @Override
   protected void configure() {
@@ -95,7 +93,7 @@ class AccountRemovalTest extends PostgresTest {
         };
     context.registerBean(TotpCodeLimit.class, () -> new TotpCodeLimit(throttling, context));
     context.registerBean(
-        EmailSignInCodes.class, () -> new EmailSignInCodes(throttling, null, null, null));
+        EmailSignInCodes.class, () -> new EmailSignInCodes(throttling, null, null, null, null));
     context.register(
         AccountQueries.class,
         UserRepositoryAdapter.class,
@@ -117,7 +115,6 @@ class AccountRemovalTest extends PostgresTest {
     tx = new TransactionTemplate(context.getBean(JdbcTransactionManager.class));
     queue = context.getBean(SessionCleanupQueue.class);
     worker = context.getBean(SessionCleanup.class);
-    accounts = context.getBean(UserRepository.class);
     calls.clear();
     cancelled.clear();
     limits.clear();
@@ -133,8 +130,7 @@ class AccountRemovalTest extends PostgresTest {
 
   private void remove() {
     tx.executeWithoutResult(status -> {
-      var account = accounts.lockForChange(user).orElseThrow();
-      context.getBean(AccountRemoval.class).remove(account);
+      context.getBean(AccountRemoval.class).remove(user);
       assertTrue(calls.isEmpty());
     });
   }

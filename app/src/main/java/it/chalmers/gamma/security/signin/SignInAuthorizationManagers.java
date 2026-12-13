@@ -4,6 +4,7 @@ import it.chalmers.gamma.app.signin.SignInRequirements;
 import it.chalmers.gamma.app.signin.SignInRequirements.UserSignInMethods;
 import it.chalmers.gamma.app.signin.SignInSetup;
 import it.chalmers.gamma.app.signin.domain.SignInState;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +33,12 @@ public class SignInAuthorizationManagers {
     CONFIRM_IF_PASSWORDLESS,
     ADD_PASSKEY
   }
+
+  public record Session(Authentication authentication, UserSignInMethods account) {}
+
+  private record Opened(Authentication session, Optional<UserSignInMethods> account) {}
+
+  private static final String OPENED = Opened.class.getName();
 
   private static final AuthenticationTrustResolver TRUST_RESOLVER =
       new AuthenticationTrustResolverImpl();
@@ -119,8 +126,29 @@ public class SignInAuthorizationManagers {
       return new AuthorizationDecision(
           isUserSession(current)
               && SignInFactors.has(current, SignInFactors.PASSWORD)
-              && active(current).filter(allowed).isPresent());
+              && active(current, object).filter(allowed).isPresent());
     };
+  }
+
+  public Optional<Session> open(Authentication stored, HttpServletRequest request) {
+    var account = active(stored);
+    var session = SignInFactors.inItsGeneration(stored);
+    request.setAttribute(OPENED, new Opened(session, account));
+    return account.map(user -> new Session(session, user));
+  }
+
+  private Optional<UserSignInMethods> active(Authentication current, @Nullable Object subject) {
+    var request =
+        switch (subject) {
+          case RequestAuthorizationContext context -> context.getRequest();
+          case HttpServletRequest direct -> direct;
+          case null, default -> null;
+        };
+    return request != null
+            && request.getAttribute(OPENED) instanceof Opened opened
+            && opened.session() == current
+        ? opened.account()
+        : active(current);
   }
 
   private Optional<UserSignInMethods> active(Authentication current) {
@@ -148,7 +176,7 @@ public class SignInAuthorizationManagers {
       return new AuthorizationDecision(true);
     }
 
-    var methods = active(current);
+    var methods = active(current, object);
     if (methods.isEmpty()) return new AuthorizationDecision(false);
     var user = methods.orElseThrow();
     boolean confirm =

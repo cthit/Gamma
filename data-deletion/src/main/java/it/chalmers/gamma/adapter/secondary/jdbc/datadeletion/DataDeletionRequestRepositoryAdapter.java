@@ -27,19 +27,17 @@ public class DataDeletionRequestRepositoryAdapter implements DataDeletionRequest
   }
 
   @Override
-  public void create(
-      UserId user, Cid cid, ClientUid client, PrettyName name, DataDeletionReason reason) {
+  public void create(UserId user, ClientUid client, PrettyName name, DataDeletionReason reason) {
     db.update(
         """
         INSERT INTO g_data_deletion_request(data_deletion_request_id,user_id,cid,client_uid,client_name,reason,created_at)
-        VALUES(?,?,?,?,?,?,clock_timestamp())
+        SELECT ?,u.user_id,u.cid,?,?,?,clock_timestamp() FROM g_public_profile u WHERE u.user_id=?
         """,
         DataDeletionRequestId.generate().value(),
-        user.value(),
-        cid.value(),
         client.value(),
         name.value(),
-        reason.name());
+        reason.name(),
+        user.value());
   }
 
   private List<DataDeletionRequest> requests(String filter, Object... params) {

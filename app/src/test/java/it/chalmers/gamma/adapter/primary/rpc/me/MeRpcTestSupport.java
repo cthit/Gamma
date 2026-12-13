@@ -59,7 +59,7 @@ final class MeRpcTestSupport {
                 FactorGrantedAuthority.withAuthority(FactorGrantedAuthority.WEBAUTHN_AUTHORITY)
                     .issuedAt(Instant.now().minusSeconds(900))
                     .build()));
-    token.setDetails(new UserAuthentication(user, false));
+    token.setDetails(new UserAuthentication(user.id(), false));
     SecurityContextHolder.getContext().setAuthentication(token);
 
     var request = new MockHttpServletRequest("POST", "/rpc/gamma.web.v1.MeService/Method");

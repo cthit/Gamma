@@ -15,7 +15,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class ClearedRequestProfilesTest extends PostgresTest {
-  private record Administrator(GammaUser gammaUser) implements Actor.SignedIn {
+  private record Administrator(UserId userId) implements Actor.SignedIn {
     public boolean isAdmin() {
       return true;
     }
@@ -23,7 +23,7 @@ class ClearedRequestProfilesTest extends PostgresTest {
 
   @Override
   protected void configure() {
-    var admin = new Administrator(seededAccount());
+    var admin = new Administrator(seededAccount().id());
     context.registerBean(CurrentActor.class, () -> () -> admin);
     context.registerBean(
         AccessGuard.class, () -> new AccessGuard(context.getBean(CurrentActor.class), null));

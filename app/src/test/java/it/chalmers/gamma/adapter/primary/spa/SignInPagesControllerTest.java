@@ -41,7 +41,12 @@ class SignInPagesControllerTest {
   private String address = "old@example.org";
 
   private final EmailSignInCodes codes =
-      new EmailSignInCodes(null, () -> (Actor.SigningIn) this::account, null, null) {
+      new EmailSignInCodes(
+          null,
+          () -> (Actor.SigningIn) () -> UserId.valueOf(USER),
+          null,
+          null,
+          id -> Optional.of(account())) {
         @Override
         public Optional<MailedCode> send(UserId userId, String sessionId) {
           assertEquals(USER, userId.value().toString());

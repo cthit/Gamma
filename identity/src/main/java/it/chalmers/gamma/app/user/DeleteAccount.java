@@ -6,7 +6,7 @@ import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.authentication.ClientOwnership;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.domain.CredentialRepository;
-import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.domain.UserId;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,24 +41,24 @@ public class DeleteAccount {
     if (!(accessGuard.actor() instanceof Actor.SignedIn signedIn)) {
       return;
     }
-    GammaUser me = signedIn.gammaUser();
+    UserId me = signedIn.userId();
     UsableAdminGuard.Check usableAdmin = this.usableAdminGuard.lock();
-    this.credentials.lockSignInMethods(me.id());
+    this.credentials.lockSignInMethods(me);
     if (!this.recentSignIn.isCurrent()) {
       throw new AccessGuard.AccessDeniedException();
     }
-    boolean hasPassword = this.credentials.hasPassword(me.id());
+    boolean hasPassword = this.credentials.hasPassword(me);
     if (!hasPassword && !this.recentSignIn.isRecent()) {
       throw new ConfirmationExpiredException();
     }
-    if (hasPassword && !CurrentPassword.matches(credentials, me.id(), password)) {
+    if (hasPassword && !CurrentPassword.matches(credentials, me, password)) {
       throw new IllegalArgumentException();
     }
-    if (clients.ownsAny(me.id()) && !clientDataDeleted) {
+    if (clients.ownsAny(me) && !clientDataDeleted) {
       throw new ClientDataAcknowledgementRequiredException();
     }
 
-    usableAdmin.assertUsableAdminRemainsWithout(me.id());
+    usableAdmin.assertUsableAdminRemainsWithout(me);
     removal.remove(me);
   }
 

@@ -15,18 +15,9 @@ import it.chalmers.gamma.adapter.secondary.jdbc.group.PostRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.supergroup.SuperGroupRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.supergroup.SuperGroupTypeRepositoryAdapter;
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.user.allowlist.AllowListFacade;
-import it.chalmers.gamma.app.user.domain.AcceptanceYear;
-import it.chalmers.gamma.app.user.domain.Cid;
-import it.chalmers.gamma.app.user.domain.FirstName;
-import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.Language;
-import it.chalmers.gamma.app.user.domain.LastName;
-import it.chalmers.gamma.app.user.domain.Nick;
-import it.chalmers.gamma.app.user.domain.UserExtended;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.rpc.v1.DeletePostRequest;
 import it.chalmers.gamma.rpc.v1.DeleteSuperGroupRequest;
@@ -57,20 +48,10 @@ class DeletingWhatIsStillUsedTest {
 
   @BeforeEach
   void signInAsAdmin() {
-    GammaUser user =
-        new GammaUser(
-            new UserId(UUID.randomUUID()),
-            new Cid("tester"),
-            new Nick("Tester"),
-            new FirstName("Test"),
-            new LastName("User"),
-            new AcceptanceYear(2026),
-            Language.EN,
-            new UserExtended(new Email("tester@example.org"), 0, false, null));
     SecurityContextHolder.getContext()
         .setAuthentication(
             UsernamePasswordAuthenticationToken.authenticated(
-                new UserAuthentication(user, true), null, List.of()));
+                new UserAuthentication(new UserId(UUID.randomUUID()), true), null, List.of()));
   }
 
   @AfterEach

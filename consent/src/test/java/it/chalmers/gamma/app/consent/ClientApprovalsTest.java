@@ -76,7 +76,7 @@ class ClientApprovalsTest extends PostgresTest {
   @BeforeEach
   void prepare() {
     db.execute("TRUNCATE g_data_deletion_request");
-    actor.signIn(seededAccount(), false);
+    actor.signIn(seededAccount().id(), false);
     consent = context.getBean(ClientApprovals.class);
     approvals = context.getBean(ClientApprovalsRepository.class);
     deletions = context.getBean(DataDeletionRequestRepository.class);

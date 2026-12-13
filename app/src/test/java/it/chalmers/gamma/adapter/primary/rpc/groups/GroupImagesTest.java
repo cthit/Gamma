@@ -66,7 +66,7 @@ class GroupImagesTest {
     SecurityContextHolder.getContext()
         .setAuthentication(
             UsernamePasswordAuthenticationToken.authenticated(
-                new UserAuthentication(this.me, false), null, List.of()));
+                new UserAuthentication(this.me.id(), false), null, List.of()));
   }
 
   @AfterEach

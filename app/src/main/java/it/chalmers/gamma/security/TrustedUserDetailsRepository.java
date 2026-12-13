@@ -1,11 +1,8 @@
 package it.chalmers.gamma.security;
 
 import it.chalmers.gamma.app.signin.SessionAccounts;
-import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.security.signin.SignInFactors;
 import java.util.List;
-import java.util.UUID;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -17,19 +14,6 @@ public class TrustedUserDetailsRepository implements UserDetailsService {
 
   public TrustedUserDetailsRepository(SessionAccounts accounts) {
     this.accounts = accounts;
-  }
-
-  public GammaUser getGammaUser(UUID userId, Authentication authentication) {
-    var account =
-        this.accounts
-            .find(new UserId(userId))
-            .orElseThrow(() -> new UsernameNotFoundException("User not found"));
-
-    if (account.locked() || SignInFactors.isRevoked(authentication, account.sessions())) {
-      throw new UsernameNotFoundException("Session is no longer valid");
-    }
-
-    return account.user();
   }
 
   @Override

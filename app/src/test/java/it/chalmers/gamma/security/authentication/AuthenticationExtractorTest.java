@@ -5,12 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.user.ProfilePolicy;
 import it.chalmers.gamma.app.user.ProfileVisibility;
-import it.chalmers.gamma.app.user.domain.AcceptanceYear;
-import it.chalmers.gamma.app.user.domain.Cid;
-import it.chalmers.gamma.app.user.domain.FirstName;
-import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.LastName;
-import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.List;
 import java.util.Set;
@@ -38,17 +32,7 @@ class AuthenticationExtractorTest {
     var token =
         UsernamePasswordAuthenticationToken.authenticated(
             this.me.value().toString(), null, List.of());
-    token.setDetails(
-        new SigningInAuthentication(
-            new GammaUser(
-                this.me,
-                new Cid("jhalpert"),
-                new Nick("Jim"),
-                new FirstName("Jim"),
-                new LastName("Halpert"),
-                new AcceptanceYear(2020),
-                null,
-                null)));
+    token.setDetails(new SigningInAuthentication(this.me));
     SecurityContextHolder.getContext().setAuthentication(token);
 
     assertEquals(ProfileVisibility.Access.EXTENDED, visibility.access(me, false));

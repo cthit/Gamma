@@ -24,6 +24,7 @@ import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.SessionState;
 import it.chalmers.gamma.app.user.domain.UserExtended;
 import it.chalmers.gamma.app.user.domain.UserId;
+import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.emailchange.UserEmailChangeFacade;
 import it.chalmers.gamma.rpc.v1.DeleteAccountRequest;
 import it.chalmers.gamma.rpc.v1.Redirect;
@@ -82,7 +83,13 @@ class PasswordlessConfirmationExpiryRpcTest {
     var facade =
         new UserEmailChangeFacade(
             new AccessGuard(new AuthenticationExtractor(), null),
-            null,
+            proxy(
+                UserRepository.class,
+                (method, args) ->
+                    switch (method.getName()) {
+                      case "get" -> Optional.of(user);
+                      default -> throw new UnsupportedOperationException(method.getName());
+                    }),
             userRepository,
             null,
             null,
@@ -192,7 +199,7 @@ class PasswordlessConfirmationExpiryRpcTest {
                 FactorGrantedAuthority.withAuthority(FactorGrantedAuthority.WEBAUTHN_AUTHORITY)
                     .issuedAt(Instant.now().minusSeconds(900))
                     .build()));
-    token.setDetails(new UserAuthentication(user, false));
+    token.setDetails(new UserAuthentication(user.id(), false));
     SecurityContextHolder.getContext().setAuthentication(token);
   }
 

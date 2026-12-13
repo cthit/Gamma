@@ -61,7 +61,8 @@ class DatabaseOwnershipTest extends PostgresTest {
   private static final Map<String, Set<String>> READERS =
       Map.ofEntries(
           Map.entry(
-              "g_public_profile", Set.of("identity", "directory", "consent", "oauth-clients")),
+              "g_public_profile",
+              Set.of("identity", "directory", "consent", "oauth-clients", "data-deletion")),
           Map.entry("g_client_owner_contact", Set.of("oauth-clients", "data-deletion")),
           Map.entry("g_client_consent", Set.of("consent")),
           Map.entry("g_client_summary", Set.of("consent", "data-deletion")),

@@ -105,7 +105,7 @@ public class UserAdministration {
   public void deleteUser(UUID id) {
     var user = new UserId(id);
     lockForAccountChange().assertUsableAdminRemainsWithout(user);
-    userRepository.lockForChange(user).ifPresent(removal::remove);
+    removal.remove(user);
   }
 
   @Transactional

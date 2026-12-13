@@ -106,13 +106,7 @@ public abstract class IdentityFixture extends PostgresTest {
   }
 
   protected void signIn(UserId id) {
-    var profile =
-        context
-            .getBean(AccountQueries.class)
-            .findById(id.value())
-            .orElseThrow()
-            .authenticatedProfile();
-    actors.signIn(profile, context.getBean(AdminRepository.class).isAdmin(id));
+    actors.signIn(id, context.getBean(AdminRepository.class).isAdmin(id));
   }
 
   protected void queue(Flow flow, UserId id) {

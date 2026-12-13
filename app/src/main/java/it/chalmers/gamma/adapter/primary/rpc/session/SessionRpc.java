@@ -2,8 +2,9 @@ package it.chalmers.gamma.adapter.primary.rpc.session;
 
 import it.chalmers.gamma.adapter.primary.rpc.RpcContext;
 import it.chalmers.gamma.app.datadeletion.DataDeletionFacade;
-import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.image.domain.ImageUri;
+import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.PublicProfiles;
 import it.chalmers.gamma.app.user.UserPasswords;
 import it.chalmers.gamma.rpc.v1.DataDeletionActionRequired;
 import it.chalmers.gamma.rpc.v1.GetSessionRequest;
@@ -21,17 +22,17 @@ import org.springframework.util.unit.DataSize;
 public class SessionRpc implements SessionServiceRpc {
 
   private final UserPasswords passwords;
-  private final ImageFacade imageFacade;
+  private final PublicProfiles profiles;
   private final DataDeletionFacade dataDeletionFacade;
   private final DataSize maxImageSize;
 
   public SessionRpc(
       UserPasswords passwords,
-      ImageFacade imageFacade,
+      PublicProfiles profiles,
       DataDeletionFacade dataDeletionFacade,
       @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
     this.passwords = passwords;
-    this.imageFacade = imageFacade;
+    this.profiles = profiles;
     this.dataDeletionFacade = dataDeletionFacade;
     this.maxImageSize = maxImageSize;
   }
@@ -50,16 +51,17 @@ public class SessionRpc implements SessionServiceRpc {
       session.setCsrfToken(csrf.getToken());
     }
 
-    if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn) {
-      var user = signedIn.gammaUser();
+    if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn
+        && this.profiles.publicProfile(signedIn.userId()).orElse(null)
+            instanceof PublicProfile user) {
       session.setUser(
           SessionUser.newBuilder()
-              .setId(user.id().value().toString())
-              .setNick(user.nick().value())
-              .setCid(user.cid().value())
+              .setId(user.id().toString())
+              .setNick(user.nick())
+              .setCid(user.cid())
               .setAdmin(signedIn.isAdmin())
               .setHasPassword(this.passwords.hasPassword())
-              .setAvatarVersion(this.imageFacade.getAvatarVersion(user.id().value())));
+              .setAvatarVersion(user.avatarVersion()));
 
       if (signedIn.isAdmin()) {
         this.dataDeletionFacade

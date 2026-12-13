@@ -24,17 +24,7 @@ class DirectoryScaleTest extends PostgresTest {
   @Override
   protected void configure() {
     var actors = new TestActor();
-    actors.signIn(
-        new GammaUser(
-            user,
-            new Cid("alice"),
-            new Nick("alice"),
-            new FirstName("Test"),
-            new LastName("Person"),
-            new AcceptanceYear(2020),
-            Language.EN,
-            null),
-        false);
+    actors.signIn(user, false);
     context.registerBean(AccessGuard.class, () -> new AccessGuard(actors, null));
     context.register(JdbcDirectoryQueries.class, DirectorySearch.class, Yearbook.class);
   }

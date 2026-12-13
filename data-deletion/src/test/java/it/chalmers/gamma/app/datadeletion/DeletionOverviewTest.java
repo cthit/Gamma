@@ -10,15 +10,17 @@ import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.datadeletion.DeletionClients.Owner;
 import it.chalmers.gamma.app.datadeletion.DeletionClients.Shared;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestRepository;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.domain.*;
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 
 class DeletionOverviewTest {
-  private record Member(GammaUser gammaUser, boolean isAdmin) implements Actor.SignedIn {}
+  private record Member(UserId userId, boolean isAdmin) implements Actor.SignedIn {}
 
   private final GammaUser me =
       new GammaUser(
@@ -33,7 +35,7 @@ class DeletionOverviewTest {
 
   @Test
   void partialSignInCannotReadContacts() {
-    var overview = new DeletionOverview(guard((Actor.SigningIn) () -> me), null, null);
+    var overview = new DeletionOverview(guard((Actor.SigningIn) me::id), null, null, null);
     assertThrows(AccessGuard.AccessDeniedException.class, overview::forCurrentUser);
   }
 
@@ -70,7 +72,12 @@ class DeletionOverviewTest {
                 default -> throw new AssertionError(method);
               };
             });
-    var overview = new DeletionOverview(guard(new Member(me, false)), clients, requests);
+    var overview =
+        new DeletionOverview(
+            guard(new Member(me.id(), false)),
+            clients,
+            requests,
+            ids -> Map.of(me.id(), new PublicProfile(me)));
 
     assertEquals(
         new DeletionOverview.Overview(

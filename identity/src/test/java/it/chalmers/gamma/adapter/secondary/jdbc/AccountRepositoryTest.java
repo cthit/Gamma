@@ -64,7 +64,7 @@ class AccountRepositoryTest extends DirectoryFixture {
 
   @BeforeEach
   void start() {
-    actors.signIn(seededAccount(), true);
+    actors.signIn(seededAccount().id(), true);
     users = context.getBean(UserRepository.class);
     credentials = context.getBean(CredentialRepository.class);
   }
@@ -102,7 +102,7 @@ class AccountRepositoryTest extends DirectoryFixture {
 
   @Test
   void accountChangesRequireATransactionAndAreIndependentOfProfileVisibility() {
-    actors.signIn(seededAccount(), false);
+    actors.signIn(seededAccount().id(), false);
     assertThrows(IllegalTransactionStateException.class, () -> users.lockForChange(hidden));
     var tx = new TransactionTemplate(context.getBean(JdbcTransactionManager.class));
     tx.executeWithoutResult(status -> {
@@ -169,13 +169,13 @@ class AccountRepositoryTest extends DirectoryFixture {
   void publicAndAdministrativeQueriesObserveDifferentVisibilityAndFieldSets() {
     var profiles = new JdbcProfileQueries(db, context.getBean(ProfileVisibility.class));
     var directory = new JdbcDirectoryQueries(db);
-    actors.signIn(seededAccount(), false);
+    actors.signIn(seededAccount().id(), false);
     assertEquals(
         directory.person(user.value(), DirectoryVisibility.PUBLIC), profiles.publicProfile(user));
     assertTrue(profiles.publicProfile(hidden).isEmpty());
     assertTrue(profiles.administrativeProfile(hidden).isEmpty());
     assertTrue(profiles.publicProfile(UserId.generate()).isEmpty());
-    actors.signIn(seededAccount(), true);
+    actors.signIn(seededAccount().id(), true);
     assertEquals(
         directory.person(hidden.value(), DirectoryVisibility.ADMINISTRATOR),
         profiles.publicProfile(hidden));
@@ -191,7 +191,7 @@ class AccountRepositoryTest extends DirectoryFixture {
     credentials.setLocked(hidden, false);
     var avatar = new ImageUri("bruno.jpg");
     users.save(account(hidden).orElseThrow().withAvatarUri(avatar));
-    actors.signIn(seededAccount(), false);
+    actors.signIn(seededAccount().id(), false);
     var profiles = new JdbcProfileQueries(db, context.getBean(ProfileVisibility.class));
     var profile = profiles.publicProfile(hidden).orElseThrow();
     assertEquals(avatar.version(), profile.avatarVersion());
@@ -204,9 +204,9 @@ class AccountRepositoryTest extends DirectoryFixture {
                 .orElseThrow();
     assertEquals(profile, teammate);
 
-    actors.signIn(seededAccount(), true);
+    actors.signIn(seededAccount().id(), true);
     users.save(account(hidden).orElseThrow().withAvatarUri(null));
-    actors.signIn(seededAccount(), false);
+    actors.signIn(seededAccount().id(), false);
     assertEquals(
         ImageUri.defaultUserAvatar().version(),
         profiles.publicProfile(hidden).orElseThrow().avatarVersion());
@@ -243,10 +243,10 @@ class AccountRepositoryTest extends DirectoryFixture {
     assertEquals("digIT", groups.get(parent).prettyName());
     assertEquals(Set.of(post.id()), posts.keySet());
     assertEquals(post.emailPrefix().value(), posts.get(post.id()).emailPrefix());
-    actors.signIn(seededAccount(), false);
+    actors.signIn(seededAccount().id(), false);
     var ids = Set.of(user, hidden, UserId.generate());
     assertEquals(Set.of(user), withinQueries(1, () -> profiles.publicProfiles(ids)).keySet());
-    actors.signIn(seededAccount(), true);
+    actors.signIn(seededAccount().id(), true);
     assertEquals(
         Set.of(user, hidden), withinQueries(1, () -> profiles.publicProfiles(ids)).keySet());
   }

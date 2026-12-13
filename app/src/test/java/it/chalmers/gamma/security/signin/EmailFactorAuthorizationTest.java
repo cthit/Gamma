@@ -187,9 +187,10 @@ class EmailFactorAuthorizationTest {
                 counts.merge(key, -1L, Long::sum);
               }
             },
-            () -> (Actor.SigningIn) () -> account,
+            () -> (Actor.SigningIn) () -> this.userId,
             null,
-            null);
+            null,
+            id -> Optional.of(account));
     EmailCodeAuthenticationProvider provider = new EmailCodeAuthenticationProvider(codes);
     MailedCode sent = new MailedCode(new SentCode("123456", Instant.now()), "alice@example.org");
     String name = this.userId.value().toString();

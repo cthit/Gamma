@@ -102,7 +102,7 @@ class UsableAdminGuardTest {
             new AcceptanceYear(2026),
             null,
             null);
-    actors.signIn(user, true);
+    actors.signIn(user.id(), true);
   }
 
   private static final class FakeAdmins implements AdminRepository {

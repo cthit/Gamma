@@ -60,7 +60,7 @@ class EmailChangeRequestsTest extends PostgresTest {
             .findById(user.value())
             .orElseThrow()
             .authenticatedProfile();
-    actors.signIn(account, false);
+    actors.signIn(account.id(), false);
     generation = context.getBean(CredentialRepository.class).sessions(user).generation();
     changes = context.getBean(UserEmailChangeFacade.class);
   }

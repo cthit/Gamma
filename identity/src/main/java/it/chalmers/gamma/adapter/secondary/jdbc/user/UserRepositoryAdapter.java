@@ -119,10 +119,15 @@ public class UserRepositoryAdapter implements UserRepository {
   }
 
   @Override
+  public Optional<GammaUser> get(UserId id) {
+    return accounts.findById(id.value()).map(AccountQueries.Account::authenticatedProfile);
+  }
+
+  @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public Optional<GammaUser> lockForChange(UserId id) {
     locks.lockForUpdate(id);
-    return accounts.findById(id.value()).map(AccountQueries.Account::authenticatedProfile);
+    return get(id);
   }
 
   @Override

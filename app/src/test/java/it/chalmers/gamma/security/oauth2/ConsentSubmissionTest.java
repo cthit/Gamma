@@ -27,9 +27,8 @@ import it.chalmers.gamma.app.datadeletion.domain.DataDeletionReason;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestRepository;
 import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
 import it.chalmers.gamma.app.user.ProfilePolicy;
-import it.chalmers.gamma.app.user.domain.Cid;
 import it.chalmers.gamma.app.user.domain.CredentialRepository;
-import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.security.signin.SignInAuthorizationManagers;
 import java.security.Principal;
 import java.util.*;
@@ -62,7 +61,7 @@ import org.springframework.security.oauth2.server.authorization.settings.Authori
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ConsentSubmissionTest extends PostgresTest {
-  private record Member(GammaUser gammaUser, boolean isAdmin) implements Actor.SignedIn {}
+  private record Member(UserId userId, boolean isAdmin) implements Actor.SignedIn {}
 
   private ClientUid client;
   private DataDeletionRequestRepository deletions;
@@ -80,7 +79,8 @@ class ConsentSubmissionTest extends PostgresTest {
     context.registerBean(MasterSecret.class, () -> new MasterSecret(new byte[MasterSecret.BYTES]));
     context.registerBean(BCryptPasswordEncoder.class, () -> new BCryptPasswordEncoder(4));
     context.registerBean(
-        AccessGuard.class, () -> new AccessGuard(() -> new Member(seededAccount(), false), null));
+        AccessGuard.class,
+        () -> new AccessGuard(() -> new Member(seededAccount().id(), false), null));
     context.registerBean(
         SignInAuthorizationManagers.class,
         () -> new SignInAuthorizationManagers(new JdbcSignInRequirements(db), null));
@@ -114,12 +114,7 @@ class ConsentSubmissionTest extends PostgresTest {
         client.value());
     db.execute("TRUNCATE g_data_deletion_request");
     deletions = context.getBean(DataDeletionRequestRepository.class);
-    deletions.create(
-        user,
-        new Cid("alice"),
-        client,
-        new PrettyName("Official"),
-        DataDeletionReason.APPROVAL_REVOKED);
+    deletions.create(user, client, new PrettyName("Official"), DataDeletionReason.APPROVAL_REVOKED);
     var clients = context.getBean(RegisteredClientRepository.class);
     var registered = clients.findById(client.getValue());
     var principal =

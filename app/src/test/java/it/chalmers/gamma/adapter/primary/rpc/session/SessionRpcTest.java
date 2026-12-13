@@ -4,12 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import it.chalmers.gamma.app.image.domain.ImageUri;
-import it.chalmers.gamma.app.user.domain.AcceptanceYear;
-import it.chalmers.gamma.app.user.domain.Cid;
-import it.chalmers.gamma.app.user.domain.FirstName;
-import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.LastName;
-import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.rpc.v1.GetSessionRequest;
 import it.chalmers.gamma.rpc.v1.GetSessionResponse;
@@ -39,19 +33,10 @@ class SessionRpcTest {
 
   @Test
   void aSessionThatIsStillSigningInGetsNoUserNorAdminData() {
-    GammaUser user =
-        new GammaUser(
-            new UserId(UUID.randomUUID()),
-            new Cid("admin"),
-            new Nick("Admin"),
-            new FirstName("Ad"),
-            new LastName("Min"),
-            new AcceptanceYear(2020),
-            null,
-            null);
+    UserId user = new UserId(UUID.randomUUID());
     var token =
         UsernamePasswordAuthenticationToken.authenticated(
-            user.id().value().toString(),
+            user.value().toString(),
             null,
             List.of(
                 FactorGrantedAuthority.withAuthority(SignInFactors.PASSWORD)

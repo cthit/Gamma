@@ -94,9 +94,10 @@ class EmailSignInCodesTest {
             counts.merge(key, -1L, Long::sum);
           }
         },
-        () -> (Actor.SigningIn) () -> user,
+        () -> (Actor.SigningIn) () -> id,
         mail,
-        (scope, candidate) -> issued.computeIfAbsent(scope, ignored -> candidate));
+        (scope, candidate) -> issued.computeIfAbsent(scope, ignored -> candidate),
+        account -> Optional.of(user));
   }
 
   private MailService queue() {

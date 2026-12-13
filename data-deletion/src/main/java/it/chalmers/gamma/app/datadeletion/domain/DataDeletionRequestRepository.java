@@ -2,19 +2,13 @@ package it.chalmers.gamma.app.datadeletion.domain;
 
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.common.PrettyName;
-import it.chalmers.gamma.app.user.domain.Cid;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.time.Instant;
 import java.util.List;
 
 public interface DataDeletionRequestRepository {
 
-  void create(
-      UserId userId,
-      Cid cid,
-      ClientUid clientUid,
-      PrettyName clientName,
-      DataDeletionReason reason);
+  void create(UserId userId, ClientUid clientUid, PrettyName clientName, DataDeletionReason reason);
 
   List<DataDeletionRequest> getAllOpen();
 

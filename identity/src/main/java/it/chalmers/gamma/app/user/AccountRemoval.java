@@ -1,7 +1,7 @@
 package it.chalmers.gamma.app.user;
 
 import it.chalmers.gamma.app.datadeletion.DataDeletionRecorder;
-import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -26,11 +26,14 @@ class AccountRemoval {
   }
 
   @Transactional(propagation = Propagation.MANDATORY)
-  public void remove(GammaUser account) {
-    var id = account.id();
-    deletion.recordAccountDeletion(account);
-    accounts.delete(id);
-    sessions.enqueue(id);
-    revocations.withdrawLinks(id);
+  public void remove(UserId id) {
+    accounts
+        .lockForChange(id)
+        .ifPresent(account -> {
+          deletion.recordAccountDeletion(id);
+          accounts.delete(id);
+          sessions.enqueue(id);
+          revocations.withdrawLinks(id);
+        });
   }
 }

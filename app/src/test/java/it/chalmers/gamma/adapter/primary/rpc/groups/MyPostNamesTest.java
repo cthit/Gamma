@@ -8,12 +8,6 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.group.GroupFacade;
-import it.chalmers.gamma.app.user.domain.AcceptanceYear;
-import it.chalmers.gamma.app.user.domain.Cid;
-import it.chalmers.gamma.app.user.domain.FirstName;
-import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.LastName;
-import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.rpc.v1.FieldViolation;
 import it.chalmers.gamma.rpc.v1.FieldViolations;
@@ -44,20 +38,10 @@ class MyPostNamesTest {
 
   @BeforeEach
   void signIn() {
-    GammaUser user =
-        new GammaUser(
-            new UserId(this.me),
-            new Cid("jhalpert"),
-            new Nick("Jim"),
-            new FirstName("Jim"),
-            new LastName("Halpert"),
-            new AcceptanceYear(2020),
-            null,
-            null);
     SecurityContextHolder.getContext()
         .setAuthentication(
             UsernamePasswordAuthenticationToken.authenticated(
-                new UserAuthentication(user, false), null, List.of()));
+                new UserAuthentication(new UserId(this.me), false), null, List.of()));
   }
 
   @AfterEach

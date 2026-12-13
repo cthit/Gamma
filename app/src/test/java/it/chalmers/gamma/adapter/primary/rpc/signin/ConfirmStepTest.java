@@ -9,11 +9,13 @@ import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.signin.SignInConfirmation;
 import it.chalmers.gamma.app.signin.SignInRequirements.UserSignInMethods;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.rpc.v1.GetConfirmStepResponse;
 import it.chalmers.gamma.security.signin.SignInFactors;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -97,17 +99,12 @@ class ConfirmStepTest {
   }
 
   private static SignInConfirmation confirmation(UserSignInMethods methods) {
-    Actor.SigningIn actor =
-        () ->
-            new GammaUser(
-                methods.userId(),
-                new Cid("alex"),
-                new Nick("Alex"),
-                new FirstName("Alex"),
-                new LastName("Person"),
-                new AcceptanceYear(2026),
-                null,
-                null);
-    return new SignInConfirmation(new AccessGuard(() -> actor, null), id -> Optional.of(methods));
+    Actor.SigningIn actor = methods::userId;
+    var profile =
+        new PublicProfile("alex", "Alex", "Alex", "Person", methods.userId().value(), 2026, null);
+    return new SignInConfirmation(
+        new AccessGuard(() -> actor, null),
+        id -> Optional.of(methods),
+        ids -> Map.of(methods.userId(), profile));
   }
 }

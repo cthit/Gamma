@@ -55,7 +55,7 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     }
   }
 
-  private record Viewer(GammaUser gammaUser, boolean isAdmin) implements Actor.SignedIn {}
+  private record Viewer(UserId userId, boolean isAdmin) implements Actor.SignedIn {}
 
   private Actor actor;
   private ApiKeyRepository keys;
@@ -243,7 +243,7 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
   }
 
   private Viewer viewer(boolean admin) {
-    return new Viewer(seededAccount(), admin);
+    return new Viewer(seededAccount().id(), admin);
   }
 
   private InfoDirectory directory() {

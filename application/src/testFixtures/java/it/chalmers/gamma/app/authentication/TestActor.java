@@ -1,12 +1,11 @@
 package it.chalmers.gamma.app.authentication;
 
-import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.time.Instant;
 import java.util.UUID;
 
 public final class TestActor implements CurrentActor {
-  private record Member(GammaUser gammaUser, boolean isAdmin) implements Actor.SignedIn {}
+  private record Member(UserId userId, boolean isAdmin) implements Actor.SignedIn {}
 
   private record Setup(UUID userId, Reason setupReason, Instant startedAt, long generation)
       implements Actor.Setup {
@@ -18,7 +17,7 @@ public final class TestActor implements CurrentActor {
 
   private Actor current;
 
-  public void signIn(GammaUser user, boolean admin) {
+  public void signIn(UserId user, boolean admin) {
     current = new Member(user, admin);
   }
 

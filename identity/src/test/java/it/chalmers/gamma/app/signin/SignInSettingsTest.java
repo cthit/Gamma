@@ -3,6 +3,7 @@ package it.chalmers.gamma.app.signin;
 import static org.junit.jupiter.api.Assertions.*;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.IdentityFixture;
+import it.chalmers.gamma.adapter.secondary.jdbc.user.JdbcProfileQueries;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.signin.SignInConfirmation.Verification;
@@ -21,7 +22,11 @@ class SignInSettingsTest extends IdentityFixture {
   @Override
   protected void configure() {
     super.configure();
-    context.register(SignInMethodsFacade.class, SignInSettings.class, SignInConfirmation.class);
+    context.register(
+        SignInMethodsFacade.class,
+        SignInSettings.class,
+        SignInConfirmation.class,
+        JdbcProfileQueries.class);
   }
 
   @BeforeEach

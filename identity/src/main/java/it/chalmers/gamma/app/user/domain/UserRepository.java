@@ -3,7 +3,7 @@ package it.chalmers.gamma.app.user.domain;
 import it.chalmers.gamma.app.common.Email;
 import java.util.Optional;
 
-public interface UserRepository extends AccountLookup {
+public interface UserRepository extends AccountLookup, Accounts {
 
   void create(GammaUser user, UnencryptedPassword password)
       throws UserAlreadyExistsException, CidAlreadyInUseException, EmailAlreadyInUseException;

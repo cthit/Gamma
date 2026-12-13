@@ -50,7 +50,7 @@ class ChangePasswordTest {
             new AcceptanceYear(2020),
             Language.EN,
             new UserExtended(new Email("jim@example.com"), 1, false, null));
-    actors.signIn(me, false);
+    actors.signIn(me.id(), false);
   }
 
   @Test

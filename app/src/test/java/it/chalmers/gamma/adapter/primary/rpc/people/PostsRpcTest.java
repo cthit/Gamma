@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.common.Text;
 import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.post.PostFacade;
@@ -167,19 +166,9 @@ class PostsRpcTest {
   }
 
   private static void signIn(boolean admin) {
-    GammaUser user =
-        new GammaUser(
-            new UserId(UUID.randomUUID()),
-            new Cid("tester"),
-            new Nick("Tester"),
-            new FirstName("Test"),
-            new LastName("User"),
-            new AcceptanceYear(2026),
-            Language.EN,
-            new UserExtended(new Email("tester@example.org"), 0, false, null));
     SecurityContextHolder.getContext()
         .setAuthentication(
             UsernamePasswordAuthenticationToken.authenticated(
-                new UserAuthentication(user, admin), null, List.of()));
+                new UserAuthentication(new UserId(UUID.randomUUID()), admin), null, List.of()));
   }
 }

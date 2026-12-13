@@ -13,7 +13,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class AccessGuardTest {
-  private record Member(GammaUser gammaUser, boolean isAdmin) implements Actor.SignedIn {}
+  private record Member(UserId userId, boolean isAdmin) implements Actor.SignedIn {}
 
   private record Setup(
       UUID userId, Instant startedAt, boolean isExpired, Actor.Setup.Reason setupReason)
@@ -26,16 +26,7 @@ class AccessGuardTest {
   private record Api(ApiKeyId keyId, ApiKeyType keyType, Optional<ClientUid> clientUid)
       implements Actor.Api {}
 
-  private final GammaUser me =
-      new GammaUser(
-          UserId.generate(),
-          new Cid("jhalpert"),
-          new Nick("Jim"),
-          new FirstName("Jim"),
-          new LastName("Halpert"),
-          new AcceptanceYear(2020),
-          Language.EN,
-          null);
+  private final UserId me = UserId.generate();
   private Actor actor;
   private final AccessGuard guard = new AccessGuard(() -> actor, null);
 
@@ -47,10 +38,10 @@ class AccessGuardTest {
     guard.require(isAtSignInStep());
     assertThrows(
         AccessDeniedException.class,
-        () -> guard.requireEither(isSignedIn(), isMe(me.id()), isNotSignedIn()));
+        () -> guard.requireEither(isSignedIn(), isMe(me), isNotSignedIn()));
     actor = new Member(me, false);
-    assertSame(me, guard.requireUser().gammaUser());
-    guard.requireAll(isAtSignInStep(), isSignedIn(), isMe(me.id()));
+    assertSame(me, guard.requireUser().userId());
+    guard.requireAll(isAtSignInStep(), isSignedIn(), isMe(me));
     assertThrows(
         AccessDeniedException.class, () -> guard.requireEither(isAdmin(), isMe(UserId.generate())));
     actor = new Member(me, true);
@@ -59,10 +50,10 @@ class AccessGuardTest {
 
   @Test
   void setupRequiresAnUnexpiredSetupSessionAndNeverConfersUserAccess() {
-    actor = new Setup(me.id().value(), Instant.now(), false, Actor.Setup.Reason.EMAIL);
+    actor = new Setup(me.value(), Instant.now(), false, Actor.Setup.Reason.EMAIL);
     assertSame(actor, guard.requireSetup());
     assertThrows(AccessDeniedException.class, guard::requireUser);
-    actor = new Setup(me.id().value(), Instant.EPOCH, true, Actor.Setup.Reason.EMAIL);
+    actor = new Setup(me.value(), Instant.EPOCH, true, Actor.Setup.Reason.EMAIL);
     assertThrows(AccessDeniedException.class, guard::requireSetup);
   }
 
@@ -72,9 +63,7 @@ class AccessGuardTest {
     var client = ClientUid.generate();
     var accepted =
         userHasAcceptedClient(
-            me.id(),
-            (users, uid) ->
-                users.contains(me.id()) && uid.equals(client) ? Set.of(me.id()) : Set.of());
+            me, (users, uid) -> users.contains(me) && uid.equals(client) ? Set.of(me) : Set.of());
     actor = new Api(id, ApiKeyType.ACCOUNT_SCAFFOLD, Optional.of(client));
     assertThrows(AccessDeniedException.class, () -> guard.require(accepted));
     actor = new Api(id, ApiKeyType.CLIENT, Optional.empty());

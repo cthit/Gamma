@@ -7,15 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.signin.SignInRequirements.UserSignInMethods;
-import it.chalmers.gamma.app.user.domain.AcceptanceYear;
-import it.chalmers.gamma.app.user.domain.Cid;
-import it.chalmers.gamma.app.user.domain.FirstName;
-import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.LastName;
-import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.SessionState;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
@@ -28,13 +21,14 @@ import it.chalmers.gamma.security.signin.SignInAuthorizationManagers;
 import it.chalmers.gamma.security.signin.SignInFactors;
 import it.chalmers.gamma.security.signin.SignInSetupAuthenticationToken;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
-import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
@@ -48,7 +42,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.AbstractAuthenticationProcessingFilter;
 import org.springframework.security.web.context.NullSecurityContextRepository;
 
@@ -63,7 +57,7 @@ class UpdateUserPrincipalFilterTest {
 
   @Test
   void clearsExpiredSetupSessionOnRecoveryLinkRequest() throws Exception {
-    var filter = new UpdateUserPrincipalFilter(null, null, setupAllowed(false));
+    var filter = new UpdateUserPrincipalFilter(setupAllowed(false));
     var setup = setupToken();
     SecurityContextHolder.getContext().setAuthentication(setup);
 
@@ -80,7 +74,7 @@ class UpdateUserPrincipalFilterTest {
 
   @Test
   void preservesExpiredSetupSessionOnSetupRouteSoExpiryBannerShows() throws Exception {
-    var filter = new UpdateUserPrincipalFilter(null, null, setupAllowed(false));
+    var filter = new UpdateUserPrincipalFilter(setupAllowed(false));
     var setup = setupToken();
     SecurityContextHolder.getContext().setAuthentication(setup);
 
@@ -97,7 +91,7 @@ class UpdateUserPrincipalFilterTest {
 
   @Test
   void preservesExpiredSetupSessionOnSetupCallsSoTheyEndWithTheExpiryNotice() throws Exception {
-    var filter = new UpdateUserPrincipalFilter(null, null, setupAllowed(false));
+    var filter = new UpdateUserPrincipalFilter(setupAllowed(false));
     var setup = setupToken();
     SecurityContextHolder.getContext().setAuthentication(setup);
 
@@ -115,7 +109,7 @@ class UpdateUserPrincipalFilterTest {
 
   @Test
   void keepsActiveSetupSessionIntact() throws Exception {
-    var filter = new UpdateUserPrincipalFilter(null, null, setupAllowed(true));
+    var filter = new UpdateUserPrincipalFilter(setupAllowed(true));
     var setup = setupToken();
     SecurityContextHolder.getContext().setAuthentication(setup);
 
@@ -157,36 +151,81 @@ class UpdateUserPrincipalFilterTest {
   }
 
   @Test
-  void aLockedUserIsNeverSignedIn() throws Exception {
-    UserSignInMethods locked =
+  void aSessionThatIsLockedRevokedOrWithoutItsAccountIsClearedBeforeASignInStepCanBuildOnIt()
+      throws Exception {
+    var locked =
         new UserSignInMethods(
             this.userId, false, false, true, false, true, true, new SessionState(0, null));
-    assertSigningIn(locked, SignInFactors.PASSKEY);
+    var laterGeneration =
+        new UserSignInMethods(
+            this.userId, false, true, false, true, true, false, new SessionState(1, null));
+    var revokedBeforeGenerations =
+        new UserSignInMethods(
+            this.userId,
+            false,
+            true,
+            false,
+            true,
+            true,
+            false,
+            new SessionState(0, Instant.now().plusSeconds(60)));
+    for (Optional<UserSignInMethods> account :
+        List.of(
+            Optional.of(locked),
+            Optional.of(laterGeneration),
+            Optional.of(revokedBeforeGenerations),
+            Optional.<UserSignInMethods>empty())) {
+      SecurityContextHolder.getContext()
+          .setAuthentication(session(SignInFactors.PASSWORD, SignInFactors.TOTP));
+      var request = new MockHttpServletRequest("POST", "/login");
+      request.setServletPath("/login");
+      var session = new MockHttpSession();
+      request.setSession(session);
+      var chain = new MockFilterChain();
+
+      new UpdateUserPrincipalFilter(new SignInAuthorizationManagers(id -> account, null))
+          .doFilter(request, new MockHttpServletResponse(), chain);
+
+      assertNull(SecurityContextHolder.getContext().getAuthentication());
+      assertTrue(session.isInvalid());
+      assertNotNull(chain.getRequest(), "the sign-in continues without the session");
+    }
   }
 
   @Test
-  void aRevokedSessionIsClearedBeforeASignInStepCanBuildOnIt() throws Exception {
-    var revoked =
-        new TrustedUserDetailsRepository(null) {
-          @Override
-          public GammaUser getGammaUser(UUID userId, Authentication authentication) {
-            throw new UsernameNotFoundException("Session is no longer valid");
-          }
-        };
-    SecurityContextHolder.getContext()
-        .setAuthentication(session(SignInFactors.PASSWORD, SignInFactors.TOTP));
-    var request = new MockHttpServletRequest("POST", "/login");
-    request.setServletPath("/login");
-    var session = new MockHttpSession();
-    request.setSession(session);
-    var chain = new MockFilterChain();
+  void oneRequestReadsTheAccountOnceAndALaterSignInStepReadsItAgain() throws Exception {
+    UserSignInMethods user = methods(true, true, true, false);
+    var reads = new AtomicInteger();
+    var signIn =
+        new SignInAuthorizationManagers(
+            id -> {
+              reads.incrementAndGet();
+              return Optional.of(user);
+            },
+            null);
+    SecurityContextHolder.getContext().setAuthentication(session(SignInFactors.PASSKEY));
+    var request = new MockHttpServletRequest("POST", "/rpc/gamma.web.v1.SessionService/GetSession");
+    request.setServletPath("/rpc/gamma.web.v1.SessionService/GetSession");
 
-    new UpdateUserPrincipalFilter(revoked, null, null)
-        .doFilter(request, new MockHttpServletResponse(), chain);
+    new UpdateUserPrincipalFilter(signIn)
+        .doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+    var session = SecurityContextHolder.getContext().getAuthentication();
+    var call = new RequestAuthorizationContext(new HttpServletRequestWrapper(request));
 
-    assertNull(SecurityContextHolder.getContext().getAuthentication());
-    assertTrue(session.isInvalid());
-    assertNotNull(chain.getRequest(), "the sign-in continues without the revoked session");
+    assertTrue(signIn.signedInUser().authorize(() -> session, call).isGranted());
+    assertTrue(AdminOnly.of(signIn.signedIn()).authorize(() -> session, call).isGranted());
+    assertTrue(signIn.recentlySignedIn().authorize(() -> session, call).isGranted());
+    assertEquals(1, reads.get());
+
+    var afterAnotherStep = session.toBuilder().build();
+    assertTrue(signIn.signedIn().authorize(() -> afterAnotherStep, call).isGranted());
+    assertEquals(2, reads.get());
+    assertTrue(
+        signIn
+            .signedIn()
+            .authorize(() -> session, new RequestAuthorizationContext(new MockHttpServletRequest()))
+            .isGranted());
+    assertEquals(3, reads.get());
   }
 
   @Test
@@ -241,7 +280,7 @@ class UpdateUserPrincipalFilterTest {
   private void assertSigningIn(UserSignInMethods user, String... factors) throws Exception {
     GammaAuthentication authentication = filter(user, factors);
     assertInstanceOf(SigningInAuthentication.class, authentication);
-    assertEquals(this.userId, ((SigningInAuthentication) authentication).gammaUser().id());
+    assertEquals(this.userId, ((SigningInAuthentication) authentication).userId());
 
     assertFalse(
         AccessGuard.isSignedIn().validate(AuthenticationExtractor.getAuthentication(), null));
@@ -260,7 +299,7 @@ class UpdateUserPrincipalFilterTest {
       throws Exception {
     GammaAuthentication authentication = filter(user, factors);
     UserAuthentication signedIn = assertInstanceOf(UserAuthentication.class, authentication);
-    assertEquals(this.userId, signedIn.gammaUser().id());
+    assertEquals(this.userId, signedIn.userId());
     assertEquals(admin, signedIn.isAdmin());
 
     assertTrue(
@@ -275,7 +314,7 @@ class UpdateUserPrincipalFilterTest {
     SecurityContextHolder.clearContext();
     SecurityContextHolder.getContext().setAuthentication(session(factors));
 
-    var filter = new UpdateUserPrincipalFilter(users(), admins(user.admin()), requirements(user));
+    var filter = new UpdateUserPrincipalFilter(requirements(user));
     var request = new MockHttpServletRequest("POST", "/rpc/gamma.web.v1.SessionService/GetSession");
     request.setServletPath("/rpc/gamma.web.v1.SessionService/GetSession");
     MockFilterChain chain = new MockFilterChain();
@@ -296,38 +335,6 @@ class UpdateUserPrincipalFilterTest {
         true,
         false,
         new SessionState(0, null));
-  }
-
-  private TrustedUserDetailsRepository users() {
-    GammaUser user =
-        new GammaUser(
-            this.userId,
-            new Cid("jhalpert"),
-            new Nick("Jim"),
-            new FirstName("Jim"),
-            new LastName("Halpert"),
-            new AcceptanceYear(2020),
-            null,
-            null);
-    return new TrustedUserDetailsRepository(null) {
-      @Override
-      public GammaUser getGammaUser(UUID userId, Authentication authentication) {
-        return user;
-      }
-    };
-  }
-
-  private static AdminRepository admins(boolean admin) {
-    return (AdminRepository)
-        Proxy.newProxyInstance(
-            AdminRepository.class.getClassLoader(),
-            new Class<?>[] {AdminRepository.class},
-            (proxy, method, args) -> {
-              if (method.getName().equals("isAdmin")) {
-                return admin;
-              }
-              throw new UnsupportedOperationException(method.getName());
-            });
   }
 
   private static SignInAuthorizationManagers requirements(UserSignInMethods user) {

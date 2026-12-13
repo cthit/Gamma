@@ -15,7 +15,6 @@ import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.datadeletion.domain.*;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.PublicProfiles;
-import it.chalmers.gamma.app.user.domain.Cid;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
@@ -70,7 +69,7 @@ class DataDeletionWorkflowTest extends PostgresTest {
   @BeforeEach
   void prepare() {
     db.execute("TRUNCATE g_data_deletion_request,g_data_deletion_recipient");
-    actor.signIn(seededAccount(), true);
+    actor.signIn(seededAccount().id(), true);
     deletion = context.getBean(DataDeletionFacade.class);
     requests = context.getBean(DataDeletionRequestRepository.class);
     digests = context.getBean(DataDeletionDigestService.class);
@@ -81,11 +80,7 @@ class DataDeletionWorkflowTest extends PostgresTest {
   private DataDeletionRequest open(int ageInDays) {
     var client = ClientUid.generate();
     requests.create(
-        hidden,
-        new Cid("bruno"),
-        client,
-        new PrettyName("Private client"),
-        DataDeletionReason.APPROVAL_REVOKED);
+        hidden, client, new PrettyName("Private client"), DataDeletionReason.APPROVAL_REVOKED);
     db.update(
         "UPDATE g_data_deletion_request SET created_at=now()-? * INTERVAL '1 day' WHERE client_uid=?",
         ageInDays,
@@ -100,11 +95,11 @@ class DataDeletionWorkflowTest extends PostgresTest {
   void onlyAdministratorsCanClearAndASecondClearCannotOverwriteTheAudit() throws Exception {
     var request = open(3);
     var id = request.id().value();
-    actor.signIn(seededAccount(), false);
+    actor.signIn(seededAccount().id(), false);
     assertThrows(AccessGuard.AccessDeniedException.class, () -> deletion.clear(id));
     assertThrows(AccessGuard.AccessDeniedException.class, deletion::getClearedRequests);
     assertThrows(AccessGuard.AccessDeniedException.class, () -> deletion.addRecipient(FIRST));
-    actor.signIn(seededAccount(), true);
+    actor.signIn(seededAccount().id(), true);
     assertThrows(
         DataDeletionRequestRepository.RequestNotFoundException.class,
         () -> deletion.clear(UUID.randomUUID()));

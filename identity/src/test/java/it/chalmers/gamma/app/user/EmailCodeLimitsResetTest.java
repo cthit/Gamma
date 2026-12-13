@@ -47,7 +47,7 @@ class EmailCodeLimitsResetTest {
         }
       };
   private final EmailSignInCodes emailCodes =
-      new EmailSignInCodes(this.throttling, null, null, null);
+      new EmailSignInCodes(this.throttling, null, null, null, null);
   private final TotpCodeLimit totpCodes = new TotpCodeLimit(this.throttling, event -> {});
 
   @Test
@@ -62,7 +62,7 @@ class EmailCodeLimitsResetTest {
             new AcceptanceYear(2020),
             Language.EN,
             new UserExtended(new Email("jim@example.com"), 1, false, null));
-    actors.signIn(me, false);
+    actors.signIn(me.id(), false);
 
     AccountStub users =
         proxy(

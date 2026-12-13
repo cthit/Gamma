@@ -120,10 +120,8 @@ public class UserEmailChangeFacade {
   }
 
   public Optional<String> getPendingEmail(String token) {
-    GammaUser me = signedInUser();
-
     return this.emailChangeRepository
-        .get(new EmailChangeToken(token), me.id())
+        .get(new EmailChangeToken(token), accessGuard.requireUser().userId())
         .map(change -> change.newEmail().value());
   }
 
@@ -169,7 +167,7 @@ public class UserEmailChangeFacade {
   private GammaUser lockSignedInUser() {
     var me =
         userRepository
-            .lockForChange(signedInUser().id())
+            .lockForChange(accessGuard.requireUser().userId())
             .orElseThrow(AccessGuard.AccessDeniedException::new);
     if (me.extended().locked() || !recentSignIn.isCurrent()) {
       throw new AccessGuard.AccessDeniedException();
@@ -178,7 +176,9 @@ public class UserEmailChangeFacade {
   }
 
   private GammaUser signedInUser() {
-    return accessGuard.requireUser().gammaUser();
+    return userRepository
+        .get(accessGuard.requireUser().userId())
+        .orElseThrow(AccessGuard.AccessDeniedException::new);
   }
 
   private void sendConfirmationMail(UserId owner, Email newEmail, EmailChangeToken token) {

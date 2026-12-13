@@ -4,6 +4,7 @@ import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.signin.SignInRequirements.UserSignInMethods;
 import it.chalmers.gamma.app.signin.domain.SignInState.Requirement;
+import it.chalmers.gamma.app.user.PublicProfiles;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -33,25 +34,29 @@ public class SignInConfirmation {
 
   private final AccessGuard access;
   private final SignInRequirements requirements;
+  private final PublicProfiles profiles;
 
-  public SignInConfirmation(AccessGuard access, SignInRequirements requirements) {
+  public SignInConfirmation(
+      AccessGuard access, SignInRequirements requirements, PublicProfiles profiles) {
     this.access = access;
     this.requirements = requirements;
+    this.profiles = profiles;
   }
 
   public Step next(Factors factors) {
     var user =
         switch (access.actor()) {
-          case Actor.SignedIn signedIn -> signedIn.gammaUser();
-          case Actor.SigningIn signingIn -> signingIn.gammaUser();
+          case Actor.SignedIn signedIn -> signedIn.userId();
+          case Actor.SigningIn signingIn -> signingIn.userId();
           case null, default -> throw new AccessGuard.AccessDeniedException();
         };
     var methods =
         requirements
-            .find(user.id())
+            .find(user)
             .filter(account -> !account.locked())
             .orElseThrow(AccessGuard.AccessDeniedException::new);
-    return decide(user.cid().value(), methods, factors);
+    var profile = profiles.publicProfile(user).orElseThrow(AccessGuard.AccessDeniedException::new);
+    return decide(profile.cid(), methods, factors);
   }
 
   static Step decide(String cid, UserSignInMethods methods, Factors factors) {

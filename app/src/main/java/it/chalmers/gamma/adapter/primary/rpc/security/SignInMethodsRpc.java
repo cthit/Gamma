@@ -14,6 +14,8 @@ import it.chalmers.gamma.app.signin.SignInMethodsFacade.TotpUnavailableException
 import it.chalmers.gamma.app.signin.SignInSettings;
 import it.chalmers.gamma.app.signin.TotpCodes;
 import it.chalmers.gamma.app.signin.domain.TotpSecret;
+import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.PublicProfiles;
 import it.chalmers.gamma.app.user.domain.SessionStart;
 import it.chalmers.gamma.rpc.v1.CancelRecoveryKeyRequest;
 import it.chalmers.gamma.rpc.v1.CancelRecoveryKeyResponse;
@@ -77,16 +79,26 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
   private final SignInMethodsFacade signInMethodsFacade;
   private final CurrentSignIn currentSignIn;
   private final TrustedBrowsers trustedBrowsers;
+  private final PublicProfiles profiles;
 
   public SignInMethodsRpc(
       SignInMethodsFacade signInMethodsFacade,
       SignInSettings settings,
       CurrentSignIn currentSignIn,
-      TrustedBrowsers trustedBrowsers) {
+      TrustedBrowsers trustedBrowsers,
+      PublicProfiles profiles) {
     this.signInMethodsFacade = signInMethodsFacade;
     this.settings = settings;
     this.currentSignIn = currentSignIn;
     this.trustedBrowsers = trustedBrowsers;
+    this.profiles = profiles;
+  }
+
+  private String cid() {
+    return signedInUser()
+        .flatMap(user -> this.profiles.publicProfile(user.userId()))
+        .map(PublicProfile::cid)
+        .orElse("");
   }
 
   @Override
@@ -123,7 +135,7 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
     }
     return GetReplaceLastPasskeyResponse.newBuilder()
         .setPasskey(SecurityMessages.passkey(methods.passkeys().getFirst()))
-        .setCid(signedInUser().map(user -> user.gammaUser().cid().value()).orElse(""))
+        .setCid(cid())
         .build();
   }
 
@@ -179,7 +191,7 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
       return GetTotpSetupResponse.newBuilder().setLocation(totpUnavailable(session)).build();
     }
 
-    String cid = signedInUser().map(user -> user.gammaUser().cid().value()).orElse("");
+    String cid = cid();
     TotpSecret secret = pending.get().secret();
     return GetTotpSetupResponse.newBuilder()
         .setSecret(SecurityMessages.groupsOfFour(secret.value()))

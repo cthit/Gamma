@@ -10,22 +10,14 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.security.PendingRecoveryKey.Purpose;
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade;
 import it.chalmers.gamma.app.signin.SignInSettings;
 import it.chalmers.gamma.app.signin.TotpCodes;
 import it.chalmers.gamma.app.signin.domain.Passkey;
 import it.chalmers.gamma.app.signin.domain.RecoveryKey;
 import it.chalmers.gamma.app.signin.domain.TotpSecret;
-import it.chalmers.gamma.app.user.domain.AcceptanceYear;
-import it.chalmers.gamma.app.user.domain.Cid;
-import it.chalmers.gamma.app.user.domain.FirstName;
-import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.Language;
-import it.chalmers.gamma.app.user.domain.LastName;
-import it.chalmers.gamma.app.user.domain.Nick;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.domain.SessionStart;
-import it.chalmers.gamma.app.user.domain.UserExtended;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.rpc.v1.CancelTotpSetupRequest;
 import it.chalmers.gamma.rpc.v1.ConfirmRecoveryKeyRequest;
@@ -48,6 +40,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -93,7 +86,15 @@ class SignInMethodsRpcTest {
               calls.add("addFactor " + factor);
             }
           },
-          null);
+          null,
+          ids ->
+              ids.stream()
+                  .collect(
+                      Collectors.toMap(
+                          id -> id,
+                          id ->
+                              new PublicProfile(
+                                  "jhalpert", "Jim", "Jim", "Halpert", id.value(), 2020, null))));
 
   @BeforeEach
   void setUp() {
@@ -325,18 +326,8 @@ class SignInMethodsRpcTest {
   }
 
   private static void signInAs(UUID id) {
-    GammaUser user =
-        new GammaUser(
-            new UserId(id),
-            new Cid("jhalpert"),
-            new Nick("Jim"),
-            new FirstName("Jim"),
-            new LastName("Halpert"),
-            new AcceptanceYear(2020),
-            Language.EN,
-            new UserExtended(new Email("jim@example.com"), 1, false, null));
     var token = UsernamePasswordAuthenticationToken.authenticated(id.toString(), null, List.of());
-    token.setDetails(new UserAuthentication(user, false));
+    token.setDetails(new UserAuthentication(new UserId(id), false));
     SecurityContextHolder.getContext().setAuthentication(token);
   }
 

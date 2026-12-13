@@ -38,7 +38,7 @@ public final class ProfilePolicy implements ProfileVisibility {
           (user, locked) ->
               caller.isAdmin() || caller.userId().equals(user) ? EXTENDED : publicAccess(locked);
       case Actor.SigningIn caller ->
-          (user, locked) -> caller.gammaUser().id().equals(user) ? EXTENDED : HIDDEN;
+          (user, locked) -> caller.userId().equals(user) ? EXTENDED : HIDDEN;
       case Actor.Setup caller ->
           (user, locked) ->
               !caller.isExpired() && caller.userId().equals(user.value()) ? EXTENDED : HIDDEN;

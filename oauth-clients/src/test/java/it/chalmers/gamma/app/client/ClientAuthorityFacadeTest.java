@@ -49,7 +49,7 @@ class ClientAuthorityFacadeTest {
 
   @BeforeEach
   void signInAsAdmin() {
-    actors.signIn(this.me, true);
+    actors.signIn(this.me.id(), true);
     this.answers.put("lock", args -> Optional.of(authority(List.of(this.pam))));
     this.answers.put("superGroups", args -> Map.of());
     this.answers.put("posts", args -> Map.of());

@@ -28,12 +28,6 @@ import it.chalmers.gamma.app.user.activation.ActivationCodeFacade;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
 import it.chalmers.gamma.app.user.allowlist.AllowListFacade;
 import it.chalmers.gamma.app.user.allowlist.AllowListRepository;
-import it.chalmers.gamma.app.user.domain.AcceptanceYear;
-import it.chalmers.gamma.app.user.domain.Cid;
-import it.chalmers.gamma.app.user.domain.FirstName;
-import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.LastName;
-import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.gdpr.GdprTrainedRepository;
@@ -509,18 +503,6 @@ class AdminRpcsTest {
     SecurityContextHolder.getContext()
         .setAuthentication(
             UsernamePasswordAuthenticationToken.authenticated(
-                new UserAuthentication(user(this.me), admin), null, List.of()));
-  }
-
-  private static GammaUser user(UUID id) {
-    return new GammaUser(
-        new UserId(id),
-        new Cid("tester"),
-        new Nick("Tester"),
-        new FirstName("Test"),
-        new LastName("User"),
-        new AcceptanceYear(2026),
-        null,
-        null);
+                new UserAuthentication(new UserId(this.me), admin), null, List.of()));
   }
 }

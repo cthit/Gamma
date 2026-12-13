@@ -41,7 +41,7 @@ class GroupChangesTest extends DirectoryFixture {
 
   @BeforeEach
   void assignPosts() {
-    actors.signIn(me, false);
+    actors.signIn(me.id(), false);
     facade = context.getBean(GroupFacade.class);
     second = addPost(2);
     groups.save(
@@ -55,7 +55,7 @@ class GroupChangesTest extends DirectoryFixture {
 
   @Test
   void aNewGroupWithAMemberWhosePostIsGoneIsNotCreated() {
-    actors.signIn(me, true);
+    actors.signIn(me.id(), true);
     var details =
         new GroupFacade.NewGroup("digit-26", "digIT", null, null, group.superGroupId().value());
     var roster =

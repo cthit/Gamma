@@ -3,7 +3,6 @@ package it.chalmers.gamma.security;
 import static org.springframework.security.web.header.writers.ClearSiteDataHeaderWriter.Directive.CACHE;
 
 import it.chalmers.gamma.adapter.primary.spa.SpaShell;
-import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyRepository;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
@@ -102,19 +101,14 @@ public class SecurityFiltersConfig {
       OAuth2AuthorizationService grants,
       TransactionOperations transactions,
       SignInAuthorizationManagers signInAuthorizationManagers,
-      AuthorizationServerSettings authorizationServerSettings,
-      SessionAccounts accounts,
-      AdminRepository adminRepository)
+      AuthorizationServerSettings authorizationServerSettings)
       throws Exception {
     OAuth2AuthorizationServerConfigurer authorizationServerConfigurer =
         new OAuth2AuthorizationServerConfigurer();
 
     http.securityMatcher(authorizationServerConfigurer.getEndpointsMatcher())
         .addFilterAfter(
-            new UpdateUserPrincipalFilter(
-                new TrustedUserDetailsRepository(accounts),
-                adminRepository,
-                signInAuthorizationManagers),
+            new UpdateUserPrincipalFilter(signInAuthorizationManagers),
             SecurityContextHolderFilter.class)
         .with(
             authorizationServerConfigurer,
@@ -217,7 +211,6 @@ public class SecurityFiltersConfig {
       PasswordEncoder passwordEncoder,
       SessionAccounts accounts,
       AccountLookup accountLookup,
-      AdminRepository adminRepository,
       TotpRepository totpRepository,
       RecoveryKeyUse recoveryKeyUse,
       ThrottlingService throttlingService,
@@ -240,9 +233,7 @@ public class SecurityFiltersConfig {
 
     http.setSharedObject(UserDetailsService.class, trustedUserDetails);
 
-    http.addFilterAfter(
-            new UpdateUserPrincipalFilter(trustedUserDetails, adminRepository, signIn),
-            CsrfFilter.class)
+    http.addFilterAfter(new UpdateUserPrincipalFilter(signIn), CsrfFilter.class)
         .addFilterBefore(
             new LoginThrottlingFilter(throttlingService),
             UsernamePasswordAuthenticationFilter.class)

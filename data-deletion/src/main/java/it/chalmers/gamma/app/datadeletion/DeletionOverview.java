@@ -5,7 +5,9 @@ import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.datadeletion.DeletionClients.Owner;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequest;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestRepository;
-import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.PublicProfiles;
+import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -24,20 +26,27 @@ public class DeletionOverview {
   private final AccessGuard accessGuard;
   private final DeletionClients clients;
   private final DataDeletionRequestRepository requests;
+  private final PublicProfiles profiles;
 
   public DeletionOverview(
-      AccessGuard accessGuard, DeletionClients clients, DataDeletionRequestRepository requests) {
+      AccessGuard accessGuard,
+      DeletionClients clients,
+      DataDeletionRequestRepository requests,
+      PublicProfiles profiles) {
     this.accessGuard = accessGuard;
     this.clients = clients;
     this.requests = requests;
+    this.profiles = profiles;
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Overview forCurrentUser() {
-    GammaUser me = accessGuard.requireUser().gammaUser();
+    UserId me = accessGuard.requireUser().userId();
+    PublicProfile profile =
+        profiles.publicProfile(me).orElseThrow(AccessGuard.AccessDeniedException::new);
     List<String> officialClients = new ArrayList<>();
     Map<Owner, List<String>> owners = new LinkedHashMap<>();
-    for (var client : clients.sharedWith(me.id())) {
+    for (var client : clients.sharedWith(me)) {
       client
           .owner()
           .ifPresentOrElse(
@@ -52,20 +61,20 @@ public class DeletionOverview {
             .toList();
 
     return new Overview(
-        me.id().value(),
-        me.cid().value(),
-        me.firstName().value(),
+        me.value(),
+        profile.cid(),
+        profile.firstName(),
         Stream.concat(
                 officialClients.stream(),
-                requests.getOpenFor(me.id()).stream()
+                requests.getOpenFor(me).stream()
                     .map(DataDeletionRequest::clientName)
                     .map(PrettyName::value))
             .distinct()
             .sorted(String::compareToIgnoreCase)
             .toList(),
-        requests.hasClearedFor(me.id()),
+        requests.hasClearedFor(me),
         contacts,
-        clients.ownedBy(me.id()).stream().sorted(String::compareToIgnoreCase).toList());
+        clients.ownedBy(me).stream().sorted(String::compareToIgnoreCase).toList());
   }
 
   public record Overview(

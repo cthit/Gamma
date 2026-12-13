@@ -6,6 +6,7 @@ import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
+import it.chalmers.gamma.app.user.domain.Accounts;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.io.Serializable;
@@ -37,17 +38,20 @@ public class EmailSignInCodes extends WrongCodeLimit {
   private final CurrentActor actors;
   private final MailService mailService;
   private final IssuedCodes issuedCodes;
+  private final Accounts accounts;
 
   public EmailSignInCodes(
       ThrottlingService throttling,
       CurrentActor actors,
       MailService mailService,
-      IssuedCodes issuedCodes) {
+      IssuedCodes issuedCodes,
+      Accounts accounts) {
     super(throttling, "sign-in-email-code", MAX_WRONG_CODES_PER_DAY);
     this.throttling = throttling;
     this.actors = actors;
     this.mailService = mailService;
     this.issuedCodes = issuedCodes;
+    this.accounts = accounts;
   }
 
   public Optional<MailedCode> send(UserId userId, String sessionId) {
@@ -97,15 +101,16 @@ public class EmailSignInCodes extends WrongCodeLimit {
   }
 
   private Optional<GammaUser> account(UserId expected) {
-    GammaUser current =
+    UserId current =
         switch (actors.current()) {
-          case Actor.SigningIn actor -> actor.gammaUser();
-          case Actor.SignedIn actor -> actor.gammaUser();
+          case Actor.SigningIn actor -> actor.userId();
+          case Actor.SignedIn actor -> actor.userId();
           case null, default -> null;
         };
     return Optional.ofNullable(current)
-        .filter(user -> user.id().equals(expected))
-        .filter(user -> user.extended() != null && !user.extended().locked());
+        .filter(expected::equals)
+        .flatMap(accounts::get)
+        .filter(user -> !user.extended().locked());
   }
 
   public static String mask(String email) {
