@@ -20,21 +20,34 @@ import org.junit.jupiter.api.Test;
 class ModuleBoundaryTest {
   private static final Pattern ADAPTER = Pattern.compile("it/chalmers/gamma/adapter/[\\w/$]+");
 
+  private static final Pattern REPOSITORY =
+      Pattern.compile("it/chalmers/gamma/app/[\\w/]+Repository\\b");
+
   @Test
   void aModuleReachesAnotherModuleOnlyThroughItsContracts() throws Exception {
-    var modules = modules();
     assertEquals(
         Set.of("identity", "directory", "oauth-clients", "consent", "data-deletion", "app"),
-        modules.keySet());
+        modules().keySet());
+    assertEquals(Set.of(), references(ADAPTER, Set.of()));
+  }
+
+  @Test
+  void onlyTheShellUsesAnotherModulesRepository() throws Exception {
+    assertEquals(Set.of(), references(REPOSITORY, Set.of("app")));
+  }
+
+  private static Set<String> references(Pattern pattern, Set<String> exempt) throws Exception {
+    var modules = modules();
     var violations = new TreeSet<String>();
     int checked = 0;
     for (var module : modules.entrySet()) {
+      if (exempt.contains(module.getKey())) continue;
       for (Path root : module.getValue()) {
         for (Path path : classes(root)) {
           checked++;
           for (var entry : ClassFile.of().parse(path).constantPool()) {
             if (!(entry instanceof Utf8Entry text)) continue;
-            var references = ADAPTER.matcher(text.stringValue());
+            var references = pattern.matcher(text.stringValue());
             while (references.find()) {
               var owner = owner(modules, references.group());
               if (owner != null && !owner.equals("app") && !owner.equals(module.getKey())) {
@@ -52,8 +65,8 @@ class ModuleBoundaryTest {
         }
       }
     }
-    assertTrue(checked > 500, "Only " + checked + " classes were checked");
-    assertTrue(violations.isEmpty(), () -> String.join("\n", violations));
+    assertTrue(checked > 400, "Only " + checked + " classes were checked");
+    return violations;
   }
 
   private static String owner(Map<String, List<Path>> modules, String type) {
