@@ -1,6 +1,5 @@
 package it.chalmers.gamma.security.signin;
 
-import it.chalmers.gamma.app.signin.SignInRequirements;
 import it.chalmers.gamma.security.LoginThrottlingFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -30,16 +29,13 @@ public class EmailCodeAuthenticationFilter extends AbstractAuthenticationProcess
 
   public static final String REMEMBER_PARAMETER = "remember";
 
-  private final SignInRequirements signInRequirements;
   private final TrustedBrowsers trustedBrowsers;
 
   public EmailCodeAuthenticationFilter(
       AuthenticationManager authenticationManager,
       RequestCache requestCache,
-      SignInRequirements signInRequirements,
       TrustedBrowsers trustedBrowsers) {
     super(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, URL));
-    this.signInRequirements = signInRequirements;
     this.trustedBrowsers = trustedBrowsers;
     setAuthenticationManager(authenticationManager);
     setMfaEnabled(true);
@@ -67,14 +63,6 @@ public class EmailCodeAuthenticationFilter extends AbstractAuthenticationProcess
     Authentication current = SecurityContextHolder.getContext().getAuthentication();
     if (!SignInAuthorizationManagers.isUserSession(current)) {
       throw new BadCredentialsException("Sign in with a password first");
-    }
-    boolean revoked =
-        this.signInRequirements
-            .of(current.getName())
-            .map(user -> user.locked() || SignInFactors.isRevoked(current, user.sessions()))
-            .orElse(true);
-    if (revoked) {
-      throw new BadCredentialsException("The session was revoked");
     }
 
     String code = request.getParameter("code");

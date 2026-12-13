@@ -92,7 +92,12 @@ project(":application").tasks.named("test", Test) {
 }
 
 def productionSources = files(subprojects.collect { it.file("src/main/java") })
+def moduleClasses = (contexts.keySet() + ["app"]).collectEntries {
+    [it, project(":$it").sourceSets.main.output.classesDirs]
+}
 project(":app").tasks.named("test", Test) {
     inputs.files(productionSources)
+    inputs.files(moduleClasses.values())
     systemProperty "gamma.production.sources", productionSources.asPath
+    systemProperty "gamma.module.classes", moduleClasses.collect { name, classes -> "$name=${classes.asPath}" }.join(",")
 }

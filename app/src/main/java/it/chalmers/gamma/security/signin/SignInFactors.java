@@ -28,13 +28,21 @@ public final class SignInFactors {
     return new SimpleGrantedAuthority(SESSION + generation);
   }
 
+  public static Authentication inItsGeneration(Authentication authentication) {
+    if (!generations(authentication).isEmpty()) return authentication;
+    return authentication.toBuilder().authorities(grants -> grants.add(session(0))).build();
+  }
+
+  private static List<SimpleGrantedAuthority> generations(Authentication authentication) {
+    return authentication.getAuthorities().stream()
+        .filter(SimpleGrantedAuthority.class::isInstance)
+        .map(SimpleGrantedAuthority.class::cast)
+        .filter(authority -> authority.getAuthority().startsWith(SESSION))
+        .toList();
+  }
+
   public static boolean isRevoked(Authentication authentication, SessionState sessions) {
-    var grants =
-        authentication.getAuthorities().stream()
-            .filter(SimpleGrantedAuthority.class::isInstance)
-            .map(SimpleGrantedAuthority.class::cast)
-            .filter(authority -> authority.getAuthority().startsWith(SESSION))
-            .toList();
+    var grants = generations(authentication);
     if (!grants.isEmpty()) return !grants.equals(List.of(session(sessions.generation())));
     if (sessions.generation() != 0) return true;
     if (sessions.revokedAt() == null) return false;

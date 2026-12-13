@@ -62,6 +62,19 @@ class SignInFactorsTest {
   }
 
   @Test
+  void aSessionWithoutAGenerationIsBoundToTheFirstOneAndOthersKeepTheirs() {
+    var legacy = authentication(REVOKED.plusSeconds(1));
+    var bound = SignInFactors.inItsGeneration(legacy);
+    assertInstanceOf(UsernamePasswordAuthenticationToken.class, bound);
+    assertEquals(legacy.getName(), bound.getName());
+    assertTrue(bound.getAuthorities().containsAll(legacy.getAuthorities()));
+    assertTrue(bound.getAuthorities().contains(SignInFactors.session(0)));
+    assertFalse(SignInFactors.isRevoked(bound, new SessionState(0, REVOKED)));
+    assertTrue(SignInFactors.isRevoked(bound, new SessionState(1, REVOKED)));
+    assertSame(bound, SignInFactors.inItsGeneration(bound));
+  }
+
+  @Test
   void recentConfirmationNeedsTheCorrectUnexpiredFactor() {
     assertFalse(SignInFactors.isRecent(null, SignInFactors.PASSKEY));
     var expired =

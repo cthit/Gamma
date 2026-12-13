@@ -6,6 +6,7 @@ import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.security.authentication.SigningInAuthentication;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import it.chalmers.gamma.security.signin.SignInAuthorizationManagers;
+import it.chalmers.gamma.security.signin.SignInFactors;
 import it.chalmers.gamma.security.signin.SignInSetupAuthenticationToken;
 import it.chalmers.gamma.security.signin.SignInSetupSessions;
 import jakarta.servlet.*;
@@ -40,11 +41,13 @@ public class UpdateUserPrincipalFilter implements Filter {
   public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
       throws IOException, ServletException {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-    if (SignInAuthorizationManagers.isUserSession(authentication)
-        && authentication instanceof AbstractAuthenticationToken token) {
+    if (SignInAuthorizationManagers.isUserSession(authentication)) {
       try {
         final GammaUser gammaUser =
-            userDetailsRepository.getGammaUser(UUID.fromString(token.getName()), token);
+            userDetailsRepository.getGammaUser(
+                UUID.fromString(authentication.getName()), authentication);
+        var token = (AbstractAuthenticationToken) SignInFactors.inItsGeneration(authentication);
+        SecurityContextHolder.getContext().setAuthentication(token);
 
         if (isSignedIn(token, request)) {
           token.setDetails(

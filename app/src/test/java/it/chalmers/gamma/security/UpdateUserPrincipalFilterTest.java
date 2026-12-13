@@ -27,9 +27,12 @@ import it.chalmers.gamma.security.signin.AdminOnly;
 import it.chalmers.gamma.security.signin.SignInAuthorizationManagers;
 import it.chalmers.gamma.security.signin.SignInFactors;
 import it.chalmers.gamma.security.signin.SignInSetupAuthenticationToken;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -45,6 +48,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.web.authentication.AbstractAuthenticationProcessingFilter;
+import org.springframework.security.web.context.NullSecurityContextRepository;
 
 class UpdateUserPrincipalFilterTest {
 
@@ -158,6 +164,80 @@ class UpdateUserPrincipalFilterTest {
     assertSigningIn(locked, SignInFactors.PASSKEY);
   }
 
+  @Test
+  void aRevokedSessionIsClearedBeforeASignInStepCanBuildOnIt() throws Exception {
+    var revoked =
+        new TrustedUserDetailsRepository(null) {
+          @Override
+          public GammaUser getGammaUser(UUID userId, Authentication authentication) {
+            throw new UsernameNotFoundException("Session is no longer valid");
+          }
+        };
+    SecurityContextHolder.getContext()
+        .setAuthentication(session(SignInFactors.PASSWORD, SignInFactors.TOTP));
+    var request = new MockHttpServletRequest("POST", "/login");
+    request.setServletPath("/login");
+    var session = new MockHttpSession();
+    request.setSession(session);
+    var chain = new MockFilterChain();
+
+    new UpdateUserPrincipalFilter(revoked, null, null)
+        .doFilter(request, new MockHttpServletResponse(), chain);
+
+    assertNull(SecurityContextHolder.getContext().getAuthentication());
+    assertTrue(session.isInvalid());
+    assertNotNull(chain.getRequest(), "the sign-in continues without the revoked session");
+  }
+
+  @Test
+  void aSessionFromBeforeGenerationsCannotLendItsFactorsToALaterGeneration() throws Exception {
+    UserSignInMethods user = methods(false, true, false, true);
+    assertSignedIn(user, false, SignInFactors.PASSWORD, SignInFactors.TOTP);
+    var current = SecurityContextHolder.getContext().getAuthentication();
+    assertTrue(current.getAuthorities().contains(SignInFactors.session(0)));
+    assertFalse(SignInFactors.isRevoked(current, new SessionState(0, null)));
+
+    var password =
+        UsernamePasswordAuthenticationToken.authenticated(
+            this.userId.value().toString(),
+            null,
+            List.of(
+                SignInFactors.session(1),
+                FactorGrantedAuthority.withAuthority(SignInFactors.PASSWORD)
+                    .issuedAt(Instant.now())
+                    .build()));
+    var signIn =
+        new AbstractAuthenticationProcessingFilter(request -> true) {
+          @Override
+          public Authentication attemptAuthentication(
+              HttpServletRequest request, HttpServletResponse response) {
+            return password;
+          }
+        };
+    signIn.setMfaEnabled(true);
+    signIn.setSecurityContextRepository(new NullSecurityContextRepository());
+    signIn.setAuthenticationSuccessHandler((request, response, authentication) -> {});
+    signIn.doFilter(
+        new MockHttpServletRequest("POST", "/login"),
+        new MockHttpServletResponse(),
+        new MockFilterChain());
+
+    var merged = SecurityContextHolder.getContext().getAuthentication();
+    assertTrue(SignInFactors.has(merged, SignInFactors.TOTP));
+    assertTrue(SignInFactors.isRevoked(merged, new SessionState(1, Instant.now())));
+  }
+
+  private Authentication session(String... factors) {
+    return UsernamePasswordAuthenticationToken.authenticated(
+        this.userId.value().toString(),
+        null,
+        Arrays.stream(factors)
+            .map(factor ->
+                (GrantedAuthority)
+                    FactorGrantedAuthority.withAuthority(factor).issuedAt(Instant.now()).build())
+            .toList());
+  }
+
   private void assertSigningIn(UserSignInMethods user, String... factors) throws Exception {
     GammaAuthentication authentication = filter(user, factors);
     assertInstanceOf(SigningInAuthentication.class, authentication);
@@ -193,18 +273,7 @@ class UpdateUserPrincipalFilterTest {
 
   private GammaAuthentication filter(UserSignInMethods user, String... factors) throws Exception {
     SecurityContextHolder.clearContext();
-    var token =
-        UsernamePasswordAuthenticationToken.authenticated(
-            this.userId.value().toString(),
-            null,
-            Arrays.stream(factors)
-                .map(factor ->
-                    (GrantedAuthority)
-                        FactorGrantedAuthority.withAuthority(factor)
-                            .issuedAt(Instant.now())
-                            .build())
-                .toList());
-    SecurityContextHolder.getContext().setAuthentication(token);
+    SecurityContextHolder.getContext().setAuthentication(session(factors));
 
     var filter = new UpdateUserPrincipalFilter(users(), admins(user.admin()), requirements(user));
     var request = new MockHttpServletRequest("POST", "/rpc/gamma.web.v1.SessionService/GetSession");

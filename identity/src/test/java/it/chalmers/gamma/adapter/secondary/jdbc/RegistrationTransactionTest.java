@@ -193,7 +193,7 @@ class RegistrationTransactionTest extends PostgresTest {
       var lookup = context.getBean(AccountQueries.class);
       for (String spelling : List.of(left.email(), right.email(), "FIRST.LAST@example.org")) {
         assertEquals(Optional.of(winner), accounts.findId(new Email(spelling)));
-        assertEquals(winner.value(), lookup.credentials(spelling).orElseThrow().id());
+        assertEquals(winner, lookup.credentials(spelling).orElseThrow().user());
       }
     }
     assertEquals(1, activations.getAll().size());

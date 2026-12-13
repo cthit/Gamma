@@ -1,6 +1,6 @@
 import { revealSecret } from "../../helpers/private-fields";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
-import { login, logout } from "../../helpers/auth";
+import { enterEmailCodeIfAsked, login, logout } from "../../helpers/auth";
 import {
   addPasskey,
   signInWithPasskey,
@@ -9,7 +9,11 @@ import {
 } from "../../helpers/passkeys";
 import { currentTimeStep, totpCode } from "../../helpers/totp";
 import { saveRecoveryKey } from "../../helpers/recovery-key";
-import { waitForMailLink, waitForMail } from "../../helpers/mail";
+import {
+  signInCodeCount,
+  waitForMailLink,
+  waitForMail,
+} from "../../helpers/mail";
 import {
   createUserClientViaUi,
   authorizeClientWithPkce,
@@ -826,3 +830,28 @@ for (const { wrongOrigin, scenario, checkFlags } of [
       page.getByRole("row", { name: /Must be rejected/ }),
     ).toHaveCount(0);
   });
+
+test("signing in again from a page left open works after every session was revoked", async ({
+  page,
+  gamma,
+  env,
+}) => {
+  await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
+  const token = await csrfToken(page.request, gamma.url);
+  expect(
+    await query(
+      env.postgres,
+      "UPDATE g_user SET sessions_revoked_at=clock_timestamp() WHERE cid='jhalpert'",
+    ),
+  ).toBe("UPDATE 1");
+  const codesBefore = await signInCodeCount(gamma.url);
+  const password = await page.request.post(`${gamma.url}/login`, {
+    form: { _csrf: token, username: "jhalpert", password: "password1337" },
+    maxRedirects: 0,
+  });
+  expect(password.status()).toBe(302);
+  expect(password.headers()["location"]).not.toContain("/login?");
+  await page.goto(gamma.url);
+  await enterEmailCodeIfAsked(page, gamma.url, codesBefore);
+  await expect(page.getByText("Hey, Big Tuna!")).toBeVisible();
+});

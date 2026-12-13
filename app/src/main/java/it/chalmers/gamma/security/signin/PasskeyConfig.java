@@ -1,6 +1,7 @@
 package it.chalmers.gamma.security.signin;
 
-import it.chalmers.gamma.adapter.secondary.jdbc.user.AccountQueries;
+import it.chalmers.gamma.app.signin.SessionAccounts;
+import it.chalmers.gamma.app.user.domain.UserId;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Set;
@@ -28,7 +29,7 @@ public class PasskeyConfig {
   public WebAuthnRelyingPartyOperations webAuthnRelyingPartyOperations(
       PublicKeyCredentialUserEntityRepository userEntities,
       UserCredentialRepository userCredentials,
-      AccountQueries accounts,
+      SessionAccounts accounts,
       @Value("${application.base-url}") String baseUrl) {
     URI base = URI.create(baseUrl);
     Webauthn4JRelyingPartyOperations operations =
@@ -70,7 +71,7 @@ public class PasskeyConfig {
 
   private static PublicKeyCredentialUserEntity shownUser(
       PublicKeyCredentialUserEntityRepository userEntities,
-      AccountQueries accounts,
+      SessionAccounts accounts,
       Authentication authentication) {
     if (authentication == null) {
       return null;
@@ -90,13 +91,19 @@ public class PasskeyConfig {
     }
 
     return accounts
-        .findById(userId)
+        .find(new UserId(userId))
+        .map(SessionAccounts.Owner::user)
         .map(user ->
             (PublicKeyCredentialUserEntity)
                 ImmutablePublicKeyCredentialUserEntity.builder()
                     .id(userEntity.getId())
-                    .name(user.cid())
-                    .displayName(user.firstName() + " '" + user.nick() + "' " + user.lastName())
+                    .name(user.cid().value())
+                    .displayName(
+                        user.firstName().value()
+                            + " '"
+                            + user.nick().value()
+                            + "' "
+                            + user.lastName().value())
                     .build())
         .orElse(null);
   }

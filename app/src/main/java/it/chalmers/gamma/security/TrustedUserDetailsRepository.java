@@ -1,6 +1,6 @@
 package it.chalmers.gamma.security;
 
-import it.chalmers.gamma.adapter.secondary.jdbc.user.AccountQueries;
+import it.chalmers.gamma.app.signin.SessionAccounts;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.security.signin.SignInFactors;
 import java.util.List;
@@ -13,23 +13,23 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 public class TrustedUserDetailsRepository implements UserDetailsService {
 
-  private final AccountQueries accounts;
+  private final SessionAccounts accounts;
 
-  public TrustedUserDetailsRepository(AccountQueries accounts) {
+  public TrustedUserDetailsRepository(SessionAccounts accounts) {
     this.accounts = accounts;
   }
 
   public GammaUser getGammaUser(UUID userId, Authentication authentication) {
     var account =
         this.accounts
-            .findById(userId)
+            .find(new UserId(userId))
             .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
     if (account.locked() || SignInFactors.isRevoked(authentication, account.sessions())) {
       throw new UsernameNotFoundException("Session is no longer valid");
     }
 
-    return account.authenticatedProfile();
+    return account.user();
   }
 
   @Override
@@ -44,7 +44,7 @@ public class TrustedUserDetailsRepository implements UserDetailsService {
     }
 
     return new User(
-        account.id().toString(),
+        account.user().value().toString(),
         account.password(),
         true,
         true,

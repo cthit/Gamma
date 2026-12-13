@@ -4,6 +4,7 @@ import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.image.domain.ImageUri;
+import it.chalmers.gamma.app.signin.SessionAccounts;
 import it.chalmers.gamma.app.user.ProfileVisibility.Access;
 import it.chalmers.gamma.app.user.domain.AcceptanceYear;
 import it.chalmers.gamma.app.user.domain.Cid;
@@ -23,7 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public class AccountQueries {
+public class AccountQueries implements SessionAccounts {
   static final String BY_EMAIL = "g_email_identity(email)=g_email_identity(?)";
   private static final String COLUMNS =
       """
@@ -98,13 +99,14 @@ public class AccountQueries {
     return one(db, SELECT + " WHERE u.user_id=?", AccountQueries::read, id);
   }
 
-  public record Credentials(UUID id, String password, boolean locked, long generation) {
-    @Override
-    public String toString() {
-      return "Credentials[redacted]";
-    }
+  @Override
+  public Optional<Owner> find(UserId user) {
+    return findById(user.value())
+        .map(account ->
+            new Owner(account.authenticatedProfile(), account.locked(), account.sessions()));
   }
 
+  @Override
   public Optional<Credentials> credentials(String identifier) {
     return credentialsBy("upper(cid)=upper(?)", identifier)
         .or(() -> credentialsBy(BY_EMAIL, identifier));
@@ -116,7 +118,7 @@ public class AccountQueries {
         "SELECT user_id,password,locked,session_generation FROM g_user WHERE " + condition,
         (r, n) ->
             new Credentials(
-                uuid(r, "user_id"),
+                new UserId(uuid(r, "user_id")),
                 r.getString("password"),
                 r.getBoolean("locked"),
                 r.getLong("session_generation")),

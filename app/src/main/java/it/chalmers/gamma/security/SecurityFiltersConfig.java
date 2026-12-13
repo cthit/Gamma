@@ -3,14 +3,13 @@ package it.chalmers.gamma.security;
 import static org.springframework.security.web.header.writers.ClearSiteDataHeaderWriter.Directive.CACHE;
 
 import it.chalmers.gamma.adapter.primary.spa.SpaShell;
-import it.chalmers.gamma.adapter.secondary.jdbc.user.AccountQueries;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyRepository;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.PasskeyOwners;
 import it.chalmers.gamma.app.signin.RecoveryKeyUse;
-import it.chalmers.gamma.app.signin.SignInRequirements;
+import it.chalmers.gamma.app.signin.SessionAccounts;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
 import it.chalmers.gamma.app.signin.domain.TotpRepository;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
@@ -104,7 +103,7 @@ public class SecurityFiltersConfig {
       TransactionOperations transactions,
       SignInAuthorizationManagers signInAuthorizationManagers,
       AuthorizationServerSettings authorizationServerSettings,
-      AccountQueries accounts,
+      SessionAccounts accounts,
       AdminRepository adminRepository)
       throws Exception {
     OAuth2AuthorizationServerConfigurer authorizationServerConfigurer =
@@ -216,7 +215,7 @@ public class SecurityFiltersConfig {
   SecurityFilterChain webSecurityFilterChain(
       HttpSecurity http,
       PasswordEncoder passwordEncoder,
-      AccountQueries accounts,
+      SessionAccounts accounts,
       AccountLookup accountLookup,
       AdminRepository adminRepository,
       TotpRepository totpRepository,
@@ -225,7 +224,6 @@ public class SecurityFiltersConfig {
       TotpCodeLimit totpCodeLimit,
       EmailSignInCodes emailSignInCodes,
       TrustedBrowsers trustedBrowsers,
-      SignInRequirements signInRequirements,
       SignInAuthorizationManagers signIn,
       PasskeyOwners passkeyOwners,
       PublicKeyCredentialUserEntityRepository passkeyUsers,
@@ -242,29 +240,27 @@ public class SecurityFiltersConfig {
 
     http.setSharedObject(UserDetailsService.class, trustedUserDetails);
 
-    http.addFilterBefore(
+    http.addFilterAfter(
+            new UpdateUserPrincipalFilter(trustedUserDetails, adminRepository, signIn),
+            CsrfFilter.class)
+        .addFilterBefore(
             new LoginThrottlingFilter(throttlingService),
             UsernamePasswordAuthenticationFilter.class)
         .addFilterAfter(
             new TotpAuthenticationFilter(
                 new ProviderManager(new TotpAuthenticationProvider(totpRepository, totpCodeLimit)),
-                requestCache,
-                signInRequirements),
+                requestCache),
             UsernamePasswordAuthenticationFilter.class)
         .addFilterAfter(
             new EmailCodeAuthenticationFilter(
                 new ProviderManager(new EmailCodeAuthenticationProvider(emailSignInCodes)),
                 requestCache,
-                signInRequirements,
                 trustedBrowsers),
             UsernamePasswordAuthenticationFilter.class)
         .addFilterAfter(
             new RecoveryKeyAuthenticationFilter(
                 new ProviderManager(
                     new RecoveryKeyAuthenticationProvider(accountLookup, recoveryKeyUse))),
-            UsernamePasswordAuthenticationFilter.class)
-        .addFilterAfter(
-            new UpdateUserPrincipalFilter(trustedUserDetails, adminRepository, signIn),
             UsernamePasswordAuthenticationFilter.class)
         .addFilterBefore(new StepContinuationFilter(requestCache), AuthorizationFilter.class)
         .addFilterAfter(

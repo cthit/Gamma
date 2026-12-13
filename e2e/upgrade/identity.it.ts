@@ -1,5 +1,6 @@
 import { currentTimeStep, totpCode } from "../helpers/totp";
 import type { Page } from "@playwright/test";
+import { csrfToken } from "../helpers/rpc";
 import { sql } from "../helpers/sql";
 import { test, expect } from "./fixture";
 import {
@@ -216,3 +217,49 @@ test("recovery in progress on v18 can finish on the new version and retires the 
   await useRecoveryKey(page, url, key);
   await expect(page).toHaveURL(/\/login\/recovery\?error/);
 });
+
+type Step = () => Promise<void>;
+const revocations: [string, (revoke: Step, upgrade: Step) => Step[]][] = [
+  ["before", (revoke, upgrade) => [revoke, upgrade]],
+  ["after", (revoke, upgrade) => [upgrade, revoke]],
+];
+
+for (const [revoked, order] of revocations) {
+  test(`a v18 session revoked ${revoked} the upgrade cannot lend its authenticator code to a later password sign-in`, async ({
+    page,
+    upgrade,
+    env,
+  }) => {
+    const { url } = upgrade.original;
+    const { secret } = await enrollAuthenticator(page, url);
+    await givePassword(page, url, "pbeesly");
+    await expect(page).toHaveURL(/\/login\/totp/);
+    await page
+      .getByLabel("Six digit code", { exact: true })
+      .fill(totpCode(secret, currentTimeStep() + 1));
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("Hey, Pam-Pam!")).toBeVisible();
+    const token = await csrfToken(page.request, url);
+    const revoke = async () => {
+      expect(
+        await sql(
+          env.postgres,
+          "UPDATE g_user SET sessions_revoked_at=clock_timestamp() WHERE cid='pbeesly'",
+        ),
+      ).toBe("UPDATE 1");
+    };
+    for (const step of order(revoke, () => upgrade.restart())) await step();
+
+    const password = await page.request.post(`${url}/login`, {
+      form: { _csrf: token, username: "pbeesly", password: "password1337" },
+      maxRedirects: 0,
+    });
+    expect(password.status()).toBe(302);
+    expect(password.headers()["location"]).not.toContain("/login?");
+    await page.goto(url);
+    await expect(page).toHaveURL(/\/login\/totp/);
+    await expect(
+      page.getByLabel("Six digit code", { exact: true }),
+    ).toBeEditable();
+  });
+}

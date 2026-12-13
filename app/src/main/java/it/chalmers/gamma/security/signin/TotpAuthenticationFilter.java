@@ -1,6 +1,5 @@
 package it.chalmers.gamma.security.signin;
 
-import it.chalmers.gamma.app.signin.SignInRequirements;
 import it.chalmers.gamma.security.LoginThrottlingFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -25,14 +24,9 @@ public class TotpAuthenticationFilter extends AbstractAuthenticationProcessingFi
 
   public static final String URL = "/login/totp";
 
-  private final SignInRequirements signInRequirements;
-
   public TotpAuthenticationFilter(
-      AuthenticationManager authenticationManager,
-      RequestCache requestCache,
-      SignInRequirements signInRequirements) {
+      AuthenticationManager authenticationManager, RequestCache requestCache) {
     super(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, URL));
-    this.signInRequirements = signInRequirements;
     setAuthenticationManager(authenticationManager);
     setMfaEnabled(true);
     setSecurityContextRepository(new HttpSessionSecurityContextRepository());
@@ -68,14 +62,6 @@ public class TotpAuthenticationFilter extends AbstractAuthenticationProcessingFi
     Authentication current = SecurityContextHolder.getContext().getAuthentication();
     if (!SignInAuthorizationManagers.isUserSession(current)) {
       throw new BadCredentialsException("Sign in with a password first");
-    }
-    boolean revoked =
-        this.signInRequirements
-            .of(current.getName())
-            .map(user -> user.locked() || SignInFactors.isRevoked(current, user.sessions()))
-            .orElse(true);
-    if (revoked) {
-      throw new BadCredentialsException("The session was revoked");
     }
 
     String code = request.getParameter("code");
