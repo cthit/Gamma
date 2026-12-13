@@ -1,6 +1,6 @@
 import { postsBy } from "./posts";
 import { Plus } from "lucide-react";
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FormFields } from "@/components/form-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -206,9 +206,8 @@ function MembersEditor({
   sentRows: readonly string[];
 }) {
   const addRef = useRef<HTMLButtonElement>(null);
-  const people = postsBy(members, (member) =>
-    member.nick === undefined ? member.key : (member.userId ?? member.key),
-  );
+  const [moved, setMoved] = useState<string>();
+  const people = postsBy(members, (member) => member.userId ?? member.key);
   const sentAt = new Map(sentRows.map((key, i) => [key, i]));
   const rowError = (key: string, field: "" | ".unofficialPostName") => {
     const i = sentAt.get(key);
@@ -216,6 +215,7 @@ function MembersEditor({
   };
 
   function update(key: string, change: Partial<MemberRow>) {
+    setMoved("userId" in change ? key : undefined);
     onChange(members.map((member) => (member.key === key ? { ...member, ...change } : member)));
   }
 
@@ -233,7 +233,9 @@ function MembersEditor({
               <MemberRowFields
                 key={member.key}
                 member={member}
+                nick={first.nick}
                 multiple={assignments.length > 1}
+                focused={moved === member.key}
                 posts={posts}
                 error={rowError(member.key, "")}
                 nameError={rowError(member.key, ".unofficialPostName")}
@@ -269,7 +271,9 @@ function MembersEditor({
 
 function MemberRowFields({
   member,
+  nick,
   multiple,
+  focused,
   posts,
   error,
   nameError,
@@ -277,7 +281,9 @@ function MemberRowFields({
   onRemove,
 }: {
   member: MemberRow;
+  nick: string | undefined;
   multiple: boolean;
+  focused: boolean;
   posts: GetGroupFormOptionsResponse["posts"];
   error?: string | undefined;
   nameError?: string | undefined;
@@ -287,8 +293,15 @@ function MemberRowFields({
   const id = useId();
   const isNew = member.nick === undefined;
   const postName = multiple ? posts.find((post) => post.id === member.postId)?.enName : undefined;
+  const person = nick ?? "new member";
+  const rowRef = useRef<HTMLDivElement>(null);
+  const focusOnMountRef = useRef(focused ? (member.userId ? "select" : "input") : undefined);
+  useEffect(() => {
+    if (focusOnMountRef.current)
+      rowRef.current?.querySelector<HTMLElement>(focusOnMountRef.current)?.focus();
+  }, []);
   return (
-    <div className="not-first:border-t not-first:pt-4">
+    <div ref={rowRef} className="not-first:border-t not-first:pt-4">
       {isNew ? (
         <div className="mb-4 flex flex-col gap-1.5">
           <span aria-hidden className="text-sm leading-5 font-medium">
@@ -340,11 +353,7 @@ function MemberRowFields({
         </Field>
         <Button
           variant="secondary"
-          aria-label={
-            postName
-              ? `Delete ${postName} for ${member.nick}`
-              : `Delete ${member.nick ?? "new member"}`
-          }
+          aria-label={postName ? `Delete ${postName} for ${person}` : `Delete ${person}`}
           onClick={onRemove}
         >
           Delete

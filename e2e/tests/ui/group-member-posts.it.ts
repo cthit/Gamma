@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { articleByHeading } from "../../helpers/a11y";
+import { articleByHeading, pickUser } from "../../helpers/a11y";
 import { login } from "../../helpers/auth";
 import { adminCredentials } from "../../helpers/gamma";
 import { sql } from "../../helpers/sql";
@@ -128,4 +128,53 @@ test("an administrator sees a member once and can remove just one of their posts
   WHERE u.cid='jhalpert' AND m.group_id='${group}'`,
     ),
   ).toBe(chairman);
+});
+
+test("a post added for someone already in the group joins their entry before it is saved", async ({
+  page,
+  env,
+  gamma,
+}) => {
+  const admin = adminCredentials(gamma);
+  await login(page, gamma.url, admin.cid, admin.password, "admin");
+  await page.goto(gamma.url + "/groups/" + group);
+  const details = articleByHeading(page, "Group details");
+  await details.getByRole("button", { name: "Edit", exact: true }).click();
+  const editor = articleByHeading(page, "Edit group details");
+  const member = editor.getByRole("group", { name: "Big Tuna", exact: true });
+  const posts = member.getByLabel("Post", { exact: true });
+  await expect(posts).toHaveCount(1);
+  const entries = await editor.getByRole("group").count();
+  await editor.getByRole("button", { name: "Add member" }).click();
+  await expect(editor.getByRole("group")).toHaveCount(entries + 1);
+  await pickUser(
+    editor.getByRole("combobox", { name: "User", exact: true }),
+    "Big Tuna",
+  );
+  await expect(editor.getByRole("group")).toHaveCount(entries);
+  await expect(member).toHaveCount(1);
+  await expect(posts).toHaveCount(2);
+  await expect(posts.last()).toBeFocused();
+  await posts.last().selectOption({ label: "Vice-chairman" });
+  await member
+    .getByLabel("Unofficial post name", { exact: true })
+    .last()
+    .fill("Deputy boss");
+  await expect(
+    member.getByRole("button", { name: "Delete Chairman for Big Tuna" }),
+  ).toBeVisible();
+  await expect(
+    member.getByRole("button", { name: "Delete Vice-chairman for Big Tuna" }),
+  ).toBeVisible();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  const person = details.getByRole("listitem").filter({ hasText: "Big Tuna" });
+  await expect(person).toHaveCount(1);
+  await expect(person).toContainText("Deputy boss");
+  expect(
+    await sql(
+      env.postgres,
+      `SELECT string_agg(m.post_id::text, ',' ORDER BY m.post_id) FROM g_membership m JOIN g_user u USING(user_id)
+  WHERE u.cid='jhalpert' AND m.group_id='${group}'`,
+    ),
+  ).toBe([chairman, deputy].sort().join(","));
 });
