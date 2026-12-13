@@ -159,10 +159,10 @@ test("an admin locking the other admin while being demoted by them leaves one ad
       gamma.url,
       "SessionService/GetSession",
     );
-    const demoteAdmin = [
-      ...users.filter((u) => u.checked && u.id !== me).map((u) => u.id),
-      jimId,
-    ];
+    const loadedUserIds = users
+      .filter((user) => user.checked)
+      .map((user) => user.id);
+    expect([...loadedUserIds].sort()).toEqual([me, jimId].sort());
 
     const [locked, demoted] = await Promise.all([
       rpc(page, gamma.url, "PeopleService/SetUserLocked", {
@@ -173,12 +173,13 @@ test("an admin locking the other admin while being demoted by them leaves one ad
         jim,
         gamma.url,
         "AdminService/SetAdmins",
-        { userIds: demoteAdmin },
+        { userIds: [jimId], loadedUserIds },
         { csrf: false, headers: { "X-CSRF-TOKEN": jimCsrf } },
       ),
     ]);
     expect(locked.status()).toBeLessThan(500);
     expect(demoted.status()).toBeLessThan(500);
+    expect([locked.ok(), demoted.ok()].filter(Boolean)).toHaveLength(1);
 
     expect(await usableAdmins(env)).toBe(1);
   } finally {
