@@ -4,7 +4,6 @@ import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.uuid;
 import static it.chalmers.gamma.adapter.secondary.jdbc.directory.DirectoryRows.*;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.user.PublicProfileRows;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 import it.chalmers.gamma.app.directory.InfoQueries;
 import it.chalmers.gamma.app.directory.RosterEntry;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
@@ -32,8 +31,7 @@ public class JdbcInfoQueries implements InfoQueries {
       LEFT JOIN g_group g ON g.super_group_id=s.super_group_id
       LEFT JOIN g_group_images_uri i ON i.group_id=g.group_id
       LEFT JOIN g_membership m ON m.group_id=g.group_id
-      LEFT JOIN g_user u ON u.user_id=m.user_id AND (NOT u.locked OR ?)
-      LEFT JOIN g_user_avatar_uri a ON a.user_id=u.user_id
+      LEFT JOIN g_public_profile u ON u.user_id=m.user_id AND (NOT u.locked OR ?)
       LEFT JOIN g_post p ON p.post_id=m.post_id
       LEFT JOIN g_text pt ON pt.text_id=p.post_name
       """
@@ -46,17 +44,18 @@ public class JdbcInfoQueries implements InfoQueries {
   }
 
   @Override
-  public List<GroupType> forAdmin() {
-    return groups(ROSTERS + ORDER, true);
+  public List<GroupType> groups(Scope scope) {
+    return switch (scope) {
+      case Scope.Administrator admin -> read(ROSTERS + ORDER, admin.includesLockedAccounts());
+      case Scope.InfoKey key ->
+          read(
+              ROSTERS + "WHERE t.super_group_type_name IN " + INFO_TYPES + ORDER,
+              key.includesLockedAccounts(),
+              key.id().value());
+    };
   }
 
-  @Override
-  public List<GroupType> forInfoKey(ApiKeyId key) {
-    return groups(
-        ROSTERS + "WHERE t.super_group_type_name IN " + INFO_TYPES + ORDER, false, key.value());
-  }
-
-  private List<GroupType> groups(String sql, Object... parameters) {
+  private List<GroupType> read(String sql, Object... parameters) {
     var types = new LinkedHashMap<String, Map<UUID, Roster>>();
     db.query(
         sql,

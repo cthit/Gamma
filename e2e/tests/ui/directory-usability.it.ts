@@ -213,15 +213,18 @@ test("large groups stay compact and searchable, even with long names", async ({
   await person
     .getByRole("link", { name: "Student Example 1", exact: true })
     .click();
-  const posts = main.getByRole("button", { name: "Show all 30 posts" });
-  await posts.click();
-  await expect(posts).toBeHidden();
-  await expect(
-    main.getByRole("list", { name: "Member 1's groups" }).getByRole("listitem"),
-  ).toHaveCount(30);
+  const groups = main.getByRole("region", { name: "Groups", exact: true });
+  const expand = groups.getByRole("button", { name: "Show all 30 groups" });
+  const entries = groups
+    .getByRole("list", { name: "Member 1's groups" })
+    .getByRole("listitem");
+  await expect(entries).toHaveCount(6);
+  await expand.click();
+  await expect(entries).toHaveCount(30);
   await fitsTheScreen(page);
-  await main.getByRole("button", { name: "Show fewer", exact: true }).click();
-  await expect(posts).toBeVisible();
+  await groups.getByRole("button", { name: "Show fewer", exact: true }).click();
+  await expect(entries).toHaveCount(6);
+  await expect(expand).toBeVisible();
   await page.goto(gamma.url + "/groups");
   const groupName = "Interdisciplinary Software Engineering Society";
   await main.getByRole("searchbox").fill("interdisciplinary");

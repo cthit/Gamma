@@ -29,7 +29,7 @@ public interface ClientRepository {
 
   boolean isUserOwnerLocked(ClientUid clientUid);
 
-  boolean lockForAuthorization(ClientUid clientUid);
+  Optional<Client> lockForAuthorization(ClientUid clientUid);
 
   Optional<Client> getByApiKey(ApiKey key);
 

@@ -107,7 +107,7 @@ class MeRpcTest {
   @Test
   void aWrongCurrentPasswordKeepsTheSession() {
     UserPasswords passwords =
-        new UserPasswords(null, null, null, null, null, null) {
+        new UserPasswords(null, null, null, null, null) {
           @Override
           public void updatePassword(UpdatePassword updatePassword)
               throws PasswordIncorrectException {
@@ -132,7 +132,7 @@ class MeRpcTest {
   void changingThePasswordEndsTheSession() {
     List<UserPasswords.UpdatePassword> changes = new ArrayList<>();
     UserPasswords passwords =
-        new UserPasswords(null, null, null, null, null, null) {
+        new UserPasswords(null, null, null, null, null) {
           @Override
           public void updatePassword(UpdatePassword updatePassword) {
             changes.add(updatePassword);
@@ -175,6 +175,10 @@ class MeRpcTest {
             null,
             null,
             null,
+            null,
+            null,
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
+            () -> true,
             "http://localhost") {
           @Override
           public void requestEmailChange(String newEmailString, String currentPassword)
@@ -238,7 +242,7 @@ class MeRpcTest {
   private class StubMeFacade extends MeFacade {
 
     StubMeFacade() {
-      super(new AccessGuard(new AuthenticationExtractor(), null), null, null, null);
+      super(new AccessGuard(new AuthenticationExtractor(), null), null, null, null, null);
     }
 
     @Override

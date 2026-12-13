@@ -112,23 +112,15 @@ public class SuperGroupRepositoryAdapter implements SuperGroupRepository {
         .isEmpty()) throw new SuperGroupNotFoundException();
     if (exists(db, "SELECT 1 FROM g_group WHERE super_group_id=?", id))
       throw new SuperGroupIsUsedException(SuperGroupUsage.GROUPS);
-    if (exists(db, "SELECT 1 FROM g_client_authority_super_group WHERE super_group_id=?", id))
-      throw new SuperGroupIsUsedException(SuperGroupUsage.CLIENT_AUTHORITIES);
-    if (exists(
-        db,
-        """
-        SELECT 1 FROM g_client_restriction_super_group r WHERE super_group_id=?
-        AND NOT EXISTS (SELECT 1 FROM g_client_restriction_super_group other
-         WHERE other.restriction_id=r.restriction_id AND other.super_group_id<>r.super_group_id)
-        """,
-        id)) throw new SuperGroupIsUsedException(SuperGroupUsage.ONLY_CLIENT_RESTRICTION);
+    var usage =
+        db.queryForList(
+            "SELECT dependency FROM g_client_group_usage WHERE super_group_id=? ORDER BY dependency LIMIT 1",
+            String.class,
+            id);
+    if (!usage.isEmpty())
+      throw new SuperGroupIsUsedException(SuperGroupUsage.valueOf(usage.getFirst()));
     try {
-      db.update(
-          """
-          WITH removed AS (DELETE FROM g_super_group WHERE super_group_id=? RETURNING description)
-          DELETE FROM g_text WHERE text_id IN (SELECT description FROM removed)
-          """,
-          id);
+      db.update("DELETE FROM g_super_group WHERE super_group_id=?", id);
     } catch (DataIntegrityViolationException e) {
       if (violates(e, "g_group_super_group_id_fkey"))
         throw new SuperGroupIsUsedException(SuperGroupUsage.GROUPS);

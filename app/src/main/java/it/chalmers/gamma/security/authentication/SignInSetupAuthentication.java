@@ -1,16 +1,22 @@
 package it.chalmers.gamma.security.authentication;
 
 import it.chalmers.gamma.app.authentication.Actor;
+import it.chalmers.gamma.app.user.domain.SessionStart;
 import java.io.Serializable;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-public record SignInSetupAuthentication(UUID userId, Reason reason, Instant startedAt)
+public record SignInSetupAuthentication(
+    UUID userId, Reason reason, Instant startedAt, long generation)
     implements GammaAuthentication, Actor.Setup, Serializable {
 
   public static final Duration VALIDITY = Duration.ofMinutes(15);
+
+  public SignInSetupAuthentication(SessionStart start, Reason reason) {
+    this(start.userId().value(), reason, start.startedAt(), start.generation());
+  }
 
   public SignInSetupAuthentication {
     Objects.requireNonNull(userId);

@@ -2,9 +2,6 @@ package it.chalmers.gamma.adapter.secondary.jdbc.user;
 
 import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 
-import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
-import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
-import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.user.activation.domain.UserActivation;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationToken;
@@ -20,11 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class UserActivationRepositoryAdapter implements UserActivationRepository {
   private final JdbcTemplate db;
-  private final MailService mail;
 
-  public UserActivationRepositoryAdapter(JdbcTemplate db, MailService mail) {
+  public UserActivationRepositoryAdapter(JdbcTemplate db) {
     this.db = db;
-    this.mail = mail;
   }
 
   @Override
@@ -50,40 +45,50 @@ public class UserActivationRepositoryAdapter implements UserActivationRepository
   }
 
   @Override
-  public boolean isTokenValid(UserActivationToken token) {
-    return expiresAt(token).filter(expiry -> expiry.isAfter(Instant.now())).isPresent();
-  }
-
-  @Override
-  public Optional<Instant> expiresAt(UserActivationToken token) {
+  public Optional<Instant> validUntil(UserActivationToken token) {
     return one(
         db,
-        "SELECT created_at FROM g_user_activation WHERE token=?",
+        """
+        SELECT created_at FROM g_user_activation WHERE token=?
+          AND created_at>statement_timestamp()-? * INTERVAL '1 second'
+        """,
         (r, n) -> instant(r, "created_at").plus(UserActivation.LIFETIME),
-        token.hashed());
+        token.hashed(),
+        UserActivation.LIFETIME.toSeconds());
   }
 
   @Override
-  public Cid useToken(UserActivationToken token) {
-    return one(
+  public Optional<Cid> useToken(UserActivationToken token) {
+    var cid =
+        one(
             db,
-            "DELETE FROM g_user_activation WHERE token=? AND created_at>? RETURNING cid",
+            """
+            SELECT l.cid FROM g_allow_list l JOIN g_user_activation a ON a.cid=l.cid
+            WHERE a.token=? FOR UPDATE OF l
+            """,
             (r, n) -> new Cid(r.getString(1)),
-            token.hashed(),
-            timestamp(Instant.now().minus(UserActivation.LIFETIME)))
-        .orElseThrow(TokenNotActivatedRuntimeException::new);
+            token.hashed());
+    return cid.filter(owner ->
+        db.update(
+                """
+                DELETE FROM g_user_activation WHERE cid=? AND token=?
+                  AND created_at>clock_timestamp()-? * INTERVAL '1 second'
+                """,
+                owner.value(),
+                token.hashed(),
+                UserActivation.LIFETIME.toSeconds())
+            == 1);
   }
 
   @Override
   public void removeActivation(Cid cid) {
     db.update("DELETE FROM g_user_activation WHERE cid=?", cid.value());
-    mail.cancelChallenge(new Challenge(Flow.ACTIVATION, cid.value()));
   }
 
   @Override
   public int removeInvalidActivationCodes() {
     return db.update(
-        "DELETE FROM g_user_activation WHERE created_at<=?",
-        timestamp(Instant.now().minus(UserActivation.LIFETIME)));
+        "DELETE FROM g_user_activation WHERE created_at<=statement_timestamp()-? * INTERVAL '1 second'",
+        UserActivation.LIFETIME.toSeconds());
   }
 }

@@ -1,3 +1,4 @@
+import { postsBy } from "./posts";
 import { Plus } from "lucide-react";
 import { useId, useRef } from "react";
 import { FormFields } from "@/components/form-actions";
@@ -205,6 +206,9 @@ function MembersEditor({
   sentRows: readonly string[];
 }) {
   const addRef = useRef<HTMLButtonElement>(null);
+  const people = postsBy(members, (member) =>
+    member.nick === undefined ? member.key : (member.userId ?? member.key),
+  );
   const sentAt = new Map(sentRows.map((key, i) => [key, i]));
   const rowError = (key: string, field: "" | ".unofficialPostName") => {
     const i = sentAt.get(key);
@@ -217,21 +221,33 @@ function MembersEditor({
 
   return (
     <div className="flex flex-col gap-4">
-      {members.map((member) => (
-        <MemberRowFields
-          key={member.key}
-          member={member}
-          posts={posts}
-          error={rowError(member.key, "")}
-          nameError={rowError(member.key, ".unofficialPostName")}
-          onChange={(change) => {
-            update(member.key, change);
-          }}
-          onRemove={() => {
-            onChange(members.filter((other) => other.key !== member.key));
-            addRef.current?.focus();
-          }}
-        />
+      {people.map(({ id, first, posts: assignments }) => (
+        <fieldset key={id} className="min-w-0 rounded-lg border bg-muted p-4">
+          {first.nick === undefined ? null : (
+            <legend className="float-left mb-3 w-full wrap-break-word font-semibold">
+              {first.nick}
+            </legend>
+          )}
+          <div className="clear-both flex flex-col gap-4">
+            {assignments.map((member) => (
+              <MemberRowFields
+                key={member.key}
+                member={member}
+                multiple={assignments.length > 1}
+                posts={posts}
+                error={rowError(member.key, "")}
+                nameError={rowError(member.key, ".unofficialPostName")}
+                onChange={(change) => {
+                  update(member.key, change);
+                }}
+                onRemove={() => {
+                  onChange(members.filter((other) => other.key !== member.key));
+                  addRef.current?.focus();
+                }}
+              />
+            ))}
+          </div>
+        </fieldset>
       ))}
       <Button
         ref={addRef}
@@ -253,6 +269,7 @@ function MembersEditor({
 
 function MemberRowFields({
   member,
+  multiple,
   posts,
   error,
   nameError,
@@ -260,6 +277,7 @@ function MemberRowFields({
   onRemove,
 }: {
   member: MemberRow;
+  multiple: boolean;
   posts: GetGroupFormOptionsResponse["posts"];
   error?: string | undefined;
   nameError?: string | undefined;
@@ -268,8 +286,9 @@ function MemberRowFields({
 }) {
   const id = useId();
   const isNew = member.nick === undefined;
+  const postName = multiple ? posts.find((post) => post.id === member.postId)?.enName : undefined;
   return (
-    <div className="rounded-lg border bg-muted p-4">
+    <div className="not-first:border-t not-first:pt-4">
       {isNew ? (
         <div className="mb-4 flex flex-col gap-1.5">
           <span aria-hidden className="text-sm leading-5 font-medium">
@@ -286,9 +305,7 @@ function MemberRowFields({
             describedBy={error ? `${id}-error` : undefined}
           />
         </div>
-      ) : (
-        <p className="mb-3 font-semibold">{member.nick}</p>
-      )}
+      ) : null}
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Post" className="min-w-48 flex-1">
           {(control) => (
@@ -323,7 +340,11 @@ function MemberRowFields({
         </Field>
         <Button
           variant="secondary"
-          aria-label={`Delete ${member.nick ?? "new member"}`}
+          aria-label={
+            postName
+              ? `Delete ${postName} for ${member.nick}`
+              : `Delete ${member.nick ?? "new member"}`
+          }
           onClick={onRemove}
         >
           Delete

@@ -4,9 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
+import it.chalmers.gamma.app.signin.SignInRequirements.UserSignInMethods;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
+import it.chalmers.gamma.app.user.domain.SessionState;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.security.signin.SignInRequirements.UserSignInMethods;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -116,6 +118,39 @@ class EmailFactorAuthorizationTest {
   }
 
   @Test
+  void passwordlessConfirmationReadsOneSnapshotForBothFreshnessAndRequiredFactors() {
+    var reads = new AtomicInteger();
+    var checks =
+        new SignInAuthorizationManagers(
+            id -> {
+              reads.incrementAndGet();
+              return Optional.of(user(false, false, true, false));
+            },
+            null);
+    var stale = authentication(factor(SignInFactors.PASSKEY, Instant.now().minusSeconds(1200)));
+    assertFalse(checks.recentlySignedInIfPasswordless().authorize(() -> stale, null).isGranted());
+    assertEquals(1, reads.get());
+    var current = authentication(SignInFactors.PASSKEY);
+    assertTrue(checks.recentlySignedInIfPasswordless().authorize(() -> current, null).isGranted());
+    assertEquals(2, reads.get());
+  }
+
+  @Test
+  void bothPasswordChallengesRejectLockedAndRevokedSessions() {
+    var password = authentication(SignInFactors.PASSWORD);
+    for (boolean totp : List.of(true, false)) {
+      for (boolean locked : List.of(true, false)) {
+        var session = new SessionState(locked ? 0 : 1, null);
+        var checks =
+            managers(
+                new UserSignInMethods(userId, false, true, false, totp, true, locked, session));
+        var challenge = totp ? checks.signingInWithTotp() : checks.signingInWithEmail();
+        assertFalse(challenge.authorize(() -> password, null).isGranted());
+      }
+    }
+  }
+
+  @Test
   void theCodeIsCheckedAndWrongOnesAreLimited() {
     Map<String, Long> counts = new HashMap<>();
     EmailSignInCodes codes =
@@ -180,21 +215,20 @@ class EmailFactorAuthorizationTest {
   }
 
   private SignInAuthorizationManagers managers(UserSignInMethods user) {
-    return new SignInAuthorizationManagers(
-        new SignInRequirements(null, null, null, null) {
-          @Override
-          public Optional<UserSignInMethods> of(String name) {
-            return Optional.of(user);
-          }
-        },
-        null,
-        null);
+    return new SignInAuthorizationManagers(id -> Optional.of(user), null);
   }
 
   private UserSignInMethods user(
       boolean admin, boolean hasPassword, boolean hasPasskey, boolean hasTotp) {
     return new UserSignInMethods(
-        this.userId, admin, hasPassword, hasPasskey, hasTotp, true, false, null);
+        this.userId,
+        admin,
+        hasPassword,
+        hasPasskey,
+        hasTotp,
+        true,
+        false,
+        new SessionState(0, null));
   }
 
   private Authentication authentication(String... factors) {

@@ -2,15 +2,10 @@ package it.chalmers.gamma.adapter.secondary.jdbc.user;
 
 import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 
-import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.common.Email;
-import it.chalmers.gamma.app.user.domain.Cid;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
-import it.chalmers.gamma.app.user.passwordreset.domain.PasswordReset;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetToken;
-import java.time.Instant;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -20,76 +15,51 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class UserPasswordResetRepositoryAdapter implements PasswordResetRepository {
   private final JdbcTemplate db;
-  private final AccountQueries accounts;
-  private final AdminRepository admins;
-  private final UserRepository users;
 
-  public UserPasswordResetRepositoryAdapter(
-      JdbcTemplate db, AccountQueries accounts, AdminRepository admins, UserRepository users) {
+  public UserPasswordResetRepositoryAdapter(JdbcTemplate db) {
     this.db = db;
-    this.accounts = accounts;
-    this.admins = admins;
-    this.users = users;
   }
 
   private static final String VALID =
       """
-      created_at > ? AND EXISTS (SELECT 1 FROM g_user u WHERE u.user_id=g_password_reset.user_id
-      AND (u.sessions_revoked_at IS NULL OR g_password_reset.created_at>u.sessions_revoked_at))
+      created_at > statement_timestamp() - ? * INTERVAL '1 second'
+      AND EXISTS (SELECT 1 FROM g_user u WHERE u.user_id=g_password_reset.user_id AND NOT u.locked
+          AND u.session_generation=g_password_reset.session_generation)
       """;
 
-  private IssuedToken issue(UserId id, boolean admin, Optional<Email> expected)
-      throws UserNotFoundException {
-    try {
-      users.lockSignInMethods(id);
-    } catch (UserRepository.UserNotFoundException e) {
-      throw new UserNotFoundException();
-    }
-    var user = accounts.findById(id.value()).orElseThrow(UserNotFoundException::new);
-    if (user.locked()
-        || expected.filter(email -> !email.value().equalsIgnoreCase(user.email())).isPresent()
-        || admins.isAdmin(id)
-        || (!admin && (!user.recovery() || user.verification()))) throw new UserNotFoundException();
-    var token = PasswordResetToken.generate();
-    var issued = PasswordReset.issue(id, Instant.now(), user.revokedAt());
-    db.update(
+  @Override
+  public Optional<Recipient> recipient(UserId id) {
+    return one(
+        db,
         """
-        INSERT INTO g_password_reset(user_id,token,admin_recovery,created_at) VALUES(?,?,?,?)
-        ON CONFLICT(user_id) DO UPDATE SET token=excluded.token,admin_recovery=excluded.admin_recovery,created_at=excluded.created_at
+        SELECT u.email, u.locked,
+            EXISTS (SELECT 1 FROM g_admin_user a WHERE a.user_id=u.user_id) AS admin,
+            u.email_recovery AND NOT u.email_recovery_requires_verification AS email_recovery
+        FROM g_user u WHERE user_id=?
         """,
-        id.value(),
-        token.hashed(),
-        admin,
-        timestamp(issued.createdAt()));
-    return new IssuedToken(token, new Email(user.email()));
+        (r, n) ->
+            new Recipient(
+                new Email(r.getString("email")),
+                r.getBoolean("locked"),
+                r.getBoolean("admin"),
+                r.getBoolean("email_recovery")),
+        id.value());
   }
 
   @Override
-  public IssuedToken createNewToken(Email email) throws UserNotFoundException {
-    return issue(
-        users.findId(email).orElseThrow(UserNotFoundException::new), false, Optional.of(email));
-  }
-
-  @Override
-  public IssuedToken createNewToken(Cid cid) throws UserNotFoundException {
-    return issue(
-        new UserId(accounts.findByCid(cid.value()).orElseThrow(UserNotFoundException::new).id()),
-        false,
-        Optional.empty());
-  }
-
-  @Override
-  public IssuedToken createNewToken(UserId id) throws UserNotFoundException {
-    return issue(id, false, Optional.empty());
-  }
-
-  @Override
-  public IssuedToken createAdminRecoveryToken(UserId id) throws UserNotFoundException {
-    return issue(id, true, Optional.empty());
-  }
-
-  private static Instant cutoff() {
-    return Instant.now().minus(PasswordReset.LIFETIME);
+  public void issue(UserId user, PasswordResetToken token, Purpose purpose) {
+    int inserted =
+        db.update(
+            """
+            INSERT INTO g_password_reset(user_id,token,admin_recovery,created_at,session_generation)
+            SELECT user_id,?,?,clock_timestamp(),session_generation FROM g_user WHERE user_id=? AND NOT locked FOR UPDATE
+            ON CONFLICT(user_id) DO UPDATE SET token=excluded.token,admin_recovery=excluded.admin_recovery,
+                created_at=excluded.created_at,session_generation=excluded.session_generation
+            """,
+            token.hashed(),
+            purpose == Purpose.ADMIN_RECOVERY,
+            user.value());
+    if (inserted != 1) throw new TokenNotFoundRuntimeException();
   }
 
   private Optional<UserId> owner(PasswordResetToken token, boolean admin, boolean consume) {
@@ -100,7 +70,7 @@ public class UserPasswordResetRepositoryAdapter implements PasswordResetReposito
         (r, n) -> new UserId(uuid(r, "user_id")),
         token.hashed(),
         admin,
-        timestamp(cutoff()));
+        PasswordResetToken.LIFETIME.toSeconds());
   }
 
   @Override
@@ -125,6 +95,8 @@ public class UserPasswordResetRepositoryAdapter implements PasswordResetReposito
 
   @Override
   public int removeInvalidPasswordResetTokens() {
-    return db.update("DELETE FROM g_password_reset WHERE NOT (" + VALID + ")", timestamp(cutoff()));
+    return db.update(
+        "DELETE FROM g_password_reset WHERE NOT (" + VALID + ")",
+        PasswordResetToken.LIFETIME.toSeconds());
   }
 }

@@ -168,8 +168,7 @@ public class ImageFacade {
 
   public void removeUserAvatar(UUID userId) {
     this.accessGuard.require(isAdmin());
-    this.userAvatarRepository.getAvatarUri(new UserId(userId)).orElseThrow();
-    this.userAvatarRepository.removeAvatarUri(userId);
+    this.userAvatarRepository.removeAvatarUri(new UserId(userId));
   }
 
   public ImageDetails getSuperGroupAvatar(UUID superGroupId) {

@@ -3,8 +3,10 @@ package it.chalmers.gamma.adapter.secondary.redis;
 import it.chalmers.gamma.app.throttling.ThrottleCounters;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Repository;
@@ -13,6 +15,15 @@ import org.springframework.stereotype.Repository;
 public class RedisThrottleCounters implements ThrottleCounters {
   private static final String PREFIX = "throttle:";
 
+  private static final int BATCH_SIZE = 256;
+  private static final RedisScript<Long> COUNT =
+      RedisScript.of(
+          """
+          local n = redis.call('INCR', KEYS[1])
+          if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+          return n
+          """,
+          Long.class);
   private static final RedisScript<Long> UNCOUNT =
       RedisScript.of(
           "local n = redis.call('DECR', KEYS[1]) "
@@ -28,12 +39,21 @@ public class RedisThrottleCounters implements ThrottleCounters {
 
   @Override
   public List<Counter> getAll() {
-    var keys = redisTemplate.keys(PREFIX + "*");
-    List<Counter> counters = new ArrayList<>();
-    if (keys != null) {
-      for (String key : keys) {
-        counters.add(
-            new Counter(key.substring(PREFIX.length()), redisTemplate.opsForValue().get(key)));
+    var unique = new HashSet<String>();
+    try (var keys =
+        redisTemplate.scan(
+            ScanOptions.scanOptions().match(PREFIX + "*").count(BATCH_SIZE).build())) {
+      keys.forEachRemaining(unique::add);
+    }
+    var keys = List.copyOf(unique);
+    List<Counter> counters = new ArrayList<>(keys.size());
+    for (int i = 0; i < keys.size(); i += BATCH_SIZE) {
+      var batch = keys.subList(i, Math.min(i + BATCH_SIZE, keys.size()));
+      var values = redisTemplate.opsForValue().multiGet(batch);
+      for (int n = 0; n < batch.size(); n++) {
+        var value = values.get(n);
+        if (value != null)
+          counters.add(new Counter(batch.get(n).substring(PREFIX.length()), value));
       }
     }
     return counters;
@@ -41,18 +61,10 @@ public class RedisThrottleCounters implements ThrottleCounters {
 
   @Override
   public long count(String key) {
-    String redisKey = PREFIX + key;
-
-    Long counter = redisTemplate.opsForValue().increment(redisKey, 1);
-
-    if (counter == null) {
-      throw new RedisConnectionFailureException("count not connect to redis");
-    }
-
-    if (counter == 1) {
-      redisTemplate.expire(redisKey, Duration.ofHours(24));
-    }
-
+    Long counter =
+        redisTemplate.execute(
+            COUNT, List.of(PREFIX + key), Long.toString(Duration.ofDays(1).toSeconds()));
+    if (counter == null) throw new RedisConnectionFailureException("Missing Redis counter result");
     return counter;
   }
 

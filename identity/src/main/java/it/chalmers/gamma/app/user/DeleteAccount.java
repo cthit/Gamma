@@ -4,10 +4,9 @@ import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.authentication.ClientOwnership;
-import it.chalmers.gamma.app.datadeletion.DataDeletionRecorder;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
+import it.chalmers.gamma.app.user.domain.CredentialRepository;
 import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,25 +14,25 @@ import org.springframework.transaction.annotation.Transactional;
 public class DeleteAccount {
 
   private final AccessGuard accessGuard;
-  private final UserRepository userRepository;
+  private final CredentialRepository credentials;
   private final ClientOwnership clients;
   private final RecentSignIn recentSignIn;
   private final UsableAdminGuard usableAdminGuard;
-  private final DataDeletionRecorder dataDeletionRecorder;
+  private final AccountRemoval removal;
 
   public DeleteAccount(
       AccessGuard accessGuard,
-      UserRepository userRepository,
+      CredentialRepository credentials,
       ClientOwnership clients,
       RecentSignIn recentSignIn,
       UsableAdminGuard usableAdminGuard,
-      DataDeletionRecorder dataDeletionRecorder) {
+      AccountRemoval removal) {
     this.accessGuard = accessGuard;
-    this.userRepository = userRepository;
+    this.credentials = credentials;
     this.clients = clients;
     this.recentSignIn = recentSignIn;
     this.usableAdminGuard = usableAdminGuard;
-    this.dataDeletionRecorder = dataDeletionRecorder;
+    this.removal = removal;
   }
 
   @Transactional
@@ -44,28 +43,23 @@ public class DeleteAccount {
     }
     GammaUser me = signedIn.gammaUser();
     UsableAdminGuard.Check usableAdmin = this.usableAdminGuard.lock();
-    this.userRepository.lockSignInMethods(me.id());
+    this.credentials.lockSignInMethods(me.id());
     if (!this.recentSignIn.isCurrent()) {
       throw new AccessGuard.AccessDeniedException();
     }
-    boolean hasPassword = this.userRepository.hasPassword(me.id());
+    boolean hasPassword = this.credentials.hasPassword(me.id());
     if (!hasPassword && !this.recentSignIn.isRecent()) {
       throw new ConfirmationExpiredException();
     }
-    if (hasPassword && !CurrentPassword.matches(userRepository, me.id(), password)) {
+    if (hasPassword && !CurrentPassword.matches(credentials, me.id(), password)) {
       throw new IllegalArgumentException();
     }
     if (clients.ownsAny(me.id()) && !clientDataDeleted) {
       throw new ClientDataAcknowledgementRequiredException();
     }
 
-    try {
-      usableAdmin.assertUsableAdminRemainsWithout(me.id());
-      dataDeletionRecorder.recordAccountDeletion(me);
-      userRepository.delete(me.id());
-    } catch (UserRepository.UserNotFoundException e) {
-      throw new IllegalStateException();
-    }
+    usableAdmin.assertUsableAdminRemainsWithout(me.id());
+    removal.remove(me);
   }
 
   public static class ClientDataAcknowledgementRequiredException extends RuntimeException {}

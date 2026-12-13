@@ -49,7 +49,7 @@ public class EnsureAnAdminUserBootstrap {
 
     String admin = "admin";
 
-    if (this.userRepository.get(new Cid(admin)).isPresent()) {
+    if (this.userRepository.findId(new Cid(admin)).isPresent()) {
       LOGGER.error(
           "There's no user that is admin right now, but there is a user that is named admin. "
               + "Note that there are no admin users right now and none will be created.");

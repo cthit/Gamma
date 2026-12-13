@@ -1,4 +1,7 @@
-plugins { id 'java-library' }
+plugins {
+    id 'java-library'
+    id 'java-test-fixtures'
+}
 dependencies {
     implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
     implementation "org.springframework:spring-context"

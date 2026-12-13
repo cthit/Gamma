@@ -5,11 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
+import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
-import it.chalmers.gamma.app.signin.SignInMethodsFacade;
-import it.chalmers.gamma.app.user.UserCreationFacade;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.signin.AdminRecovery;
+import it.chalmers.gamma.app.signin.SignInSettings;
+import it.chalmers.gamma.app.user.UserAdministration;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
 import it.chalmers.gamma.app.user.UserProfiles;
 import it.chalmers.gamma.app.user.domain.*;
@@ -141,37 +142,15 @@ class PeopleRpcTest {
   }
 
   private static PeopleRpc rpc() {
-    AccessGuard accessGuard = new AccessGuard(new AuthenticationExtractor(), null);
+    var actors = new AuthenticationExtractor();
+    AccessGuard accessGuard = new AccessGuard(actors, null);
+    var admins = new UsableAdminGuard(null, actors);
     return new PeopleRpc(
-        new UserFacade(accessGuard, null, null, null, null, null, null),
+        new UserAdministration(accessGuard, null, null, null, null, null, null, admins),
         new UserProfiles(accessGuard, null, null, null),
-        new UserCreationFacade(
-            accessGuard,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
-            ""),
         new UserGdprTrainingFacade(accessGuard, null),
-        new SignInMethodsFacade(
-            accessGuard,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "",
-            null),
+        new SignInSettings(accessGuard, null),
+        new AdminRecovery(accessGuard, admins, null, null, null, null, null, null, null),
         null);
   }
 

@@ -8,6 +8,7 @@ import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.user.domain.*;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -16,7 +17,11 @@ class AccessGuardTest {
 
   private record Setup(
       UUID userId, Instant startedAt, boolean isExpired, Actor.Setup.Reason setupReason)
-      implements Actor.Setup {}
+      implements Actor.Setup {
+    public long generation() {
+      return 0;
+    }
+  }
 
   private record Api(ApiKeyId keyId, ApiKeyType keyType, Optional<ClientUid> clientUid)
       implements Actor.Api {}
@@ -32,18 +37,7 @@ class AccessGuardTest {
           Language.EN,
           null);
   private Actor actor;
-  private final AccessGuard guard =
-      new AccessGuard(
-          new CurrentActor() {
-            public Actor current() {
-              return actor;
-            }
-
-            public boolean isRevoked(Instant revokedAt) {
-              throw new AssertionError();
-            }
-          },
-          null);
+  private final AccessGuard guard = new AccessGuard(() -> actor, null);
 
   @Test
   void eachCheckUsesTheCurrentSignInStep() {
@@ -77,7 +71,10 @@ class AccessGuardTest {
     var id = ApiKeyId.generate();
     var client = ClientUid.generate();
     var accepted =
-        userHasAcceptedClient(me.id(), (user, uid) -> user.equals(me.id()) && uid.equals(client));
+        userHasAcceptedClient(
+            me.id(),
+            (users, uid) ->
+                users.contains(me.id()) && uid.equals(client) ? Set.of(me.id()) : Set.of());
     actor = new Api(id, ApiKeyType.ACCOUNT_SCAFFOLD, Optional.of(client));
     assertThrows(AccessDeniedException.class, () -> guard.require(accepted));
     actor = new Api(id, ApiKeyType.CLIENT, Optional.empty());

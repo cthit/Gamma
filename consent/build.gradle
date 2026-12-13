@@ -1,6 +1,8 @@
 plugins { id 'java-library' }
 
 dependencies {
+    testImplementation testFixtures(project(":jdbc"))
+    testImplementation testFixtures(project(":application"))
     api project(":core")
     implementation project(":application")
     implementation project(":jdbc")

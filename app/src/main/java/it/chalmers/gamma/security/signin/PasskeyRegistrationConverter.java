@@ -1,5 +1,6 @@
 package it.chalmers.gamma.security.signin;
 
+import it.chalmers.gamma.app.signin.domain.PasskeyLabel;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;

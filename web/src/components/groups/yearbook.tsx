@@ -1,3 +1,4 @@
+import type { PostGroup } from "./posts";
 import { GroupCover, PersonAvatar } from "@/components/directory-images";
 import { Link } from "@tanstack/react-router";
 import type { GroupMember } from "@/gen/gamma/web/v1/groups_pb";
@@ -36,7 +37,7 @@ export function MemberGrid({
   members,
   labelledBy,
 }: {
-  members: GroupMember[];
+  members: PostGroup<GroupMember>[];
   labelledBy?: string;
 }) {
   return (
@@ -44,9 +45,9 @@ export function MemberGrid({
       aria-labelledby={labelledBy}
       className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-x-3 gap-y-1"
     >
-      {members.map((member) => (
+      {members.map(({ id, first: member, posts }) => (
         <li
-          key={`${member.userId}-${member.postId}`}
+          key={id}
           className="group relative flex min-w-0 items-center gap-3 rounded-md p-2 transition-colors duration-150 hover:bg-hover"
         >
           <PersonAvatar
@@ -67,23 +68,31 @@ export function MemberGrid({
             <span className="text-meta wrap-break-word text-muted-foreground">
               {member.firstName} {member.lastName}
             </span>
-            <span className="text-meta wrap-break-word">
-              <Link
-                to="/posts/$id"
-                params={{ id: member.postId }}
-                className="relative inline-flex min-h-6 items-center font-medium text-primary-text hover:underline"
-              >
-                {member.postName}
-              </Link>
-              {member.unofficialPostName ? (
-                <span className="ml-1.5 text-muted-foreground [overflow-wrap:anywhere]">
-                  {member.unofficialPostName}
-                </span>
-              ) : null}
-            </span>
+            <PostLinks posts={posts} />
           </div>
         </li>
       ))}
     </ul>
   );
+}
+
+type Post = Pick<GroupMember, "postId" | "postName" | "unofficialPostName">;
+
+export function PostLinks({ posts }: { posts: readonly Post[] }) {
+  return posts.map((post) => (
+    <span key={post.postId} className="text-meta wrap-break-word">
+      <Link
+        to="/posts/$id"
+        params={{ id: post.postId }}
+        className="relative inline-flex min-h-6 max-w-full items-center font-medium text-primary-text hover:underline"
+      >
+        {post.postName}
+      </Link>
+      {post.unofficialPostName ? (
+        <span className="ml-1.5 text-muted-foreground [overflow-wrap:anywhere]">
+          {post.unofficialPostName}
+        </span>
+      ) : null}
+    </span>
+  ));
 }

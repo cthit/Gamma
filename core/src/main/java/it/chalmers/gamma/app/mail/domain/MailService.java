@@ -7,6 +7,4 @@ public interface MailService {
   void cancelChallenge(MailPurpose.Challenge challenge);
 
   void sendSecurityNotification(String email, String subject, String body);
-
-  boolean sendSystemMail(String email, String subject, String body);
 }

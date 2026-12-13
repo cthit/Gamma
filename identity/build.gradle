@@ -1,6 +1,9 @@
 plugins { id 'java-library' }
 
 dependencies {
+    testImplementation testFixtures(project(":application"))
+    testImplementation "io.lettuce:lettuce-core"
+    testImplementation testFixtures(project(":directory"))
     implementation "org.springframework.security:spring-security-webauthn"
     implementation "org.springframework.data:spring-data-redis"
     api project(":core")

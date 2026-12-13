@@ -1,0 +1,234 @@
+import { articleByHeading } from "../helpers/a11y";
+import { adminCredentials } from "../helpers/gamma";
+import { rpcJson } from "../helpers/rpc";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { toApiSnapshot } from "../helpers/api-snapshot";
+import { login } from "../helpers/auth";
+import { defined } from "../helpers/defined";
+import {
+  authorizeClientWithPkce,
+  exchangeCode,
+  type TokenResponse,
+  verifyTokenSignature,
+} from "../helpers/oauth";
+import { sql } from "../helpers/sql";
+import { createLegacyClient, expect, test } from "./fixture";
+
+const owner = "88eec5c2-5ebb-4e13-9a76-fcc4dac9e74f";
+const member = "bc605869-9a4d-46ec-8a29-d00819d4c195";
+
+test("v18 clients, tokens, pending codes, profiles and sessions survive upgrade and restart", async ({
+  page,
+  request,
+  env,
+  upgrade,
+}) => {
+  const { original, restart } = upgrade;
+  const { url } = original;
+  const group = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
+  const chairman = "7bb1db15-730d-4864-bfc3-99abe7c0ccf8";
+  const deputy = "524db9a7-e8be-403e-a07c-a41803ea5ee7";
+  const info = defined(original.apiKeys?.INFO, "INFO key");
+  const scaffold = defined(original.apiKeys?.ACCOUNT_SCAFFOLD, "scaffold key");
+  await sql(
+    env.postgres,
+    `INSERT INTO g_api_key_to_super_group_type(settings_id,created_at,super_group_type_name)
+     SELECT settings_id,now(),super_group_type_name FROM g_api_key_settings CROSS JOIN g_super_group_type
+     WHERE api_key_id IN ('${info.id}','${scaffold.id}') ON CONFLICT DO NOTHING;
+     INSERT INTO g_api_key_account_scaffold_requires_managed(settings_id,created_at,super_group_type_name)
+     SELECT settings_id,now(),super_group_type_name FROM g_api_key_settings JOIN g_api_key_to_super_group_type USING (settings_id)
+     WHERE api_key_id='${scaffold.id}' AND lower(super_group_type_name)='board' ON CONFLICT DO NOTHING;
+     INSERT INTO g_membership (created_at,user_id,group_id,post_id,unofficial_post_name)
+     VALUES (now(),'${member}','${group}','${deputy}','Deputy boss');
+     INSERT INTO g_gdpr_trained(user_id,created_at) VALUES ('${member}',now()) ON CONFLICT DO NOTHING`,
+  );
+  await login(page, url, "mscott", "password1337", "Boss");
+  const client = await createLegacyClient(page, url);
+  const awaiting = await createLegacyClient(page, url, "Pending consent");
+  const grant = await authorizeClientWithPkce(
+    page,
+    url,
+    client.clientId,
+    client.redirectUri,
+    { consent: "required" },
+  );
+  const exchange = async (authorization: typeof grant) => {
+    const response = await exchangeCode(request, url, client, authorization);
+    expect(response.status()).toBe(200);
+    return (await response.json()) as TokenResponse;
+  };
+  const tokens = await exchange(grant);
+  const snapshot = async (path: string, authorization: string) => {
+    const response = await request.get(url + path, {
+      headers: { Authorization: authorization, Accept: "application/json" },
+      maxRedirects: 0,
+    });
+    expect(response.status(), path).toBe(200);
+    return await toApiSnapshot(response);
+  };
+  const userInfo = (token: string) =>
+    snapshot("/oauth2/userinfo", "Bearer " + token);
+  const infoKey = `pre-shared ${info.id}:${info.token}`;
+  const scaffoldKey = `pre-shared ${scaffold.id}:${scaffold.token}`;
+  const api = async () => ({
+    claims: await userInfo(tokens.access_token),
+    profile: await snapshot("/api/info/v1/users/" + member, infoKey),
+    groups: await snapshot("/api/info/v1/blob", infoKey),
+    scaffoldGroups: await snapshot(
+      "/api/account-scaffold/v1/supergroups",
+      scaffoldKey,
+    ),
+    scaffoldUsers: await snapshot(
+      "/api/account-scaffold/v1/users",
+      scaffoldKey,
+    ),
+    catalog: await snapshot("/api/client/v1/groups", client.header),
+    parents: await snapshot("/api/client/v1/superGroups", client.header),
+    users: await snapshot("/api/client/v1/users", client.header),
+    owner: await snapshot("/api/client/v1/users/" + owner, client.header),
+    memberships: await snapshot(
+      "/api/client/v1/groups/for/" + owner,
+      client.header,
+    ),
+    authorities: await snapshot("/api/client/v1/authorities", client.header),
+  });
+  const before = await api();
+  expect(before.claims.body).toMatchObject({
+    cid: "mscott",
+    email: "mscott@example.org",
+  });
+  expect(before.groups.body).not.toEqual([]);
+  const { groups } = before.profile.body as {
+    groups: { group: { id: string }; post: { id: string } }[];
+  };
+  expect(
+    groups
+      .filter((entry) => entry.group.id === group)
+      .map((entry) => entry.post.id)
+      .sort(),
+  ).toEqual([chairman, deputy].sort());
+  expect(before.scaffoldUsers.body).not.toEqual([]);
+  const pending = await authorizeClientWithPkce(
+    page,
+    url,
+    client.clientId,
+    client.redirectUri,
+    { consent: "none" },
+  );
+  const approved = await authorizeClientWithPkce(
+    page,
+    url,
+    awaiting.clientId,
+    awaiting.redirectUri,
+    {
+      consent: "required",
+      beforeAuthorize: async () => {
+        await restart();
+      },
+    },
+  );
+  const result = await exchangeCode(request, url, awaiting, approved);
+  expect(result.status()).toBe(200);
+  const afterConsent = (await result.json()) as TokenResponse;
+  expect(await userInfo(afterConsent.access_token)).toEqual(before.claims);
+  const issued = await exchange(pending);
+  await verifyTokenSignature(request, url, tokens.id_token);
+  await verifyTokenSignature(request, url, issued.id_token);
+  const verify = async () => {
+    await page.goto(url);
+    await expect(page.getByText("Hey, Boss!")).toBeVisible();
+    expect(await api()).toEqual(before);
+    expect(await userInfo(issued.access_token)).toEqual(before.claims);
+    await page.goto(url + "/groups/" + group);
+    const roster = page.getByRole("region", { name: "Members", exact: true });
+    const person = roster
+      .getByRole("listitem")
+      .filter({ hasText: "Jim Halpert" });
+    await expect(person).toHaveCount(1);
+    await expect(person).toContainText("root");
+    await expect(person).toContainText("Deputy boss");
+  };
+  await verify();
+  await restart();
+  await verify();
+  expect((await exchangeCode(request, url, client, pending)).status()).toBe(
+    400,
+  );
+});
+
+test("INFO profile reads respect the same configured types as the bulk API after upgrade", async ({
+  page,
+  request,
+  upgrade,
+  env,
+}) => {
+  const { original, restart } = upgrade;
+  const info = defined(original.apiKeys?.INFO, "INFO key");
+  const report = await readFile(
+    path.resolve(__dirname, "../../operations/check-info-key-scopes.sql"),
+    "utf8",
+  );
+  const { cid, password } = adminCredentials(original);
+  await login(page, original.url, cid, password, "admin");
+  const { superGroupTypes } = await rpcJson<{ superGroupTypes: string[] }>(
+    page,
+    original.url,
+    "ApiKeysService/GetApiKey",
+    { id: info.id },
+  );
+  const grant = async (types: string[]) => {
+    await page.goto(original.url + "/api-keys/" + info.id);
+    const card = articleByHeading(page, "Info settings");
+    for (const type of types) {
+      await card.getByRole("button", { name: "Add type", exact: true }).click();
+      await card
+        .getByRole("combobox", { name: "Super group type", exact: true })
+        .last()
+        .selectOption(type);
+    }
+    await card.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Info settings saved")).toBeVisible();
+  };
+  const get = async (path: string) => {
+    const response = await request.get(original.url + "/api/info/v1/" + path, {
+      headers: { Authorization: `pre-shared ${info.id}:${info.token}` },
+    });
+    expect(response.status()).toBe(200);
+    return response.json() as Promise<unknown>;
+  };
+  const profile = async () =>
+    (await get("users/" + member)) as {
+      user: { id: string };
+      groups: { group: { superGroup: { type: string } } }[];
+    };
+  const bulkTypes = async () =>
+    ((await get("blob")) as { type: string }[]).map((item) => item.type).sort();
+  await grant(["board"]);
+  expect(await bulkTypes()).toEqual(["board"]);
+  const before = await profile();
+  expect(before.groups.map((m) => m.group.superGroup.type).sort()).toEqual([
+    "alumni",
+    "alumni",
+    "board",
+    "committee",
+  ]);
+  const affected = await sql(env.postgres, report);
+  expect(affected).toContain(info.id);
+  expect(affected).toContain("alumni");
+  expect(affected).toContain("committee");
+  expect(affected).not.toContain("board");
+  await restart();
+  expect(await bulkTypes()).toEqual(["board"]);
+  const after = await profile();
+  expect(after.user).toEqual(before.user);
+  expect(after.groups).toEqual(
+    before.groups.filter((m) => m.group.superGroup.type === "board"),
+  );
+  await grant(superGroupTypes.filter((type) => type !== "board"));
+  expect(await bulkTypes()).toEqual([...superGroupTypes].sort());
+  expect(await sql(env.postgres, report)).toBe("");
+  expect((await profile()).groups).toEqual(
+    expect.arrayContaining(before.groups),
+  );
+});

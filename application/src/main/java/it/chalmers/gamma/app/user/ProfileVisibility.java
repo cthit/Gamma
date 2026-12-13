@@ -1,9 +1,23 @@
 package it.chalmers.gamma.app.user;
 
 import it.chalmers.gamma.app.user.domain.UserId;
+import java.util.Set;
 
+@FunctionalInterface
 public interface ProfileVisibility {
-  boolean haveAccessToUser(UserId id, boolean locked);
+  enum Access {
+    HIDDEN,
+    PUBLIC,
+    EXTENDED
+  }
 
-  boolean accessToExtended(UserId id);
+  Access access(UserId user, boolean locked);
+
+  default ProfileVisibility forUsers(Set<UserId> users) {
+    return this;
+  }
+
+  default boolean visible(UserId user, boolean locked) {
+    return access(user, locked) != Access.HIDDEN;
+  }
 }

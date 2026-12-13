@@ -3,6 +3,7 @@ package it.chalmers.gamma.app.directory;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.group.domain.GroupYears;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupType;
+import it.chalmers.gamma.app.user.DirectoryVisibility;
 import it.chalmers.gamma.app.user.PublicProfile;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -35,20 +36,24 @@ public class Yearbook {
     this.queries = queries;
   }
 
+  private DirectoryVisibility visibility() {
+    return DirectoryVisibility.forUser(access.requireUser());
+  }
+
   public Optional<PublicProfile> person(UUID id) {
-    return queries.person(id, access.requireUser().isAdmin());
+    return queries.person(id, visibility());
   }
 
   public Optional<GroupRoster> group(UUID id) {
-    return queries.group(id, access.requireUser().isAdmin());
+    return queries.group(id, visibility());
   }
 
   public List<PublicProfile> profiles() {
-    return queries.people(access.requireUser().isAdmin());
+    return queries.people(visibility());
   }
 
   public List<GroupRoster> current() {
-    return queries.current(access.requireUser().isAdmin());
+    return queries.current(visibility());
   }
 
   public List<SuperGroupSummary> superGroups() {
@@ -74,8 +79,8 @@ public class Yearbook {
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Edition edition(UUID id) {
-    boolean admin = access.requireUser().isAdmin();
-    var history = queries.yearbook(id, admin).stream().sorted(NEWEST_LAST.reversed()).toList();
+    DirectoryVisibility visibility = visibility();
+    var history = queries.yearbook(id, visibility).stream().sorted(NEWEST_LAST.reversed()).toList();
     var byOwner =
         IntStream.range(0, history.size())
             .mapToObj(index -> new Term(index, history.get(index)))
@@ -96,9 +101,10 @@ public class Yearbook {
 
   public record Person(PublicProfile user, List<SuperGroupSummary> currentSuperGroups) {}
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public List<Person> people() {
-    boolean admin = access.requireUser().isAdmin();
-    return people(queries.people(admin), queries.current(admin));
+    DirectoryVisibility visibility = visibility();
+    return people(queries.people(visibility), queries.current(visibility));
   }
 
   static List<Person> people(List<PublicProfile> people, List<GroupRoster> groups) {
@@ -138,7 +144,7 @@ public class Yearbook {
   public record History(List<Membership> memberships, List<Mate> mates) {}
 
   public History history(UUID userId) {
-    return history(userId, queries.history(userId, access.requireUser().isAdmin()));
+    return history(userId, queries.history(userId, visibility()));
   }
 
   static History history(UUID userId, List<GroupRoster> matches) {
@@ -168,7 +174,7 @@ public class Yearbook {
   public record Holder(PublicProfile user, GroupSummary group) {}
 
   public List<HolderRow> holders(UUID postId) {
-    return holders(postId, queries.holders(postId, access.requireUser().isAdmin()));
+    return holders(postId, queries.holders(postId, visibility()));
   }
 
   static List<HolderRow> holders(UUID postId, List<GroupRoster> matches) {

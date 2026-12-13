@@ -1,3 +1,4 @@
+import { postsBy } from "@/components/groups/posts";
 import { GroupName } from "@/components/groups/group-name";
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
@@ -104,7 +105,10 @@ function GroupPage() {
 
       <Section title="Members" titleId="group-members" level={3}>
         {group.members.length > 0 ? (
-          <MemberGrid members={group.members} labelledBy="group-name" />
+          <MemberGrid
+            members={postsBy(group.members, (member) => member.userId)}
+            labelledBy="group-name"
+          />
         ) : (
           <p className="text-muted-foreground">{group.prettyName} has no members yet.</p>
         )}
@@ -310,18 +314,24 @@ function GroupDetails({
             <>
               <h3 className="text-eyebrow text-muted-foreground uppercase">Members</h3>
               <ul className="flex flex-col gap-1">
-                {group.members.map((member) => (
-                  <li key={`${member.userId}-${member.postId}`} className="break-words">
-                    <Link to="/users/$id" params={{ id: member.userId }} className="link">
-                      {member.nick}
-                    </Link>
-                    <span aria-hidden> - </span>
-                    <Link to="/posts/$id" params={{ id: member.postId }} className="link">
-                      {member.postName}
-                      {member.unofficialPostName ? ` - ${member.unofficialPostName}` : ""}
-                    </Link>
-                  </li>
-                ))}
+                {postsBy(group.members, (member) => member.userId).map(
+                  ({ id, first: member, posts }) => (
+                    <li key={id} className="break-words">
+                      <Link to="/users/$id" params={{ id }} className="link">
+                        {member.nick}
+                      </Link>
+                      {posts.map((post, index) => (
+                        <span key={post.postId}>
+                          <span aria-hidden>{index === 0 ? " - " : " · "}</span>
+                          <Link to="/posts/$id" params={{ id: post.postId }} className="link">
+                            {post.postName}
+                            {post.unofficialPostName ? " - " + post.unofficialPostName : ""}
+                          </Link>
+                        </span>
+                      ))}
+                    </li>
+                  ),
+                )}
               </ul>
             </>
           ) : null}

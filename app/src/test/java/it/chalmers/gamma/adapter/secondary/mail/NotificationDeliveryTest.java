@@ -5,9 +5,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.sun.net.httpserver.HttpServer;
 import it.chalmers.gamma.adapter.secondary.jdbc.outbox.NotificationOutbox;
 import it.chalmers.gamma.adapter.secondary.jdbc.secret.MasterSecret;
+import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
-import it.chalmers.gamma.app.mail.domain.MailPurpose.Notice;
 import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Set;
@@ -29,7 +29,7 @@ class NotificationDeliveryTest {
       var source =
           new DriverManagerDataSource(
               postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
-      Flyway.configure().dataSource(source).load().migrate();
+      Flyway.configure().dataSource(source).group(true).load().migrate();
       var db = new JdbcTemplate(source);
       var secret = new MasterSecret(new byte[MasterSecret.BYTES]);
       var outbox = new NotificationOutbox(db, secret);
@@ -42,11 +42,11 @@ class NotificationDeliveryTest {
       assertFalse(first.toString().contains("session-a"));
       new TransactionTemplate(new JdbcTransactionManager(source))
           .executeWithoutResult(status -> {
-            queue.submit(first, email, "login", "obsolete");
-            queue.submit(new Challenge(Flow.SIGN_IN, "session-b"), email, "login", "other");
-            queue.submit(
+            queue.sendChallenge(first, email, "login", "obsolete");
+            queue.sendChallenge(new Challenge(Flow.SIGN_IN, "session-b"), email, "login", "other");
+            queue.sendChallenge(
                 new Challenge(Flow.REGISTRATION, "session-a"), email, "register", "registration");
-            queue.submit(first, email, "login", "latest");
+            queue.sendChallenge(first, email, "login", "latest");
           });
       var bodies = new java.util.HashSet<String>();
       for (int i = 0; i < 3; i++) {
@@ -77,7 +77,7 @@ class NotificationDeliveryTest {
       var source =
           new DriverManagerDataSource(
               postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
-      Flyway.configure().dataSource(source).load().migrate();
+      Flyway.configure().dataSource(source).group(true).load().migrate();
       var db = new JdbcTemplate(source);
       var secret = new MasterSecret(new byte[MasterSecret.BYTES]);
       var client =
@@ -91,14 +91,14 @@ class NotificationDeliveryTest {
               "UTC");
       var tx = new TransactionTemplate(new JdbcTransactionManager(source));
       tx.executeWithoutResult(status -> {
-        assertTrue(queue.submit(Notice.DAILY_DIGEST, "owner@example.org", "digest", "private"));
+        assertTrue(queue.enqueueDigest(new Email("owner@example.org"), "digest", "private"));
         assertTrue(keys.isEmpty());
         status.setRollbackOnly();
       });
       queue.drain();
       assertTrue(keys.isEmpty());
       tx.executeWithoutResult(status -> {
-        assertTrue(queue.submit(Notice.DAILY_DIGEST, "owner@example.org", "digest", "private"));
+        assertTrue(queue.enqueueDigest(new Email("owner@example.org"), "digest", "private"));
         assertTrue(keys.isEmpty());
       });
       String id =
@@ -110,7 +110,7 @@ class NotificationDeliveryTest {
           db.update(
               "UPDATE g_notification_outbox SET retry_after=now() WHERE payload IS NOT NULL AND retry_after>now()"));
       queue.drain();
-      assertFalse(queue.submit(Notice.DAILY_DIGEST, "owner@example.org", "digest", "private"));
+      assertFalse(queue.enqueueDigest(new Email("owner@example.org"), "digest", "private"));
       queue.drain();
       assertEquals(List.of(id, id), keys);
       assertNull(db.queryForObject("SELECT payload FROM g_notification_outbox", String.class));

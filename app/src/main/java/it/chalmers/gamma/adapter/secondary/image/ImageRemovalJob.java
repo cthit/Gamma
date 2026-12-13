@@ -5,12 +5,14 @@ import it.chalmers.gamma.app.image.domain.ImageUri;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
@@ -26,25 +28,34 @@ public class ImageRemovalJob {
     this.paths = paths;
   }
 
+  private record Claim(String uri, OffsetDateTime lease) {}
+
   @Scheduled(fixedDelay = 10000, initialDelay = 1000, scheduler = "imageScheduler")
-  @Transactional
+  @Transactional(propagation = Propagation.NEVER)
   public void removeQueuedImages() {
-    for (String uri :
-        jdbc.queryForList(
-            "SELECT image_uri FROM g_image_removal WHERE retry_after <= CURRENT_TIMESTAMP ORDER BY retry_after LIMIT 100 FOR UPDATE SKIP LOCKED",
-            String.class)) {
-      if (isReferenced(uri)) {
-        jdbc.update("DELETE FROM g_image_removal WHERE image_uri = ?", uri);
-        continue;
-      }
+    var claims =
+        jdbc.query(
+            """
+            WITH due AS (
+              SELECT image_uri FROM g_image_removal WHERE retry_after <= now()
+              ORDER BY retry_after, image_uri LIMIT 100 FOR UPDATE SKIP LOCKED
+            )
+            UPDATE g_image_removal r SET retry_after = now() + INTERVAL '5 minutes'
+            FROM due WHERE r.image_uri = due.image_uri
+            RETURNING r.image_uri, r.retry_after
+            """,
+            (r, n) ->
+                new Claim(
+                    r.getString("image_uri"), r.getObject("retry_after", OffsetDateTime.class)));
+    for (var claim : claims) {
       try {
-        images.removeImage(new ImageUri(uri));
-        jdbc.update("DELETE FROM g_image_removal WHERE image_uri = ?", uri);
-      } catch (ImageService.ImageCouldNotBeRemovedException e) {
+        if (!isReferenced(claim.uri())) images.removeImage(new ImageUri(claim.uri()));
         jdbc.update(
-            "UPDATE g_image_removal SET retry_after = CURRENT_TIMESTAMP + INTERVAL '5 minutes' WHERE image_uri = ?",
-            uri);
-        LOGGER.warn("An image could not be removed; it remains queued for retry");
+            "DELETE FROM g_image_removal WHERE image_uri = ? AND retry_after = ?",
+            claim.uri(),
+            claim.lease());
+      } catch (ImageService.ImageCouldNotBeRemovedException | IllegalArgumentException e) {
+        LOGGER.warn("An image could not be removed and remains queued for retry");
       }
     }
   }
@@ -67,10 +78,8 @@ public class ImageRemovalJob {
   private boolean isReferenced(String uri) {
     return Boolean.TRUE.equals(
         jdbc.queryForObject(
-            "SELECT EXISTS (SELECT 1 FROM g_user_avatar_uri WHERE avatar_uri = ? UNION ALL SELECT 1 FROM g_group_images_uri WHERE avatar_uri = ? OR banner_uri = ?)",
+            "SELECT EXISTS (SELECT 1 FROM g_image_reference WHERE image_uri = ?)",
             Boolean.class,
-            uri,
-            uri,
             uri));
   }
 }

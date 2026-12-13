@@ -1,5 +1,6 @@
 package it.chalmers.gamma.security.signin;
 
+import it.chalmers.gamma.app.signin.SignInRequirements;
 import it.chalmers.gamma.security.LoginThrottlingFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -71,8 +72,7 @@ public class TotpAuthenticationFilter extends AbstractAuthenticationProcessingFi
     boolean revoked =
         this.signInRequirements
             .of(current.getName())
-            .map(
-                user -> user.locked() || SignInFactors.isRevoked(current, user.sessionsRevokedAt()))
+            .map(user -> user.locked() || SignInFactors.isRevoked(current, user.sessions()))
             .orElse(true);
     if (revoked) {
       throw new BadCredentialsException("The session was revoked");

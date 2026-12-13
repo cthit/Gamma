@@ -3,7 +3,6 @@ package it.chalmers.gamma.app.datadeletion;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRecipientRepository;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequest;
@@ -11,15 +10,18 @@ import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestId;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestRepository;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.PublicProfiles;
-import it.chalmers.gamma.app.user.domain.UserId;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class DataDeletionFacade {
@@ -52,16 +54,24 @@ public class DataDeletionFacade {
         .toList();
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public List<ClearedRequestDTO> getClearedRequests() {
     this.accessGuard.require(isAdmin());
 
-    return this.dataDeletionRequestRepository.getAllCleared().stream()
+    var requests = dataDeletionRequestRepository.getAllCleared();
+    var administrators =
+        requests.stream()
+            .map(DataDeletionRequest::clearedBy)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    var people = profiles.publicProfiles(administrators);
+    return requests.stream()
         .sorted(Comparator.comparing(DataDeletionRequest::clearedAt).reversed())
         .map(request ->
             new ClearedRequestDTO(
                 request,
                 Optional.ofNullable(request.clearedBy())
-                    .flatMap(profiles::publicProfile)
+                    .map(people::get)
                     .map(PublicProfile::fullName)
                     .orElse(null)))
         .toList();
@@ -72,10 +82,8 @@ public class DataDeletionFacade {
           DataDeletionRequestRepository.AlreadyClearedException {
     this.accessGuard.require(isAdmin());
 
-    if (accessGuard.actor() instanceof Actor.SignedIn admin) {
-      UserId adminId = admin.userId();
-      this.dataDeletionRequestRepository.clear(new DataDeletionRequestId(requestId), adminId);
-    }
+    dataDeletionRequestRepository.clear(
+        new DataDeletionRequestId(requestId), accessGuard.requireUser().userId());
   }
 
   public List<String> getRecipients() {

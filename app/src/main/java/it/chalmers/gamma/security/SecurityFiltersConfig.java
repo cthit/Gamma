@@ -8,21 +8,23 @@ import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyRepository;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
+import it.chalmers.gamma.app.signin.PasskeyOwners;
 import it.chalmers.gamma.app.signin.RecoveryKeyUse;
+import it.chalmers.gamma.app.signin.SignInRequirements;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
 import it.chalmers.gamma.app.signin.domain.TotpRepository;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
-import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
+import it.chalmers.gamma.app.user.domain.AccountLookup;
 import it.chalmers.gamma.security.api.ApiAuthenticationFilter;
 import it.chalmers.gamma.security.api.ApiAuthenticationProvider;
 import it.chalmers.gamma.security.oauth2.ClaimsMapper;
+import it.chalmers.gamma.security.oauth2.TransactionalConsentProvider;
 import it.chalmers.gamma.security.oauth2.UserInfoMapper;
 import it.chalmers.gamma.security.signin.EmailCodeAuthenticationFilter;
 import it.chalmers.gamma.security.signin.EmailCodeAuthenticationProvider;
 import it.chalmers.gamma.security.signin.FactorCheckedAtStartProvider;
 import it.chalmers.gamma.security.signin.PageRedirects;
-import it.chalmers.gamma.security.signin.PasskeyConfig;
+import it.chalmers.gamma.security.signin.PasskeyAuthenticationProvider;
 import it.chalmers.gamma.security.signin.PasskeyRegistrationConverter;
 import it.chalmers.gamma.security.signin.PasskeyRegistrationOptionsGuardFilter;
 import it.chalmers.gamma.security.signin.RecoveryKeyAuthenticationFilter;
@@ -30,7 +32,6 @@ import it.chalmers.gamma.security.signin.RecoveryKeyAuthenticationProvider;
 import it.chalmers.gamma.security.signin.SignInAccessDeniedHandler;
 import it.chalmers.gamma.security.signin.SignInAuthorizationManagers;
 import it.chalmers.gamma.security.signin.SignInFactors;
-import it.chalmers.gamma.security.signin.SignInRequirements;
 import it.chalmers.gamma.security.signin.SignInSessionStrategy;
 import it.chalmers.gamma.security.signin.SignInSetupSessions;
 import it.chalmers.gamma.security.signin.SignInStepEntryPoint;
@@ -58,6 +59,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
@@ -83,9 +85,9 @@ import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.RegexRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.security.web.webauthn.authentication.WebAuthnAuthenticationFilter;
-import org.springframework.security.web.webauthn.authentication.WebAuthnAuthenticationProvider;
 import org.springframework.security.web.webauthn.management.PublicKeyCredentialUserEntityRepository;
 import org.springframework.security.web.webauthn.management.WebAuthnRelyingPartyOperations;
+import org.springframework.transaction.support.TransactionOperations;
 
 @Configuration
 @EnableMultiFactorAuthentication(authorities = {})
@@ -98,6 +100,8 @@ public class SecurityFiltersConfig {
   public SecurityFilterChain authorizationServerSecurityFilterChain(
       HttpSecurity http,
       UserInfoMapper userInfoMapper,
+      OAuth2AuthorizationService grants,
+      TransactionOperations transactions,
       SignInAuthorizationManagers signInAuthorizationManagers,
       AuthorizationServerSettings authorizationServerSettings,
       AccountQueries accounts,
@@ -121,7 +125,11 @@ public class SecurityFiltersConfig {
                         metadataEndpoint.authorizationServerMetadataCustomizer(
                             AuthorizationServerMetadataCustomizer::customize))
                     .authorizationEndpoint(authorizationEndpoint ->
-                        authorizationEndpoint.consentPage("/oauth2/consent"))
+                        authorizationEndpoint
+                            .consentPage("/oauth2/consent")
+                            .authenticationProviders(providers ->
+                                TransactionalConsentProvider.install(
+                                    providers, transactions, grants)))
                     .oidc(oidcConfigurer ->
                         oidcConfigurer
                             .providerConfigurationEndpoint(providerConfigurationEndpoint ->
@@ -159,10 +167,7 @@ public class SecurityFiltersConfig {
             .claims(claims ->
                 claims.putAll(
                     claimsMapper.generateClaims(
-                        context.getAuthorizedScopes().stream()
-                            .map(scope -> "SCOPE_" + scope)
-                            .toList(),
-                        UserId.valueOf(context.getAuthorization().getPrincipalName()))));
+                        context.getAuthorization(), context.getAuthorizedScopes())));
       }
     };
   }
@@ -212,7 +217,7 @@ public class SecurityFiltersConfig {
       HttpSecurity http,
       PasswordEncoder passwordEncoder,
       AccountQueries accounts,
-      UserRepository userRepository,
+      AccountLookup accountLookup,
       AdminRepository adminRepository,
       TotpRepository totpRepository,
       RecoveryKeyUse recoveryKeyUse,
@@ -222,6 +227,7 @@ public class SecurityFiltersConfig {
       TrustedBrowsers trustedBrowsers,
       SignInRequirements signInRequirements,
       SignInAuthorizationManagers signIn,
+      PasskeyOwners passkeyOwners,
       PublicKeyCredentialUserEntityRepository passkeyUsers,
       WebAuthnRelyingPartyOperations relyingPartyOperations)
       throws Exception {
@@ -234,8 +240,7 @@ public class SecurityFiltersConfig {
 
     HttpSessionRequestCache requestCache = PageRedirects.requestCache();
 
-    http.setSharedObject(
-        UserDetailsService.class, PasskeyConfig.passkeyUserDetailsService(accounts));
+    http.setSharedObject(UserDetailsService.class, trustedUserDetails);
 
     http.addFilterBefore(
             new LoginThrottlingFilter(throttlingService),
@@ -256,7 +261,7 @@ public class SecurityFiltersConfig {
         .addFilterAfter(
             new RecoveryKeyAuthenticationFilter(
                 new ProviderManager(
-                    new RecoveryKeyAuthenticationProvider(userRepository, recoveryKeyUse))),
+                    new RecoveryKeyAuthenticationProvider(accountLookup, recoveryKeyUse))),
             UsernamePasswordAuthenticationFilter.class)
         .addFilterAfter(
             new UpdateUserPrincipalFilter(trustedUserDetails, adminRepository, signIn),
@@ -335,9 +340,8 @@ public class SecurityFiltersConfig {
                         filter.setAuthenticationManager(
                             new ProviderManager(
                                 new FactorCheckedAtStartProvider(
-                                    new WebAuthnAuthenticationProvider(
-                                        relyingPartyOperations,
-                                        PasskeyConfig.passkeyUserDetailsService(accounts)),
+                                    new PasskeyAuthenticationProvider(
+                                        relyingPartyOperations, passkeyOwners),
                                     SignInFactors.PASSKEY)));
                         return filter;
                       }

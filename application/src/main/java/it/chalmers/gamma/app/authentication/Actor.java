@@ -29,6 +29,8 @@ public interface Actor {
 
     Instant startedAt();
 
+    long generation();
+
     boolean isExpired();
 
     Reason setupReason();

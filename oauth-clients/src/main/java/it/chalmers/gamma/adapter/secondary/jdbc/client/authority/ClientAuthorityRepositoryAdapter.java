@@ -9,7 +9,6 @@ import it.chalmers.gamma.app.client.domain.authority.AuthoritySuperGroupPost;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
 import it.chalmers.gamma.app.post.domain.PostId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
-import it.chalmers.gamma.app.user.ProfileVisibility;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -29,11 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class ClientAuthorityRepositoryAdapter implements ClientAuthorityRepository {
   private final JdbcTemplate db;
-  private final ProfileVisibility visibility;
 
-  public ClientAuthorityRepositoryAdapter(JdbcTemplate db, ProfileVisibility visibility) {
+  public ClientAuthorityRepositoryAdapter(JdbcTemplate db) {
     this.db = db;
-    this.visibility = visibility;
   }
 
   @Override
@@ -149,16 +146,15 @@ public class ClientAuthorityRepositoryAdapter implements ClientAuthorityReposito
           SELECT client_uid,authority_name,NULL,NULL,user_id
           FROM g_client_authority_user
         )
-        SELECT a.authority_name,m.super_group_id,m.post_id,m.user_id,u.locked
+        SELECT a.authority_name,m.super_group_id,m.post_id,m.user_id
         FROM g_client_authority a
         LEFT JOIN assignments m USING(client_uid,authority_name)
-        LEFT JOIN g_user u ON u.user_id=m.user_id
         WHERE a.client_uid=?
         """
             + filter,
         row -> {
           var name = AuthorityName.valueOf(row.getString("authority_name"));
-          members.computeIfAbsent(name, ignored -> new Members()).add(row, visibility);
+          members.computeIfAbsent(name, ignored -> new Members()).add(row);
         },
         parameters);
     return members.entrySet().stream()
@@ -171,13 +167,12 @@ public class ClientAuthorityRepositoryAdapter implements ClientAuthorityReposito
     private final List<AuthoritySuperGroupPost> posts = new ArrayList<>();
     private final List<UserId> people = new ArrayList<>();
 
-    void add(ResultSet row, ProfileVisibility visibility) throws SQLException {
+    void add(ResultSet row) throws SQLException {
       UUID user = uuid(row, "user_id");
       UUID group = uuid(row, "super_group_id");
       UUID post = uuid(row, "post_id");
       if (user != null) {
-        var id = new UserId(user);
-        if (visibility.haveAccessToUser(id, row.getBoolean("locked"))) people.add(id);
+        people.add(new UserId(user));
       } else if (post != null) {
         posts.add(new AuthoritySuperGroupPost(new SuperGroupId(group), new PostId(post)));
       } else if (group != null) {
@@ -194,7 +189,7 @@ public class ClientAuthorityRepositoryAdapter implements ClientAuthorityReposito
   public List<AuthorityName> getAllByUser(ClientUid id, UserId user) {
     return db.query(
         """
-        WITH held AS (SELECT g.super_group_id,m.post_id FROM g_membership m JOIN g_group g USING(group_id) WHERE m.user_id=?)
+        WITH held AS (SELECT super_group_id,post_id FROM g_directory_assignment WHERE user_id=?)
         SELECT authority_name FROM g_client_authority_user WHERE client_uid=? AND user_id=?
         UNION SELECT authority_name FROM g_client_authority_super_group JOIN held USING(super_group_id) WHERE client_uid=?
         UNION SELECT authority_name FROM g_client_authority_super_group_post JOIN held USING(super_group_id,post_id) WHERE client_uid=?

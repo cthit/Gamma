@@ -1,3 +1,4 @@
+import { postsBy, type PostGroup } from "@/components/groups/posts";
 import { GroupName } from "@/components/groups/group-name";
 import { useDirectoryList } from "@/components/use-directory-list";
 import { useMutation } from "@connectrpc/connect-query";
@@ -23,7 +24,8 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export function Memberships({ me }: { me: GetMeResponse }) {
-  const list = useDirectoryList(me.memberships.length, "posts");
+  const groups = postsBy(me.memberships, (membership) => membership.groupId);
+  const list = useDirectoryList(groups.length, "groups");
   return (
     <SettingsSection
       aside={list.toggle}
@@ -31,24 +33,20 @@ export function Memberships({ me }: { me: GetMeResponse }) {
       titleId="me-groups"
       description={
         <p>
-          {me.memberships.length
+          {groups.length
             ? "Your memberships, newest first. Select a post nickname to edit it."
             : "Current and past memberships."}
         </p>
       }
     >
-      {me.memberships.length === 0 ? (
+      {groups.length === 0 ? (
         <EmptyState icon={Users} titleAs="p" className="py-5">
           <p>You&apos;re not in a group yet.</p>
         </EmptyState>
       ) : (
         <ol id={list.id} aria-labelledby="me-groups" className="divide-y">
-          {me.memberships.map((membership, index) => (
-            <Membership
-              key={`${membership.groupId}/${membership.postId}`}
-              membership={membership}
-              hidden={index >= list.visible}
-            />
+          {groups.map((group, index) => (
+            <Membership key={group.id} group={group} hidden={index >= list.visible} />
           ))}
         </ol>
       )}
@@ -56,7 +54,13 @@ export function Memberships({ me }: { me: GetMeResponse }) {
   );
 }
 
-function Membership({ membership, hidden }: { membership: MyMembership; hidden: boolean }) {
+function Membership({
+  group: { first: membership, posts },
+  hidden,
+}: {
+  group: PostGroup<MyMembership>;
+  hidden: boolean;
+}) {
   const group = linkOptions({
     to: "/super-groups/$id",
     params: { id: membership.superGroupId },
@@ -82,7 +86,9 @@ function Membership({ membership, hidden }: { membership: MyMembership; hidden: 
         >
           <GroupName name={membership.groupName} />
         </Link>
-        <OwnPostName membership={membership} />
+        {posts.map((post) => (
+          <OwnPostName key={post.postId} membership={post} />
+        ))}
       </div>
     </li>
   );

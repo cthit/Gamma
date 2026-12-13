@@ -2,14 +2,11 @@ package it.chalmers.gamma.app.user;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.Actor;
-import it.chalmers.gamma.app.signin.EmailSignInCodes;
 import it.chalmers.gamma.app.signin.SignInChanged;
-import it.chalmers.gamma.app.signin.TotpCodeLimit;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
-import it.chalmers.gamma.app.signin.domain.SignInState;
+import it.chalmers.gamma.app.user.domain.CredentialRepository;
 import it.chalmers.gamma.app.user.domain.UnencryptedPassword;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,25 +15,22 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserPasswords {
 
   private final AccessGuard accessGuard;
-  private final UserRepository userRepository;
+  private final CredentialRepository credentials;
   private final RecentSignIn recentSignIn;
   private final ApplicationEventPublisher events;
-  private final TotpCodeLimit totpCodeLimit;
-  private final EmailSignInCodes emailSignInCodes;
+  private final AccountRevocations revocations;
 
   public UserPasswords(
       AccessGuard accessGuard,
-      UserRepository userRepository,
+      CredentialRepository credentials,
       RecentSignIn recentSignIn,
       ApplicationEventPublisher events,
-      TotpCodeLimit totpCodeLimit,
-      EmailSignInCodes emailSignInCodes) {
+      AccountRevocations revocations) {
     this.accessGuard = accessGuard;
-    this.userRepository = userRepository;
+    this.credentials = credentials;
     this.recentSignIn = recentSignIn;
     this.events = events;
-    this.totpCodeLimit = totpCodeLimit;
-    this.emailSignInCodes = emailSignInCodes;
+    this.revocations = revocations;
   }
 
   @Transactional
@@ -50,28 +44,24 @@ public class UserPasswords {
     }
 
     UserId id = signedIn.userId();
-    userRepository.lockSignInMethods(id);
+    credentials.lockSignInMethods(id);
     if (!recentSignIn.isRecent()) {
       throw new AccessGuard.AccessDeniedException();
     }
-    if (SignInState.Password.confirmed(
-            userRepository.hasPassword(id),
-            () -> CurrentPassword.matches(userRepository, id, updatePassword.oldPassword))
-        .isEmpty()) {
+    if (!credentials.hasPassword(id)
+        || !CurrentPassword.matches(credentials, id, updatePassword.oldPassword)) {
       throw new PasswordIncorrectException();
     }
 
-    userRepository.setPassword(id, new UnencryptedPassword(updatePassword.newPassword));
-    userRepository.revokeSessions(id);
-    totpCodeLimit.reset(id);
-    emailSignInCodes.reset(id);
+    credentials.setPassword(id, new UnencryptedPassword(updatePassword.newPassword));
+    revocations.resetSignIn(id);
     events.publishEvent(
         new SignInChanged(
             id, "Your password was changed and your previous sessions were revoked."));
   }
 
   public boolean hasPassword() {
-    return this.userRepository.hasPassword(accessGuard.requireUser().userId());
+    return this.credentials.hasPassword(accessGuard.requireUser().userId());
   }
 
   public record UpdatePassword(String oldPassword, String newPassword, String confirmNewPassword) {}

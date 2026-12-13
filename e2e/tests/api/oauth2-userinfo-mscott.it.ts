@@ -1,3 +1,4 @@
+import { queryCounts, resetQueryCounts } from "../../helpers/sql";
 import { createHash, randomBytes } from "node:crypto";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { articleByHeading } from "../../helpers/a11y";
@@ -8,6 +9,7 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
   page,
   request,
   gamma,
+  env,
 }) => {
   await page.goto(gamma.url, { timeout: 60000 });
   await expect(page.getByRole("heading", { name: "Gamma" })).toBeVisible({
@@ -59,6 +61,7 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
   const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString(
     "base64",
   );
+  await resetQueryCounts(env.postgres);
   const tokenResponse = await request.post(`${gamma.url}/oauth2/token`, {
     headers: {
       Authorization: `Basic ${basicAuth}`,
@@ -72,6 +75,9 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
   });
 
   expect(tokenResponse.ok()).toBe(true);
+  const exchange = await queryCounts(env.postgres);
+  expect(exchange.tokenLookups, "PKCE verification and code exchange").toBe(2);
+  expect(exchange.total).toBeLessThanOrEqual(15);
 
   const tokenJson = (await tokenResponse.json()) as {
     access_token: string;
@@ -85,6 +91,7 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
   expect(tokenJson.scope).toContain("profile");
   expect(tokenJson.scope).toContain("email");
 
+  await resetQueryCounts(env.postgres);
   const userInfoResponse = await request.get(`${gamma.url}/oauth2/userinfo`, {
     headers: {
       Authorization: `Bearer ${tokenJson.access_token}`,
@@ -92,6 +99,9 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
   });
 
   expect(userInfoResponse.ok()).toBe(true);
+  const userInfoQueries = await queryCounts(env.postgres);
+  expect(userInfoQueries.tokenLookups).toBe(1);
+  expect(userInfoQueries.total).toBeLessThanOrEqual(6);
 
   const userInfo = (await userInfoResponse.json()) as Record<string, unknown>;
   expect(userInfo["cid"]).toEqual("mscott");

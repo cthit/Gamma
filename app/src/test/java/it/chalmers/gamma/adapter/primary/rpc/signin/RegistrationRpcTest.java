@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import it.chalmers.gamma.app.user.UserCreationFacade;
+import it.chalmers.gamma.app.user.registration.AccountRegistration.NewUserByCode;
+import it.chalmers.gamma.app.user.registration.AccountRegistration.Registered;
+import it.chalmers.gamma.app.user.registration.RegistrationFacade;
 import it.chalmers.gamma.rpc.v1.ActivateCidRequest;
 import it.chalmers.gamma.rpc.v1.CreateAccountRequest;
 import it.chalmers.gamma.rpc.v1.CreateAccountResponse;
@@ -138,7 +140,7 @@ class RegistrationRpcTest {
     callFrom(this.browser);
     this.rpc.startRegistration(start("given@example.org"));
     this.registrations.pending.replaceAll(
-        (id, view) -> new UserCreationFacade.RegistrationView(view.token(), view.email(), true));
+        (id, view) -> new RegistrationFacade.RegistrationView(view.token(), view.email(), true));
   }
 
   private GetRegistrationResponse registration(String token, boolean changeEmail) {
@@ -166,7 +168,7 @@ class RegistrationRpcTest {
         .setAcceptUserAgreement(true);
   }
 
-  private static final class Registrations extends UserCreationFacade {
+  private static final class Registrations extends RegistrationFacade {
 
     private final List<String> activated = new ArrayList<>();
     private final Map<String, RegistrationView> pending = new HashMap<>();
@@ -174,7 +176,7 @@ class RegistrationRpcTest {
     private boolean created;
 
     Registrations() {
-      super(null, null, null, null, null, null, null, null, null, "https://gamma.example");
+      super(null, null, null, null, null, null, null, null);
     }
 
     @Override

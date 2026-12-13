@@ -2,9 +2,12 @@ package it.chalmers.gamma.adapter.secondary.mail;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.outbox.NotificationOutbox;
 import it.chalmers.gamma.adapter.secondary.jdbc.secret.MasterSecret;
+import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.datadeletion.DataDeletionDigestService;
 import it.chalmers.gamma.app.mail.domain.MailPurpose;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Notice;
+import it.chalmers.gamma.app.mail.domain.MailService;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -23,7 +26,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
-class NotificationDelivery implements MailQueue {
+class NotificationDelivery implements MailService, DataDeletionDigestService.Delivery {
   private static final Logger LOGGER = LoggerFactory.getLogger(NotificationDelivery.class);
   private final NotificationOutbox outbox;
   private final GotifyMailClient client;
@@ -54,7 +57,21 @@ class NotificationDelivery implements MailQueue {
   }
 
   @Override
-  public boolean submit(MailPurpose purpose, String email, String subject, String body) {
+  public void sendChallenge(Challenge challenge, String email, String subject, String body) {
+    submit(challenge, email, subject, body);
+  }
+
+  @Override
+  public boolean enqueueDigest(Email recipient, String subject, String body) {
+    return submit(Notice.DAILY_DIGEST, recipient.value(), subject, body);
+  }
+
+  @Override
+  public void sendSecurityNotification(String email, String subject, String body) {
+    submit(Notice.SECURITY, email, subject, body);
+  }
+
+  private boolean submit(MailPurpose purpose, String email, String subject, String body) {
     var id =
         purpose == Notice.DAILY_DIGEST
             ? identifier(digestKey, LocalDate.now(zone) + "|" + email)
@@ -72,7 +89,7 @@ class NotificationDelivery implements MailQueue {
   }
 
   @Override
-  public void cancel(Challenge challenge) {
+  public void cancelChallenge(Challenge challenge) {
     outbox.cancel(key(challenge));
   }
 

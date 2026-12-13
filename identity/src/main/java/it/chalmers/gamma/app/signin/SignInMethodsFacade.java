@@ -1,14 +1,8 @@
 package it.chalmers.gamma.app.signin;
 
-import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
-import static it.chalmers.gamma.app.authentication.AccessGuard.isAtSignInStep;
-import static it.chalmers.gamma.app.authentication.AccessGuard.isNotSignedIn;
-import static it.chalmers.gamma.app.authentication.AccessGuard.isSignedIn;
-
 import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.signin.domain.Passkey;
 import it.chalmers.gamma.app.signin.domain.PasskeyRepository;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
@@ -17,21 +11,18 @@ import it.chalmers.gamma.app.signin.domain.RecoveryKeyRepository;
 import it.chalmers.gamma.app.signin.domain.SignInState;
 import it.chalmers.gamma.app.signin.domain.TotpRepository;
 import it.chalmers.gamma.app.signin.domain.TotpSecret;
-import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.AccountRevocations;
+import it.chalmers.gamma.app.user.domain.CredentialRepository;
+import it.chalmers.gamma.app.user.domain.RecoverySettings;
+import it.chalmers.gamma.app.user.domain.SessionStart;
 import it.chalmers.gamma.app.user.domain.UnencryptedPassword;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
-import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
-import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
-import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetToken;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.OptionalLong;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,106 +33,76 @@ public class SignInMethodsFacade {
   private static final Logger LOGGER = LoggerFactory.getLogger(SignInMethodsFacade.class);
 
   private final AccessGuard accessGuard;
-  private final UserRepository userRepository;
+  private final CredentialRepository credentials;
+  private final RecoverySettings recoverySettings;
   private final AdminRepository adminRepository;
   private final PasskeyRepository passkeyRepository;
   private final TotpRepository totpRepository;
   private final RecoveryKeyRepository recoveryKeyRepository;
   private final RecentSignIn recentSignIn;
   private final ApplicationEventPublisher events;
-  private final PasswordResetRepository passwordResetRepository;
-  private final EmailChangeRepository emailChangeRepository;
-  private final TotpCodeLimit totpCodeLimit;
-  private final EmailSignInCodes emailSignInCodes;
-  private final String baseUrl;
+  private final AccountRevocations revocations;
   private final UsableAdminGuard usableAdminGuard;
 
   public SignInMethodsFacade(
       AccessGuard accessGuard,
-      UserRepository userRepository,
+      CredentialRepository credentials,
+      RecoverySettings recoverySettings,
       AdminRepository adminRepository,
       PasskeyRepository passkeyRepository,
       TotpRepository totpRepository,
       RecoveryKeyRepository recoveryKeyRepository,
       RecentSignIn recentSignIn,
       ApplicationEventPublisher events,
-      PasswordResetRepository passwordResetRepository,
-      EmailChangeRepository emailChangeRepository,
-      TotpCodeLimit totpCodeLimit,
-      EmailSignInCodes emailSignInCodes,
-      @Value("${application.base-url}") String baseUrl,
+      AccountRevocations revocations,
       UsableAdminGuard usableAdminGuard) {
     this.accessGuard = accessGuard;
     this.recentSignIn = recentSignIn;
-    this.userRepository = userRepository;
+    this.credentials = credentials;
+    this.recoverySettings = recoverySettings;
     this.adminRepository = adminRepository;
     this.passkeyRepository = passkeyRepository;
     this.totpRepository = totpRepository;
     this.recoveryKeyRepository = recoveryKeyRepository;
     this.events = events;
-    this.passwordResetRepository = passwordResetRepository;
-    this.emailChangeRepository = emailChangeRepository;
-    this.totpCodeLimit = totpCodeLimit;
-    this.emailSignInCodes = emailSignInCodes;
-    this.baseUrl = baseUrl;
+    this.revocations = revocations;
     this.usableAdminGuard = usableAdminGuard;
   }
 
-  public SignInMethodsDTO getMine() {
-    this.accessGuard.require(isSignedIn());
-    return get(me().id());
-  }
-
-  public SignInMethodsDTO getMineAtSignInStep() {
-    this.accessGuard.require(isAtSignInStep());
-    return get(meAtSignInStep().id());
-  }
-
-  public SignInMethodsDTO getForUser(UUID userId) {
-    this.accessGuard.require(isAdmin());
-    return get(new UserId(userId));
-  }
-
   public TotpSecret startTotpSetup() throws TotpUnavailableException {
-    this.accessGuard.require(isSignedIn());
-
-    requireCanUseTotp(me().id());
+    requireCanUseTotp(accessGuard.requireUser().userId());
     return TotpCodes.generateSecret();
   }
 
   public boolean canUseTotp() {
-    this.accessGuard.require(isSignedIn());
-    UserId me = me().id();
-    return password(me).isPresent();
+    UserId me = accessGuard.requireUser().userId();
+    return canUseTotp(me);
   }
 
   public boolean canUseRecoveryKey() {
-    this.accessGuard.require(isSignedIn());
-    return !userIsAdmin(me().id());
+    return !userIsAdmin(accessGuard.requireUser().userId());
   }
 
   public OptionalLong checkTotpCode(TotpSecret secret, String code) {
-    this.accessGuard.require(isSignedIn());
+    accessGuard.requireUser();
     return TotpCodes.matchingTimeStep(secret, code, Instant.now());
   }
 
   @Transactional
   public boolean enableTotp(TotpSecret secret, long usedTimeStep, RecoveryKey newRecoveryKey)
       throws RecoveryKeyRequiredException, TotpUnavailableException {
-    this.accessGuard.require(isSignedIn());
-
-    UserId me = me().id();
+    UserId me = accessGuard.requireUser().userId();
     lockAndRecheck(me);
-    var current = password(me).orElseThrow(TotpUnavailableException::new);
-    current
-        .enableTotp(newRecoveryKey != null || recoveryKeyRepository.createdAt(me).isPresent())
-        .orElseThrow(RecoveryKeyRequiredException::new);
+    requireCanUseTotp(me);
+    if (newRecoveryKey == null && recoveryKeyRepository.createdAt(me).isEmpty()) {
+      throw new RecoveryKeyRequiredException();
+    }
     if (newRecoveryKey != null) this.recoveryKeyRepository.save(me, newRecoveryKey);
 
     boolean replacing = this.totpRepository.isEnabled(me);
     this.totpRepository.save(me, secret, usedTimeStep);
     if (replacing) {
-      this.userRepository.revokeSessions(me);
+      revocations.revokeSessions(me);
     }
     changed(me, "Your authenticator app was set up or replaced.");
     LOGGER.info("User {} set up an authenticator app", me.value());
@@ -149,94 +110,82 @@ public class SignInMethodsFacade {
   }
 
   public boolean totpSetupNeedsRecoveryKey() {
-    this.accessGuard.require(isSignedIn());
-    return this.recoveryKeyRepository.createdAt(me().id()).isEmpty();
+    return this.recoveryKeyRepository.createdAt(accessGuard.requireUser().userId()).isEmpty();
   }
 
   @Transactional
   public void disableTotp() {
-    this.accessGuard.require(isSignedIn());
-
-    UserId me = me().id();
+    UserId me = accessGuard.requireUser().userId();
     lockAndRecheck(me);
     this.totpRepository.delete(me);
     removeRecoveryKeyIfUnneeded(me);
-    this.userRepository.revokeSessions(me);
+    revocations.revokeSessions(me);
     changed(me, "Your authenticator app was removed.");
     LOGGER.info("User {} removed their authenticator app", me.value());
   }
 
   @Transactional
   public void removePasskey(String credentialId) throws LastSignInMethodException {
-    this.accessGuard.require(isSignedIn());
-
-    UserId me = me().id();
+    UserId me = accessGuard.requireUser().userId();
     UsableAdminGuard.Check usableAdmin = this.usableAdminGuard.lock();
     lockAndRecheck(me);
     List<Passkey> passkeys = this.passkeyRepository.getAll(me);
     if (passkeys.stream().noneMatch(passkey -> passkey.credentialId().equals(credentialId))) {
       return;
     }
-    SignInState.removePasskey(
-            userIsAdmin(me), passkeys.size(), () -> userRepository.hasPassword(me))
-        .orElseThrow(LastSignInMethodException::new);
+    if (!SignInState.canRemovePasskey(
+        userIsAdmin(me), passkeys.size(), () -> credentials.hasPassword(me))) {
+      throw new LastSignInMethodException();
+    }
 
     if (this.passkeyRepository.delete(me, credentialId)) {
       usableAdmin.assertUsableAdminRemains();
-      this.userRepository.revokeSessions(me);
+      revocations.revokeSessions(me);
       changed(me, "A passkey was removed from your account.");
       LOGGER.info("User {} removed a passkey", me.value());
     }
   }
 
   @Transactional
-  public Instant replaceLastPasskeyWithPassword(String credentialId, String newPassword)
+  public SessionStart replaceLastPasskeyWithPassword(String credentialId, String newPassword)
       throws NotLastPasskeyException, PasswordUnavailableException {
-    this.accessGuard.require(isSignedIn());
-
-    UserId me = me().id();
+    UserId me = accessGuard.requireUser().userId();
     UsableAdminGuard.Check usableAdmin = this.usableAdminGuard.lock();
     lockAndRecheck(me);
     if (userIsAdmin(me)) {
       throw new PasswordUnavailableException();
     }
     List<Passkey> passkeys = this.passkeyRepository.getAll(me);
-    SignInState.enrolled(passkeys.size())
-        .flatMap(keys -> keys.replaceLast(passkeys.getFirst().credentialId().equals(credentialId)))
-        .orElseThrow(NotLastPasskeyException::new);
+    if (!SignInState.isLastPasskey(passkeys, credentialId)) throw new NotLastPasskeyException();
 
-    this.userRepository.setPassword(me, new UnencryptedPassword(newPassword));
+    this.credentials.setPassword(me, new UnencryptedPassword(newPassword));
     this.passkeyRepository.delete(me, credentialId);
     usableAdmin.assertUsableAdminRemains();
-    this.userRepository.revokeSessions(me);
+    var start = revocations.revokeSessions(me);
     changed(me, "Your last passkey was removed, and you now sign in with a password.");
     LOGGER.info("User {} replaced their last passkey with a password", me.value());
-    return this.userRepository.sessionsRevokedAt(me).orElseThrow().plusMillis(1);
+    return start;
   }
 
   @Transactional
   public void removePassword() throws LastSignInMethodException {
-    this.accessGuard.require(isSignedIn());
-
-    UserId me = me().id();
+    UserId me = accessGuard.requireUser().userId();
     lockAndRecheck(me);
     if (!this.passkeyRepository.hasAny(me)) {
       throw new LastSignInMethodException();
     }
 
-    this.userRepository.removePassword(me);
+    this.credentials.removePassword(me);
     this.totpRepository.delete(me);
     removeRecoveryKeyIfUnneeded(me);
-    this.userRepository.revokeSessions(me);
+    revocations.revokeSessions(me);
     changed(me, "Your password was removed.");
     LOGGER.info("User {} removed their password", me.value());
   }
 
   @Transactional
   public void replaceRecoveryKey(RecoveryKey key) throws RecoveryKeyUnavailableException {
-    this.accessGuard.require(isSignedIn());
-
-    UserId me = me().id();
+    UserId me = accessGuard.requireUser().userId();
     lockAndRecheck(me);
     replaceKey(me, key);
     changed(me, "Your recovery key was replaced.");
@@ -246,137 +195,36 @@ public class SignInMethodsFacade {
   @Transactional
   public void disableEmailRecovery(RecoveryKey newRecoveryKey)
       throws RecoveryKeyUnavailableException {
-    this.accessGuard.require(isSignedIn());
-
-    UserId me = me().id();
+    UserId me = accessGuard.requireUser().userId();
     lockAndRecheck(me);
-    var recovery = SignInState.Recovery.disableEmail(replaceKey(me, newRecoveryKey));
-    this.userRepository.setEmailRecoveryEnabled(me, recovery.emailEnabled());
+    replaceKey(me, newRecoveryKey);
+    this.recoverySettings.setEmailRecoveryEnabled(me, false);
     changed(me, "Email recovery was turned off and a new recovery key was saved.");
     LOGGER.info("User {} turned off email recovery", me.value());
   }
 
   @Transactional
   public void enableEmailRecovery() throws RecoveryEmailUnverifiedException {
-    this.accessGuard.require(isSignedIn());
-
-    UserId me = me().id();
+    UserId me = accessGuard.requireUser().userId();
     lockAndRecheck(me);
-    boolean unverified = this.userRepository.emailRecoveryRequiresVerification(me);
-    var recovery =
-        SignInState.Recovery.enableEmail(
-                unverified, !unverified && this.totpRepository.isEnabled(me))
-            .orElseThrow(RecoveryEmailUnverifiedException::new);
-    this.userRepository.setEmailRecoveryEnabled(me, true);
-    if (!recovery.hasKey()) this.recoveryKeyRepository.delete(me);
+    if (this.recoverySettings.emailRecoveryRequiresVerification(me)) {
+      throw new RecoveryEmailUnverifiedException();
+    }
+    this.recoverySettings.setEmailRecoveryEnabled(me, true);
+    if (!this.totpRepository.isEnabled(me)) this.recoveryKeyRepository.delete(me);
     changed(me, "Email recovery was turned on.");
     LOGGER.info("User {} turned on email recovery", me.value());
   }
 
-  @Transactional
-  public String resetSignInMethods(UUID userIdValue)
-      throws AdminRecoveryRequiresDemotionException, UserLockedException {
-    this.accessGuard.require(isAdmin());
-    UserId userId = new UserId(userIdValue);
-    if (userId.equals(me().id())) {
-      throw new IllegalArgumentException("Admins can't reset how they sign in themselves");
-    }
-    this.userRepository.lockSignInMethods(userId);
-    if (!userIsAdmin(me().id()) || !this.recentSignIn.isRecent()) {
-      throw new AccessGuard.AccessDeniedException();
-    }
-    var target = recoveryTarget(userId);
-    if (target == SignInState.Account.ADMIN) throw new AdminRecoveryRequiresDemotionException();
-    resetForAdminRecovery(target.recover(userId).orElseThrow(UserLockedException::new));
-    PasswordResetRepository.IssuedToken reset;
-    try {
-      reset = this.passwordResetRepository.createAdminRecoveryToken(userId);
-    } catch (PasswordResetRepository.UserNotFoundException e) {
-      throw new IllegalStateException(e);
-    }
-    changed(
-        userId,
-        "An admin reset how you sign in. Your old credentials and sessions were revoked. Email recovery is off until you verify a current email address.");
-    LOGGER.warn(
-        "Admin {} reset how the user {} signs in and issued a recovery link",
-        me().id().value(),
-        userIdValue);
-    return this.baseUrl + "/admin-recovery?token=" + reset.token().value();
-  }
-
-  public boolean isAdminRecoveryAllowed(String inputToken) {
-    this.accessGuard.require(isNotSignedIn());
-    return this.passwordResetRepository
-        .getUserOfValidAdminRecoveryToken(new PasswordResetToken(inputToken))
-        .filter(userId -> recoveryTarget(userId).allowsRecovery())
-        .isPresent();
-  }
-
-  @Transactional
-  public AdminRecoverySetup useAdminRecoveryLink(String inputToken) {
-    this.accessGuard.require(isNotSignedIn());
-    PasswordResetToken token = new PasswordResetToken(inputToken);
-    UserId userId =
-        this.passwordResetRepository
-            .getUserOfValidAdminRecoveryToken(token)
-            .orElseThrow(PasswordResetRepository.TokenNotFoundRuntimeException::new);
-    this.userRepository.lockSignInMethods(userId);
-    var transition =
-        recoveryTarget(userId)
-            .recover(userId)
-            .orElseThrow(PasswordResetRepository.TokenNotFoundRuntimeException::new);
-    this.passwordResetRepository.useAdminRecoveryToken(token);
-    resetForAdminRecovery(transition);
-    changed(
-        userId,
-        "An admin-issued recovery link was used to set up new sign-in credentials. Email recovery remains off.");
-    return new AdminRecoverySetup(
-        userId.value(), this.userRepository.sessionsRevokedAt(userId).orElseThrow().plusMillis(1));
-  }
-
-  private SignInState.Account recoveryTarget(UserId userId) {
-    boolean admin = userIsAdmin(userId);
-    return SignInState.Account.of(admin, !admin && this.userRepository.isLocked(userId));
-  }
-
-  private void resetForAdminRecovery(SignInState.AdminRecovery transition) {
-    var userId = transition.user();
-    this.passkeyRepository.deleteAll(userId);
-    this.totpRepository.delete(userId);
-    this.totpCodeLimit.reset(userId);
-    this.emailSignInCodes.reset(userId);
-    this.recoveryKeyRepository.delete(userId);
-    this.emailChangeRepository.delete(userId);
-    this.userRepository.removePassword(userId);
-    this.userRepository.setEmailRecoveryEnabled(userId, false);
-    this.userRepository.requireEmailRecoveryVerification(userId);
-    this.userRepository.revokeSessions(userId);
-  }
-
-  public record AdminRecoverySetup(UUID userId, Instant startedAt) {}
-
-  private SignInMethodsDTO get(UserId userId) {
-    boolean admin = userIsAdmin(userId);
-    boolean emailRecoverySetting = this.userRepository.isEmailRecoveryEnabled(userId);
-    return new SignInMethodsDTO(
-        this.userRepository.hasPassword(userId),
-        this.passkeyRepository.getAll(userId),
-        this.totpRepository.isEnabled(userId),
-        !admin && emailRecoverySetting,
-        this.userRepository.emailRecoveryRequiresVerification(userId),
-        this.recoveryKeyRepository.createdAt(userId).orElse(null),
-        admin);
-  }
-
   private void removeRecoveryKeyIfUnneeded(UserId userId) {
-    if (!this.totpRepository.isEnabled(userId)
-        && this.userRepository.isEmailRecoveryEnabled(userId)) {
+    if (!SignInState.needsRecoveryKey(
+        totpRepository.isEnabled(userId), recoverySettings.isEmailRecoveryEnabled(userId))) {
       this.recoveryKeyRepository.delete(userId);
     }
   }
 
   private void lockAndRecheck(UserId userId) {
-    this.userRepository.lockSignInMethods(userId);
+    this.credentials.lockSignInMethods(userId);
     if (!this.recentSignIn.isRecent()) {
       throw new AccessGuard.AccessDeniedException();
     }
@@ -390,56 +238,17 @@ public class SignInMethodsFacade {
     return this.adminRepository.isAdmin(userId);
   }
 
-  private SignInState.KeyReplacement replaceKey(UserId userId, RecoveryKey key)
-      throws RecoveryKeyUnavailableException {
-    var replacement =
-        SignInState.KeyReplacement.issue(userIsAdmin(userId), key)
-            .orElseThrow(RecoveryKeyUnavailableException::new);
-    recoveryKeyRepository.save(userId, replacement.key());
-    return replacement;
+  private void replaceKey(UserId userId, RecoveryKey key) throws RecoveryKeyUnavailableException {
+    if (userIsAdmin(userId)) throw new RecoveryKeyUnavailableException();
+    recoveryKeyRepository.save(userId, Objects.requireNonNull(key));
   }
 
   private void requireCanUseTotp(UserId userId) throws TotpUnavailableException {
-    password(userId).orElseThrow(TotpUnavailableException::new);
+    if (!canUseTotp(userId)) throw new TotpUnavailableException();
   }
 
-  private Optional<SignInState.Password> password(UserId id) {
-    boolean admin = userIsAdmin(id);
-    return SignInState.password(admin, !admin && userRepository.hasPassword(id));
-  }
-
-  private GammaUser meAtSignInStep() {
-    return switch (accessGuard.actor()) {
-      case Actor.SignedIn signedIn -> signedIn.gammaUser();
-      case Actor.SigningIn signingIn -> signingIn.gammaUser();
-      case null, default ->
-          throw new IllegalCallerException("Can only be called by sessions at a sign-in step");
-    };
-  }
-
-  private GammaUser me() {
-    if (accessGuard.actor() instanceof Actor.SignedIn userAuthentication) {
-      return userAuthentication.gammaUser();
-    }
-    throw new IllegalCallerException("Can only be called by signed in sessions");
-  }
-
-  public record SignInMethodsDTO(
-      boolean hasPassword,
-      List<Passkey> passkeys,
-      boolean totpEnabled,
-      boolean emailRecovery,
-      boolean recoveryEmailUnverified,
-      Instant recoveryKeyCreatedAt,
-      boolean isAdmin) {
-
-    public boolean hasPasskeys() {
-      return !this.passkeys.isEmpty();
-    }
-
-    public boolean hasRecoveryKey() {
-      return this.recoveryKeyCreatedAt != null;
-    }
+  private boolean canUseTotp(UserId id) {
+    return !userIsAdmin(id) && credentials.hasPassword(id);
   }
 
   public static final class LastSignInMethodException extends Exception {}
@@ -447,10 +256,6 @@ public class SignInMethodsFacade {
   public static final class NotLastPasskeyException extends Exception {}
 
   public static final class PasswordUnavailableException extends Exception {}
-
-  public static final class AdminRecoveryRequiresDemotionException extends Exception {}
-
-  public static final class UserLockedException extends Exception {}
 
   public static final class RecoveryEmailUnverifiedException extends Exception {}
 

@@ -1,3 +1,5 @@
+import { postsBy } from "@/components/groups/posts";
+import { PostLinks } from "@/components/groups/yearbook";
 import { GroupName } from "@/components/groups/group-name";
 import { useDirectoryList } from "@/components/use-directory-list";
 import { PersonAvatar, GroupCover } from "@/components/directory-images";
@@ -96,10 +98,11 @@ function Person() {
 }
 
 function Memberships({ person }: { person: GetPersonResponse }) {
-  const list = useDirectoryList(person.memberships.length, "posts");
+  const groups = postsBy(person.memberships, (membership) => membership.groupId);
+  const list = useDirectoryList(groups.length, "groups");
   return (
     <Section title="Groups" titleId="person-groups" level={3} actions={list.toggle}>
-      {person.memberships.length === 0 ? (
+      {groups.length === 0 ? (
         <p className="text-muted-foreground">{person.nick} hasn't been in a group yet.</p>
       ) : (
         <ol
@@ -107,11 +110,11 @@ function Memberships({ person }: { person: GetPersonResponse }) {
           aria-label={`${person.nick}'s groups`}
           className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-2"
         >
-          {person.memberships.slice(0, list.visible).map((membership) => {
+          {groups.slice(0, list.visible).map(({ id, first: membership, posts }) => {
             const group = groupLink(membership.superGroupId, membership.groupId);
             return (
               <li
-                key={`${membership.groupId}-${membership.postId}`}
+                key={id}
                 className="flex min-w-0 items-center gap-3 rounded-lg border bg-card p-2.5 shadow-card"
               >
                 <Link {...group} tabIndex={-1} aria-hidden className="shrink-0">
@@ -132,20 +135,7 @@ function Memberships({ person }: { person: GetPersonResponse }) {
                   >
                     <GroupName name={membership.groupName} />
                   </Link>
-                  <span className="text-meta wrap-break-word">
-                    <Link
-                      to="/posts/$id"
-                      params={{ id: membership.postId }}
-                      className="inline-flex min-h-6 items-center font-medium text-primary-text hover:underline"
-                    >
-                      {membership.postName}
-                    </Link>
-                    {membership.unofficialPostName ? (
-                      <span className="ml-1.5 [overflow-wrap:anywhere] text-muted-foreground">
-                        {membership.unofficialPostName}
-                      </span>
-                    ) : null}
-                  </span>
+                  <PostLinks posts={posts} />
                 </div>
               </li>
             );

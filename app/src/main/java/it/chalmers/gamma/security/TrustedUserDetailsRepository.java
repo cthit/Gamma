@@ -3,10 +3,8 @@ package it.chalmers.gamma.security;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.AccountQueries;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.security.signin.SignInFactors;
-import java.time.Instant;
-import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -27,15 +25,11 @@ public class TrustedUserDetailsRepository implements UserDetailsService {
             .findById(userId)
             .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
-    if (account.locked() || isRevoked(authentication, account.revokedAt())) {
+    if (account.locked() || SignInFactors.isRevoked(authentication, account.sessions())) {
       throw new UsernameNotFoundException("Session is no longer valid");
     }
 
-    return account.profile(true);
-  }
-
-  private static boolean isRevoked(Authentication authentication, @Nullable Instant revokedAt) {
-    return SignInFactors.isRevoked(authentication, revokedAt);
+    return account.authenticatedProfile();
   }
 
   @Override
@@ -56,6 +50,6 @@ public class TrustedUserDetailsRepository implements UserDetailsService {
         true,
         true,
         !account.locked(),
-        Collections.emptyList());
+        List.of(SignInFactors.session(account.generation())));
   }
 }

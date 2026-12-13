@@ -5,7 +5,6 @@ import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.approval.ClientGrants;
 import it.chalmers.gamma.app.user.domain.UserId;
-import java.time.Instant;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -26,10 +25,6 @@ public class AccessGuard {
 
   public @Nullable Actor actor() {
     return actors.current();
-  }
-
-  public boolean isRevoked(@Nullable Instant revokedAt) {
-    return actors.isRevoked(revokedAt);
   }
 
   public Actor.SignedIn requireUser() {

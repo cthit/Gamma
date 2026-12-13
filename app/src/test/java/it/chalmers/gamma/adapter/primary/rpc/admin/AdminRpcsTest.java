@@ -17,7 +17,9 @@ import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRecipientRepository
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestRepository;
 import it.chalmers.gamma.app.directory.DirectoryQueries;
 import it.chalmers.gamma.app.directory.Yearbook;
+import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
+import it.chalmers.gamma.app.signin.domain.RecoveryKeyRepository;
 import it.chalmers.gamma.app.throttling.ThrottleCounters;
 import it.chalmers.gamma.app.throttling.ThrottlingManagementFacade;
 import it.chalmers.gamma.app.user.PublicProfiles;
@@ -142,10 +144,17 @@ class AdminRpcsTest {
     signIn(true);
     UUID third = UUID.randomUUID();
     List<String> changes = new ArrayList<>();
+    var clearedKeys = new ArrayList<UserId>();
+    this.answers.put(
+        "delete",
+        args -> {
+          clearedKeys.add((UserId) args[0]);
+          return null;
+        });
     this.answers.put("getAll", args -> List.of(new UserId(this.me), new UserId(this.other)));
     this.answers.put("lockAdminChanges", args -> null);
     this.answers.put("countUsableAdmins", args -> 1L);
-    this.answers.put("isUnlockedAdmin", args -> true);
+    this.answers.put("lockActiveAdmin", args -> true);
     this.answers.put(
         "setAdmin",
         args -> {
@@ -165,6 +174,7 @@ class AdminRpcsTest {
                 .build());
 
     assertEquals(List.of(third + "=true", this.other + "=false"), changes);
+    assertEquals(List.of(new UserId(third)), clearedKeys);
   }
 
   @Test
@@ -174,7 +184,7 @@ class AdminRpcsTest {
     this.answers.put("getAll", args -> List.of(new UserId(this.me), new UserId(this.other)));
     this.answers.put("lockAdminChanges", args -> null);
     this.answers.put("countUsableAdmins", args -> 1L);
-    this.answers.put("isUnlockedAdmin", args -> true);
+    this.answers.put("lockActiveAdmin", args -> true);
 
     RpcException error =
         assertThrows(
@@ -200,7 +210,7 @@ class AdminRpcsTest {
     this.answers.put("getAll", args -> List.of(new UserId(this.me)));
     this.answers.put("lockAdminChanges", args -> null);
     this.answers.put("countUsableAdmins", args -> 1L);
-    this.answers.put("isUnlockedAdmin", args -> true);
+    this.answers.put("lockActiveAdmin", args -> true);
 
     RpcException error =
         assertThrows(
@@ -233,7 +243,7 @@ class AdminRpcsTest {
     this.answers.put("getAll", args -> List.of(new UserId(this.me)));
     this.answers.put("lockAdminChanges", args -> null);
     this.answers.put("countUsableAdmins", args -> 1L);
-    this.answers.put("isUnlockedAdmin", args -> true);
+    this.answers.put("lockActiveAdmin", args -> true);
 
     RpcException error =
         assertThrows(
@@ -328,7 +338,7 @@ class AdminRpcsTest {
   @Test
   void aCidThatIsAlreadyAllowedOrAUserIsRefusedOnItsField() {
     signIn(true);
-    this.answers.put("get", args -> java.util.Optional.empty());
+    this.answers.put("findId", args -> java.util.Optional.empty());
     this.answers.put(
         "allow",
         args -> {
@@ -341,7 +351,7 @@ class AdminRpcsTest {
             () -> allowList().allowCid(AllowCidRequest.newBuilder().setCid("tester").build()));
     assertField(allowed, "cid", "The cid is already allowed");
 
-    this.answers.put("get", args -> java.util.Optional.of(user(this.other)));
+    this.answers.put("findId", args -> java.util.Optional.of(new UserId(this.other)));
     RpcException user =
         assertThrows(
             RpcException.class,
@@ -418,7 +428,8 @@ class AdminRpcsTest {
 
   private ActivationCodeRpc activationCodes() {
     return new ActivationCodeRpc(
-        new ActivationCodeFacade(accessGuard(), fake(UserActivationRepository.class)));
+        new ActivationCodeFacade(
+            accessGuard(), fake(UserActivationRepository.class), fake(MailService.class)));
   }
 
   private AdminRpc admins() {
@@ -429,6 +440,7 @@ class AdminRpcsTest {
         new AdminFacade(
             accessGuard(),
             admins,
+            fake(RecoveryKeyRepository.class),
             recent,
             new UsableAdminGuard(admins, new AuthenticationExtractor())),
         users());
@@ -452,7 +464,8 @@ class AdminRpcsTest {
     return new AllowListRpc(
         new AllowListFacade(
             accessGuard(), fake(AllowListRepository.class), fake(UserRepository.class)),
-        new ActivationCodeFacade(accessGuard(), fake(UserActivationRepository.class)));
+        new ActivationCodeFacade(
+            accessGuard(), fake(UserActivationRepository.class), fake(MailService.class)));
   }
 
   private ThrottlingRpc throttling() {

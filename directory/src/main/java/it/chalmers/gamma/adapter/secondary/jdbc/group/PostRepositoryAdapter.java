@@ -85,12 +85,7 @@ public class PostRepositoryAdapter implements PostRepository {
     if (exists(db, "SELECT 1 FROM g_membership WHERE post_id=?", id))
       throw new PostIsUsedException();
     try {
-      db.update(
-          """
-          WITH removed AS (DELETE FROM g_post WHERE post_id=? RETURNING post_name)
-          DELETE FROM g_text WHERE text_id IN (SELECT post_name FROM removed)
-          """,
-          id);
+      db.update("DELETE FROM g_post WHERE post_id=?", id);
     } catch (DataIntegrityViolationException e) {
       if (violates(e, "g_membership_post_id_fkey")) throw new PostIsUsedException();
       throw e;

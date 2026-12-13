@@ -1,13 +1,13 @@
 package it.chalmers.gamma.app.signin;
 
+import it.chalmers.gamma.app.authentication.Actor;
+import it.chalmers.gamma.app.authentication.CurrentActor;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
 import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.UserExtended;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -34,28 +34,25 @@ public class EmailSignInCodes extends WrongCodeLimit {
   public static final Duration RESEND_AFTER = Duration.ofSeconds(30);
 
   private final ThrottlingService throttling;
-  private final UserRepository userRepository;
+  private final CurrentActor actors;
   private final MailService mailService;
   private final IssuedCodes issuedCodes;
 
   public EmailSignInCodes(
       ThrottlingService throttling,
-      UserRepository userRepository,
+      CurrentActor actors,
       MailService mailService,
       IssuedCodes issuedCodes) {
     super(throttling, "sign-in-email-code", MAX_WRONG_CODES_PER_DAY);
     this.throttling = throttling;
-    this.userRepository = userRepository;
+    this.actors = actors;
     this.mailService = mailService;
     this.issuedCodes = issuedCodes;
   }
 
   public Optional<SentCode> send(UserId userId, String sessionId) {
-    Optional<GammaUser> user = this.userRepository.get(userId);
-    Optional<String> email = user.map(GammaUser::extended).map(e -> e.email().value());
-    if (email.isEmpty()) {
-      return Optional.empty();
-    }
+    var user = account(userId);
+    if (user.isEmpty()) return Optional.empty();
 
     if (!this.throttling.canProceed(mailKey(userId), MAX_CODES_PER_DAY)) {
       LOGGER.info("Throttled the sign-in codes mailed to user {}", userId.value());
@@ -71,7 +68,7 @@ public class EmailSignInCodes extends WrongCodeLimit {
     }
     this.mailService.sendChallenge(
         new Challenge(Flow.SIGN_IN, sessionId),
-        email.get(),
+        user.get().extended().email().value(),
         "Your sign-in code for the IT division of Chalmers",
         """
         Use this code to finish signing in to the account %s:
@@ -89,11 +86,19 @@ public class EmailSignInCodes extends WrongCodeLimit {
   }
 
   public Optional<String> maskedEmail(UserId userId) {
-    return this.userRepository
-        .get(userId)
-        .map(GammaUser::extended)
-        .map(UserExtended::email)
-        .map(email -> mask(email.value()));
+    return account(userId).map(user -> mask(user.extended().email().value()));
+  }
+
+  private Optional<GammaUser> account(UserId expected) {
+    GammaUser current =
+        switch (actors.current()) {
+          case Actor.SigningIn actor -> actor.gammaUser();
+          case Actor.SignedIn actor -> actor.gammaUser();
+          case null, default -> null;
+        };
+    return Optional.ofNullable(current)
+        .filter(user -> user.id().equals(expected))
+        .filter(user -> user.extended() != null && !user.extended().locked());
   }
 
   public static String mask(String email) {

@@ -12,11 +12,11 @@ export interface ClientApiCredentials {
   apiKeyToken: string;
 }
 
-export async function createUserClientWithApiKeyViaUi(
+export async function submitUserClientWithApiKey(
   page: Page,
   baseUrl: string,
   prettyName: string,
-): Promise<ClientApiCredentials> {
+) {
   await page.goto(`${baseUrl}/my-clients/create`, { timeout: 30000 });
   await expect(page.getByText("Create new client")).toBeVisible({
     timeout: 10000,
@@ -58,12 +58,25 @@ export async function createUserClientWithApiKeyViaUi(
       .first()
       .innerText()
   ).trim();
-  const clientSecret = await revealSecret(page, "client secret");
   await page.waitForURL(/\/clients\/[0-9a-f-]+$/);
   const clientUid = defined(
     new URL(page.url()).pathname.split("/").at(-1),
     "the client's uid in the url",
   );
+  return { clientId, clientUid, redirectUri };
+}
+
+export async function createUserClientWithApiKeyViaUi(
+  page: Page,
+  baseUrl: string,
+  prettyName: string,
+): Promise<ClientApiCredentials> {
+  const { clientUid, clientId, redirectUri } = await submitUserClientWithApiKey(
+    page,
+    baseUrl,
+    prettyName,
+  );
+  const clientSecret = await revealSecret(page, "client secret");
   const authorizationHeader = await revealSecret(page, "authorization header");
 
   const credentialsMatch = /pre-shared\s+([0-9a-fA-F-]+):(\S+)/.exec(

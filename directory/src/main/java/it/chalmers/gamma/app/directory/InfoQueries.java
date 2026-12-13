@@ -4,9 +4,17 @@ import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 import java.util.List;
 
 public interface InfoQueries {
-  List<GroupType> forAdmin();
+  sealed interface Scope {
+    record Administrator() implements Scope {}
 
-  List<GroupType> forInfoKey(ApiKeyId key);
+    record InfoKey(ApiKeyId id) implements Scope {}
+
+    default boolean includesLockedAccounts() {
+      return this instanceof Administrator;
+    }
+  }
+
+  List<GroupType> groups(Scope scope);
 
   record GroupType(String type, List<Membership> superGroups) {
     public GroupType {

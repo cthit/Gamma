@@ -13,6 +13,7 @@ import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.directory.RosterEntry;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
+import it.chalmers.gamma.app.user.DirectoryVisibility;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.*;
@@ -34,7 +35,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
       "SELECT "
           + PublicProfileRows.PERSON
           + """
-          FROM g_user u LEFT JOIN g_user_avatar_uri a USING(user_id)
+          FROM g_public_profile u
           WHERE (NOT u.locked OR ?)
           """;
   private static final String NEWEST =
@@ -53,8 +54,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
           + GROUPS
           + """
           LEFT JOIN g_membership m ON m.group_id=g.group_id
-          LEFT JOIN g_user u ON u.user_id=m.user_id AND (NOT u.locked OR ?)
-          LEFT JOIN g_user_avatar_uri a ON a.user_id=u.user_id
+          LEFT JOIN g_public_profile u ON u.user_id=m.user_id AND (NOT u.locked OR ?)
           LEFT JOIN g_post p ON p.post_id=m.post_id
           LEFT JOIN g_text pt ON pt.text_id=p.post_name
           """;
@@ -107,13 +107,18 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
   }
 
   @Override
-  public List<PublicProfile> people(boolean admin) {
-    return db.query(PEOPLE, PublicProfileRows::profile, admin);
+  public List<PublicProfile> people(DirectoryVisibility visibility) {
+    return db.query(PEOPLE, PublicProfileRows::profile, visibility.includesLockedAccounts());
   }
 
   @Override
-  public Optional<PublicProfile> person(UUID id, boolean admin) {
-    return one(db, PEOPLE + " AND u.user_id=?", PublicProfileRows::profile, admin, id);
+  public Optional<PublicProfile> person(UUID id, DirectoryVisibility visibility) {
+    return one(
+        db,
+        PEOPLE + " AND u.user_id=?",
+        PublicProfileRows::profile,
+        visibility.includesLockedAccounts(),
+        id);
   }
 
   @Override
@@ -122,39 +127,50 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
   }
 
   @Override
-  public Optional<GroupRoster> group(UUID id, boolean admin) {
-    return rosters(" WHERE g.group_id=?", admin, id).stream().findFirst();
+  public Optional<GroupRoster> group(UUID id, DirectoryVisibility visibility) {
+    return rosters(" WHERE g.group_id=?", visibility.includesLockedAccounts(), id).stream()
+        .findFirst();
   }
 
   @Override
-  public List<GroupRoster> current(boolean admin) {
-    return rosters(
-        " WHERE g.group_id IN (SELECT DISTINCT ON (g.super_group_id) g.group_id FROM g_group g ORDER BY g.super_group_id,"
-            + NEWEST
-            + ")",
-        admin);
-  }
-
-  @Override
-  public List<GroupRoster> history(UUID user, boolean admin) {
+  public List<GroupRoster> current(DirectoryVisibility visibility) {
     return rosters(
         """
-        WHERE EXISTS (SELECT 1 FROM g_membership own JOIN g_user person USING(user_id)
-                       WHERE own.group_id=g.group_id AND own.user_id=? AND (NOT person.locked OR ?))
+        WHERE g.group_id = ANY(ARRAY(
+          SELECT DISTINCT ON (g.super_group_id) g.group_id FROM g_group g
+          ORDER BY g.super_group_id, %s
+        ))
+        """
+            .formatted(NEWEST),
+        visibility.includesLockedAccounts());
+  }
+
+  @Override
+  public List<GroupRoster> history(UUID user, DirectoryVisibility visibility) {
+    return rosters(
+        """
+        WHERE g.group_id = ANY(ARRAY(
+          SELECT own.group_id FROM g_membership own JOIN g_public_profile person USING(user_id)
+          WHERE own.user_id=? AND (NOT person.locked OR ?)
+        ))
         """,
-        admin,
+        visibility.includesLockedAccounts(),
         user,
-        admin);
+        visibility.includesLockedAccounts());
   }
 
   @Override
-  public List<GroupRoster> holders(UUID post, boolean admin) {
-    return rosters(" WHERE m.post_id=?", admin, post);
+  public List<GroupRoster> holders(UUID post, DirectoryVisibility visibility) {
+    return rosters(" WHERE m.post_id=?", visibility.includesLockedAccounts(), post);
   }
 
   @Override
-  public List<GroupRoster> yearbook(UUID superGroup, boolean admin) {
-    return rosters(" WHERE g.super_group_id=? OR s.alumni_of=?", admin, superGroup, superGroup);
+  public List<GroupRoster> yearbook(UUID superGroup, DirectoryVisibility visibility) {
+    return rosters(
+        " WHERE g.super_group_id=? OR s.alumni_of=?",
+        visibility.includesLockedAccounts(),
+        superGroup,
+        superGroup);
   }
 
   @Override
@@ -203,13 +219,13 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
   }
 
   @Override
-  public SearchIndex search(boolean admin) {
+  public SearchIndex search(DirectoryVisibility visibility) {
     var groups = db.query("SELECT " + HEADER + GROUPS + " ORDER BY " + NEWEST, (r, n) -> header(r));
     var assignments = new HashMap<UUID, List<Assignment>>();
     db.query(
         """
         SELECT m.group_id,m.user_id,m.post_id,m.unofficial_post_name
-        FROM g_membership m JOIN g_user u ON u.user_id=m.user_id JOIN g_post p ON p.post_id=m.post_id
+        FROM g_membership m JOIN g_public_profile u ON u.user_id=m.user_id JOIN g_post p ON p.post_id=m.post_id
         WHERE NOT u.locked OR ? ORDER BY p.post_order
         """,
         (RowCallbackHandler)
@@ -221,7 +237,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
                             uuid(r, "user_id"),
                             uuid(r, "post_id"),
                             r.getString("unofficial_post_name"))),
-        admin);
+        visibility.includesLockedAccounts());
     var posts =
         db.query(
             """
@@ -236,9 +252,9 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
                     r.getString("en"),
                     r.getString("prefix"),
                     r.getInt("post_order")),
-            admin);
+            visibility.includesPostEmail());
     return new SearchIndex(
-        people(admin),
+        people(visibility),
         superGroups(),
         groups.stream()
             .map(g -> new SearchGroup(g, List.copyOf(assignments.getOrDefault(g.id(), List.of()))))

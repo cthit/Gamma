@@ -1,6 +1,11 @@
-plugins { id 'java-library' }
+plugins {
+    id 'java-library'
+    id 'java-test-fixtures'
+}
 
 dependencies {
+    testImplementation testFixtures(project(":application"))
+    testFixturesApi testFixtures(project(":jdbc"))
     implementation "org.postgresql:postgresql:42.7.15"
     api project(":core")
     implementation project(":application")

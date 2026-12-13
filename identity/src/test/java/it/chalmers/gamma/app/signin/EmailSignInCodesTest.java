@@ -2,6 +2,7 @@ package it.chalmers.gamma.app.signin;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
@@ -92,10 +93,16 @@ class EmailSignInCodesTest {
                 counts.merge(key, -1L, Long::sum);
               }
             },
-            stub(UserRepository.class, args -> Optional.of(user)),
+            () -> (Actor.SigningIn) () -> user,
             stub(MailService.class, args -> mailed.add((String) args[3])),
             (scope, candidate) -> issued.computeIfAbsent(scope, ignored -> candidate));
 
+    var other = UserId.generate();
+    assertTrue(codes.send(other, "session").isEmpty());
+    assertTrue(codes.maskedEmail(other).isEmpty());
+    assertEquals(Optional.of("a***e@example.org"), codes.maskedEmail(id));
+    assertTrue(counts.isEmpty());
+    assertTrue(mailed.isEmpty());
     SentCode first = codes.send(id, "session").orElseThrow();
     SentCode overtaken = codes.send(id, "session").orElseThrow();
     SentCode elsewhere = codes.send(id, "other session").orElseThrow();

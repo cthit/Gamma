@@ -55,8 +55,9 @@ public class ClientAuthorityFacade {
 
     AuthorityName authorityName = new AuthorityName(name);
     this.clientAuthorityRepository.create(uid, authorityName);
-    var authority = new Authority(uid, authorityName, List.of(), List.of(), List.of());
-    save(authority, members);
+    var authority = members.assignTo(uid, authorityName);
+    details(List.of(authority)).validate(authority);
+    clientAuthorityRepository.save(authority, List.of());
   }
 
   public void delete(UUID clientUid, String name) throws ClientAuthorityNotFoundException {
@@ -84,25 +85,13 @@ public class ClientAuthorityFacade {
         this.clientAuthorityRepository
             .get(uid, new AuthorityName(name))
             .orElseThrow(ClientAuthorityNotFoundException::new);
-    if (!AuthorityMembers.of(authority).sameAs(loaded)) {
+    var updated = members.assignTo(uid, authority.name());
+    var references = details(List.of(authority, updated));
+    var visible = references.visibleUsers(authority);
+    if (!AuthorityMembers.of(authority, visible).sameAs(loaded))
       throw new StaleDomainObjectException();
-    }
-
-    save(authority, members);
-  }
-
-  private void save(Authority current, AuthorityMembers members) throws MemberNotFoundException {
-    var updated =
-        current.reassign(
-            distinct(members.superGroupIds()).stream().map(SuperGroupId::new).toList(),
-            distinct(members.superGroupPosts()).stream()
-                .map(pair ->
-                    new AuthoritySuperGroupPost(
-                        new SuperGroupId(pair.superGroupId()), new PostId(pair.postId())))
-                .toList(),
-            distinct(members.userIds()).stream().map(UserId::new).toList());
-    details(List.of(updated)).validate(updated);
-    clientAuthorityRepository.save(updated, current.users());
+    references.validate(updated);
+    clientAuthorityRepository.save(updated, visible);
   }
 
   private AuthorityDetails details(List<Authority> authorities) {
@@ -173,7 +162,20 @@ public class ClientAuthorityFacade {
       userIds = userIds == null ? List.of() : userIds;
     }
 
-    static AuthorityMembers of(Authority authority) {
+    Authority assignTo(ClientUid client, AuthorityName name) {
+      return new Authority(
+          client,
+          name,
+          distinct(superGroupIds).stream().map(SuperGroupId::new).toList(),
+          distinct(superGroupPosts).stream()
+              .map(pair ->
+                  new AuthoritySuperGroupPost(
+                      new SuperGroupId(pair.superGroupId()), new PostId(pair.postId())))
+              .toList(),
+          distinct(userIds).stream().map(UserId::new).toList());
+    }
+
+    static AuthorityMembers of(Authority authority, List<UserId> visible) {
       return new AuthorityMembers(
           authority.superGroups().stream().map(SuperGroupId::value).toList(),
           authority.superGroupPosts().stream()
@@ -181,7 +183,7 @@ public class ClientAuthorityFacade {
                   new SuperGroupPostIds(
                       superGroupPost.superGroup().value(), superGroupPost.post().value()))
               .toList(),
-          authority.users().stream().map(UserId::value).toList());
+          visible.stream().map(UserId::value).toList());
     }
 
     boolean sameAs(AuthorityMembers other) {

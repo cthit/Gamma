@@ -6,6 +6,7 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.ownerOfClient;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.consent.ApprovedPeople;
+import it.chalmers.gamma.app.user.DirectoryVisibility;
 import it.chalmers.gamma.app.user.PublicProfile;
 import java.util.List;
 import java.util.UUID;
@@ -27,10 +28,10 @@ public class ClientApprovalFacade {
 
     accessGuard.requireEither(isAdmin(), ownerOfClient(uid));
 
-    return people.forClient(uid, accessGuard.requireUser().isAdmin());
+    return people.forClient(uid, DirectoryVisibility.forUser(accessGuard.requireUser()));
   }
 
   public List<PublicProfile> getAllByClientAccepting() {
-    return people.forClient(accessGuard.requireClient(), false);
+    return people.forClient(accessGuard.requireClient(), DirectoryVisibility.PUBLIC);
   }
 }

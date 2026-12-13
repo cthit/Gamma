@@ -1,10 +1,9 @@
 package it.chalmers.gamma.security.signin;
 
+import it.chalmers.gamma.app.user.domain.SessionStart;
 import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.time.Instant;
-import java.util.UUID;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
@@ -24,14 +23,12 @@ public class SignInSetupSessions {
   private final SessionAuthenticationStrategy sessionStrategy = SignInSessionStrategy.create();
 
   public void start(
-      UUID userId,
+      SessionStart session,
       SignInSetupAuthentication.Reason reason,
-      Instant startedAt,
       HttpServletRequest request,
       HttpServletResponse response) {
     SignInSetupAuthenticationToken setup =
-        new SignInSetupAuthenticationToken(
-            new SignInSetupAuthentication(userId, reason, startedAt));
+        new SignInSetupAuthenticationToken(new SignInSetupAuthentication(session, reason));
     request.getSession(true);
     this.sessionStrategy.onAuthentication(setup, request, response);
 

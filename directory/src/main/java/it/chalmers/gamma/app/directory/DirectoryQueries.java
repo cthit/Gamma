@@ -1,28 +1,29 @@
 package it.chalmers.gamma.app.directory;
 
+import it.chalmers.gamma.app.user.DirectoryVisibility;
 import it.chalmers.gamma.app.user.PublicProfile;
 import java.util.*;
 
 public interface DirectoryQueries {
-  List<PublicProfile> people(boolean admin);
+  List<PublicProfile> people(DirectoryVisibility visibility);
 
-  Optional<PublicProfile> person(UUID id, boolean admin);
+  Optional<PublicProfile> person(UUID id, DirectoryVisibility visibility);
 
-  Optional<GroupRoster> group(UUID id, boolean admin);
+  Optional<GroupRoster> group(UUID id, DirectoryVisibility visibility);
 
-  List<GroupRoster> current(boolean admin);
+  List<GroupRoster> current(DirectoryVisibility visibility);
 
-  List<GroupRoster> history(UUID user, boolean admin);
+  List<GroupRoster> history(UUID user, DirectoryVisibility visibility);
 
-  List<GroupRoster> holders(UUID post, boolean admin);
+  List<GroupRoster> holders(UUID post, DirectoryVisibility visibility);
 
-  List<GroupRoster> yearbook(UUID superGroup, boolean admin);
+  List<GroupRoster> yearbook(UUID superGroup, DirectoryVisibility visibility);
 
   List<SuperGroupSummary> related(UUID superGroup);
 
   List<SuperGroupSummary> superGroups();
 
-  SearchIndex search(boolean admin);
+  SearchIndex search(DirectoryVisibility visibility);
 
   record Assignment(UUID userId, UUID postId, String unofficialPostName) {}
 

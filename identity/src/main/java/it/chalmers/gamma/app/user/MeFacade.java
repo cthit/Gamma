@@ -11,6 +11,7 @@ import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.Language;
 import it.chalmers.gamma.app.user.domain.LastName;
 import it.chalmers.gamma.app.user.domain.Nick;
+import it.chalmers.gamma.app.user.domain.RecoverySettings;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,16 +25,19 @@ public class MeFacade {
 
   private final AccessGuard accessGuard;
   private final UserRepository userRepository;
+  private final RecoverySettings recoverySettings;
   private final MembershipQueries memberships;
   private final ImageService imageService;
 
   public MeFacade(
       AccessGuard accessGuard,
       UserRepository userRepository,
+      RecoverySettings recoverySettings,
       MembershipQueries memberships,
       ImageService imageService) {
     this.accessGuard = accessGuard;
     this.userRepository = userRepository;
+    this.recoverySettings = recoverySettings;
     this.memberships = memberships;
     this.imageService = imageService;
   }
@@ -48,7 +52,7 @@ public class MeFacade {
     var groups = memberships.memberships(user.id());
 
     return new PersonalProfile(
-        user, groups, isAdmin, this.userRepository.emailRecoveryRequiresVerification(user.id()));
+        user, groups, isAdmin, this.recoverySettings.emailRecoveryRequiresVerification(user.id()));
   }
 
   public void updateMe(UpdateMe updateMe) {

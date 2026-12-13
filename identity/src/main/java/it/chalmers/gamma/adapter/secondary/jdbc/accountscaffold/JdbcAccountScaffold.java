@@ -22,13 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class JdbcAccountScaffold implements AccountScaffoldQueries {
   private static final String ALLOWED =
       """
-      FROM g_api_key k
-      JOIN g_api_key_settings a ON a.api_key_id=k.api_key_id
-      JOIN g_api_key_to_super_group_type t ON t.settings_id=a.settings_id
-      LEFT JOIN g_api_key_account_scaffold_requires_managed managed
-        ON managed.settings_id=t.settings_id AND managed.super_group_type_name=t.super_group_type_name
-      JOIN g_super_group s ON s.super_group_type_name=t.super_group_type_name
-      JOIN g_group g ON g.super_group_id=s.super_group_id
+      FROM g_key_group_type k JOIN g_directory_term g USING (super_group_type_name)
       """;
   private static final String KEY = " WHERE k.api_key_id=? AND k.key_type='ACCOUNT_SCAFFOLD' ";
   private final JdbcTemplate db;
@@ -45,12 +39,12 @@ public class JdbcAccountScaffold implements AccountScaffoldQueries {
         """
             + ALLOWED
             + """
-            JOIN g_membership m ON m.group_id=g.group_id
+            JOIN g_directory_assignment m ON m.group_id=g.group_id
             JOIN g_gdpr_trained trained ON trained.user_id=m.user_id
             JOIN g_user u ON u.user_id=m.user_id
             """
             + KEY
-            + "AND managed.settings_id IS NOT NULL ORDER BY u.cid",
+            + "AND k.managed ORDER BY u.cid",
         (r, n) -> user(r),
         key.value());
   }
@@ -60,21 +54,18 @@ public class JdbcAccountScaffold implements AccountScaffoldQueries {
     var rows = new LinkedHashMap<Parent, Map<Term, List<Assignment>>>();
     db.query(
         """
-        SELECT s.super_group_id,g.group_id,s.e_name AS parent,s.pretty_name AS parent_pretty,s.super_group_type_name,
-               managed.settings_id IS NOT NULL AS managed,
+        SELECT g.super_group_id,g.group_id,g.parent,g.parent_pretty,g.super_group_type_name,k.managed,
                g.e_name,g.pretty_name,g.year_start,g.year_end,
-               p.post_id,p.email_prefix,pt.sv,pt.en,u.email,u.cid,u.first_name,u.last_name,u.nick
+               m.post_id,m.email_prefix,m.sv,m.en,u.email,u.cid,u.first_name,u.last_name,u.nick
         """
             + ALLOWED
             + """
-            LEFT JOIN g_membership m ON m.group_id=g.group_id AND
-              (managed.settings_id IS NULL OR EXISTS (SELECT 1 FROM g_gdpr_trained WHERE user_id=m.user_id))
-            LEFT JOIN g_post p ON p.post_id=m.post_id
-            LEFT JOIN g_text pt ON pt.text_id=p.post_name
+            LEFT JOIN g_directory_assignment m ON m.group_id=g.group_id AND
+              (NOT k.managed OR EXISTS (SELECT 1 FROM g_gdpr_trained WHERE user_id=m.user_id))
             LEFT JOIN g_user u ON u.user_id=m.user_id
             """
             + KEY
-            + "ORDER BY s.e_name,g.e_name,p.post_order,u.cid",
+            + "ORDER BY g.parent,g.e_name,m.post_order,u.cid",
         (RowCallbackHandler)
             r -> {
               var parent =

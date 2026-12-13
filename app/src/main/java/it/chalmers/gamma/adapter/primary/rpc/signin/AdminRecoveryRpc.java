@@ -1,6 +1,6 @@
 package it.chalmers.gamma.adapter.primary.rpc.signin;
 
-import it.chalmers.gamma.app.signin.SignInMethodsFacade;
+import it.chalmers.gamma.app.signin.AdminRecovery;
 import it.chalmers.gamma.rpc.v1.AdminRecoveryServiceRpc;
 import it.chalmers.gamma.rpc.v1.GetAdminRecoveryRequest;
 import it.chalmers.gamma.rpc.v1.GetAdminRecoveryResponse;
@@ -9,10 +9,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class AdminRecoveryRpc implements AdminRecoveryServiceRpc {
 
-  private final SignInMethodsFacade signInMethodsFacade;
+  private final AdminRecovery adminRecovery;
 
-  public AdminRecoveryRpc(SignInMethodsFacade signInMethodsFacade) {
-    this.signInMethodsFacade = signInMethodsFacade;
+  public AdminRecoveryRpc(AdminRecovery adminRecovery) {
+    this.adminRecovery = adminRecovery;
   }
 
   @Override
@@ -25,7 +25,7 @@ public class AdminRecoveryRpc implements AdminRecoveryServiceRpc {
       return false;
     }
     try {
-      return this.signInMethodsFacade.isAdminRecoveryAllowed(token);
+      return this.adminRecovery.isValid(token);
     } catch (IllegalArgumentException e) {
       return false;
     }

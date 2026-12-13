@@ -1,15 +1,14 @@
 package it.chalmers.gamma.security.signin;
 
-import it.chalmers.gamma.app.signin.SignInSetupCompletion;
-import it.chalmers.gamma.app.signin.SignInSetupRecoveryKey;
+import it.chalmers.gamma.app.signin.SignInRequirements;
+import it.chalmers.gamma.app.signin.SignInRequirements.UserSignInMethods;
+import it.chalmers.gamma.app.signin.SignInSetup;
 import it.chalmers.gamma.app.signin.domain.SignInState;
-import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
-import it.chalmers.gamma.security.signin.SignInRequirements.UserSignInMethods;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.authentication.AuthenticationTrustResolver;
@@ -27,24 +26,26 @@ import org.springframework.stereotype.Component;
 @Component
 public class SignInAuthorizationManagers {
 
+  private enum Action {
+    SIGN_IN,
+    CONFIRM,
+    CONFIRM_IF_PASSWORDLESS,
+    ADD_PASSKEY
+  }
+
   private static final AuthenticationTrustResolver TRUST_RESOLVER =
       new AuthenticationTrustResolverImpl();
 
   private final SignInRequirements signInRequirements;
-  private final SignInSetupRecoveryKey setupRecoveryKey;
-  private final SignInSetupCompletion setupCompletion;
+  private final SignInSetup setup;
 
-  public SignInAuthorizationManagers(
-      SignInRequirements signInRequirements,
-      SignInSetupRecoveryKey setupRecoveryKey,
-      SignInSetupCompletion setupCompletion) {
+  public SignInAuthorizationManagers(SignInRequirements signInRequirements, SignInSetup setup) {
     this.signInRequirements = signInRequirements;
-    this.setupRecoveryKey = setupRecoveryKey;
-    this.setupCompletion = setupCompletion;
+    this.setup = setup;
   }
 
   public <T> AuthorizationManager<T> signedIn() {
-    return (authentication, object) -> authorize(authentication, object, null, false);
+    return (authentication, object) -> authorize(authentication, object, Action.SIGN_IN);
   }
 
   public <T> AuthorizationManager<T> signedInUser() {
@@ -53,27 +54,17 @@ public class SignInAuthorizationManagers {
       if (current != null && TRUST_RESOLVER.isAuthenticated(current) && !isUserSession(current)) {
         return new AuthorizationDecision(false);
       }
-      return authorize(authentication, object, null, false);
+      return authorize(authentication, object, Action.SIGN_IN);
     };
   }
 
   public <T> AuthorizationManager<T> recentlySignedIn() {
-    return (authentication, object) ->
-        authorize(authentication, object, SignInFactors.CONFIRMATION_VALIDITY, false);
+    return (authentication, object) -> authorize(authentication, object, Action.CONFIRM);
   }
 
   public <T> AuthorizationManager<T> recentlySignedInIfPasswordless() {
-    return (authentication, object) -> {
-      Authentication current = authentication.get();
-      boolean passwordless =
-          isUserSession(current)
-              && this.signInRequirements
-                  .of(current.getName())
-                  .map(user -> !user.hasPassword())
-                  .orElse(false);
-      return authorize(
-          authentication, object, passwordless ? SignInFactors.CONFIRMATION_VALIDITY : null, false);
-    };
+    return (authentication, object) ->
+        authorize(authentication, object, Action.CONFIRM_IF_PASSWORDLESS);
   }
 
   public AuthorizationManager<RequestAuthorizationContext> mayAddPasskey() {
@@ -81,24 +72,15 @@ public class SignInAuthorizationManagers {
       if (authentication.get() instanceof SignInSetupAuthenticationToken setup) {
         return new AuthorizationDecision(mayAddPasskeyDuringSetup(setup));
       }
-      return authorize(authentication, object, null, true);
+      return authorize(authentication, object, Action.ADD_PASSKEY);
     };
   }
 
-  private boolean mayAddPasskeyDuringSetup(SignInSetupAuthenticationToken setup) {
-    if (!isSetupStillAllowed(setup)) return false;
-    var principal = setup.getPrincipal();
-    boolean done = this.setupCompletion.isDone(principal);
-    boolean needsKey = !done && this.setupRecoveryKey.isNeeded(principal);
-    boolean passwordOnly =
-        !done
-            && !needsKey
-            && principal.reason() == SignInSetupAuthentication.Reason.EMAIL
-            && this.signInRequirements
-                .of(setup.getName())
-                .map(UserSignInMethods::hasTotp)
-                .orElse(true);
-    return SignInState.Setup.resume(done, needsKey, passwordOnly).registerPasskey().isPresent();
+  private boolean mayAddPasskeyDuringSetup(SignInSetupAuthenticationToken token) {
+    return setup
+        .progress(token.getPrincipal())
+        .map(progress -> progress.step().canRegisterPasskey())
+        .orElse(false);
   }
 
   public boolean mayAddPasskeyNow(Authentication authentication) {
@@ -106,23 +88,8 @@ public class SignInAuthorizationManagers {
     return result != null && result.isGranted();
   }
 
-  public boolean isSetupStillAllowed(SignInSetupAuthenticationToken setup) {
-    if (setup.getPrincipal().isExpired()) {
-      return false;
-    }
-
-    Optional<UserSignInMethods> methods = this.signInRequirements.of(setup.getName());
-    if (methods.isEmpty() || methods.get().admin() || methods.get().locked()) {
-      return false;
-    }
-
-    Instant revokedAt = methods.get().sessionsRevokedAt();
-    if (revokedAt != null && !setup.getPrincipal().startedAt().isAfter(revokedAt)) {
-      return false;
-    }
-
-    return setup.getPrincipal().reason() != SignInSetupAuthentication.Reason.EMAIL
-        || methods.get().emailRecovery();
+  public boolean isSetupStillAllowed(SignInSetupAuthenticationToken token) {
+    return setup.isAllowed(token.getPrincipal());
   }
 
   public AuthorizationManager<RequestAuthorizationContext> signingIn() {
@@ -138,55 +105,36 @@ public class SignInAuthorizationManagers {
   }
 
   public AuthorizationManager<RequestAuthorizationContext> signingInWithTotp() {
-    return (authentication, object) -> {
-      Authentication current = authentication.get();
-      if (!isUserSession(current)) {
-        return new AuthorizationDecision(false);
-      }
-
-      boolean hasPassword = hasFactor(current, SignInFactors.PASSWORD);
-      boolean hasTotp =
-          this.signInRequirements
-              .of(current.getName())
-              .map(UserSignInMethods::hasTotp)
-              .orElse(false);
-      return new AuthorizationDecision(hasPassword && hasTotp);
-    };
+    return passwordStep(UserSignInMethods::hasTotp);
   }
 
   public AuthorizationManager<RequestAuthorizationContext> signingInWithEmail() {
-    return (authentication, object) -> {
-      Authentication current = authentication.get();
-      if (!isUserSession(current) || !hasFactor(current, SignInFactors.PASSWORD)) {
-        return new AuthorizationDecision(false);
-      }
+    return passwordStep(SignInAuthorizationManagers::needsEmailCode);
+  }
 
+  private AuthorizationManager<RequestAuthorizationContext> passwordStep(
+      Predicate<UserSignInMethods> allowed) {
+    return (authentication, object) -> {
+      var current = authentication.get();
       return new AuthorizationDecision(
-          this.signInRequirements
-              .of(current.getName())
-              .map(user ->
-                  needsEmailCode(user)
-                      && !user.locked()
-                      && !SignInFactors.isRevoked(current, user.sessionsRevokedAt()))
-              .orElse(false));
+          isUserSession(current)
+              && SignInFactors.has(current, SignInFactors.PASSWORD)
+              && active(current).filter(allowed).isPresent());
     };
   }
 
-  public static boolean needsEmailCode(UserSignInMethods user) {
-    return requirement(user, false) == SignInState.Requirement.PASSWORD_AND_EMAIL;
+  private Optional<UserSignInMethods> active(Authentication current) {
+    return signInRequirements
+        .of(current.getName())
+        .filter(user -> !user.locked() && !SignInFactors.isRevoked(current, user.sessions()));
   }
 
-  private static SignInState.Requirement requirement(
-      UserSignInMethods user, boolean enrollingFirstPasskey) {
-    return SignInState.Requirement.forSession(
-        user.admin(), user.hasPassword(), user.hasTotp(), enrollingFirstPasskey);
+  public static boolean needsEmailCode(UserSignInMethods user) {
+    return user.requirement(false) == SignInState.Requirement.PASSWORD_AND_EMAIL;
   }
 
   private <T> @Nullable AuthorizationResult authorize(
-      Supplier<? extends @Nullable Authentication> authentication,
-      T object,
-      @Nullable Duration validity,
-      boolean addingPasskey) {
+      Supplier<? extends @Nullable Authentication> authentication, T object, Action action) {
     Authentication current = authentication.get();
     if (current == null || !TRUST_RESOLVER.isAuthenticated(current)) {
       return new AuthorizationDecision(false);
@@ -200,20 +148,20 @@ public class SignInAuthorizationManagers {
       return new AuthorizationDecision(true);
     }
 
-    Optional<UserSignInMethods> methods = this.signInRequirements.of(current.getName());
-    if (methods.isEmpty()) {
-      return new AuthorizationDecision(false);
-    }
-
-    UserSignInMethods user = methods.get();
-    if (user.locked() || SignInFactors.isRevoked(current, user.sessionsRevokedAt())) {
-      return new AuthorizationDecision(false);
-    }
-
-    boolean adminSettingUpPasskey = addingPasskey && user.admin() && !user.hasPasskey();
-    Duration requiredValidity = addingPasskey ? SignInFactors.CONFIRMATION_VALIDITY : validity;
-
-    return factors(user, current, requiredValidity, adminSettingUpPasskey)
+    var methods = active(current);
+    if (methods.isEmpty()) return new AuthorizationDecision(false);
+    var user = methods.orElseThrow();
+    boolean confirm =
+        switch (action) {
+          case SIGN_IN -> false;
+          case CONFIRM, ADD_PASSKEY -> true;
+          case CONFIRM_IF_PASSWORDLESS -> !user.hasPassword();
+        };
+    return factors(
+            user,
+            current,
+            confirm ? SignInFactors.CONFIRMATION_VALIDITY : null,
+            action == Action.ADD_PASSKEY)
         .authorize(authentication, object);
   }
 
@@ -221,10 +169,10 @@ public class SignInAuthorizationManagers {
       UserSignInMethods user,
       Authentication current,
       @Nullable Duration validity,
-      boolean signInLikeNonAdmin) {
+      boolean addingPasskey) {
     AllRequiredFactorsAuthorizationManager<T> passkey = require(validity, SignInFactors.PASSKEY);
 
-    var requirement = requirement(user, signInLikeNonAdmin);
+    var requirement = user.requirement(addingPasskey);
     AllRequiredFactorsAuthorizationManager<T> password =
         switch (requirement) {
           case PASSKEY -> passkey;
@@ -236,13 +184,13 @@ public class SignInAuthorizationManagers {
 
     List<AllRequiredFactorsAuthorizationManager<T>> options = new ArrayList<>();
     boolean passwordFirst =
-        hasFactor(current, SignInFactors.PASSWORD)
-            || (!hasFactor(current, SignInFactors.PASSKEY) && !user.hasPasskey());
+        SignInFactors.has(current, SignInFactors.PASSWORD)
+            || (!SignInFactors.has(current, SignInFactors.PASSKEY) && !user.hasPasskey());
     if (!passwordFirst) {
       options.add(passkey);
     }
     options.add(password);
-    if (needsEmailCode(user) && hasFactor(current, SignInFactors.TOTP)) {
+    if (needsEmailCode(user) && SignInFactors.has(current, SignInFactors.TOTP)) {
       options.add(require(validity, SignInFactors.PASSWORD, SignInFactors.TOTP));
     }
     if (passwordFirst) {
@@ -256,11 +204,6 @@ public class SignInAuthorizationManagers {
       List<AllRequiredFactorsAuthorizationManager<T>> options) {
     return AllRequiredFactorsAuthorizationManager.anyOf(
         options.toArray(AllRequiredFactorsAuthorizationManager[]::new));
-  }
-
-  private static boolean hasFactor(Authentication authentication, String factor) {
-    return authentication.getAuthorities().stream()
-        .anyMatch(authority -> factor.equals(authority.getAuthority()));
   }
 
   private static <T> AllRequiredFactorsAuthorizationManager<T> require(

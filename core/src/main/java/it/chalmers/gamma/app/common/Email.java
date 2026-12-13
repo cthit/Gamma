@@ -13,6 +13,10 @@ public record Email(String value) implements UserIdentifier, Serializable {
     throwIfFailed(new EmailValidator().validate(value));
   }
 
+  public boolean sameAddress(Email other) {
+    return value.equalsIgnoreCase(other.value);
+  }
+
   public static class EmailValidator implements Validator<String> {
 
     private static final Pattern emailPattern =

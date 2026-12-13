@@ -36,7 +36,7 @@ public class VerifyStoredTotpSecrets {
         throw new IllegalStateException(
             "Can't decrypt the authenticator app secret of user "
                 + entry.userId
-                + ". Restore g_application_secret from a backup, or delete the rows in g_user_totp"
+                + ". Restore the application secret from a backup, or delete the rows in g_user_totp"
                 + " that can't be decrypted.",
             failure);
       }

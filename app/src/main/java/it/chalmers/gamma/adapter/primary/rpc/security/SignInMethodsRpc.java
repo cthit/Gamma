@@ -10,10 +10,11 @@ import it.chalmers.gamma.app.signin.SignInMethodsFacade.PasswordUnavailableExcep
 import it.chalmers.gamma.app.signin.SignInMethodsFacade.RecoveryEmailUnverifiedException;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade.RecoveryKeyRequiredException;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade.RecoveryKeyUnavailableException;
-import it.chalmers.gamma.app.signin.SignInMethodsFacade.SignInMethodsDTO;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade.TotpUnavailableException;
+import it.chalmers.gamma.app.signin.SignInSettings;
 import it.chalmers.gamma.app.signin.TotpCodes;
 import it.chalmers.gamma.app.signin.domain.TotpSecret;
+import it.chalmers.gamma.app.user.domain.SessionStart;
 import it.chalmers.gamma.rpc.v1.CancelRecoveryKeyRequest;
 import it.chalmers.gamma.rpc.v1.CancelRecoveryKeyResponse;
 import it.chalmers.gamma.rpc.v1.CancelTotpSetupRequest;
@@ -72,22 +73,25 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
   static final String TOTP_UNAVAILABLE = PAGE + "?error=totp-unavailable";
   static final String RECOVERY_KEY_UNAVAILABLE = PAGE + "?error=recovery-key-unavailable";
 
+  private final SignInSettings settings;
   private final SignInMethodsFacade signInMethodsFacade;
   private final CurrentSignIn currentSignIn;
   private final TrustedBrowsers trustedBrowsers;
 
   public SignInMethodsRpc(
       SignInMethodsFacade signInMethodsFacade,
+      SignInSettings settings,
       CurrentSignIn currentSignIn,
       TrustedBrowsers trustedBrowsers) {
     this.signInMethodsFacade = signInMethodsFacade;
+    this.settings = settings;
     this.currentSignIn = currentSignIn;
     this.trustedBrowsers = trustedBrowsers;
   }
 
   @Override
   public GetSignInMethodsResponse getSignInMethods(GetSignInMethodsRequest request) {
-    SignInMethodsDTO methods = this.signInMethodsFacade.getMine();
+    var methods = settings.mine();
     return GetSignInMethodsResponse.newBuilder()
         .setAdmin(methods.isAdmin())
         .setHasPassword(methods.hasPassword())
@@ -113,7 +117,7 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
 
   @Override
   public GetReplaceLastPasskeyResponse getReplaceLastPasskey(GetReplaceLastPasskeyRequest request) {
-    SignInMethodsDTO methods = this.signInMethodsFacade.getMine();
+    var methods = settings.mine();
     if (methods.isAdmin() || methods.passkeys().size() != 1) {
       return GetReplaceLastPasskeyResponse.newBuilder().setLocation(PAGE).build();
     }
@@ -126,20 +130,17 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
   @Override
   public ReplaceLastPasskeyResponse replaceLastPasskey(ReplaceLastPasskeyRequest request) {
     SecurityMessages.checkNewPassword(request.getNewPassword(), request.getConfirmPassword());
-    UserAuthentication user =
-        signedInUser().orElseThrow(() -> RpcException.permissionDenied("Sign in first."));
-
-    Instant changedAt;
+    signedInUser().orElseThrow(() -> RpcException.permissionDenied("Sign in first."));
+    SessionStart replacement;
     try {
-      changedAt =
+      replacement =
           this.signInMethodsFacade.replaceLastPasskeyWithPassword(
               request.getCredentialId(), request.getNewPassword());
     } catch (NotLastPasskeyException | PasswordUnavailableException e) {
       return ReplaceLastPasskeyResponse.newBuilder().setLocation(PAGE).build();
     }
 
-    this.trustedBrowsers.trust(
-        RpcContext.request(), RpcContext.response(), user.userId(), changedAt);
+    this.trustedBrowsers.trust(RpcContext.request(), RpcContext.response(), replacement);
     throw signedOutAfterChange();
   }
 

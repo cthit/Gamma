@@ -6,6 +6,7 @@ import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
+import it.chalmers.gamma.app.signin.domain.RecoveryKeyRepository;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.Collection;
 import java.util.List;
@@ -20,16 +21,19 @@ public class AdminFacade {
 
   private final AccessGuard accessGuard;
   private final AdminRepository adminRepository;
+  private final RecoveryKeyRepository recoveryKeys;
   private final RecentSignIn recentSignIn;
   private final UsableAdminGuard usableAdminGuard;
 
   public AdminFacade(
       AccessGuard accessGuard,
       AdminRepository adminRepository,
+      RecoveryKeyRepository recoveryKeys,
       RecentSignIn recentSignIn,
       UsableAdminGuard usableAdminGuard) {
     this.accessGuard = accessGuard;
     this.adminRepository = adminRepository;
+    this.recoveryKeys = recoveryKeys;
     this.recentSignIn = recentSignIn;
     this.usableAdminGuard = usableAdminGuard;
   }
@@ -54,9 +58,11 @@ public class AdminFacade {
     }
     Set<UUID> after = Set.copyOf(admins);
 
-    for (UUID userId : admins) {
+    for (UUID userId : after) {
       if (!before.contains(userId)) {
-        this.adminRepository.setAdmin(new UserId(userId), true);
+        var id = new UserId(userId);
+        this.adminRepository.setAdmin(id, true);
+        recoveryKeys.delete(id);
       }
     }
 

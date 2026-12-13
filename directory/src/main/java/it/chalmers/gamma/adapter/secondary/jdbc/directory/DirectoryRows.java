@@ -16,10 +16,7 @@ final class DirectoryRows {
 
   static final String INFO_TYPES =
       """
-      (SELECT permitted.super_group_type_name FROM g_api_key k
-       JOIN g_api_key_settings a ON a.api_key_id=k.api_key_id
-       JOIN g_api_key_to_super_group_type permitted ON permitted.settings_id=a.settings_id
-       WHERE k.key_type='INFO' AND k.api_key_id=?)
+      (SELECT super_group_type_name FROM g_key_group_type WHERE key_type='INFO' AND api_key_id=?)
       """;
 
   static final String SUPER_GROUP =

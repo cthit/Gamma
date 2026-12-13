@@ -2,6 +2,7 @@ package it.chalmers.gamma.security.signin;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import it.chalmers.gamma.app.user.domain.SessionState;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -17,27 +18,47 @@ class SignInFactorsTest {
   @Test
   void revocationRejectsFactorsAtOrBeforeTheCutoff() {
     for (Instant issued : List.of(REVOKED.minusSeconds(1), REVOKED)) {
-      assertTrue(SignInFactors.isRevoked(authentication(issued), REVOKED));
+      assertTrue(SignInFactors.isRevoked(authentication(issued), new SessionState(0, REVOKED)));
     }
-    assertFalse(SignInFactors.isRevoked(authentication(REVOKED.plusMillis(1)), REVOKED));
+    assertFalse(
+        SignInFactors.isRevoked(
+            authentication(REVOKED.plusMillis(1)), new SessionState(0, REVOKED)));
   }
 
   @Test
   void aFreshFactorCannotHideAnOlderRevokedFactor() {
     assertTrue(
         SignInFactors.isRevoked(
-            authentication(REVOKED.plusSeconds(1), REVOKED.minusSeconds(1)), REVOKED));
+            authentication(REVOKED.plusSeconds(1), REVOKED.minusSeconds(1)),
+            new SessionState(0, REVOKED)));
     assertFalse(
         SignInFactors.isRevoked(
-            authentication(REVOKED.plusSeconds(1), REVOKED.plusSeconds(2)), REVOKED));
+            authentication(REVOKED.plusSeconds(1), REVOKED.plusSeconds(2)),
+            new SessionState(0, REVOKED)));
   }
 
   @Test
   void sessionsWithoutFactorTimestampsCannotSurviveRevocation() {
     Authentication noFactors =
         UsernamePasswordAuthenticationToken.authenticated("user", null, List.of());
-    assertTrue(SignInFactors.isRevoked(noFactors, REVOKED));
-    assertFalse(SignInFactors.isRevoked(noFactors, null));
+    assertTrue(SignInFactors.isRevoked(noFactors, new SessionState(0, REVOKED)));
+    assertFalse(SignInFactors.isRevoked(noFactors, new SessionState(0, null)));
+  }
+
+  @Test
+  void everyFactorMustBelongToTheCurrentSessionGeneration() {
+    var state = new SessionState(2, REVOKED);
+    var old = authentication(REVOKED.plusSeconds(50));
+    assertTrue(SignInFactors.isRevoked(old, state));
+    var later = old.toBuilder().authorities(roles -> roles.add(SignInFactors.session(1))).build();
+    assertTrue(SignInFactors.isRevoked(later, state));
+    var mixed = later.toBuilder().authorities(roles -> roles.add(SignInFactors.session(2))).build();
+    assertTrue(SignInFactors.isRevoked(mixed, state));
+    var current =
+        authentication(REVOKED.minusSeconds(10)).toBuilder()
+            .authorities(roles -> roles.add(SignInFactors.session(2)))
+            .build();
+    assertFalse(SignInFactors.isRevoked(current, state));
   }
 
   @Test

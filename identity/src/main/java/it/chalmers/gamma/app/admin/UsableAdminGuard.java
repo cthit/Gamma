@@ -25,12 +25,19 @@ public class UsableAdminGuard {
   }
 
   public Check lockAsAdmin() {
-    Check check = lock();
-    if (!(actors.current() instanceof Actor.SignedIn signedIn)
-        || !this.adminRepository.isUnlockedAdmin(signedIn.userId())) {
+    lockAdminActor();
+    return new Check(adminRepository.countUsableAdmins() > 0);
+  }
+
+  public UserId lockAdminActor() {
+    if (!(actors.current() instanceof Actor.SignedIn actor) || !actor.isAdmin()) {
       throw new AccessGuard.AccessDeniedException();
     }
-    return check;
+    adminRepository.lockAdminChanges();
+    if (!adminRepository.lockActiveAdmin(actor.userId())) {
+      throw new AccessGuard.AccessDeniedException();
+    }
+    return actor.userId();
   }
 
   public final class Check {

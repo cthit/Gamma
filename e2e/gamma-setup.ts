@@ -40,6 +40,8 @@ export interface GammaFileToCopy {
 }
 
 export interface GammaStartOptions {
+  image?: string;
+  startupTimeoutMs?: number;
   env?: Record<string, string>;
   filesToCopy?: GammaFileToCopy[];
   restartOnPort?: number;
@@ -72,7 +74,14 @@ export async function startDependencies(): Promise<GammaEnvironment> {
   const network = await new Network().start();
 
   console.log("Starting PostgreSQL container...");
-  const postgres = await new PostgreSqlContainer("postgres:16")
+  const postgres = await new PostgreSqlContainer(
+    process.env["GAMMA_TEST_POSTGRES_IMAGE"] ?? "postgres:16",
+  )
+    .withCommand([
+      "postgres",
+      "-c",
+      "shared_preload_libraries=pg_stat_statements",
+    ])
     .withNetwork(network)
     .withNetworkAliases("db")
     .withDatabase("postgres")
@@ -89,7 +98,9 @@ export async function startDependencies(): Promise<GammaEnvironment> {
     .start();
 
   console.log("Starting Redis container...");
-  const redis = await new RedisContainer("redis:5.0")
+  const redis = await new RedisContainer(
+    process.env["GAMMA_TEST_REDIS_IMAGE"] ?? "redis:5.0",
+  )
     .withNetwork(network)
     .withNetworkAliases("redis")
     .withLogConsumer((stream) => {
@@ -232,7 +243,7 @@ async function startGammaOnPort(
   const filesToCopy = [...tlsFiles, ...(options.filesToCopy ?? [])];
 
   let gammaContainerBuilder = new GenericContainer(
-    process.env["GAMMA_TEST_IMAGE"] ?? "gamma-app:test",
+    options.image ?? process.env["GAMMA_TEST_IMAGE"] ?? "gamma-app:test",
   )
     .withNetwork(env.network)
     .withNetworkAliases(`gamma-${instanceId}`)
@@ -242,6 +253,12 @@ async function startGammaOnPort(
     })
     .withTmpFs({ "/tmp/uploads": "rw,noexec,nosuid,size=100m" })
     .withExposedPorts({ container: 8080, host: hostPort });
+
+  if (options.startupTimeoutMs !== undefined) {
+    gammaContainerBuilder = gammaContainerBuilder.withStartupTimeout(
+      options.startupTimeoutMs,
+    );
+  }
 
   if (filesToCopy.length > 0) {
     gammaContainerBuilder =

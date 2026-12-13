@@ -1,9 +1,9 @@
 package it.chalmers.gamma.app.oauth2;
 
-import org.jspecify.annotations.Nullable;
+import it.chalmers.gamma.app.client.domain.ClientUid;
+import it.chalmers.gamma.app.user.domain.UserId;
 
+@FunctionalInterface
 public interface AuthorizationRevocations {
-  void revokeForUser(String principalName, @Nullable String registeredClientId);
-
-  void revokeForClient(String registeredClientId);
+  void revokeApproval(UserId user, ClientUid client);
 }

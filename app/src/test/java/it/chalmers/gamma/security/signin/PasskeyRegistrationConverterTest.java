@@ -2,6 +2,7 @@ package it.chalmers.gamma.security.signin;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import it.chalmers.gamma.app.signin.domain.PasskeyLabel;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;

@@ -23,6 +23,10 @@ class JobSchedulingTest {
       assertInstanceOf(SimpleAsyncTaskScheduler.class, jobs);
       var notifications = context.getBean("notificationScheduler");
       var images = context.getBean("imageScheduler");
+      var sessions = context.getBean("sessionCleanupScheduler");
+      assertNotSame(sessions, jobs);
+      assertNotSame(sessions, notifications);
+      assertNotSame(sessions, images);
       assertNotSame(jobs, notifications);
       assertNotSame(jobs, images);
       assertNotSame(notifications, images);

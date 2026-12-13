@@ -5,8 +5,8 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.isApi;
 
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.user.domain.AccountLookup;
 import it.chalmers.gamma.app.user.domain.Cid;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
@@ -15,15 +15,13 @@ public class AllowListFacade {
 
   private final AccessGuard accessGuard;
   private final AllowListRepository allowListRepository;
-  private final UserRepository userRepository;
+  private final AccountLookup accounts;
 
   public AllowListFacade(
-      AccessGuard accessGuard,
-      AllowListRepository allowListRepository,
-      UserRepository userRepository) {
+      AccessGuard accessGuard, AllowListRepository allowListRepository, AccountLookup accounts) {
     this.accessGuard = accessGuard;
     this.allowListRepository = allowListRepository;
-    this.userRepository = userRepository;
+    this.accounts = accounts;
   }
 
   public List<String> getAllowList() {
@@ -38,7 +36,7 @@ public class AllowListFacade {
 
     this.accessGuard.requireEither(isAdmin(), isApi(ApiKeyType.ALLOW_LIST));
 
-    if (this.userRepository.get(cid).isPresent()) {
+    if (this.accounts.findId(cid).isPresent()) {
       throw new AlreadyAUserException();
     }
 

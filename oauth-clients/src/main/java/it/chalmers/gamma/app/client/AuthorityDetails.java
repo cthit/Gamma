@@ -48,6 +48,10 @@ record AuthorityDetails(
     if (!people.keySet().containsAll(authority.users())) throw new UserNotFoundException();
   }
 
+  List<UserId> visibleUsers(Authority authority) {
+    return authority.users().stream().filter(people::containsKey).toList();
+  }
+
   ClientAuthorityDTO describe(Authority authority) {
     return new ClientAuthorityDTO(
         authority.client().value(),
@@ -64,7 +68,7 @@ record AuthorityDetails(
                 Comparator.comparing((SuperGroupPostDTO pair) -> pair.superGroup().prettyName())
                     .thenComparingInt(pair -> pair.post().order()))
             .toList(),
-        authority.users().stream()
+        visibleUsers(authority).stream()
             .map(people::get)
             .sorted(Comparator.comparing(PublicProfile::nick, String.CASE_INSENSITIVE_ORDER))
             .toList());

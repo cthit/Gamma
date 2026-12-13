@@ -1,12 +1,15 @@
 package it.chalmers.gamma.app.signin.domain;
 
 import it.chalmers.gamma.app.user.domain.UserId;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
-public sealed interface SignInState {
-  enum Requirement {
+public final class SignInState {
+  private SignInState() {}
+
+  public enum Requirement {
     PASSKEY,
     PASSWORD_AND_TOTP,
     PASSWORD_AND_EMAIL,
@@ -20,47 +23,7 @@ public sealed interface SignInState {
     }
   }
 
-  enum Password implements SignInState {
-    PASSWORD,
-    PASSWORD_AND_TOTP;
-
-    public Optional<Password> enableTotp(boolean hasRecoveryKey) {
-      return hasRecoveryKey ? Optional.of(PASSWORD_AND_TOTP) : Optional.empty();
-    }
-
-    public static Optional<Password> confirmed(boolean hasPassword, BooleanSupplier matches) {
-      return hasPassword && matches.getAsBoolean() ? Optional.of(PASSWORD) : Optional.empty();
-    }
-  }
-
-  record Passkeys(int count) implements SignInState {
-    public Passkeys {
-      if (count < 1) throw new IllegalArgumentException("At least one passkey is required");
-    }
-
-    public Optional<Password> replaceLast(boolean selectedKeyExists) {
-      return count == 1 && selectedKeyExists ? Optional.of(Password.PASSWORD) : Optional.empty();
-    }
-
-    public Optional<SignInState> remove(boolean passwordRemains) {
-      if (count > 1) return Optional.of(new Passkeys(count - 1));
-      if (passwordRemains) return Optional.of(Password.PASSWORD);
-      return Optional.empty();
-    }
-  }
-
-  record Administrator(int passkeys) implements SignInState {
-    public Administrator {
-      if (passkeys < 0) throw new IllegalArgumentException("Negative passkey count");
-    }
-
-    public Administrator remove() {
-      if (passkeys == 0) throw new IllegalStateException("No passkey to remove");
-      return new Administrator(passkeys - 1);
-    }
-  }
-
-  enum Setup implements SignInState {
+  public enum Setup {
     NEEDS_KEY,
     NEEDS_KEY_THEN_PASSWORD,
     CHOOSE_METHOD,
@@ -81,20 +44,16 @@ public sealed interface SignInState {
       };
     }
 
-    public Optional<Passkeys> registerPasskey() {
-      return this == CHOOSE_METHOD ? Optional.of(new Passkeys(1)) : Optional.empty();
+    public boolean canRegisterPasskey() {
+      return this == CHOOSE_METHOD;
     }
 
-    public Optional<Password> setPassword() {
-      return switch (this) {
-        case CHOOSE_METHOD -> Optional.of(Password.PASSWORD);
-        case PASSWORD_ONLY -> Optional.of(Password.PASSWORD_AND_TOTP);
-        case NEEDS_KEY, NEEDS_KEY_THEN_PASSWORD, COMPLETE -> Optional.empty();
-      };
+    public boolean canSetPassword() {
+      return this == CHOOSE_METHOD || this == PASSWORD_ONLY;
     }
   }
 
-  enum Account {
+  public enum Account {
     ADMIN,
     LOCKED,
     MEMBER;
@@ -104,8 +63,8 @@ public sealed interface SignInState {
       return locked ? LOCKED : MEMBER;
     }
 
-    public Optional<AdminRecovery> recover(UserId user) {
-      return allowsRecovery() ? Optional.of(new AdminRecovery(user)) : Optional.empty();
+    public Optional<Recovery> recover(UserId user) {
+      return allowsRecovery() ? Optional.of(new Recovery(user)) : Optional.empty();
     }
 
     public boolean allowsRecovery() {
@@ -113,77 +72,27 @@ public sealed interface SignInState {
     }
   }
 
-  final class AdminRecovery implements SignInState {
+  public static final class Recovery {
     private final UserId user;
 
-    private AdminRecovery(UserId user) {
+    private Recovery(UserId user) {
       this.user = Objects.requireNonNull(user);
     }
 
     public UserId user() {
       return user;
     }
-
-    public Setup start() {
-      return Setup.NEEDS_KEY;
-    }
   }
 
-  final class KeyReplacement {
-    private final RecoveryKey key;
-
-    private KeyReplacement(RecoveryKey key) {
-      this.key = Objects.requireNonNull(key);
-    }
-
-    public RecoveryKey key() {
-      return key;
-    }
-
-    public static Optional<KeyReplacement> issue(boolean admin, RecoveryKey key) {
-      return admin ? Optional.empty() : Optional.of(new KeyReplacement(key));
-    }
+  public static boolean canRemovePasskey(boolean admin, int count, BooleanSupplier hasPassword) {
+    return count > 0 && (admin || count > 1 || hasPassword.getAsBoolean());
   }
 
-  enum Recovery {
-    EMAIL,
-    EMAIL_AND_KEY,
-    KEY;
-
-    public boolean hasKey() {
-      return this != EMAIL;
-    }
-
-    public static Recovery disableEmail(KeyReplacement replacement) {
-      Objects.requireNonNull(replacement);
-      return KEY;
-    }
-
-    public boolean emailEnabled() {
-      return this != KEY;
-    }
-
-    public static Optional<Recovery> enableEmail(boolean needsVerification, boolean totp) {
-      return needsVerification ? Optional.empty() : Optional.of(totp ? EMAIL_AND_KEY : EMAIL);
-    }
-
-    public static boolean retainKeyAfterPasskey(boolean admin, boolean email) {
-      return !admin && !email;
-    }
+  public static boolean isLastPasskey(List<Passkey> keys, String credentialId) {
+    return keys.size() == 1 && keys.getFirst().credentialId().equals(credentialId);
   }
 
-  static Optional<Password> password(boolean admin, boolean present) {
-    return !admin && present ? Optional.of(Password.PASSWORD) : Optional.empty();
-  }
-
-  static Optional<SignInState> removePasskey(
-      boolean admin, int count, BooleanSupplier hasPassword) {
-    if (count < 1) return Optional.empty();
-    if (admin) return Optional.of(new Administrator(count).remove());
-    return new Passkeys(count).remove(count == 1 && hasPassword.getAsBoolean());
-  }
-
-  static Optional<Passkeys> enrolled(int count) {
-    return count > 0 ? Optional.of(new Passkeys(count)) : Optional.empty();
+  public static boolean needsRecoveryKey(boolean totp, boolean emailRecovery) {
+    return totp || !emailRecovery;
   }
 }

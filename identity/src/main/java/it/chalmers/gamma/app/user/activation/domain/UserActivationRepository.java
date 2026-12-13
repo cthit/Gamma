@@ -11,11 +11,13 @@ public interface UserActivationRepository {
 
   List<UserActivation> getAll();
 
-  boolean isTokenValid(UserActivationToken token);
+  Optional<Instant> validUntil(UserActivationToken token);
 
-  Optional<Instant> expiresAt(UserActivationToken token);
+  default boolean isTokenValid(UserActivationToken token) {
+    return validUntil(token).isPresent();
+  }
 
-  Cid useToken(UserActivationToken token);
+  Optional<Cid> useToken(UserActivationToken token);
 
   void removeActivation(Cid cid) throws CidNotActivatedException;
 

@@ -1,6 +1,10 @@
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
-import { enterEmailCodeIfAsked, logout } from "../../helpers/auth";
+import {
+  enterEmailCodeIfAsked,
+  givePassword,
+  logout,
+} from "../../helpers/auth";
 import {
   signInCodeCount,
   waitForMailLink,
@@ -15,16 +19,6 @@ import {
 
 function otherCode(code: string): string {
   return code === "000000" ? "111111" : "000000";
-}
-
-async function givePassword(page: Page, baseUrl: string, cid: string) {
-  await page.goto(`${baseUrl}/login`);
-  await page.getByLabel("Cid or email", { exact: true }).fill(cid);
-  await page.getByLabel("Password", { exact: true }).fill("password1337");
-  await Promise.all([
-    page.waitForURL((url) => url.pathname !== "/login", { timeout: 15000 }),
-    page.getByRole("button", { name: "Login", exact: true }).click(),
-  ]);
 }
 
 test("a password alone doesn't sign in an account without an authenticator app", async ({

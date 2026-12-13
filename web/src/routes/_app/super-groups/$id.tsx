@@ -1,3 +1,4 @@
+import { postsBy } from "@/components/groups/posts";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { GroupName } from "@/components/groups/group-name";
 import { useMutation } from "@connectrpc/connect-query";
@@ -117,7 +118,7 @@ function SuperGroupPage() {
 
       {terms.length > 0 ? (
         <div className="flex flex-col">
-          {terms.map(({ group, archive, label }) => (
+          {terms.map(({ group, archive, label, members }) => (
             <section
               key={group.id}
               id={`g-${group.id}`}
@@ -151,7 +152,7 @@ function SuperGroupPage() {
                     <GroupName name={archive.prettyName} />
                   </Link>
                 ) : null}
-                <MemberCount group={group} />
+                <MemberCount count={members.length} />
                 {admin ? (
                   <Button asChild variant="secondary" size="sm">
                     <Link to="/groups/$id" params={{ id: group.id }}>
@@ -169,7 +170,7 @@ function SuperGroupPage() {
                   className="h-20 sm:h-28"
                 />
               ) : null}
-              {group.members.length > 0 ? <MemberGrid members={group.members} /> : null}
+              {members.length > 0 ? <MemberGrid members={members} /> : null}
             </section>
           ))}
         </div>
@@ -249,7 +250,11 @@ function yearbookTerms(data: GetSuperGroupResponse) {
         : year;
     const count = (occurrences.get(name) ?? 0) + 1;
     occurrences.set(name, count);
-    return { ...term, label: count === 1 ? name : `${name} (${count})` };
+    return {
+      ...term,
+      members: postsBy(term.group.members, (member) => member.userId),
+      label: count === 1 ? name : `${name} (${count})`,
+    };
   });
 }
 
@@ -260,8 +265,7 @@ function period(group: YearbookGroup) {
     : [group.yearStart, group.yearEnd].join("–");
 }
 
-function MemberCount({ group }: { group: YearbookGroup }) {
-  const count = new Set(group.members.map((member) => member.userId)).size;
+function MemberCount({ count }: { count: number }) {
   return (
     <span className="text-meta text-muted-foreground tabular-nums">
       {count} {count === 1 ? "member" : "members"}

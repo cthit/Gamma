@@ -8,7 +8,10 @@ import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
 import it.chalmers.gamma.app.user.CurrentPassword;
+import it.chalmers.gamma.app.user.LinkDeliveryLimit;
+import it.chalmers.gamma.app.user.domain.CredentialRepository;
 import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.domain.RecoverySettings;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
@@ -20,6 +23,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 @Service
 public class UserEmailChangeFacade {
@@ -30,39 +34,50 @@ public class UserEmailChangeFacade {
 
   private final AccessGuard accessGuard;
   private final UserRepository userRepository;
+  private final CredentialRepository credentials;
+  private final RecoverySettings recoverySettings;
   private final EmailChangeRepository emailChangeRepository;
   private final MailService mailService;
   private final ThrottlingService throttlingService;
   private final RecentSignIn recentSignIn;
   private final String baseUrl;
+  private final LinkDeliveryLimit deliveryLimit;
+  private final TransactionOperations transactions;
 
   public UserEmailChangeFacade(
       AccessGuard accessGuard,
       UserRepository userRepository,
+      CredentialRepository credentials,
+      RecoverySettings recoverySettings,
       EmailChangeRepository emailChangeRepository,
       MailService mailService,
       ThrottlingService throttlingService,
       RecentSignIn recentSignIn,
+      TransactionOperations transactions,
+      LinkDeliveryLimit deliveryLimit,
       @Value("${application.base-url}") String baseUrl) {
+    this.transactions = transactions;
+    this.deliveryLimit = deliveryLimit;
     this.accessGuard = accessGuard;
     this.recentSignIn = recentSignIn;
     this.userRepository = userRepository;
+    this.credentials = credentials;
+    this.recoverySettings = recoverySettings;
     this.emailChangeRepository = emailChangeRepository;
     this.mailService = mailService;
     this.throttlingService = throttlingService;
     this.baseUrl = baseUrl;
   }
 
-  @Transactional
   public void requestEmailChange(String newEmailString, String currentPassword)
       throws ConfirmationExpiredException,
           PasswordIncorrectException,
           EmailUnchangedException,
           EmailAlreadyInUseException,
           TooManyRequestsException {
-    GammaUser me = lockSignedInUser();
+    GammaUser me = signedInUser();
 
-    boolean hasPassword = this.userRepository.hasPassword(me.id());
+    boolean hasPassword = this.credentials.hasPassword(me.id());
     if (!hasPassword && !this.recentSignIn.isRecent()) {
       throw new ConfirmationExpiredException();
     }
@@ -73,18 +88,18 @@ public class UserEmailChangeFacade {
       throw new TooManyRequestsException();
     }
 
-    if (hasPassword && !CurrentPassword.matches(userRepository, me.id(), currentPassword)) {
+    if (hasPassword && !CurrentPassword.matches(credentials, me.id(), currentPassword)) {
       throw new PasswordIncorrectException();
     }
 
     Email newEmail = new Email(newEmailString);
 
-    if (newEmail.value().equalsIgnoreCase(me.extended().email().value())
-        && !this.userRepository.emailRecoveryRequiresVerification(me.id())) {
+    if (newEmail.sameAddress(me.extended().email())
+        && !this.recoverySettings.emailRecoveryRequiresVerification(me.id())) {
       throw new EmailUnchangedException();
     }
 
-    if (this.userRepository.get(newEmail).filter(user -> !user.id().equals(me.id())).isPresent()) {
+    if (addressTaken(newEmail, me.id())) {
       throw new EmailAlreadyInUseException();
     }
 
@@ -94,9 +109,14 @@ public class UserEmailChangeFacade {
       throw new TooManyRequestsException();
     }
 
-    EmailChangeToken token = this.emailChangeRepository.create(me.id(), newEmail);
-
-    sendConfirmationMail(me.id(), newEmail, token);
+    if (!deliveryLimit.reserve()) return;
+    transactions.executeWithoutResult(status -> {
+      GammaUser current = lockSignedInUser();
+      if (current.extended().version() != me.extended().version())
+        throw new AccessGuard.AccessDeniedException();
+      var token = emailChangeRepository.create(me.id(), newEmail);
+      sendConfirmationMail(me.id(), newEmail, token);
+    });
   }
 
   public Optional<String> getPendingEmail(String token) {
@@ -107,27 +127,25 @@ public class UserEmailChangeFacade {
         .map(change -> change.newEmail().value());
   }
 
-  @Transactional
+  @Transactional(rollbackFor = {EmailAlreadyInUseException.class, InvalidTokenException.class})
   public String confirmEmailChange(String token)
       throws InvalidTokenException, EmailAlreadyInUseException {
     GammaUser me = lockSignedInUser();
-    Email oldEmail = this.userRepository.get(me.id()).orElseThrow().extended().email();
+    Email oldEmail = me.extended().email();
 
     EmailChange change =
         this.emailChangeRepository
             .use(new EmailChangeToken(token), me.id())
             .orElseThrow(InvalidTokenException::new);
 
-    if (this.userRepository
-        .get(change.newEmail())
-        .filter(user -> !user.id().equals(me.id()))
-        .isPresent()) {
+    mailService.cancelChallenge(new Challenge(Flow.EMAIL_CHANGE, me.id().value().toString()));
+    if (addressTaken(change.newEmail(), me.id())) {
       throw new EmailAlreadyInUseException();
     }
 
     try {
       this.userRepository.setEmail(me.id(), oldEmail, change.newEmail());
-      this.userRepository.confirmRecoveryEmail(me.id());
+      this.recoverySettings.confirmRecoveryEmail(me.id());
     } catch (UserRepository.EmailAlreadyInUseException e) {
       throw new EmailAlreadyInUseException();
     } catch (UserRepository.EmailChangedException e) {
@@ -144,11 +162,16 @@ public class UserEmailChangeFacade {
     return change.newEmail().value();
   }
 
+  private boolean addressTaken(Email email, UserId current) {
+    return userRepository.findId(email).filter(id -> !id.equals(current)).isPresent();
+  }
+
   private GammaUser lockSignedInUser() {
-    GammaUser me = signedInUser();
-    this.userRepository.lockSignInMethods(me.id());
-    if (this.userRepository.isLocked(me.id())
-        || accessGuard.isRevoked(this.userRepository.sessionsRevokedAt(me.id()).orElse(null))) {
+    var me =
+        userRepository
+            .lockForChange(signedInUser().id())
+            .orElseThrow(AccessGuard.AccessDeniedException::new);
+    if (me.extended().locked() || !recentSignIn.isCurrent()) {
       throw new AccessGuard.AccessDeniedException();
     }
     return me;

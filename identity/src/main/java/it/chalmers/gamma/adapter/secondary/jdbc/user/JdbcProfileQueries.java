@@ -30,17 +30,17 @@ public class JdbcProfileQueries implements ProfileQueries {
   @Override
   public Map<UserId, PublicProfile> publicProfiles(Set<UserId> ids) {
     if (ids.isEmpty()) return Map.of();
+    var access = visibility.forUsers(ids);
     return db
         .query(
             "SELECT "
                 + PublicProfileRows.PERSON
                 + """
-                ,u.locked FROM g_user u LEFT JOIN g_user_avatar_uri a USING(user_id)
+                ,u.locked FROM g_public_profile u
                 WHERE u.user_id = ANY (?)
                 """,
             (row, n) ->
-                visibility.haveAccessToUser(
-                        new UserId(uuid(row, "user_id")), row.getBoolean("locked"))
+                access.visible(new UserId(uuid(row, "user_id")), row.getBoolean("locked"))
                     ? PublicProfileRows.profile(row, n)
                     : null,
             (Object) ids.stream().map(UserId::value).toArray(UUID[]::new))
@@ -52,7 +52,7 @@ public class JdbcProfileQueries implements ProfileQueries {
 
   @Override
   public Optional<AdminProfile> administrativeProfile(UserId id) {
-    if (!visibility.accessToExtended(id)) return Optional.empty();
+    if (visibility.access(id, false) != ProfileVisibility.Access.EXTENDED) return Optional.empty();
     return one(
         db,
         """
@@ -60,7 +60,8 @@ public class JdbcProfileQueries implements ProfileQueries {
         FROM g_user WHERE user_id=?
         """,
         (r, n) ->
-            visibility.haveAccessToUser(id, r.getBoolean("locked"))
+            !r.getBoolean("locked")
+                    || visibility.access(id, true) == ProfileVisibility.Access.EXTENDED
                 ? new AdminProfile(
                     r.getString("cid"),
                     r.getString("nick"),

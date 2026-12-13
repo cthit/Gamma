@@ -9,7 +9,7 @@ public interface AdminRepository {
 
   boolean isAdmin(UserId userId);
 
-  boolean isUnlockedAdmin(UserId userId);
+  boolean lockActiveAdmin(UserId userId);
 
   void setAdmin(UserId userId, boolean admin);
 

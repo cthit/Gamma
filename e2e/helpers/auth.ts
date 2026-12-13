@@ -33,13 +33,22 @@ export async function signInWithPassword(
   password: string,
 ): Promise<void> {
   const codesBefore = await signInCodeCount(baseUrl);
+  await submitPassword(page, username, password);
+  await enterEmailCodeIfAsked(page, baseUrl, codesBefore);
+}
+
+export async function givePassword(page: Page, baseUrl: string, cid: string) {
+  await page.goto(`${baseUrl}/login`);
+  await submitPassword(page, cid, "password1337");
+}
+
+async function submitPassword(page: Page, username: string, password: string) {
   await page.getByLabel("Cid or email", { exact: true }).fill(username);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await Promise.all([
     page.waitForURL((url) => url.pathname !== "/login", { timeout: 15000 }),
     page.getByRole("button", { name: "Login", exact: true }).click(),
   ]);
-  await enterEmailCodeIfAsked(page, baseUrl, codesBefore);
 }
 
 export async function login(

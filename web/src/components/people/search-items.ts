@@ -1,3 +1,4 @@
+import { postsBy } from "@/components/groups/posts";
 import { directoryLinks, accountLinks, adminLinks } from "@/components/navigation";
 import type { LucideIcon } from "lucide-react";
 import type { SearchGroup } from "@/gen/gamma/web/v1/search_pb";
@@ -69,15 +70,19 @@ export function buildItems(index: SearchIndex): SearchItem[] {
     return person ? `${person.firstName} ${person.lastName}` : "";
   };
   const lineup = (group: SearchGroup) =>
-    [...new Set(group.members.map((m) => people.get(m.userId)?.nick).filter(Boolean))].join(", ");
+    postsBy(group.members, (member) => member.userId)
+      .map(({ id }) => people.get(id)?.nick)
+      .filter(Boolean)
+      .join(", ");
 
   const now = new Map<string, string[]>();
   for (const superGroup of index.superGroups) {
     const latest = superGroup.groups[0];
     if (!latest || superGroup.type === "alumni") continue;
-    for (const member of latest.members) {
-      const post = posts.get(member.postId)?.enName ?? "";
-      now.set(member.userId, [...(now.get(member.userId) ?? []), `${post}, ${superGroup.name}`]);
+    for (const { id, posts: assignments } of postsBy(latest.members, (member) => member.userId)) {
+      const positions = assignments.map(({ postId }) => posts.get(postId)?.enName).filter(Boolean);
+      const summary = [...positions, superGroup.name].join(", ");
+      now.set(id, [...(now.get(id) ?? []), summary]);
     }
   }
 

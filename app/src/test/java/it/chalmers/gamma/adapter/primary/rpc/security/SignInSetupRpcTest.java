@@ -13,6 +13,7 @@ import it.chalmers.gamma.app.authentication.Actor.Setup.Reason;
 import it.chalmers.gamma.app.signin.SignInSetupFacade;
 import it.chalmers.gamma.app.signin.SignInSetupFacade.SignInSetupDTO;
 import it.chalmers.gamma.app.signin.domain.RecoveryKey;
+import it.chalmers.gamma.app.user.domain.SessionStart;
 import it.chalmers.gamma.rpc.v1.CancelSignInSetupRequest;
 import it.chalmers.gamma.rpc.v1.ConfirmSignInSetupRecoveryKeyRequest;
 import it.chalmers.gamma.rpc.v1.CreateSignInSetupRecoveryKeyRequest;
@@ -27,6 +28,7 @@ import it.chalmers.gamma.security.signin.SignInSetupSessions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,7 +66,7 @@ class SignInSetupRpcTest {
         .setAuthentication(
             new SignInSetupAuthenticationToken(
                 new SignInSetupAuthentication(
-                    UUID.randomUUID(), SignInSetupAuthentication.Reason.EMAIL, Instant.now())));
+                    UUID.randomUUID(), SignInSetupAuthentication.Reason.EMAIL, Instant.now(), 0)));
   }
 
   @AfterEach
@@ -223,7 +225,7 @@ class SignInSetupRpcTest {
     RecoveryKey recoveryKey;
 
     FakeFacade() {
-      super(null, null, null, null, null, null, null, null);
+      super(null, null, null, null, null, null);
     }
 
     @Override
@@ -236,13 +238,13 @@ class SignInSetupRpcTest {
     }
 
     @Override
-    public Reason setPassword(String newPassword, String confirmPassword)
+    public Optional<SessionStart> setPassword(String newPassword, String confirmPassword)
         throws RecoveryKeyFirstException {
       if (this.needsRecoveryKey) {
         throw new RecoveryKeyFirstException();
       }
       this.password = newPassword;
-      return this.reason;
+      return Optional.empty();
     }
 
     @Override

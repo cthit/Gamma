@@ -12,7 +12,7 @@ public final class PublicProfileRows {
 
   public static final String PERSON =
       """
-      u.user_id,u.cid,u.nick,u.first_name,u.last_name,u.acceptance_year,a.avatar_uri AS user_avatar
+      u.user_id,u.cid,u.nick,u.first_name,u.last_name,u.acceptance_year,u.avatar_uri AS user_avatar
       """;
 
   public static PublicProfile profile(ResultSet r, int row) throws SQLException {

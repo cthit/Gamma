@@ -24,7 +24,7 @@ public class UserBootstrap {
   }
 
   public void createUsers() {
-    if (!this.bootstrapSettings.mocking() || this.userRepository.getAll().size() > 1) {
+    if (!this.bootstrapSettings.mocking() || this.userRepository.hasMultipleAccounts()) {
       return;
     }
 

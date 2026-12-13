@@ -1,6 +1,6 @@
 package it.chalmers.gamma.security.signin;
 
-import it.chalmers.gamma.app.user.domain.UserId;
+import it.chalmers.gamma.app.signin.SignInRequirements;
 import it.chalmers.gamma.security.LoginThrottlingFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -71,8 +71,7 @@ public class EmailCodeAuthenticationFilter extends AbstractAuthenticationProcess
     boolean revoked =
         this.signInRequirements
             .of(current.getName())
-            .map(
-                user -> user.locked() || SignInFactors.isRevoked(current, user.sessionsRevokedAt()))
+            .map(user -> user.locked() || SignInFactors.isRevoked(current, user.sessions()))
             .orElse(true);
     if (revoked) {
       throw new BadCredentialsException("The session was revoked");
@@ -103,8 +102,8 @@ public class EmailCodeAuthenticationFilter extends AbstractAuthenticationProcess
           .map(FactorGrantedAuthority.class::cast)
           .findFirst()
           .ifPresent(email ->
-              this.trustedBrowsers.trust(
-                  request, response, UserId.valueOf(authResult.getName()), email.getIssuedAt()));
+              this.trustedBrowsers.rememberSignIn(
+                  request, response, authResult, email.getIssuedAt()));
     }
     super.successfulAuthentication(request, response, chain, authResult);
   }

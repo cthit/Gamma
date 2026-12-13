@@ -130,6 +130,7 @@ public class ClientFacade {
         generatedApiKeyToken == null ? null : generatedApiKeyToken.rawToken());
   }
 
+  @Transactional
   public void delete(UUID clientUid) throws ClientFacade.ClientNotFoundException {
     ClientUid uid = new ClientUid(clientUid);
 

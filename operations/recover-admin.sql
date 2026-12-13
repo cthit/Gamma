@@ -19,7 +19,7 @@ UPDATE g_user
 SET password = NULL,
     email_recovery = true,
     email_recovery_requires_verification = false,
-    sessions_revoked_at = greatest(sessions_revoked_at, clock_timestamp()),
+    sessions_revoked_at = clock_timestamp(),
     version = coalesce(version, 0) + 1,
     updated_at = clock_timestamp()
 WHERE user_id = :'admin_id';

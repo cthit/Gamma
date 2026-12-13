@@ -91,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, upgrade]
     steps:
       - uses: actions/checkout@v7
         timeout-minutes: 20
@@ -151,7 +151,13 @@ jobs:
           gunzip -c gamma-image.tar.gz | docker image load
           docker image tag app:latest gamma-app:test
 
+      - name: Verify the v18 upgrade and rollback
+        if: matrix.shard == 'upgrade'
+        run: make test-upgrade
+        timeout-minutes: 35
+
       - name: Run E2E tests
+        if: matrix.shard != 'upgrade'
         run: make test-e2e E2E_ARGS="--shard=${{ matrix.shard }}/4"
         timeout-minutes: 35
 

@@ -9,9 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.security.PendingRecoveryKey.Purpose;
+import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade;
-import it.chalmers.gamma.app.signin.SignInMethodsFacade.SignInMethodsDTO;
+import it.chalmers.gamma.app.signin.SignInSettings;
 import it.chalmers.gamma.app.signin.TotpCodes;
 import it.chalmers.gamma.app.signin.domain.Passkey;
 import it.chalmers.gamma.app.signin.domain.RecoveryKey;
@@ -23,6 +24,7 @@ import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.Language;
 import it.chalmers.gamma.app.user.domain.LastName;
 import it.chalmers.gamma.app.user.domain.Nick;
+import it.chalmers.gamma.app.user.domain.SessionStart;
 import it.chalmers.gamma.app.user.domain.UserExtended;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.rpc.v1.CancelTotpSetupRequest;
@@ -36,6 +38,7 @@ import it.chalmers.gamma.rpc.v1.Redirect;
 import it.chalmers.gamma.rpc.v1.RemovePasskeyRequest;
 import it.chalmers.gamma.rpc.v1.ReplaceLastPasskeyRequest;
 import it.chalmers.gamma.rpc.v1.StartTotpSetupRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import it.chalmers.gamma.security.signin.CurrentSignIn;
 import jakarta.servlet.http.HttpServletRequest;
@@ -64,6 +67,17 @@ class SignInMethodsRpcTest {
   private final SignInMethodsRpc rpc =
       new SignInMethodsRpc(
           this.facade,
+          new SignInSettings(
+              new AccessGuard(new AuthenticationExtractor(), null),
+              user ->
+                  new SignInSettings.Details(
+                      true,
+                      List.of(new Passkey("abc", "Phone", Instant.now(), null)),
+                      false,
+                      true,
+                      false,
+                      null,
+                      false)),
           new CurrentSignIn() {
             @Override
             public void end(HttpServletRequest request, HttpServletResponse response) {
@@ -337,19 +351,7 @@ class SignInMethodsRpcTest {
     String replacedWith;
 
     FakeFacade() {
-      super(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
-    }
-
-    @Override
-    public SignInMethodsDTO getMine() {
-      return new SignInMethodsDTO(
-          true,
-          List.of(new Passkey("abc", "Phone", Instant.now(), null)),
-          false,
-          true,
-          false,
-          null,
-          false);
+      super(null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @Override
@@ -393,9 +395,9 @@ class SignInMethodsRpcTest {
     }
 
     @Override
-    public Instant replaceLastPasskeyWithPassword(String credentialId, String newPassword) {
+    public SessionStart replaceLastPasskeyWithPassword(String credentialId, String newPassword) {
       this.replacedWith = newPassword;
-      return Instant.now();
+      return SessionStart.newAccount(UserId.generate());
     }
 
     @Override

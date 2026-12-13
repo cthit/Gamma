@@ -11,6 +11,7 @@ def protobufVersion = "4.35.0"
 def webDir = rootProject.file("web")
 
 dependencies {
+    testImplementation testFixtures(project(":directory"))
     implementation project(":application")
     implementation project(":jdbc")
     implementation project(":identity")
@@ -141,4 +142,8 @@ spotless {
         target "src/**/*.json"
         jackson()
     }
+}
+
+tasks.named("processTestResources") {
+    from(rootProject.file("operations/check-email-identities.sql"))
 }

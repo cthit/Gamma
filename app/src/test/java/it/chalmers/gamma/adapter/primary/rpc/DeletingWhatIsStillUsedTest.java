@@ -126,7 +126,7 @@ class DeletingWhatIsStillUsedTest {
 
   @Test
   void aSuperGroupThatClientAuthoritiesAreGivenToIsKept() {
-    SuperGroupsRpc rpc = superGroups(Map.of("countClientAuthorities", 1L), null);
+    SuperGroupsRpc rpc = superGroups(Map.of("clientUsage", "CLIENT_AUTHORITIES"), null);
 
     assertRefused(
         "Client authorities still use this super group. Remove it from them before deleting the"
@@ -137,7 +137,7 @@ class DeletingWhatIsStillUsedTest {
 
   @Test
   void aSuperGroupThatAloneKeepsAClientFromEveryoneIsKept() {
-    SuperGroupsRpc rpc = superGroups(Map.of("countClientsOnlyRestrictedTo", 1L), null);
+    SuperGroupsRpc rpc = superGroups(Map.of("clientUsage", "ONLY_CLIENT_RESTRICTION"), null);
 
     assertRefused(
         "Only members of this super group may sign in to some clients. Without it, everyone"
@@ -151,13 +151,7 @@ class DeletingWhatIsStillUsedTest {
     superGroups(Map.of(), null).deleteSuperGroup(deleteSuperGroup());
 
     assertEquals(
-        List.of(
-            "lockDeletions",
-            "lockForUpdate",
-            "countGroups",
-            "countClientAuthorities",
-            "countClientsOnlyRestrictedTo",
-            "deleteById"),
+        List.of("lockDeletions", "lockForUpdate", "countGroups", "clientUsage", "deleteById"),
         this.calls);
   }
 
@@ -311,6 +305,11 @@ class DeletingWhatIsStillUsedTest {
 
     @Override
     public <T> List<T> queryForList(String sql, Class<T> type, Object... args) {
+      if (sql.contains("FROM g_client_group_usage ")) {
+        calls.add("clientUsage");
+        var dependency = results.get("clientUsage");
+        return dependency == null ? List.of() : List.of(type.cast(dependency));
+      }
       assertTrue(sql.endsWith("FOR UPDATE"));
       calls.add("lockForUpdate");
       return results.containsKey("lockForUpdate") ? List.of() : List.of(type.cast(ID));
@@ -321,12 +320,8 @@ class DeletingWhatIsStillUsedTest {
       String check;
       if (sql.contains("FROM g_membership ")) check = "existsById_Post_Id";
       else if (sql.contains("FROM g_group ")) check = "countGroups";
-      else if (sql.contains("FROM g_client_authority_super_group "))
-        check = "countClientAuthorities";
-      else if (sql.contains("FROM g_client_restriction_super_group "))
-        check = "countClientsOnlyRestrictedTo";
       else if (sql.contains("FROM g_super_group ")) check = "countSuperGroups";
-      else if (sql.contains("FROM g_api_key_to_super_group_type ")) check = "countApiKeySettings";
+      else if (sql.contains("FROM g_key_group_type ")) check = "countApiKeySettings";
       else check = "existsById";
       calls.add(check);
       var value = results.get(check);

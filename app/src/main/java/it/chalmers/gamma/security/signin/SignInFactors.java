@@ -1,10 +1,12 @@
 package it.chalmers.gamma.security.signin;
 
+import it.chalmers.gamma.app.user.domain.SessionState;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 public final class SignInFactors {
 
@@ -18,21 +20,37 @@ public final class SignInFactors {
 
   public static final Duration CONFIRMATION_VALIDITY = Duration.ofMinutes(10);
 
+  private static final String SESSION = "SESSION_GENERATION_";
+
   private SignInFactors() {}
 
-  public static boolean isRevoked(Authentication authentication, Instant revokedAt) {
-    if (revokedAt == null) {
-      return false;
-    }
+  public static SimpleGrantedAuthority session(long generation) {
+    return new SimpleGrantedAuthority(SESSION + generation);
+  }
 
-    List<Instant> issuedAt =
+  public static boolean isRevoked(Authentication authentication, SessionState sessions) {
+    var grants =
+        authentication.getAuthorities().stream()
+            .filter(SimpleGrantedAuthority.class::isInstance)
+            .map(SimpleGrantedAuthority.class::cast)
+            .filter(authority -> authority.getAuthority().startsWith(SESSION))
+            .toList();
+    if (!grants.isEmpty()) return !grants.equals(List.of(session(sessions.generation())));
+    if (sessions.generation() != 0) return true;
+    if (sessions.revokedAt() == null) return false;
+    var factors =
         authentication.getAuthorities().stream()
             .filter(FactorGrantedAuthority.class::isInstance)
             .map(FactorGrantedAuthority.class::cast)
-            .map(FactorGrantedAuthority::getIssuedAt)
             .toList();
+    return factors.isEmpty()
+        || factors.stream().anyMatch(factor -> !sessions.acceptsLegacy(factor.getIssuedAt()));
+  }
 
-    return issuedAt.isEmpty() || issuedAt.stream().anyMatch(time -> !time.isAfter(revokedAt));
+  public static boolean has(Authentication authentication, String factor) {
+    return authentication != null
+        && authentication.getAuthorities().stream()
+            .anyMatch(authority -> factor.equals(authority.getAuthority()));
   }
 
   public static boolean isRecent(Authentication authentication, String factor) {

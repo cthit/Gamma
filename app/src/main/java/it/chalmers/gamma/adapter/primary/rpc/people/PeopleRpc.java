@@ -8,11 +8,11 @@ import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.app.common.Email.EmailValidator;
 import it.chalmers.gamma.app.common.UUIDValidator;
 import it.chalmers.gamma.app.directory.Yearbook;
-import it.chalmers.gamma.app.signin.SignInMethodsFacade;
+import it.chalmers.gamma.app.signin.AdminRecovery;
+import it.chalmers.gamma.app.signin.SignInSettings;
 import it.chalmers.gamma.app.user.AdminProfile;
 import it.chalmers.gamma.app.user.PublicProfile;
-import it.chalmers.gamma.app.user.UserCreationFacade;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.UserAdministration;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
 import it.chalmers.gamma.app.user.UserProfiles;
 import it.chalmers.gamma.app.user.domain.AcceptanceYear.AcceptanceYearValidator;
@@ -66,25 +66,25 @@ public class PeopleRpc implements PeopleServiceRpc {
   static final String RESET_YOURSELF = "Admins can't reset how they sign in themselves.";
   static final String CHOOSE_LANGUAGE = "Choose Swedish or English";
 
-  private final UserFacade userFacade;
+  private final UserAdministration administration;
   private final UserProfiles profiles;
-  private final UserCreationFacade userCreationFacade;
   private final UserGdprTrainingFacade userGdprTrainingFacade;
-  private final SignInMethodsFacade signInMethodsFacade;
+  private final SignInSettings signInSettings;
+  private final AdminRecovery adminRecovery;
   private final Yearbook yearbook;
 
   public PeopleRpc(
-      UserFacade userFacade,
+      UserAdministration administration,
       UserProfiles profiles,
-      UserCreationFacade userCreationFacade,
       UserGdprTrainingFacade userGdprTrainingFacade,
-      SignInMethodsFacade signInMethodsFacade,
+      SignInSettings signInSettings,
+      AdminRecovery adminRecovery,
       Yearbook yearbook) {
-    this.userFacade = userFacade;
+    this.administration = administration;
     this.profiles = profiles;
-    this.userCreationFacade = userCreationFacade;
     this.userGdprTrainingFacade = userGdprTrainingFacade;
-    this.signInMethodsFacade = signInMethodsFacade;
+    this.signInSettings = signInSettings;
+    this.adminRecovery = adminRecovery;
     this.yearbook = yearbook;
   }
 
@@ -162,7 +162,7 @@ public class PeopleRpc implements PeopleServiceRpc {
   public GetUserAccountResponse getUserAccount(GetUserAccountRequest request) {
     UUID id = userId(request.getId());
     AdminProfile user = profiles.getExtendedAsAdmin(id).orElseThrow(PeopleRpc::userNotFound);
-    var signInMethods = this.signInMethodsFacade.getForUser(id);
+    var signInMethods = this.signInSettings.forUser(id);
     return GetUserAccountResponse.newBuilder()
         .setId(user.id().toString())
         .setName(user.firstName() + " '" + user.nick() + "' " + user.lastName())
@@ -212,8 +212,8 @@ public class PeopleRpc implements PeopleServiceRpc {
 
     try {
       UUID id =
-          this.userCreationFacade.createUser(
-              new UserCreationFacade.NewUser(
+          this.administration.createUser(
+              new UserAdministration.NewUser(
                   request.getPassword(),
                   request.getNick(),
                   request.getFirstName(),
@@ -223,10 +223,10 @@ public class PeopleRpc implements PeopleServiceRpc {
                   request.getCid(),
                   request.getLanguage()));
       return CreateUserResponse.newBuilder().setId(id.toString()).build();
-    } catch (UserCreationFacade.CidNotUniqueException e) {
-      throw RpcException.invalidField("cid", e.getMessage());
-    } catch (UserCreationFacade.EmailNotUniqueException e) {
-      throw RpcException.invalidField("email", e.getMessage());
+    } catch (UserAdministration.CidNotUniqueException e) {
+      throw RpcException.invalidField("cid", "Cid is already in use");
+    } catch (UserAdministration.EmailNotUniqueException e) {
+      throw RpcException.invalidField("email", "Email is already in use");
     } catch (IllegalArgumentException e) {
       throw new RpcException(RpcCode.INVALID_ARGUMENT, e.getMessage());
     }
@@ -248,8 +248,8 @@ public class PeopleRpc implements PeopleServiceRpc {
       throw userNotFound();
     }
     try {
-      this.userFacade.updateUser(
-          new UserFacade.UpdateUser(
+      this.administration.updateUser(
+          new UserAdministration.UpdateUser(
               id,
               request.getNick(),
               request.getFirstName(),
@@ -257,7 +257,7 @@ public class PeopleRpc implements PeopleServiceRpc {
               request.getEmail(),
               request.getLanguage(),
               request.getAcceptanceYear()));
-    } catch (UserFacade.EmailNotUniqueException e) {
+    } catch (UserAdministration.EmailNotUniqueException e) {
       throw RpcException.invalidField("email", "Email is already in use");
     } catch (IllegalArgumentException e) {
       throw new RpcException(RpcCode.INVALID_ARGUMENT, e.getMessage());
@@ -269,8 +269,8 @@ public class PeopleRpc implements PeopleServiceRpc {
   public SetUserLockedResponse setUserLocked(SetUserLockedRequest request) {
     UUID id = userId(request.getId());
     try {
-      this.userFacade.setLocked(id, request.getLocked());
-    } catch (UserFacade.CannotLockYourselfException e) {
+      this.administration.setLocked(id, request.getLocked());
+    } catch (UserAdministration.CannotLockYourselfException e) {
       throw RpcException.failedPrecondition(LOCK_YOURSELF);
     }
     return SetUserLockedResponse.getDefaultInstance();
@@ -278,7 +278,7 @@ public class PeopleRpc implements PeopleServiceRpc {
 
   @Override
   public DeleteUserResponse deleteUser(DeleteUserRequest request) {
-    this.userFacade.deleteUser(userId(request.getId()));
+    this.administration.deleteUser(userId(request.getId()));
     return DeleteUserResponse.getDefaultInstance();
   }
 
@@ -289,14 +289,12 @@ public class PeopleRpc implements PeopleServiceRpc {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Referrer-Policy", "no-referrer");
     try {
-      return ResetSignInResponse.newBuilder()
-          .setRecoveryLink(this.signInMethodsFacade.resetSignInMethods(id))
-          .build();
-    } catch (SignInMethodsFacade.AdminRecoveryRequiresDemotionException e) {
+      return ResetSignInResponse.newBuilder().setRecoveryLink(adminRecovery.issueLink(id)).build();
+    } catch (AdminRecovery.RequiresDemotionException e) {
       throw RpcException.failedPrecondition(RESET_ADMIN);
-    } catch (SignInMethodsFacade.UserLockedException e) {
+    } catch (AdminRecovery.UserLockedException e) {
       throw RpcException.failedPrecondition(RESET_LOCKED);
-    } catch (IllegalArgumentException e) {
+    } catch (AdminRecovery.SelfRecoveryException e) {
       throw RpcException.failedPrecondition(RESET_YOURSELF);
     }
   }

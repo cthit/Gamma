@@ -3,12 +3,15 @@ package it.chalmers.gamma.security.signin;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.eatthepath.otp.TimeBasedOneTimePasswordGenerator;
+import it.chalmers.gamma.app.signin.SignInRequirements;
+import it.chalmers.gamma.app.signin.SignInRequirements.UserSignInMethods;
 import it.chalmers.gamma.app.signin.TotpCodeLimit;
 import it.chalmers.gamma.app.signin.TotpCodes;
 import it.chalmers.gamma.app.signin.domain.Totp;
 import it.chalmers.gamma.app.signin.domain.TotpRepository;
 import it.chalmers.gamma.app.signin.domain.TotpSecret;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
+import it.chalmers.gamma.app.user.domain.SessionState;
 import it.chalmers.gamma.app.user.domain.UserId;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -53,7 +56,7 @@ class TotpFactorRevocationTest {
         };
 
     mergeThroughSpringFilter(verifyTotp(code(old)));
-    assertTrue(SignInFactors.isRevoked(current(), this.revokedAt));
+    assertTrue(SignInFactors.isRevoked(current(), new SessionState(0, this.revokedAt)));
     assertFalse(isSignedIn());
 
     mergeThroughSpringFilter(passwordFactor(Instant.now()));
@@ -117,10 +120,8 @@ class TotpFactorRevocationTest {
 
   private boolean isSignedIn() {
     SignInRequirements requirements =
-        new SignInRequirements(null, null, null, null) {
-          @Override
-          public Optional<UserSignInMethods> of(String name) {
-            return Optional.of(
+        id ->
+            Optional.of(
                 new UserSignInMethods(
                     TotpFactorRevocationTest.this.userId,
                     false,
@@ -129,12 +130,10 @@ class TotpFactorRevocationTest {
                     true,
                     true,
                     false,
-                    TotpFactorRevocationTest.this.revokedAt));
-          }
-        };
+                    new SessionState(0, TotpFactorRevocationTest.this.revokedAt)));
     Authentication current = current();
     AuthorizationResult result =
-        new SignInAuthorizationManagers(requirements, null, null)
+        new SignInAuthorizationManagers(requirements, null)
             .signedInUser()
             .authorize(() -> current, null);
     return result != null && result.isGranted();

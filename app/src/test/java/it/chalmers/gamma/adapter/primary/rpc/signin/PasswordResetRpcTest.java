@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
-import it.chalmers.gamma.app.signin.SignInMethodsFacade;
+import it.chalmers.gamma.app.signin.AdminRecovery;
+import it.chalmers.gamma.app.user.domain.SessionStart;
+import it.chalmers.gamma.app.user.passwordreset.RequestPasswordReset;
 import it.chalmers.gamma.app.user.passwordreset.UserResetPasswordFacade;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
 import it.chalmers.gamma.rpc.v1.FinishPasswordResetRequest;
@@ -24,8 +26,17 @@ class PasswordResetRpcTest {
 
   private static final String TOKEN = "reset-link-token";
 
-  private final Resets resets = new Resets();
-  private final PasswordResetRpc rpc = new PasswordResetRpc(this.resets, null);
+  private final List<String> requested = new ArrayList<>();
+  private final PasswordResetRpc rpc =
+      new PasswordResetRpc(
+          new RequestPasswordReset(null, null, null, null, null, null, null, () -> true, null) {
+            @Override
+            public void request(String cidOrEmail) {
+              requested.add(cidOrEmail);
+            }
+          },
+          new Resets(),
+          null);
 
   @Test
   void aCidOrEmailIsNeededToMailALink() {
@@ -34,7 +45,7 @@ class PasswordResetRpcTest {
         invalidFields(() ->
             this.rpc.requestPasswordReset(
                 RequestPasswordResetRequest.newBuilder().setCidOrEmail("not valid!").build())));
-    assertTrue(this.resets.requested.isEmpty());
+    assertTrue(requested.isEmpty());
   }
 
   @Test
@@ -42,7 +53,7 @@ class PasswordResetRpcTest {
     this.rpc.requestPasswordReset(
         RequestPasswordResetRequest.newBuilder().setCidOrEmail("Someone@Example.org").build());
 
-    assertEquals(List.of("someone@example.org"), this.resets.requested);
+    assertEquals(List.of("someone@example.org"), requested);
   }
 
   @Test
@@ -75,11 +86,9 @@ class PasswordResetRpcTest {
   void anAdminRecoveryLinkIsOnlyValidWhenTheFacadeAllowsIt() {
     AdminRecoveryRpc adminRecovery =
         new AdminRecoveryRpc(
-            new SignInMethodsFacade(
-                null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null) {
+            new AdminRecovery(null, null, null, null, null, null, null, null, null) {
               @Override
-              public boolean isAdminRecoveryAllowed(String token) {
+              public boolean isValid(String token) {
                 return TOKEN.equals(token);
               }
             });
@@ -99,28 +108,8 @@ class PasswordResetRpcTest {
 
   private static final class Resets extends UserResetPasswordFacade {
 
-    private final List<String> requested = new ArrayList<>();
-
     Resets() {
-      super(
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          "https://gamma.example");
-    }
-
-    @Override
-    public void startResetPasswordProcess(String cidOrEmail) {
-      this.requested.add(cidOrEmail);
+      super(null, null, null, null, null, null, null, null, null);
     }
 
     @Override
@@ -129,7 +118,7 @@ class PasswordResetRpcTest {
     }
 
     @Override
-    public PasswordReset finishResetPasswordProcess(
+    public SessionStart finishResetPasswordProcess(
         String token, String password, String confirmPassword) {
       throw new PasswordResetRepository.TokenNotFoundRuntimeException();
     }

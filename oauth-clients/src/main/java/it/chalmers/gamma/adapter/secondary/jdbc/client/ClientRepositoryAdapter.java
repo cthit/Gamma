@@ -20,7 +20,6 @@ import it.chalmers.gamma.app.client.domain.restriction.ClientRestrictionId;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
-import it.chalmers.gamma.app.oauth2.AuthorizationRevocations;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.sql.ResultSet;
@@ -39,13 +38,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class ClientRepositoryAdapter implements ClientRepository {
   private final JdbcTemplate db;
   private final ApiKeyRepository keys;
-  private final AuthorizationRevocations authorizations;
 
-  public ClientRepositoryAdapter(
-      JdbcTemplate db, ApiKeyRepository keys, AuthorizationRevocations authorizations) {
+  public ClientRepositoryAdapter(JdbcTemplate db, ApiKeyRepository keys) {
     this.db = db;
     this.keys = keys;
-    this.authorizations = authorizations;
   }
 
   private static final String SELECT =
@@ -154,7 +150,6 @@ public class ClientRepositoryAdapter implements ClientRepository {
   public void delete(ClientUid id) throws ClientNotFoundException {
     if (db.update("DELETE FROM g_client WHERE client_uid=?", id.value()) == 0)
       throw new ClientNotFoundException();
-    authorizations.revokeForClient(id.value().toString());
   }
 
   @Override
@@ -191,7 +186,7 @@ public class ClientRepositoryAdapter implements ClientRepository {
   public Optional<Email> getUserOwnerEmail(ClientUid id) {
     return one(
         db,
-        "SELECT email FROM g_user JOIN g_client ON created_by=user_id WHERE client_uid=?",
+        "SELECT email FROM g_client_owner_contact WHERE client_uid=?",
         (r, n) -> new Email(r.getString(1)),
         id.value());
   }
@@ -199,18 +194,11 @@ public class ClientRepositoryAdapter implements ClientRepository {
   @Override
   public boolean isUserOwnerLocked(ClientUid id) {
     return exists(
-        db,
-        "SELECT 1 FROM g_user JOIN g_client ON created_by=user_id WHERE client_uid=? AND locked",
-        id.value());
+        db, "SELECT 1 FROM g_client_owner_contact WHERE client_uid=? AND locked", id.value());
   }
 
   @Override
-  public boolean lockForAuthorization(ClientUid id) {
-    return one(
-            db,
-            "SELECT client_uid FROM g_client WHERE client_uid=? FOR SHARE",
-            (r, n) -> uuid(r, "client_uid"),
-            id.value())
-        .isPresent();
+  public Optional<Client> lockForAuthorization(ClientUid id) {
+    return one(db, SELECT + " WHERE c.client_uid=? FOR SHARE OF c", this::read, id.value());
   }
 }

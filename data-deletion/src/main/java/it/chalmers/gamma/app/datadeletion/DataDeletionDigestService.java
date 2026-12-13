@@ -4,7 +4,6 @@ import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRecipientRepository;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequest;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestRepository;
-import it.chalmers.gamma.app.mail.domain.MailService;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -16,9 +15,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class DataDeletionDigestService {
+
+  @FunctionalInterface
+  public interface Delivery {
+    boolean enqueueDigest(Email recipient, String subject, String body);
+  }
 
   private static final Logger LOGGER = LoggerFactory.getLogger(DataDeletionDigestService.class);
 
@@ -26,21 +31,21 @@ public class DataDeletionDigestService {
 
   private final DataDeletionRequestRepository dataDeletionRequestRepository;
   private final DataDeletionRecipientRepository dataDeletionRecipientRepository;
-  private final MailService mailService;
+  private final Delivery delivery;
   private final String baseUrl;
 
   public DataDeletionDigestService(
       DataDeletionRequestRepository dataDeletionRequestRepository,
       DataDeletionRecipientRepository dataDeletionRecipientRepository,
-      MailService mailService,
+      Delivery delivery,
       @Value("${application.base-url}") String baseUrl) {
     this.dataDeletionRequestRepository = dataDeletionRequestRepository;
     this.dataDeletionRecipientRepository = dataDeletionRecipientRepository;
-    this.mailService = mailService;
+    this.delivery = delivery;
     this.baseUrl = baseUrl;
   }
 
-  @org.springframework.transaction.annotation.Transactional
+  @Transactional
   public void sendDigest() {
     List<DataDeletionRequest> open = this.dataDeletionRequestRepository.getAllOpen();
     if (open.isEmpty()) {
@@ -63,7 +68,7 @@ public class DataDeletionDigestService {
 
     int sent = 0;
     for (Email recipient : recipients) {
-      if (this.mailService.sendSystemMail(recipient.value(), subject, body)) {
+      if (delivery.enqueueDigest(recipient, subject, body)) {
         sent++;
       }
     }

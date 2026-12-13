@@ -140,6 +140,12 @@ test("withdrawal revokes issued tokens and pending codes, including after reappr
   expect(((await staleCode.json()) as { error: string }).error).toBe(
     "invalid_grant",
   );
+  expect(
+    await sql(
+      env.postgres,
+      `SELECT count(*) FROM g_oauth_authorization WHERE client_uid = '${client.clientUid}'`,
+    ),
+  ).toBe("1");
   const oldKey = await env.redis.exec([
     "redis-cli",
     "EXISTS",
@@ -289,6 +295,7 @@ test("deleting a client owner requires acknowledgement on the server and cascade
       "g_client",
       "g_client_scope",
       "g_user_approval",
+      "g_oauth_authorization",
       "g_client_api_key",
     ]) {
       expect(

@@ -9,9 +9,9 @@ public interface PendingRegistrationRepository {
 
   Optional<PendingRegistration> get(String id);
 
-  void replaceCode(String id, SentCode code);
+  boolean replaceCode(String id, SentCode expected, SentCode replacement);
 
-  void confirmEmail(String id);
+  boolean confirmEmail(String id, SentCode expected);
 
   void delete(String id);
 }

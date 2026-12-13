@@ -27,9 +27,14 @@ public class PendingRegistrationRedisRepository implements PendingRegistrationRe
 
   private static final RedisScript<Long> UPDATE =
       RedisScript.of(
-          "if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end "
-              + "redis.call('HSET', KEYS[1], unpack(ARGV)) "
-              + "return 1",
+          """
+          local current = redis.call('HMGET', KEYS[1], 'emailConfirmed', 'code', 'sentAt')
+          if current[1] ~= 'false' or current[2] ~= ARGV[1] or current[3] ~= ARGV[2] then
+            return 0
+          end
+          redis.call('HSET', KEYS[1], unpack(ARGV, 3))
+          return 1
+          """,
           Long.class);
 
   private final StringRedisTemplate redis;
@@ -84,22 +89,24 @@ public class PendingRegistrationRedisRepository implements PendingRegistrationRe
   }
 
   @Override
-  public void replaceCode(String id, SentCode code) {
-    update(id, codeFields(code));
+  public boolean replaceCode(String id, SentCode expected, SentCode replacement) {
+    return update(id, expected, codeFields(replacement));
   }
 
   @Override
-  public void confirmEmail(String id) {
-    update(id, Map.of("emailConfirmed", Boolean.toString(true)));
+  public boolean confirmEmail(String id, SentCode expected) {
+    return update(id, expected, Map.of("emailConfirmed", Boolean.toString(true)));
   }
 
-  private void update(String id, Map<String, String> fields) {
+  private boolean update(String id, SentCode expected, Map<String, String> fields) {
     List<String> args = new ArrayList<>();
+    args.add(expected.code());
+    args.add(Long.toString(expected.sentAt().toEpochMilli()));
     fields.forEach((name, value) -> {
       args.add(name);
       args.add(value);
     });
-    this.redis.execute(UPDATE, List.of(key(id)), args.toArray());
+    return Long.valueOf(1).equals(this.redis.execute(UPDATE, List.of(key(id)), args.toArray()));
   }
 
   @Override

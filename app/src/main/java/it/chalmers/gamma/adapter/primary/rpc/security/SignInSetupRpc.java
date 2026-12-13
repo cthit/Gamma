@@ -10,7 +10,6 @@ import it.chalmers.gamma.app.signin.SignInSetupFacade.RecoveryKeyFirstException;
 import it.chalmers.gamma.app.signin.SignInSetupFacade.RecoveryKeyNotNeededException;
 import it.chalmers.gamma.app.signin.SignInSetupFacade.SetupDoneException;
 import it.chalmers.gamma.app.signin.SignInSetupFacade.SignInSetupDTO;
-import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.rpc.v1.CancelSignInSetupRecoveryKeyRequest;
 import it.chalmers.gamma.rpc.v1.CancelSignInSetupRecoveryKeyResponse;
 import it.chalmers.gamma.rpc.v1.CancelSignInSetupRequest;
@@ -34,10 +33,7 @@ import it.chalmers.gamma.rpc.v1.SignInSetupServiceRpc;
 import it.chalmers.gamma.security.signin.SignInSetupSessions;
 import it.chalmers.gamma.security.signin.TrustedBrowsers;
 import jakarta.servlet.http.HttpSession;
-import java.time.Instant;
 import java.util.Optional;
-import java.util.Set;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -45,9 +41,6 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
 
   static final String PAGE = SignInSetupSessions.SETUP_URL;
   static final String RECOVERY_KEY = PAGE + "/recovery-key";
-
-  private static final Set<Reason> PROVEN_WITHOUT_EMAIL =
-      Set.of(Reason.ADMIN_RECOVERY, Reason.RECOVERY_KEY);
 
   private final SignInSetupFacade signInSetupFacade;
   private final SignInSetupSessions signInSetupSessions;
@@ -80,11 +73,11 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
   public SetSignInSetupPasswordResponse setSignInSetupPassword(
       SetSignInSetupPasswordRequest request) {
     SecurityMessages.checkNewPassword(request.getNewPassword(), request.getConfirmPassword());
-    Reason reason;
     try {
-      reason =
-          this.signInSetupFacade.setPassword(
-              request.getNewPassword(), request.getConfirmPassword());
+      this.signInSetupFacade
+          .setPassword(request.getNewPassword(), request.getConfirmPassword())
+          .ifPresent(confirmation ->
+              trustedBrowsers.trust(RpcContext.request(), RpcContext.response(), confirmation));
     } catch (PasswordsDontMatchException e) {
       throw RpcException.invalidField("confirmPassword", "The passwords were not the same.");
     } catch (SetupDoneException e) {
@@ -93,13 +86,6 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
       throw RpcException.failedPrecondition("Save a new recovery key first.");
     }
 
-    if (PROVEN_WITHOUT_EMAIL.contains(reason)) {
-      this.trustedBrowsers.trust(
-          RpcContext.request(),
-          RpcContext.response(),
-          UserId.valueOf(SecurityContextHolder.getContext().getAuthentication().getName()),
-          Instant.now());
-    }
     return SetSignInSetupPasswordResponse.getDefaultInstance();
   }
 

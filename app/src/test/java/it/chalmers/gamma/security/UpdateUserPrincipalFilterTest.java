@@ -9,12 +9,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.signin.SignInRequirements.UserSignInMethods;
 import it.chalmers.gamma.app.user.domain.AcceptanceYear;
 import it.chalmers.gamma.app.user.domain.Cid;
 import it.chalmers.gamma.app.user.domain.FirstName;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.LastName;
 import it.chalmers.gamma.app.user.domain.Nick;
+import it.chalmers.gamma.app.user.domain.SessionState;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.GammaAuthentication;
@@ -24,8 +26,6 @@ import it.chalmers.gamma.security.authentication.UserAuthentication;
 import it.chalmers.gamma.security.signin.AdminOnly;
 import it.chalmers.gamma.security.signin.SignInAuthorizationManagers;
 import it.chalmers.gamma.security.signin.SignInFactors;
-import it.chalmers.gamma.security.signin.SignInRequirements;
-import it.chalmers.gamma.security.signin.SignInRequirements.UserSignInMethods;
 import it.chalmers.gamma.security.signin.SignInSetupAuthenticationToken;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
@@ -153,7 +153,8 @@ class UpdateUserPrincipalFilterTest {
   @Test
   void aLockedUserIsNeverSignedIn() throws Exception {
     UserSignInMethods locked =
-        new UserSignInMethods(this.userId, false, false, true, false, true, true, null);
+        new UserSignInMethods(
+            this.userId, false, false, true, false, true, true, new SessionState(0, null));
     assertSigningIn(locked, SignInFactors.PASSKEY);
   }
 
@@ -218,7 +219,14 @@ class UpdateUserPrincipalFilterTest {
   private UserSignInMethods methods(
       boolean admin, boolean hasPassword, boolean hasPasskey, boolean hasTotp) {
     return new UserSignInMethods(
-        this.userId, admin, hasPassword, hasPasskey, hasTotp, true, false, null);
+        this.userId,
+        admin,
+        hasPassword,
+        hasPasskey,
+        hasTotp,
+        true,
+        false,
+        new SessionState(0, null));
   }
 
   private TrustedUserDetailsRepository users() {
@@ -254,15 +262,7 @@ class UpdateUserPrincipalFilterTest {
   }
 
   private static SignInAuthorizationManagers requirements(UserSignInMethods user) {
-    return new SignInAuthorizationManagers(
-        new SignInRequirements(null, null, null, null) {
-          @Override
-          public Optional<UserSignInMethods> of(String name) {
-            return Optional.of(user);
-          }
-        },
-        null,
-        null);
+    return new SignInAuthorizationManagers(id -> Optional.of(user), null);
   }
 
   private <T> AuthorizationManager<T> granted() {
@@ -272,11 +272,11 @@ class UpdateUserPrincipalFilterTest {
   private static SignInSetupAuthenticationToken setupToken() {
     return new SignInSetupAuthenticationToken(
         new SignInSetupAuthentication(
-            UUID.randomUUID(), SignInSetupAuthentication.Reason.ADMIN_RECOVERY, Instant.now()));
+            UUID.randomUUID(), SignInSetupAuthentication.Reason.ADMIN_RECOVERY, Instant.now(), 0));
   }
 
   private static SignInAuthorizationManagers setupAllowed(boolean allowed) {
-    return new SignInAuthorizationManagers(null, null, null) {
+    return new SignInAuthorizationManagers(null, null) {
       @Override
       public boolean isSetupStillAllowed(SignInSetupAuthenticationToken setup) {
         return allowed;

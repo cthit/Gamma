@@ -1,21 +1,25 @@
 package it.chalmers.gamma.app.user.passwordreset.domain;
 
 import it.chalmers.gamma.app.common.Email;
-import it.chalmers.gamma.app.user.domain.Cid;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.Optional;
 
 public interface PasswordResetRepository {
 
-  record IssuedToken(PasswordResetToken token, Email email) {}
+  enum Purpose {
+    EMAIL,
+    ADMIN_RECOVERY
+  }
 
-  IssuedToken createNewToken(Email email) throws UserNotFoundException;
+  record Recipient(Email email, boolean locked, boolean admin, boolean emailRecovery) {
+    public boolean accepts(Optional<Email> expected) {
+      return !locked && !admin && emailRecovery && expected.map(email::sameAddress).orElse(true);
+    }
+  }
 
-  IssuedToken createNewToken(Cid cid) throws UserNotFoundException;
+  Optional<Recipient> recipient(UserId id);
 
-  IssuedToken createNewToken(UserId userId) throws UserNotFoundException;
-
-  IssuedToken createAdminRecoveryToken(UserId userId) throws UserNotFoundException;
+  void issue(UserId user, PasswordResetToken token, Purpose purpose);
 
   Optional<UserId> getUserOfValidAdminRecoveryToken(PasswordResetToken token);
 
@@ -26,8 +30,6 @@ public interface PasswordResetRepository {
   UserId useToken(PasswordResetToken token);
 
   int removeInvalidPasswordResetTokens();
-
-  class UserNotFoundException extends Exception {}
 
   class TokenNotFoundRuntimeException extends RuntimeException {}
 }
