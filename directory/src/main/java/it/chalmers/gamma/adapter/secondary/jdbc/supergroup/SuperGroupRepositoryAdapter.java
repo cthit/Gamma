@@ -47,16 +47,20 @@ public class SuperGroupRepositoryAdapter implements SuperGroupRepository {
         Optional.ofNullable(uuid(r, "alumni_of")).map(SuperGroupId::new));
   }
 
+  private Optional<Integer> lock(UUID id) {
+    return one(
+        db,
+        "SELECT version FROM g_super_group WHERE super_group_id=? FOR NO KEY UPDATE",
+        (r, n) -> r.getInt(1),
+        id);
+  }
+
   @Override
   public void save(SuperGroup group) {
     UUID id = group.id().value();
     UUID alumniOf = group.alumniOf().map(SuperGroupId::value).orElse(null);
-    var stored =
-        one(
-            db,
-            "SELECT version FROM g_super_group WHERE super_group_id=? FOR NO KEY UPDATE",
-            (r, n) -> r.getInt(1),
-            id);
+    if (alumniOf != null) lock(alumniOf);
+    var stored = lock(id);
     try {
       if (isNew(stored, group.version())) {
         db.update(

@@ -174,11 +174,33 @@ class DirectoryQueriesTest extends DirectoryFixture {
       assertTrue(renamed.await(5, TimeUnit.SECONDS));
       var approval = pool.submit(() -> links.review(review));
       assertThrows(TimeoutException.class, () -> approval.get(500, TimeUnit.MILLISECONDS));
+      var linking =
+          pool.submit(() ->
+              parents.save(
+                  new SuperGroup(
+                      alumni,
+                      entry.alumni().version() + 1,
+                      new Name("didit"),
+                      new PrettyName("didIT"),
+                      new SuperGroupType("alumni"),
+                      new Text(),
+                      Optional.of(current.id()))));
+      assertThrows(TimeoutException.class, () -> linking.get(500, TimeUnit.MILLISECONDS));
+      assertEquals(
+          1,
+          db.queryForList(
+                  "SELECT 1 FROM g_super_group WHERE super_group_id=? FOR NO KEY UPDATE NOWAIT",
+                  Integer.class,
+                  alumni.value())
+              .size(),
+          "A writer waiting for the current group must not hold the alumni group");
       release.countDown();
       assertEquals(true, edit.get(10, TimeUnit.SECONDS));
       var refused =
           assertThrows(ExecutionException.class, () -> approval.get(10, TimeUnit.SECONDS));
       assertInstanceOf(StaleDomainObjectException.class, refused.getCause());
+      var stale = assertThrows(ExecutionException.class, () -> linking.get(10, TimeUnit.SECONDS));
+      assertInstanceOf(StaleDomainObjectException.class, stale.getCause());
     }
     assertTrue(parents.get(alumni).orElseThrow().alumniOf().isEmpty());
   }
