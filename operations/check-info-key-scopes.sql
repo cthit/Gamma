@@ -4,7 +4,7 @@ WITH visible_memberships AS (
     JOIN g_group g USING (super_group_id)
     JOIN g_membership m USING (group_id)
     JOIN g_user u USING (user_id)
-    WHERE NOT u.locked
+    WHERE u.locked IS NOT TRUE
 )
 SELECT k.api_key_id, k.pretty_name,
        array_agg(v.super_group_type_name ORDER BY v.super_group_type_name) AS excluded_profile_types
