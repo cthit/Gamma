@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import it.chalmers.gamma.adapter.secondary.jdbc.accountscaffold.JdbcAccountScaffold;
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.ApiKeyRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.apikey.settings.ApiKeySettingsRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.client.ClientRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.JdbcClientOwnership;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.approvals.ClientApprovalsRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.authority.ClientAuthorityRepositoryAdapter;
@@ -25,6 +26,8 @@ import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.authentication.CurrentActor;
 import it.chalmers.gamma.app.client.ClientAuthorityFacade;
 import it.chalmers.gamma.app.client.ClientAuthorityFacade.AuthorityMembers;
+import it.chalmers.gamma.app.client.ClientFacade;
+import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
 import it.chalmers.gamma.app.client.domain.approval.ClientGrants;
@@ -33,6 +36,7 @@ import it.chalmers.gamma.app.client.domain.authority.AuthorityName;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
+import it.chalmers.gamma.app.directory.DirectoryReferences;
 import it.chalmers.gamma.app.directory.InfoDirectory;
 import it.chalmers.gamma.app.directory.MembershipQueries;
 import it.chalmers.gamma.app.image.domain.ImageUri;
@@ -40,6 +44,7 @@ import it.chalmers.gamma.app.post.domain.EmailPrefix;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.ProfilePolicy;
 import it.chalmers.gamma.app.user.ProfileQueries;
+import it.chalmers.gamma.app.user.PublicProfiles;
 import it.chalmers.gamma.app.user.UserProfiles;
 import it.chalmers.gamma.app.user.domain.*;
 import java.util.*;
@@ -88,7 +93,17 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
         JdbcProfileQueries.class,
         ProfilePolicy.class,
         AccessGuard.class,
-        ClientAuthorityFacade.class);
+        ClientAuthorityFacade.class,
+        ClientRepositoryAdapter.class);
+    context.registerBean(
+        ClientFacade.class,
+        () ->
+            new ClientFacade(
+                context.getBean(AccessGuard.class),
+                context.getBean(ClientRepository.class),
+                context.getBean(DirectoryReferences.class),
+                context.getBean(PublicProfiles.class),
+                null));
     context.registerBean(
         UserProfiles.class,
         () ->
@@ -156,6 +171,31 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     assertEquals(2, new JdbcDirectoryQueries(db).memberships(user).size());
     assertThrows(
         AccessGuard.AccessDeniedException.class, () -> profiles.withGroupsForApiKey(user.value()));
+  }
+
+  @Test
+  void theListOfUserClientsCostsTheSameForOneOwnerAsForMany() {
+    var clients = context.getBean(ClientFacade.class);
+    actor = new Viewer(user, true);
+    client("Official", null);
+    var first = client("First", user);
+
+    var one = withinQueries(3, clients::getUserClients);
+
+    assertEquals(List.of(first.value()), one.stream().map(c -> c.client().clientUid()).toList());
+    assertEquals("alice@example.org", one.getFirst().ownerEmail());
+    for (int i = 0; i < 20; i++) {
+      var owner = UserId.generate();
+      insertUser(owner, "owner" + i, false);
+      client("Client " + i, owner);
+    }
+
+    var many = withinQueries(3, clients::getUserClients);
+
+    assertEquals(21, many.size());
+    assertEquals(21, many.stream().map(ClientFacade.UserClient::ownerEmail).distinct().count());
+    actor = new Viewer(hidden, false);
+    assertThrows(AccessGuard.AccessDeniedException.class, clients::getUserClients);
   }
 
   @Test

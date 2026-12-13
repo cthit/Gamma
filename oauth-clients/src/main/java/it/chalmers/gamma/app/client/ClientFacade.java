@@ -29,6 +29,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -157,6 +158,27 @@ public class ClientFacade {
     return describe(this.clientRepository.getAll());
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public List<UserClient> getUserClients() {
+    this.accessGuard.require(isAdmin());
+
+    var emails = this.clientRepository.getUserOwnerEmails();
+    var clients = new ArrayList<UserClient>();
+    for (ClientDTO client : describe(this.clientRepository.getAll())) {
+      if (client.owner() instanceof ClientDTO.UserOwner(PublicProfile owner)) {
+        clients.add(
+            new UserClient(client, owner, emails.get(new ClientUid(client.clientUid())).value()));
+      }
+    }
+    return clients;
+  }
+
+  public Optional<String> getOwnerEmail(UUID clientUid) {
+    this.accessGuard.require(isAdmin());
+
+    return this.clientRepository.getUserOwnerEmail(new ClientUid(clientUid)).map(Email::value);
+  }
+
   public List<ClientDTO> getAllMyClients() {
     var user = accessGuard.requireUser().userId();
 
@@ -216,6 +238,8 @@ public class ClientFacade {
       boolean generateApiKey,
       boolean emailScope,
       NewClientRestrictions restrictions) {}
+
+  public record UserClient(ClientDTO client, PublicProfile owner, String ownerEmail) {}
 
   public record CreatedClientDTO(ClientDTO client, String clientSecret, String apiKeyToken) {}
 

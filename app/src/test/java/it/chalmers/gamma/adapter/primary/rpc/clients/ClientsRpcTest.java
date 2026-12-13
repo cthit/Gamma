@@ -126,7 +126,7 @@ class ClientsRpcTest {
       };
 
   private ClientsRpc rpc(ClientFacade clients) {
-    return new ClientsRpc(clients, this.authorities, null, this.superGroups, null, null);
+    return new ClientsRpc(clients, this.authorities, null, this.superGroups, null);
   }
 
   @Test

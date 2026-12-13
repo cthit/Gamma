@@ -4,6 +4,7 @@ import it.chalmers.gamma.app.apikey.domain.ApiKey;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public interface ClientRepository {
@@ -26,6 +27,8 @@ public interface ClientRepository {
   Optional<Client> get(ClientId clientId);
 
   Optional<Email> getUserOwnerEmail(ClientUid clientUid);
+
+  Map<ClientUid, Email> getUserOwnerEmails();
 
   boolean isUserOwnerLocked(ClientUid clientUid);
 

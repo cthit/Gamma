@@ -16,9 +16,7 @@ import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
-import it.chalmers.gamma.app.user.AdminProfile;
 import it.chalmers.gamma.app.user.PublicProfile;
-import it.chalmers.gamma.app.user.UserProfiles;
 import it.chalmers.gamma.app.validation.SuccessfulValidation;
 import it.chalmers.gamma.app.validation.ValidationHelper;
 import it.chalmers.gamma.app.validation.Validator;
@@ -83,21 +81,18 @@ public class ClientsRpc implements ClientsServiceRpc {
   private final ClientApprovalFacade clientApprovalFacade;
   private final SuperGroupFacade superGroupFacade;
   private final PostFacade postFacade;
-  private final UserProfiles profiles;
 
   public ClientsRpc(
       ClientFacade clientFacade,
       ClientAuthorityFacade clientAuthorityFacade,
       ClientApprovalFacade clientApprovalFacade,
       SuperGroupFacade superGroupFacade,
-      PostFacade postFacade,
-      UserProfiles profiles) {
+      PostFacade postFacade) {
     this.clientFacade = clientFacade;
     this.clientAuthorityFacade = clientAuthorityFacade;
     this.clientApprovalFacade = clientApprovalFacade;
     this.superGroupFacade = superGroupFacade;
     this.postFacade = postFacade;
-    this.profiles = profiles;
   }
 
   @Override
@@ -114,17 +109,14 @@ public class ClientsRpc implements ClientsServiceRpc {
   @Override
   public ListUserClientsResponse listUserClients(ListUserClientsRequest request) {
     ListUserClientsResponse.Builder response = ListUserClientsResponse.newBuilder();
-    for (ClientFacade.ClientDTO client : this.clientFacade.getAll()) {
-      if (client.owner() instanceof ClientFacade.ClientDTO.UserOwner(PublicProfile owner)) {
-        String email = emailOf(owner.id());
-        response.addClients(
-            UserOwnedClient.newBuilder()
-                .setClient(summary(client))
-                .setOwnerId(owner.id().toString())
-                .setOwnerFullName(owner.fullName())
-                .setOwnerEmail(email)
-                .setOwnerMailto(email.isEmpty() ? "" : MailtoLink.href(email)));
-      }
+    for (ClientFacade.UserClient client : this.clientFacade.getUserClients()) {
+      response.addClients(
+          UserOwnedClient.newBuilder()
+              .setClient(summary(client.client()))
+              .setOwnerId(client.owner().id().toString())
+              .setOwnerFullName(client.owner().fullName())
+              .setOwnerEmail(client.ownerEmail())
+              .setOwnerMailto(MailtoLink.href(client.ownerEmail())));
     }
     return response.build();
   }
@@ -162,7 +154,7 @@ public class ClientsRpc implements ClientsServiceRpc {
       if (owner.id().equals(currentUserId())) {
         details.setOwnedByMe(true);
       } else {
-        String email = emailOf(owner.id());
+        String email = this.clientFacade.getOwnerEmail(uid).orElse("");
         details.setOwner(
             ClientOwner.newBuilder()
                 .setUserId(owner.id().toString())
@@ -412,14 +404,6 @@ public class ClientsRpc implements ClientsServiceRpc {
   private boolean superGroupExists(UUID id) {
     return this.superGroupFacade.getAll().stream()
         .anyMatch(superGroup -> superGroup.id().equals(id));
-  }
-
-  private String emailOf(UUID userId) {
-    return this.profiles
-        .getExtendedAsAdmin(userId)
-        .map(AdminProfile::email)
-        .map(ClientsRpc::nullToEmpty)
-        .orElse("");
   }
 
   private static UUID currentUserId() {

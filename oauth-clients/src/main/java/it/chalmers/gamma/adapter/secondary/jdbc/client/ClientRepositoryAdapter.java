@@ -25,7 +25,9 @@ import it.chalmers.gamma.app.user.domain.UserId;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -189,6 +191,17 @@ public class ClientRepositoryAdapter implements ClientRepository {
         "SELECT email FROM g_client_owner_contact WHERE client_uid=?",
         (r, n) -> new Email(r.getString(1)),
         id.value());
+  }
+
+  @Override
+  public Map<ClientUid, Email> getUserOwnerEmails() {
+    var emails = new HashMap<ClientUid, Email>();
+    db.query(
+        "SELECT client_uid, email FROM g_client_owner_contact",
+        row -> {
+          emails.put(new ClientUid(uuid(row, "client_uid")), new Email(row.getString("email")));
+        });
+    return emails;
   }
 
   @Override
