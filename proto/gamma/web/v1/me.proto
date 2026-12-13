@@ -34,7 +34,6 @@ message GetMeResponse {
   bool recovery_email_unverified = 11;
   bool has_avatar = 12;
   repeated MyMembership memberships = 13;
-  int32 version = 14;
 }
 
 message MyMembership {
@@ -54,7 +53,14 @@ message UpdateMeRequest {
   string first_name = 2;
   string last_name = 3;
   string language = 4;
-  optional int32 version = 5;
+  optional LoadedProfile loaded = 5;
+}
+
+message LoadedProfile {
+  string nick = 1;
+  string first_name = 2;
+  string last_name = 3;
+  string language = 4;
 }
 
 message UpdateMeResponse {}

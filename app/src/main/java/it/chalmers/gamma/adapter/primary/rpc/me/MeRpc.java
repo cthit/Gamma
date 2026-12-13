@@ -30,6 +30,7 @@ import it.chalmers.gamma.rpc.v1.GetEmailChangeRequest;
 import it.chalmers.gamma.rpc.v1.GetEmailChangeResponse;
 import it.chalmers.gamma.rpc.v1.GetMeRequest;
 import it.chalmers.gamma.rpc.v1.GetMeResponse;
+import it.chalmers.gamma.rpc.v1.LoadedProfile;
 import it.chalmers.gamma.rpc.v1.MeServiceRpc;
 import it.chalmers.gamma.rpc.v1.MyMembership;
 import it.chalmers.gamma.rpc.v1.PrepareChangePasswordRequest;
@@ -49,7 +50,7 @@ import it.chalmers.gamma.security.authentication.UserAuthentication;
 import it.chalmers.gamma.security.signin.CurrentSignIn;
 import it.chalmers.gamma.security.signin.PageRedirects;
 import java.util.Comparator;
-import java.util.OptionalInt;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -109,7 +110,6 @@ public class MeRpc implements MeServiceRpc {
             .setAdmin(me.isAdmin())
             .setGdprTrained(this.userGdprTrainingFacade.hasGdprTraining(me.id()))
             .setRecoveryEmailUnverified(me.recoveryEmailUnverified())
-            .setVersion(me.version())
             .setHasAvatar(!avatarVersion.equals(ImageUri.defaultUserAvatar().version()));
 
     me.groups().stream()
@@ -147,13 +147,21 @@ public class MeRpc implements MeServiceRpc {
     }
     errors.throwIfAny();
 
+    LoadedProfile loaded = request.getLoaded();
     this.meFacade.updateMe(
-        new MeFacade.UpdateMe(
+        new MeFacade.Profile(
             request.getNick(),
             request.getFirstName(),
             request.getLastName(),
-            request.getLanguage(),
-            request.hasVersion() ? OptionalInt.of(request.getVersion()) : OptionalInt.empty()));
+            request.getLanguage()),
+        request.hasLoaded()
+            ? Optional.of(
+                new MeFacade.Profile(
+                    loaded.getNick(),
+                    loaded.getFirstName(),
+                    loaded.getLastName(),
+                    loaded.getLanguage()))
+            : Optional.empty());
     return UpdateMeResponse.getDefaultInstance();
   }
 

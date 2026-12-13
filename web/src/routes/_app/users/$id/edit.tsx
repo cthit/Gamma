@@ -1,6 +1,7 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { refreshDirectory } from "@/lib/refresh-directory";
 import { AcceptanceYearField, LanguageField } from "@/components/people/user-fields";
 import { EmailInput } from "@/components/private-fields";
@@ -27,6 +28,14 @@ export const Route = createFileRoute("/_app/users/$id/edit")({
 function EditUser() {
   const { id } = Route.useParams();
   const user = Route.useLoaderData();
+  const [loaded] = useState({
+    nick: user.nick,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    email: user.email,
+    acceptanceYear: user.acceptanceYear,
+    language: user.language,
+  });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -52,7 +61,7 @@ function EditUser() {
       id,
       ...values,
       acceptanceYear: Number(values.acceptanceYear),
-      version: user.version,
+      loaded,
     });
     await refreshDirectory(queryClient, "all");
     toast.success("User updated");

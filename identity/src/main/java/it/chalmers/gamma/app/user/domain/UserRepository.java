@@ -1,6 +1,7 @@
 package it.chalmers.gamma.app.user.domain;
 
 import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.image.domain.ImageUri;
 import java.util.Optional;
 
 public interface UserRepository extends AccountLookup, Accounts {
@@ -9,6 +10,10 @@ public interface UserRepository extends AccountLookup, Accounts {
       throws UserAlreadyExistsException, CidAlreadyInUseException, EmailAlreadyInUseException;
 
   void save(GammaUser user) throws EmailAlreadyInUseException;
+
+  void setAvatar(UserId userId, ImageUri avatar);
+
+  void removeAvatar(UserId userId);
 
   void delete(UserId userId) throws UserNotFoundException;
 

@@ -20,12 +20,14 @@ import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.emailchange.UserEmailChangeFacade;
 import it.chalmers.gamma.rpc.v1.ChangePasswordRequest;
 import it.chalmers.gamma.rpc.v1.ConfirmEmailChangeRequest;
+import it.chalmers.gamma.rpc.v1.LoadedProfile;
 import it.chalmers.gamma.rpc.v1.RequestEmailChangeRequest;
 import it.chalmers.gamma.rpc.v1.SetAvatarRequest;
 import it.chalmers.gamma.rpc.v1.UpdateMeRequest;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,7 +73,20 @@ class MeRpcTest {
             .setLastName("Halpert")
             .setLanguage("SV")
             .build());
-    assertEquals(List.of("updateMe Big Tuna SV"), this.calls);
+    rpc.updateMe(
+        UpdateMeRequest.newBuilder()
+            .setNick("Tuna")
+            .setFirstName("Jim")
+            .setLastName("Halpert")
+            .setLanguage("EN")
+            .setLoaded(
+                LoadedProfile.newBuilder()
+                    .setNick("Big Tuna")
+                    .setFirstName("Jim")
+                    .setLastName("Halpert")
+                    .setLanguage("SV"))
+            .build());
+    assertEquals(List.of("updateMe Big Tuna SV", "updateMe Tuna EN from Big Tuna SV"), this.calls);
   }
 
   @Test
@@ -251,8 +266,13 @@ class MeRpcTest {
     }
 
     @Override
-    public void updateMe(UpdateMe updateMe) {
-      calls.add("updateMe " + updateMe.nick() + " " + updateMe.language());
+    public void updateMe(Profile profile, Optional<Profile> loaded) {
+      calls.add(
+          "updateMe "
+              + profile.nick()
+              + " "
+              + profile.language()
+              + loaded.map(shown -> " from " + shown.nick() + " " + shown.language()).orElse(""));
     }
 
     @Override

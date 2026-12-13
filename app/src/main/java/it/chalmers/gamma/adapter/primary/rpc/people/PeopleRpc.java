@@ -38,6 +38,7 @@ import it.chalmers.gamma.rpc.v1.GetUserForEditResponse;
 import it.chalmers.gamma.rpc.v1.ListPeopleRequest;
 import it.chalmers.gamma.rpc.v1.ListPeopleResponse;
 import it.chalmers.gamma.rpc.v1.ListedPerson;
+import it.chalmers.gamma.rpc.v1.LoadedUser;
 import it.chalmers.gamma.rpc.v1.PeopleServiceRpc;
 import it.chalmers.gamma.rpc.v1.PersonMate;
 import it.chalmers.gamma.rpc.v1.PersonMembership;
@@ -52,7 +53,7 @@ import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
-import java.util.OptionalInt;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -195,7 +196,6 @@ public class PeopleRpc implements PeopleServiceRpc {
         .setEmail(user.email())
         .setAcceptanceYear(user.acceptanceYear())
         .setLanguage(user.language())
-        .setVersion(user.version())
         .build();
   }
 
@@ -246,6 +246,7 @@ public class PeopleRpc implements PeopleServiceRpc {
         .check("language", PeopleRpc::validateLanguage, request.getLanguage())
         .throwIfAny();
 
+    LoadedUser loaded = request.getLoaded();
     try {
       this.administration.updateUser(
           new UserAdministration.UpdateUser(
@@ -256,7 +257,16 @@ public class PeopleRpc implements PeopleServiceRpc {
               request.getEmail(),
               request.getLanguage(),
               request.getAcceptanceYear(),
-              request.hasVersion() ? OptionalInt.of(request.getVersion()) : OptionalInt.empty()));
+              request.hasLoaded()
+                  ? Optional.of(
+                      new UserAdministration.Details(
+                          loaded.getNick(),
+                          loaded.getFirstName(),
+                          loaded.getLastName(),
+                          loaded.getEmail(),
+                          loaded.getLanguage(),
+                          loaded.getAcceptanceYear()))
+                  : Optional.empty()));
     } catch (UserAdministration.EmailNotUniqueException e) {
       throw RpcException.invalidField("email", "Email is already in use");
     } catch (IllegalArgumentException e) {

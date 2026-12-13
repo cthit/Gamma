@@ -6,7 +6,7 @@ import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.domain.*;
-import java.util.OptionalInt;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -132,8 +132,7 @@ public class UserAdministration {
     UserId userId = new UserId(updateUser.id);
     GammaUser oldUser =
         userRepository.lockForChange(userId).orElseThrow(UserRepository.UserNotFoundException::new);
-    if (updateUser.loadedVersion.isPresent()
-        && updateUser.loadedVersion.getAsInt() != oldUser.extended().version()) {
+    if (updateUser.loaded.filter(shown -> !shown.equals(Details.of(oldUser))).isPresent()) {
       throw new StaleDomainObjectException();
     }
     Email previousEmail = oldUser.extended().email();
@@ -187,5 +186,23 @@ public class UserAdministration {
       String email,
       String language,
       int acceptanceYear,
-      OptionalInt loadedVersion) {}
+      Optional<Details> loaded) {}
+
+  public record Details(
+      String nick,
+      String firstName,
+      String lastName,
+      String email,
+      String language,
+      int acceptanceYear) {
+    static Details of(GammaUser user) {
+      return new Details(
+          user.nick().value(),
+          user.firstName().value(),
+          user.lastName().value(),
+          user.extended().email().value(),
+          user.language().name(),
+          user.acceptanceYear().value());
+    }
+  }
 }

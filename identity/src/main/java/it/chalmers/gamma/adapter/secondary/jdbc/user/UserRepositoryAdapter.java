@@ -3,6 +3,7 @@ package it.chalmers.gamma.adapter.secondary.jdbc.user;
 import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 
 import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.user.domain.AccountLock;
 import it.chalmers.gamma.app.user.domain.Cid;
 import it.chalmers.gamma.app.user.domain.GammaUser;
@@ -55,7 +56,7 @@ public class UserRepositoryAdapter implements UserRepository {
           user.acceptanceYear().value(),
           extra.version() + 1,
           extra.locked());
-      if (extra.avatarUri() != null) saveAvatar(user);
+      if (extra.avatarUri() != null) setAvatar(user.id(), extra.avatarUri());
     } catch (DataIntegrityViolationException e) {
       if (violates(e, "g_user_cid_key")) throw new CidAlreadyInUseException();
       if (violates(e, "g_user_email_key")) throw new EmailAlreadyInUseException();
@@ -85,26 +86,25 @@ public class UserRepositoryAdapter implements UserRepository {
       if (violates(e, "g_user_email_key")) throw new EmailAlreadyInUseException();
       throw e;
     }
-    saveAvatar(user);
   }
 
-  private void saveAvatar(GammaUser user) {
-    var id = user.id().value();
-    var avatar = user.extended().avatarUri();
-    if (avatar == null) {
-      db.update("DELETE FROM g_user_avatar_uri WHERE user_id=?", id);
-      return;
-    }
+  @Override
+  public void setAvatar(UserId id, ImageUri avatar) {
     if (db.update(
             "UPDATE g_user_avatar_uri SET avatar_uri=?,updated_at=clock_timestamp() WHERE user_id=?",
             avatar.value(),
-            id)
+            id.value())
         == 0) {
       db.update(
           "INSERT INTO g_user_avatar_uri(user_id,avatar_uri,version,created_at,updated_at) VALUES(?,?,0,now(),now())",
-          id,
+          id.value(),
           avatar.value());
     }
+  }
+
+  @Override
+  public void removeAvatar(UserId id) {
+    db.update("DELETE FROM g_user_avatar_uri WHERE user_id=?", id.value());
   }
 
   @Override

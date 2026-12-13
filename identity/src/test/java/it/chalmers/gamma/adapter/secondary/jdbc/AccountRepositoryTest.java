@@ -189,7 +189,7 @@ class AccountRepositoryTest extends DirectoryFixture {
   void directoryAndRosterShareTheCurrentAvatarVersionWithoutPrivateProfileData() {
     credentials.setLocked(hidden, false);
     var avatar = new ImageUri("bruno.jpg");
-    users.save(account(hidden).orElseThrow().withAvatarUri(avatar));
+    users.setAvatar(hidden, avatar);
     actors.signIn(seededAccount().id(), false);
     var profiles = new JdbcProfileQueries(db, context.getBean(ProfileVisibility.class));
     var profile = profiles.publicProfile(hidden).orElseThrow();
@@ -204,7 +204,7 @@ class AccountRepositoryTest extends DirectoryFixture {
     assertEquals(profile, teammate);
 
     actors.signIn(seededAccount().id(), true);
-    users.save(account(hidden).orElseThrow().withAvatarUri(null));
+    users.removeAvatar(hidden);
     actors.signIn(seededAccount().id(), false);
     assertEquals(
         ImageUri.defaultUserAvatar().version(),
@@ -212,12 +212,20 @@ class AccountRepositoryTest extends DirectoryFixture {
   }
 
   @Test
-  void aProfileEditCannotOverwriteANewerAvatar() {
-    var current = account(user).orElseThrow();
+  void aProfileOpenedBeforeAnAvatarChangeIsSavedAndKeepsTheNewAvatar() {
+    var opened = account(user).orElseThrow();
     var avatar = new ImageUri("alice.jpg");
-    users.save(current.withAvatarUri(avatar));
-    assertThrows(StaleDomainObjectException.class, () -> users.save(current));
-    assertEquals(avatar, account(user).orElseThrow().extended().avatarUri());
+    users.setAvatar(user, avatar);
+    assertEquals(opened.extended().version(), account(user).orElseThrow().extended().version());
+    users.save(
+        opened.editProfile(
+            new Nick("Renamed"), opened.firstName(), opened.lastName(), opened.language()));
+    var saved = account(user).orElseThrow();
+    assertEquals("Renamed", saved.nick().value());
+    assertEquals(avatar, saved.extended().avatarUri());
+    users.removeAvatar(user);
+    assertNull(account(user).orElseThrow().extended().avatarUri());
+    assertThrows(StaleDomainObjectException.class, () -> users.save(opened));
   }
 
   @Test

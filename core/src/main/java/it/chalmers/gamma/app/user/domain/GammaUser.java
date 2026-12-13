@@ -51,16 +51,4 @@ public record GammaUser(
     return new GammaUser(
         id, cid, nick, firstName, lastName, year, language, extended.withEmail(email));
   }
-
-  public GammaUser withAvatarUri(ImageUri avatarUri) {
-    return new GammaUser(
-        id,
-        cid,
-        nick,
-        firstName,
-        lastName,
-        acceptanceYear,
-        language,
-        extended.withAvatarUri(avatarUri));
-  }
 }

@@ -11,6 +11,9 @@ import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.datadeletion.DataDeletionRecorder;
+import it.chalmers.gamma.app.image.domain.Image;
+import it.chalmers.gamma.app.image.domain.ImageService;
+import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
@@ -18,7 +21,7 @@ import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeToken;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetToken;
 import java.util.List;
-import java.util.OptionalInt;
+import java.util.Optional;
 import org.junit.jupiter.api.*;
 
 class UserAdministrationTest extends IdentityFixture {
@@ -47,7 +50,20 @@ class UserAdministrationTest extends IdentityFixture {
                 context.getBean(UserRepository.class),
                 null,
                 null,
-                null));
+                new ImageService() {
+                  @Override
+                  public ImageUri saveImage(Image image) {
+                    return new ImageUri("alice.jpg");
+                  }
+
+                  @Override
+                  public void removeImage(ImageUri imageUri) {}
+
+                  @Override
+                  public ImageDetails getImage(ImageUri imageUri) {
+                    return null;
+                  }
+                }));
   }
 
   @BeforeEach
@@ -168,16 +184,15 @@ class UserAdministrationTest extends IdentityFixture {
 
   @Test
   void anEditLoadedBeforeTheAccountChangedIsRefusedWithoutOverwritingIt() throws Exception {
-    int loaded = version();
+    var loaded = details();
     context
         .getBean(UserRepository.class)
         .setEmail(user, new Email("alice@example.org"), new Email("verified@example.org"));
     assertThrows(
-        StaleDomainObjectException.class,
-        () -> update("alice@example.org", OptionalInt.of(loaded)));
+        StaleDomainObjectException.class, () -> update("alice@example.org", Optional.of(loaded)));
     assertEquals("verified@example.org", email());
     assertTrue(events.isEmpty());
-    update("verified@example.org", OptionalInt.of(version()));
+    update("verified@example.org", Optional.of(details()));
     assertEquals(
         "Target",
         db.queryForObject("SELECT nick FROM g_user WHERE user_id=?", String.class, user.value()));
@@ -186,20 +201,82 @@ class UserAdministrationTest extends IdentityFixture {
   }
 
   @Test
-  void aProfileFormOpenedBeforeAnAdministratorsCorrectionCannotOverwriteIt() {
-    int opened = version();
+  void anEditStaysCurrentWhileTheAccountChangesItsAvatarOrPassword() {
+    var loaded = details();
+    int version = version();
+    context.getBean(UserRepository.class).setAvatar(user, new ImageUri("alice.jpg"));
+    context
+        .getBean(CredentialRepository.class)
+        .setPassword(user, new UnencryptedPassword("password7331"));
+    assertNotEquals(version, version());
+
+    update("alice@example.org", Optional.of(loaded));
+
+    assertEquals("Target", nick());
+  }
+
+  private UserAdministration.Details details() {
+    return db.queryForObject(
+        "SELECT nick,first_name,last_name,email,language,acceptance_year FROM g_user WHERE user_id=?",
+        (row, index) ->
+            new UserAdministration.Details(
+                row.getString("nick"),
+                row.getString("first_name"),
+                row.getString("last_name"),
+                row.getString("email"),
+                row.getString("language"),
+                row.getInt("acceptance_year")),
+        user.value());
+  }
+
+  @Test
+  void aProfileFormStaysCurrentThroughAnAvatarChangeButNotAnAdministratorsCorrection()
+      throws Exception {
+    var me = context.getBean(MeFacade.class);
+    signIn(user);
+    var opened = shown();
+    int version = version();
+    me.setAvatar(new Image() {});
+    assertEquals(version, version());
+    me.updateMe(
+        new MeFacade.Profile("Mine", opened.firstName(), opened.lastName(), "EN"),
+        Optional.of(opened));
+    assertEquals("Mine", nick());
+    assertEquals(
+        "alice.jpg",
+        db.queryForObject(
+            "SELECT avatar_uri FROM g_user_avatar_uri WHERE user_id=?",
+            String.class,
+            user.value()));
+
+    var reopened = shown();
+    me.deleteAvatar();
+    context
+        .getBean(CredentialRepository.class)
+        .setPassword(user, new UnencryptedPassword("password7331"));
+    signIn(admin);
     update("alice@example.org");
     signIn(user);
-    var me = context.getBean(MeFacade.class);
     assertThrows(
         StaleDomainObjectException.class,
-        () ->
-            me.updateMe(new MeFacade.UpdateMe("Mine", "Al", "Ice", "EN", OptionalInt.of(opened))));
+        () -> me.updateMe(new MeFacade.Profile("Again", "Al", "Ice", "EN"), Optional.of(reopened)));
     assertEquals("Target", nick());
-    me.updateMe(new MeFacade.UpdateMe("Mine", "Tar", "Get", "EN", OptionalInt.of(version())));
-    assertEquals("Mine", nick());
-    me.updateMe(new MeFacade.UpdateMe("Again", "Tar", "Get", "EN", OptionalInt.empty()));
+    me.updateMe(new MeFacade.Profile("Again", "Tar", "Get", "EN"), Optional.of(shown()));
     assertEquals("Again", nick());
+    me.updateMe(new MeFacade.Profile("Last", "Tar", "Get", "EN"), Optional.empty());
+    assertEquals("Last", nick());
+  }
+
+  private MeFacade.Profile shown() {
+    return db.queryForObject(
+        "SELECT nick,first_name,last_name,language FROM g_user WHERE user_id=?",
+        (row, index) ->
+            new MeFacade.Profile(
+                row.getString("nick"),
+                row.getString("first_name"),
+                row.getString("last_name"),
+                row.getString("language")),
+        user.value());
   }
 
   private String nick() {
@@ -218,13 +295,13 @@ class UserAdministrationTest extends IdentityFixture {
   }
 
   private void update(String email) {
-    update(email, OptionalInt.empty());
+    update(email, Optional.empty());
   }
 
-  private void update(String email, OptionalInt loadedVersion) {
+  private void update(String email, Optional<UserAdministration.Details> loaded) {
     facade.updateUser(
         new UserAdministration.UpdateUser(
-            user.value(), "Target", "Tar", "Get", email, "EN", 2026, loadedVersion));
+            user.value(), "Target", "Tar", "Get", email, "EN", 2026, loaded));
   }
 
   private int version() {

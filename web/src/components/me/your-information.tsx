@@ -199,10 +199,15 @@ function EditForm({
   const queryClient = useQueryClient();
   const update = useMutation(MeService.method.updateMe, { meta: fieldFailuresShownInPlace });
   const errors = fieldErrors<"nick" | "firstName" | "lastName" | "language">(update.error);
-  const [version] = useState(me.version);
+  const [loaded] = useState<Profile>({
+    nick: me.nick,
+    firstName: me.firstName,
+    lastName: me.lastName,
+    language: me.language,
+  });
 
   async function save(profile: Profile) {
-    await update.mutateAsync({ ...profile, version });
+    await update.mutateAsync({ ...profile, loaded });
     onSaved(profile, await reloadMe(queryClient));
     toast.success("You have successfully edited your information");
   }

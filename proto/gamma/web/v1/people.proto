@@ -120,7 +120,6 @@ message GetUserForEditResponse {
   string email = 4;
   int32 acceptance_year = 5;
   string language = 6;
-  int32 version = 7;
 }
 
 message CreateUserRequest {
@@ -146,7 +145,16 @@ message UpdateUserRequest {
   string email = 5;
   int32 acceptance_year = 6;
   string language = 7;
-  optional int32 version = 8;
+  optional LoadedUser loaded = 8;
+}
+
+message LoadedUser {
+  string nick = 1;
+  string first_name = 2;
+  string last_name = 3;
+  string email = 4;
+  int32 acceptance_year = 5;
+  string language = 6;
 }
 
 message UpdateUserResponse {}

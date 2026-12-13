@@ -8,7 +8,6 @@ public record AdminProfile(
     String firstName,
     String lastName,
     UUID id,
-    int version,
     int acceptanceYear,
     String email,
     boolean locked,

@@ -56,7 +56,7 @@ public class JdbcProfileQueries implements ProfileQueries {
     return one(
         db,
         """
-        SELECT user_id,cid,nick,first_name,last_name,version,acceptance_year,email,locked,language
+        SELECT user_id,cid,nick,first_name,last_name,acceptance_year,email,locked,language
         FROM g_user WHERE user_id=?
         """,
         (r, n) ->
@@ -68,7 +68,6 @@ public class JdbcProfileQueries implements ProfileQueries {
                     r.getString("first_name"),
                     r.getString("last_name"),
                     uuid(r, "user_id"),
-                    r.getInt("version"),
                     r.getInt("acceptance_year"),
                     r.getString("email"),
                     r.getBoolean("locked"),

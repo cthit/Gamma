@@ -15,7 +15,6 @@ import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.RecoverySettings;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import java.util.Optional;
-import java.util.OptionalInt;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -60,18 +59,17 @@ public class MeFacade {
   }
 
   @Transactional
-  public void updateMe(UpdateMe updateMe) {
+  public void updateMe(Profile profile, Optional<Profile> loaded) {
     lockMe()
         .map(me -> {
-          if (updateMe.loadedVersion.isPresent()
-              && updateMe.loadedVersion.getAsInt() != me.extended().version()) {
+          if (loaded.filter(shown -> !shown.equals(Profile.of(me))).isPresent()) {
             throw new StaleDomainObjectException();
           }
           return me.editProfile(
-              new Nick(updateMe.nick),
-              new FirstName(updateMe.firstName),
-              new LastName(updateMe.lastName),
-              Language.valueOf(updateMe.language));
+              new Nick(profile.nick),
+              new FirstName(profile.firstName),
+              new LastName(profile.lastName),
+              Language.valueOf(profile.language));
         })
         .ifPresent(this.userRepository::save);
   }
@@ -91,17 +89,24 @@ public class MeFacade {
                     "Could not find the authenticated user to upload the image"));
     LOGGER.info("Image has been attempted to be uploaded by the user " + user.id().value());
     ImageUri imageUri = this.imageService.saveImage(image);
-    this.userRepository.save(user.withAvatarUri(imageUri));
+    this.userRepository.setAvatar(user.id(), imageUri);
     LOGGER.info("Image was successfully uploaded with the id: " + imageUri.value());
     return imageUri.version();
   }
 
   @Transactional
   public String deleteAvatar() throws ImageService.ImageCouldNotBeRemovedException {
-    lockMe().map(me -> me.withAvatarUri(null)).ifPresent(this.userRepository::save);
+    lockMe().map(GammaUser::id).ifPresent(this.userRepository::removeAvatar);
     return ImageUri.defaultUserAvatar().version();
   }
 
-  public record UpdateMe(
-      String nick, String firstName, String lastName, String language, OptionalInt loadedVersion) {}
+  public record Profile(String nick, String firstName, String lastName, String language) {
+    static Profile of(GammaUser user) {
+      return new Profile(
+          user.nick().value(),
+          user.firstName().value(),
+          user.lastName().value(),
+          user.language().name());
+    }
+  }
 }
