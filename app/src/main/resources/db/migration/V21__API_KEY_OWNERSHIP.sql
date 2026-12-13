@@ -10,7 +10,7 @@ ALTER TABLE g_api_key_account_scaffold_requires_managed
     REFERENCES g_api_key_to_super_group_type ON DELETE CASCADE;
 
 ALTER TABLE g_api_key_to_super_group_type
-    DROP CONSTRAINT IF EXISTS g_api_key_to_super_group_type_settings_id_fkey,
+    DROP CONSTRAINT g_api_key_to_super_group_type_settings_id_fkey,
     ADD CONSTRAINT selected_type_settings FOREIGN KEY (settings_id)
         REFERENCES g_api_key_settings ON DELETE CASCADE;
 

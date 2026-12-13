@@ -68,11 +68,19 @@ test("client API exposes only approving users and withdraws access when approval
   const list = await request.get(`${gamma.url}/api/client/v1/users`, options);
   expect(list.status()).toBe(200);
   expect(await list.json()).toEqual([await allowed.json()]);
-  const wrongApi = await request.get(
+  const throughInfoApi = await request.get(
     `${gamma.url}/api/info/v1/users/${OWNER_ID}`,
     options,
   );
-  expect(wrongApi.status()).toBe(403);
+  expect(throughInfoApi.status()).toBe(200);
+  expect(await throughInfoApi.json()).toMatchObject({
+    user: { id: OWNER_ID, cid: "jhalpert" },
+  });
+  expect(
+    (
+      await request.get(`${gamma.url}/api/info/v1/users/${OTHER_ID}`, options)
+    ).status(),
+  ).toBe(403);
   for (const path of [`users/${OTHER_ID}`, `groups/for/${OTHER_ID}`]) {
     const denied = await request.get(
       `${gamma.url}/api/client/v1/${path}`,
@@ -96,6 +104,11 @@ test("client API exposes only approving users and withdraws access when approval
       await request.get(`${gamma.url}/api/client/v1/users/${OWNER_ID}`, options)
     ).status(),
   ).toBe(404);
+  expect(
+    (
+      await request.get(`${gamma.url}/api/info/v1/users/${OWNER_ID}`, options)
+    ).status(),
+  ).toBe(403);
   expect(
     await (
       await request.get(`${gamma.url}/api/client/v1/users`, options)

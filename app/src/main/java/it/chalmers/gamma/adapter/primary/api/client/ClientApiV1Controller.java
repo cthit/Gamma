@@ -143,7 +143,7 @@ public class ClientApiV1Controller {
     Optional<PublicProfile> maybeUser;
 
     try {
-      maybeUser = this.profiles.forClient(id);
+      maybeUser = this.profiles.forApiKey(id);
     } catch (AccessGuard.AccessDeniedException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
     }
@@ -160,7 +160,7 @@ public class ClientApiV1Controller {
     Optional<UserProfiles.WithGroups> maybeUser;
 
     try {
-      maybeUser = this.profiles.withGroupsForClient(id);
+      maybeUser = this.profiles.withGroupsForApiKey(id);
     } catch (AccessGuard.AccessDeniedException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
     }

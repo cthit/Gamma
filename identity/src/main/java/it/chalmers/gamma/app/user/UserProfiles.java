@@ -4,6 +4,7 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.client.domain.approval.ClientGrants;
 import it.chalmers.gamma.app.directory.GroupSummary;
 import it.chalmers.gamma.app.directory.MembershipQueries;
@@ -35,23 +36,21 @@ public class UserProfiles {
     this.approvals = approvals;
   }
 
-  public Optional<PublicProfile> forClient(UUID id) {
+  public Optional<PublicProfile> forApiKey(UUID id) {
     var user = new UserId(id);
-    access.require(userHasAcceptedClient(user, approvals));
+    access.requireEither(isApi(ApiKeyType.INFO), userHasAcceptedClient(user, approvals));
     return profiles.publicProfile(user);
   }
 
-  public Optional<WithGroups> withGroupsForClient(UUID id) {
-    return forClient(id)
-        .map(profile -> withGroups(profile, memberships.memberships(new UserId(id))));
+  public Optional<WithGroups> withGroupsForApiKey(UUID id) {
+    var user = new UserId(id);
+    return forApiKey(id).map(profile -> withGroups(profile, groupsShownToCaller(user)));
   }
 
-  public Optional<WithGroups> forInfoKey(UUID id) {
-    var key = access.requireApi(ApiKeyType.INFO).keyId();
-    var user = new UserId(id);
-    return profiles
-        .publicProfile(user)
-        .map(profile -> withGroups(profile, memberships.membershipsForInfoKey(user, key)));
+  private List<MembershipQueries.Membership> groupsShownToCaller(UserId user) {
+    return access.actor() instanceof Actor.Api key && key.keyType() == ApiKeyType.INFO
+        ? memberships.membershipsForInfoKey(user, key.keyId())
+        : memberships.memberships(user);
   }
 
   private static WithGroups withGroups(

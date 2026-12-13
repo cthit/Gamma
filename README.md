@@ -61,10 +61,11 @@ Set `BASE_URL` to the public HTTPS origin. Supply PostgreSQL, Redis and mail cre
 
 ### Upgrade from v18
 
-Run both read-only checks against the existing database before the maintenance window.
+Run the three read-only checks against the existing database before the maintenance window.
 
 - [check-email-identities.sql](operations/check-email-identities.sql) lists accounts whose email addresses differ only in case. Confirm the correct addresses with the owners and correct them through Gamma before upgrading. Login, recovery and uniqueness use the same case-insensitive identity and retain the original spelling.
-- [check-info-key-scopes.sql](operations/check-info-key-scopes.sql) lists INFO keys and group types that individual profile responses previously included outside the key's configured access. Review affected integrations before deployment. Both `/api/info/v1/users/{id}` and `/api/info/v1/blob` now enforce the configured types. Grant a missing type only if the integration is entitled to both views.
+- [check-info-key-scopes.sql](operations/check-info-key-scopes.sql) lists INFO keys and group types that a person's groups previously included outside the key's configured access. Review affected integrations before deployment. `/api/info/v1/blob`, `/api/info/v1/users/{id}` and `/api/client/v1/groups/for/{id}` now show an INFO key only the configured types. Grant a missing type only if the integration is entitled to every view.
+- [check-client-keys.sql](operations/check-client-keys.sql) lists CLIENT keys whose client no longer exists. v18 still accepted such a key on `/api/client/v1/groups` and `/api/client/v1/superGroups`. The upgrade deletes these keys, so they answer 401 afterwards. Give an integration that still needs access a client and a new key before upgrading.
 
 1. Rehearse on an isolated restore of the database with external mail disabled or directed to a test service. Check the restore before scheduling downtime.
 2. Stop Gamma and run the checks again. Take a consistent backup of PostgreSQL, Redis, uploads and signing keys. Keep the existing public origin, database secrets and signing keys.

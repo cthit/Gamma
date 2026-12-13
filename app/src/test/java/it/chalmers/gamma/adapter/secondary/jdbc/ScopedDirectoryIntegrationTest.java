@@ -148,7 +148,7 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
                     })
                 .join();
 
-    var answer = profiles.withGroupsForClient(user.value()).orElseThrow();
+    var answer = profiles.withGroupsForApiKey(user.value()).orElseThrow();
 
     assertEquals(
         List.of(post.id().value()),
@@ -156,7 +156,7 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     anotherRequest = () -> {};
     assertEquals(2, new JdbcDirectoryQueries(db).memberships(user).size());
     assertThrows(
-        AccessGuard.AccessDeniedException.class, () -> profiles.withGroupsForClient(user.value()));
+        AccessGuard.AccessDeniedException.class, () -> profiles.withGroupsForApiKey(user.value()));
   }
 
   @Test

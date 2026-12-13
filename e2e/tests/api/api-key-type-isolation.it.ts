@@ -5,7 +5,7 @@ import {
   type GammaInstance,
 } from "../../gamma-setup";
 
-test("INFO keys can see only the configured group types on a public profile", async ({
+test("INFO keys can see only the configured group types of a person, on every endpoint that shows them", async ({
   request,
   gamma,
   env,
@@ -24,10 +24,19 @@ test("INFO keys can see only the configured group types on a public profile", as
       groups: { group: { superGroup: { type: string } } }[];
     };
   };
+  const groupsThroughClientApi = async () => {
+    const response = await request.get(
+      `${gamma.url}/api/client/v1/groups/for/${user}`,
+      { headers },
+    );
+    expect(response.status()).toBe(200);
+    return (await response.json()) as { superGroup: { type: string } }[];
+  };
   const empty = await profile();
   expect(empty.user.id).toBe(user);
   expect(empty.user).not.toHaveProperty("email");
   expect(empty.groups).toEqual([]);
+  expect(await groupsThroughClientApi()).toEqual([]);
   await sql(
     env.postgres,
     `
@@ -38,12 +47,15 @@ test("INFO keys can see only the configured group types on a public profile", as
   expect((await profile()).groups.map((m) => m.group.superGroup.type)).toEqual([
     "board",
   ]);
-  for (const path of [`users/${user}`, `groups/for/${user}`]) {
-    const response = await request.get(`${gamma.url}/api/client/v1/${path}`, {
-      headers,
-    });
-    expect(response.status()).toBe(404);
-  }
+  expect(
+    (await groupsThroughClientApi()).map((g) => g.superGroup.type),
+  ).toEqual(["board"]);
+  const person = await request.get(`${gamma.url}/api/client/v1/users/${user}`, {
+    headers,
+  });
+  expect(person.status()).toBe(200);
+  expect(await person.json()).toMatchObject({ id: user, cid: "jhalpert" });
+  expect(await person.json()).not.toHaveProperty("email");
 });
 
 test("a client key without an owning client is rejected before loading the catalog", async ({

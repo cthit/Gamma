@@ -197,7 +197,34 @@ test("v18 clients, tokens, pending codes, profiles and sessions survive upgrade 
   );
 });
 
-test("INFO profile reads respect the same configured types as the bulk API after upgrade", async ({
+test("a CLIENT key whose client is gone is reported before the upgrade and deleted by it", async ({
+  request,
+  upgrade,
+  env,
+}) => {
+  const { original, restart } = upgrade;
+  const key = defined(original.apiKeys?.INFO, "INFO key");
+  const report = await readFile(
+    path.resolve(__dirname, "../../operations/check-client-keys.sql"),
+    "utf8",
+  );
+  const groups = () =>
+    request.get(original.url + "/api/client/v1/groups", {
+      headers: { Authorization: `pre-shared ${key.id}:${key.token}` },
+    });
+  expect(await sql(env.postgres, report)).toBe("");
+  await sql(
+    env.postgres,
+    `UPDATE g_api_key SET key_type='CLIENT' WHERE api_key_id='${key.id}'`,
+  );
+  expect((await groups()).status()).toBe(200);
+  expect(await sql(env.postgres, report)).toContain(key.id);
+  await restart();
+  expect((await groups()).status()).toBe(401);
+  expect(await sql(env.postgres, report)).toBe("");
+});
+
+test("an INFO key keeps every endpoint it could read, and a person's groups respect the same configured types as the bulk API after upgrade", async ({
   page,
   request,
   upgrade,
@@ -230,13 +257,19 @@ test("INFO profile reads respect the same configured types as the bulk API after
     await card.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Info settings saved")).toBeVisible();
   };
-  const get = async (path: string) => {
-    const response = await request.get(original.url + "/api/info/v1/" + path, {
+  const read = async (path: string) => {
+    const response = await request.get(original.url + "/api/" + path, {
       headers: { Authorization: `pre-shared ${info.id}:${info.token}` },
     });
     expect(response.status()).toBe(200);
     return response.json() as Promise<unknown>;
   };
+  const get = (path: string) => read("info/v1/" + path);
+  const person = () => read("client/v1/users/" + member);
+  const groups = async () =>
+    (await read("client/v1/groups/for/" + member)) as {
+      superGroup: { type: string };
+    }[];
   const profile = async () =>
     (await get("users/" + member)) as {
       user: { id: string };
@@ -253,6 +286,9 @@ test("INFO profile reads respect the same configured types as the bulk API after
     "board",
     "committee",
   ]);
+  const personBefore = await person();
+  const groupsBefore = await groups();
+  expect(groupsBefore).toHaveLength(before.groups.length);
   const affected = await sql(env.postgres, report);
   expect(affected).toContain(info.id);
   expect(affected).toContain("alumni");
@@ -265,10 +301,15 @@ test("INFO profile reads respect the same configured types as the bulk API after
   expect(after.groups).toEqual(
     before.groups.filter((m) => m.group.superGroup.type === "board"),
   );
+  expect(await person()).toEqual(personBefore);
+  expect(await groups()).toEqual(
+    groupsBefore.filter((group) => group.superGroup.type === "board"),
+  );
   await grant(superGroupTypes.filter((type) => type !== "board"));
   expect(await bulkTypes()).toEqual([...superGroupTypes].sort());
   expect(await sql(env.postgres, report)).toBe("");
   expect((await profile()).groups).toEqual(
     expect.arrayContaining(before.groups),
   );
+  expect(await groups()).toEqual(expect.arrayContaining(groupsBefore));
 });
