@@ -156,13 +156,16 @@ test("an info key's settings that the admin hasn't changed follow the settings a
 
   await page.clock.install();
   await page.goto(`${gamma.url}/api-keys/${id}`);
-  const chosen = articleByHeading(page, "Info settings").getByRole("combobox", {
+  const settings = articleByHeading(page, "Info settings");
+  const chosen = settings.getByRole("combobox", {
     name: "Super group type",
     exact: true,
   });
+  await expect(settings).toBeVisible();
   await expect(chosen).toHaveCount(0);
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(`${gamma.url}/`);
+  await expect(settings).toBeHidden();
 
   await rpcJson(page, gamma.url, "ApiKeysService/SetApiKeyInfoSettings", {
     id,
