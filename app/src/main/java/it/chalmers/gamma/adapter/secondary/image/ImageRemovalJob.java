@@ -7,6 +7,8 @@ import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class ImageRemovalJob {
   private static final Logger LOGGER = LoggerFactory.getLogger(ImageRemovalJob.class);
+  private static final int SWEEP_BATCH = 500;
   private final JdbcTemplate jdbc;
   private final ImageService images;
   private final ImagePaths paths;
@@ -64,15 +67,28 @@ public class ImageRemovalJob {
   public void queueLegacyOrphanImages() {
     Instant before = Instant.now().minus(1, ChronoUnit.DAYS);
     try (var uploads = this.paths.uploadsBefore(before)) {
-      uploads
-          .filter(uri -> !isReferenced(uri))
-          .forEach(uri ->
-              jdbc.update(
-                  "INSERT INTO g_image_removal (image_uri) VALUES (?) ON CONFLICT DO NOTHING",
-                  uri));
+      var batch = new ArrayList<String>(SWEEP_BATCH);
+      for (var upload = uploads.iterator(); upload.hasNext(); ) {
+        batch.add(upload.next());
+        if (batch.size() == SWEEP_BATCH) queueUnreferenced(batch);
+      }
+      queueUnreferenced(batch);
     } catch (IOException | UncheckedIOException e) {
       LOGGER.warn("Could not inspect orphan images; the next sweep will retry", e);
     }
+  }
+
+  private void queueUnreferenced(List<String> uploads) {
+    if (uploads.isEmpty()) return;
+    jdbc.update(
+        """
+        INSERT INTO g_image_removal (image_uri)
+        SELECT upload.image_uri FROM unnest(?::text[]) AS upload(image_uri)
+        WHERE NOT EXISTS (SELECT 1 FROM g_image_reference r WHERE r.image_uri = upload.image_uri)
+        ON CONFLICT DO NOTHING
+        """,
+        (Object) uploads.toArray(String[]::new));
+    uploads.clear();
   }
 
   private boolean isReferenced(String uri) {

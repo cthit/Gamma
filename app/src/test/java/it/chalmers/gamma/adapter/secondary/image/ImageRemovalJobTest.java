@@ -4,9 +4,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.PostgresTest;
 import it.chalmers.gamma.app.image.domain.ImageUri;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -53,5 +59,41 @@ class ImageRemovalJobTest extends PostgresTest {
     new ImageRemovalJob(db, new LocalImageService(paths, DataSize.ofMegabytes(1)), paths)
         .removeQueuedImages();
     assertEquals(0, db.queryForObject("SELECT count(*) FROM g_image_removal", Integer.class));
+  }
+
+  @Test
+  void theOrphanSweepChecksUploadsInBatchesAndQueuesOnlyOldUnreferencedFiles(
+      @TempDir Path directory) throws IOException {
+    var yesterday = FileTime.from(Instant.now().minus(2, ChronoUnit.DAYS));
+    var folder = Files.createDirectory(directory.resolve(UUID.randomUUID().toString()));
+    var old = new ArrayList<String>();
+    for (int i = 0; i < 1201; i++) {
+      var file = Files.createFile(folder.resolve(i + ".jpg"));
+      Files.setLastModifiedTime(file, yesterday);
+      old.add(directory.relativize(file).toString());
+    }
+    var recent = directory.relativize(Files.createFile(folder.resolve("recent.jpg"))).toString();
+    Files.setLastModifiedTime(Files.createFile(directory.resolve("stray.jpg")), yesterday);
+    db.update(
+        "INSERT INTO g_user_avatar_uri(user_id,avatar_uri,created_at,updated_at) VALUES(?,?,now(),now())",
+        user.value(),
+        old.removeFirst());
+    db.update(
+        "INSERT INTO g_group_images_uri(created_at,updated_at,avatar_uri,banner_uri) VALUES(now(),now(),?,?)",
+        old.removeFirst(),
+        old.removeFirst());
+    db.update("INSERT INTO g_image_removal(image_uri) VALUES(?)", old.getFirst());
+    var paths = new ImagePaths(directory.toString());
+    var worker =
+        new ImageRemovalJob(db, new LocalImageService(paths, DataSize.ofMegabytes(1)), paths);
+    withinQueries(
+        3,
+        () -> {
+          worker.queueLegacyOrphanImages();
+          return true;
+        });
+    var queued = db.queryForList("SELECT image_uri FROM g_image_removal", String.class);
+    assertEquals(old.stream().sorted().toList(), queued.stream().sorted().toList());
+    assertFalse(queued.contains(recent));
   }
 }
