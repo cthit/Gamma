@@ -7,6 +7,7 @@ import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.TestActor;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.group.GroupFacade.UnofficialPostNameChange;
+import it.chalmers.gamma.app.group.domain.GroupId;
 import it.chalmers.gamma.app.group.domain.GroupMember;
 import it.chalmers.gamma.app.group.domain.UnofficialPostName;
 import it.chalmers.gamma.app.post.domain.Post;
@@ -67,6 +68,31 @@ class GroupChangesTest extends DirectoryFixture {
         () -> facade.createWithMembers(details, roster));
     assertEquals(1, db.queryForObject("SELECT count(*) FROM g_group", Integer.class));
     assertEquals(3, db.queryForObject("SELECT count(*) FROM g_membership", Integer.class));
+    assertEquals(group, reload());
+  }
+
+  @Test
+  void aNameAnotherGroupTookSinceTheFormWasCheckedIsReportedAsTaken() {
+    actors.signIn(me.id(), true);
+    var parent = group.superGroupId().value();
+    var taken = group.name().value();
+    assertThrows(
+        GroupFacade.NameTakenRuntimeException.class,
+        () ->
+            facade.createWithMembers(
+                new GroupFacade.NewGroup(taken, "digIT", null, null, parent), List.of()));
+    var other =
+        facade.createWithMembers(
+            new GroupFacade.NewGroup("other-26", "Other", null, null, parent), List.of());
+    int version = groups.get(new GroupId(other)).orElseThrow().version();
+    assertThrows(
+        GroupFacade.NameTakenRuntimeException.class,
+        () ->
+            facade.updateWithMembers(
+                new GroupFacade.UpdateGroup(other, version, taken, "Other", null, null, parent),
+                List.of()));
+    assertEquals(2, db.queryForObject("SELECT count(*) FROM g_group", Integer.class));
+    assertEquals("other-26", groups.get(new GroupId(other)).orElseThrow().name().value());
     assertEquals(group, reload());
   }
 

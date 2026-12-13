@@ -244,6 +244,8 @@ public class GroupsRpc implements GroupsServiceRpc {
     return response.build();
   }
 
+  private static final String NAME_TAKEN = "Group with name already exists";
+
   @Override
   public CreateGroupResponse createGroup(CreateGroupRequest request) {
     GroupsSupport.requireAdmin();
@@ -260,6 +262,8 @@ public class GroupsRpc implements GroupsServiceRpc {
                   form.endYear(),
                   form.superGroupId()),
               form.members());
+    } catch (GroupFacade.NameTakenRuntimeException e) {
+      throw RpcException.invalidField("name", NAME_TAKEN);
     } catch (GroupFacade.SuperGroupNotFoundRuntimeException e) {
       throw RpcException.invalidField("superGroupId", "Choose a super group");
     } catch (GroupFacade.UserNotFoundRuntimeException
@@ -273,7 +277,7 @@ public class GroupsRpc implements GroupsServiceRpc {
   private GroupForm checked(UUID id, GroupFields fields) {
     GroupForm form = GroupForm.of(fields);
     if (form.errors().isEmpty() && catalog.nameTaken(id, form.name())) {
-      form.errors().add("name", "Group with name already exists");
+      form.errors().add("name", NAME_TAKEN);
     }
     form.errors().throwIfAny();
     return form;
@@ -300,6 +304,8 @@ public class GroupsRpc implements GroupsServiceRpc {
           form.members());
     } catch (GroupFacade.GroupNotFoundRuntimeException e) {
       throw RpcException.notFound("Group not found");
+    } catch (GroupFacade.NameTakenRuntimeException e) {
+      throw RpcException.invalidField("name", NAME_TAKEN);
     } catch (GroupFacade.SuperGroupNotFoundRuntimeException e) {
       throw RpcException.invalidField("superGroupId", "Choose a super group");
     } catch (GroupFacade.UserNotFoundRuntimeException

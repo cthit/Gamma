@@ -62,6 +62,8 @@ public class GroupFacade {
       var roster = members.stream().map(ShallowMember::assignment).toList();
       groupRepository.save(
           group.withGroupMembers(roster), GroupRepository.Revision.DETAILS_AND_ROSTER);
+    } catch (GroupRepository.GroupNameAlreadyExistsRuntimeException taken) {
+      throw new NameTakenRuntimeException();
     } catch (GroupRepository.SuperGroupNotFoundRuntimeException missing) {
       throw new SuperGroupNotFoundRuntimeException();
     } catch (GroupRepository.PostNotFoundRuntimeException missing) {
@@ -125,6 +127,8 @@ public class GroupFacade {
           new UserId(userId), new PostId(postId), new UnofficialPostName(unofficialPostName));
     }
   }
+
+  public static class NameTakenRuntimeException extends RuntimeException {}
 
   public static class UserNotFoundRuntimeException extends RuntimeException {}
 
