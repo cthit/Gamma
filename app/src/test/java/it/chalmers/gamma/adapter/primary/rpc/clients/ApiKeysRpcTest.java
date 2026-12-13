@@ -8,6 +8,7 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.apikey.ApiKeyFacade;
 import it.chalmers.gamma.app.apikey.ApiKeySettingsFacade;
+import it.chalmers.gamma.app.apikey.domain.settings.ApiKeySettingsRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.rpc.v1.CreateApiKeyRequest;
@@ -59,6 +60,9 @@ class ApiKeysRpcTest {
       new ApiKeySettingsFacade(null, null) {
         @Override
         public int setInfoSettings(UUID apiKeyId, ApiKeySettingsInfoDTO settings) {
+          if (!List.of("committee", "society").containsAll(settings.superGroupTypes())) {
+            throw new ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException();
+          }
           calls.add("set info settings " + settings.superGroupTypes());
           return settings.version() + 1;
         }

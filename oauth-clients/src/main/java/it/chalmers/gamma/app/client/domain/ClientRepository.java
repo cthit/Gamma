@@ -16,7 +16,7 @@ public interface ClientRepository {
           SuperGroupNotFoundRuntimeException,
           ClientIdAlreadyExistsRuntimeException;
 
-  void rotateSecret(ClientUid id, ClientSecret secret);
+  void rotateSecret(ClientUid id, ClientSecret secret) throws ClientNotFoundException;
 
   void delete(ClientUid clientId) throws ClientNotFoundException;
 

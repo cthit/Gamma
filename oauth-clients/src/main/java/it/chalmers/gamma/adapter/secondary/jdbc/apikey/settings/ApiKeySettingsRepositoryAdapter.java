@@ -12,6 +12,7 @@ import it.chalmers.gamma.app.supergroup.domain.SuperGroupType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -101,11 +102,19 @@ public class ApiKeySettingsRepositoryAdapter implements ApiKeySettingsRepository
                 version)
             .orElseThrow(StaleDomainObjectException::new);
     db.update("DELETE FROM g_api_key_to_super_group_type WHERE settings_id=?", id);
-    for (var entry : types)
+    try {
       db.update(
-          "INSERT INTO g_api_key_to_super_group_type(settings_id,super_group_type_name,created_at) VALUES(?,?,now())",
+          """
+          INSERT INTO g_api_key_to_super_group_type(settings_id,super_group_type_name,created_at)
+          SELECT ?,name,now() FROM unnest(?::text[]) AS chosen(name)
+          """,
           id,
-          entry.value());
+          (Object) types.stream().map(SuperGroupType::value).toArray(String[]::new));
+    } catch (DataIntegrityViolationException e) {
+      if (violates(e, "g_api_key_to_super_group_type_super_group_type_name_fkey"))
+        throw new SuperGroupTypeNotFoundRuntimeException();
+      throw e;
+    }
     return id;
   }
 
@@ -119,13 +128,17 @@ public class ApiKeySettingsRepositoryAdapter implements ApiKeySettingsRepository
             settings.superGroupTypes().stream()
                 .map(ApiKeyAccountScaffoldSettings.Row::type)
                 .toList());
-    for (var row : settings.superGroupTypes()) {
-      if (row.requiresManaged())
-        db.update(
-            "INSERT INTO g_api_key_account_scaffold_requires_managed(settings_id,super_group_type_name,created_at) VALUES(?,?,now())",
-            id,
-            row.type().value());
-    }
+    db.update(
+        """
+        INSERT INTO g_api_key_account_scaffold_requires_managed(settings_id,super_group_type_name,created_at)
+        SELECT ?,name,now() FROM unnest(?::text[]) AS managed(name)
+        """,
+        id,
+        (Object)
+            settings.superGroupTypes().stream()
+                .filter(ApiKeyAccountScaffoldSettings.Row::requiresManaged)
+                .map(row -> row.type().value())
+                .toArray(String[]::new));
     return settings.version() + 1;
   }
 

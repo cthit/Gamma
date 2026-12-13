@@ -265,9 +265,13 @@ public class ClientsRpc implements ClientsServiceRpc {
   @Override
   public ResetClientSecretResponse resetClientSecret(ResetClientSecretRequest request) {
     UUID uid = requireClient(request.getId()).clientUid();
-    return ResetClientSecretResponse.newBuilder()
-        .setClientSecret(this.clientFacade.resetClientSecret(uid))
-        .build();
+    try {
+      return ResetClientSecretResponse.newBuilder()
+          .setClientSecret(this.clientFacade.resetClientSecret(uid))
+          .build();
+    } catch (ClientFacade.ClientNotFoundException e) {
+      throw RpcException.notFound(CLIENT_NOT_FOUND);
+    }
   }
 
   @Override

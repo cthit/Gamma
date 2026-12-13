@@ -4,6 +4,7 @@ import it.chalmers.gamma.adapter.primary.rpc.FieldErrors;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.apikey.ApiKeyFacade;
 import it.chalmers.gamma.app.apikey.ApiKeySettingsFacade;
+import it.chalmers.gamma.app.apikey.domain.settings.ApiKeySettingsRepository;
 import it.chalmers.gamma.app.common.TextValue.TextValueValidator;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.rpc.v1.ApiKeyAccountScaffoldSettings;
@@ -40,6 +41,7 @@ import org.springframework.stereotype.Component;
 public class ApiKeysRpc implements ApiKeysServiceRpc {
 
   static final String API_KEY_NOT_FOUND = "This api key was not found.";
+  static final String NO_SUCH_TYPE = "A chosen super group type does not exist.";
 
   private static final String INFO = "INFO";
   private static final String ACCOUNT_SCAFFOLD = "ACCOUNT_SCAFFOLD";
@@ -156,11 +158,15 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
   public SetApiKeyInfoSettingsResponse setApiKeyInfoSettings(SetApiKeyInfoSettingsRequest request) {
     UUID id = requireApiKeyOfType(request.getId(), INFO);
     List<String> types = request.getSuperGroupTypesList().stream().distinct().toList();
-    requireKnownTypes(types);
 
-    int version =
-        this.apiKeySettingsFacade.setInfoSettings(
-            id, new ApiKeySettingsFacade.ApiKeySettingsInfoDTO(request.getVersion(), types));
+    int version;
+    try {
+      version =
+          this.apiKeySettingsFacade.setInfoSettings(
+              id, new ApiKeySettingsFacade.ApiKeySettingsInfoDTO(request.getVersion(), types));
+    } catch (ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException e) {
+      throw RpcException.invalidField("superGroupTypes", NO_SUCH_TYPE);
+    }
 
     return SetApiKeyInfoSettingsResponse.newBuilder()
         .setSettings(
@@ -176,18 +182,22 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
     for (ApiKeyAccountScaffoldType type : request.getSuperGroupTypesList()) {
       types.putIfAbsent(type.getType(), type.getRequiresManaged());
     }
-    requireKnownTypes(types.keySet());
 
-    int version =
-        this.apiKeySettingsFacade.setAccountScaffoldSettings(
-            id,
-            new ApiKeySettingsFacade.ApiKeySettingsAccountScaffoldDTO(
-                request.getVersion(),
-                types.entrySet().stream()
-                    .map(type ->
-                        new ApiKeySettingsFacade.AccountScaffoldTypeDTO(
-                            type.getKey(), type.getValue()))
-                    .toList()));
+    int version;
+    try {
+      version =
+          this.apiKeySettingsFacade.setAccountScaffoldSettings(
+              id,
+              new ApiKeySettingsFacade.ApiKeySettingsAccountScaffoldDTO(
+                  request.getVersion(),
+                  types.entrySet().stream()
+                      .map(type ->
+                          new ApiKeySettingsFacade.AccountScaffoldTypeDTO(
+                              type.getKey(), type.getValue()))
+                      .toList()));
+    } catch (ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException e) {
+      throw RpcException.invalidField("superGroupTypes", NO_SUCH_TYPE);
+    }
 
     ApiKeyAccountScaffoldSettings.Builder saved =
         ApiKeyAccountScaffoldSettings.newBuilder().setVersion(version);
@@ -212,16 +222,6 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
       throw RpcException.failedPrecondition("This api key has no such settings.");
     }
     return apiKey.id();
-  }
-
-  private void requireKnownTypes(Iterable<String> types) {
-    List<String> known = this.superGroupFacade.getAllTypes();
-    for (String type : types) {
-      if (!known.contains(type)) {
-        throw RpcException.invalidField(
-            "superGroupTypes", "The super group type '" + type + "' does not exist");
-      }
-    }
   }
 
   private List<String> superGroupTypes() {

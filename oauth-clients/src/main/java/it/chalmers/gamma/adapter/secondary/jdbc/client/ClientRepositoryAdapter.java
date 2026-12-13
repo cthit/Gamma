@@ -149,10 +149,10 @@ public class ClientRepositoryAdapter implements ClientRepository {
   }
 
   @Override
-  public void rotateSecret(ClientUid id, ClientSecret secret) {
-    requireUpdated(
-        db.update(
-            "UPDATE g_client SET client_secret=? WHERE client_uid=?", secret.value(), id.value()));
+  public void rotateSecret(ClientUid id, ClientSecret secret) throws ClientNotFoundException {
+    if (db.update(
+            "UPDATE g_client SET client_secret=? WHERE client_uid=?", secret.value(), id.value())
+        == 0) throw new ClientNotFoundException();
   }
 
   @Override

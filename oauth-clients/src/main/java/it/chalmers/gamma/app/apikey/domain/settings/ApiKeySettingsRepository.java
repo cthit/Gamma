@@ -14,4 +14,6 @@ public interface ApiKeySettingsRepository {
   int setAccountScaffoldSettings(ApiKeyId apiKeyId, ApiKeyAccountScaffoldSettings settings);
 
   int setInfoSettings(ApiKeyId apiKeyId, ApiKeyInfoSettings settings);
+
+  class SuperGroupTypeNotFoundRuntimeException extends RuntimeException {}
 }

@@ -72,7 +72,9 @@ public class SuperGroupFacade {
     accessGuard.require(isAdmin());
 
     SuperGroup oldSuperGroup =
-        this.superGroupRepository.get(new SuperGroupId(updateSuperGroup.id)).orElseThrow();
+        this.superGroupRepository
+            .get(new SuperGroupId(updateSuperGroup.id))
+            .orElseThrow(SuperGroupRepository.SuperGroupNotFoundException::new);
     SuperGroup newSuperGroup =
         new SuperGroup(
             oldSuperGroup.id(),

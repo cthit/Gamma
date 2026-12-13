@@ -96,20 +96,6 @@ public final class Client {
     return owner;
   }
 
-  public Client withClientSecret(ClientSecret clientSecret) {
-    return new Client(
-        this.clientUid,
-        this.clientId,
-        clientSecret,
-        this.clientRedirectUrl,
-        this.prettyName,
-        this.description,
-        this.scopes,
-        this.clientApiKey,
-        this.owner,
-        this.restriction);
-  }
-
   @Override
   public boolean equals(Object o) {
     if (this == o) return true;

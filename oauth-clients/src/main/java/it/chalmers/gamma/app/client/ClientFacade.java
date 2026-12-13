@@ -188,17 +188,17 @@ public class ClientFacade {
     return describe(this.clientRepository.getAllUserClients(user));
   }
 
-  public String resetClientSecret(UUID clientUid) {
+  public String resetClientSecret(UUID clientUid) throws ClientFacade.ClientNotFoundException {
     ClientUid uid = new ClientUid(clientUid);
 
     this.accessGuard.requireEither(isAdmin(), ownerOfClient(uid));
 
-    Client client = this.clientRepository.get(uid).orElseThrow();
     ClientSecret.GeneratedClientSecret generated = ClientSecret.generate(passwordEncoder::encode);
-
-    Client newClient = client.withClientSecret(generated.clientSecret());
-
-    this.clientRepository.rotateSecret(newClient.clientUid(), newClient.clientSecret());
+    try {
+      this.clientRepository.rotateSecret(uid, generated.clientSecret());
+    } catch (ClientRepository.ClientNotFoundException e) {
+      throw new ClientFacade.ClientNotFoundException();
+    }
 
     return generated.rawSecret();
   }

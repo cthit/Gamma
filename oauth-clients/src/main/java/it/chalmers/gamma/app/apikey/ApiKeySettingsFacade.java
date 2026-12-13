@@ -45,7 +45,16 @@ public class ApiKeySettingsFacade {
     return this.apiKeySettingsRepository.setInfoSettings(
         new ApiKeyId(apiKeyId),
         new ApiKeyInfoSettings(
-            settings.version, settings.superGroupTypes.stream().map(SuperGroupType::new).toList()));
+            settings.version,
+            settings.superGroupTypes.stream().map(ApiKeySettingsFacade::type).toList()));
+  }
+
+  private static SuperGroupType type(String name) {
+    try {
+      return new SuperGroupType(name);
+    } catch (IllegalArgumentException malformed) {
+      throw new ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException();
+    }
   }
 
   public record AccountScaffoldTypeDTO(String type, boolean requiresManaged) {}
@@ -77,8 +86,7 @@ public class ApiKeySettingsFacade {
             settings.version,
             settings.superGroupTypes.stream()
                 .map(row ->
-                    new ApiKeyAccountScaffoldSettings.Row(
-                        new SuperGroupType(row.type), row.requiresManaged))
+                    new ApiKeyAccountScaffoldSettings.Row(type(row.type), row.requiresManaged))
                 .toList()));
   }
 }

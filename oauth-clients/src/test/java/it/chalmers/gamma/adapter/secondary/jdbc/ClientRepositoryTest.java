@@ -37,6 +37,7 @@ import it.chalmers.gamma.app.client.domain.restriction.ClientRestrictionId;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.common.Text;
+import it.chalmers.gamma.app.supergroup.domain.SuperGroupType;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.*;
 import java.util.concurrent.Executors;
@@ -256,6 +257,30 @@ class ClientRepositoryTest extends DirectoryFixture {
     assertThrows(
         StaleDomainObjectException.class,
         () -> settings.setInfoSettings(id, new ApiKeyInfoSettings(1, List.of())));
+  }
+
+  @Test
+  void settingsNamingATypeThatIsGoneAreRefusedWholeAndKeepWhatWasSaved() {
+    var gone = new SuperGroupType("removed");
+    var info = createKey(ApiKeyType.INFO);
+    settings.createEmptyInfoSettings(info);
+    settings.setInfoSettings(info, new ApiKeyInfoSettings(0, List.of(type)));
+    assertThrows(
+        ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException.class,
+        () -> settings.setInfoSettings(info, new ApiKeyInfoSettings(1, List.of(type, gone))));
+    assertEquals(new ApiKeyInfoSettings(1, List.of(type)), settings.getInfoSettings(info));
+    var scaffold = createKey(ApiKeyType.ACCOUNT_SCAFFOLD);
+    settings.createEmptyAccountScaffoldSettings(scaffold);
+    assertThrows(
+        ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException.class,
+        () ->
+            settings.setAccountScaffoldSettings(
+                scaffold,
+                new ApiKeyAccountScaffoldSettings(
+                    0, List.of(new ApiKeyAccountScaffoldSettings.Row(gone, true)))));
+    assertEquals(
+        new ApiKeyAccountScaffoldSettings(0, List.of()),
+        settings.getAccountScaffoldSettings(scaffold));
   }
 
   @Test
