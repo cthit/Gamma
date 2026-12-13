@@ -18,6 +18,7 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
@@ -85,11 +86,13 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
   }
 
   @Override
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public OAuth2Authorization findById(String id) {
     return authorizations.findById(id).filter(this::isUsable).orElse(null);
   }
 
   @Override
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public OAuth2Authorization findByToken(String token, OAuth2TokenType tokenType) {
     return authorizations.findByToken(token, tokenType).filter(this::isUsable).orElse(null);
   }

@@ -11,6 +11,10 @@ public record RpcMethod<Q extends Message, R extends Message>(
     return new RpcMethod<>(name, requestPrototype, implementation);
   }
 
+  boolean isQuery() {
+    return this.name.startsWith("Get") || this.name.startsWith("List");
+  }
+
   @SuppressWarnings("unchecked")
   Message invoke(Message request) {
     return this.implementation.apply((Q) request);

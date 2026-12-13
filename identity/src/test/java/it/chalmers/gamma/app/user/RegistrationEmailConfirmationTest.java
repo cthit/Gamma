@@ -447,16 +447,17 @@ class RegistrationEmailConfirmationTest {
   }
 
   @Test
-  void aRegistrationWhoseLinkExpiredIsDeleted() throws Exception {
+  void aRegistrationWhoseLinkExpiredIsHiddenAndDeletedByItsNextStep() throws Exception {
     String id = this.facade.startRegistration(TOKEN, EMAIL);
     this.facade.confirmRegistrationEmail(id, mailedCode());
     this.tokenValid = false;
 
     assertEquals(Optional.empty(), this.facade.pendingRegistration(id));
-    assertTrue(this.stored.isEmpty());
+    assertTrue(this.cancelled.isEmpty());
     assertThrows(
         RegistrationFacade.RegistrationGoneException.class,
         () -> this.facade.createAccount(id, DETAILS, PASSWORD, true));
+    assertTrue(this.stored.isEmpty());
     assertEquals(List.of(), this.created);
   }
 

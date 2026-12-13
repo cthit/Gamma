@@ -2,6 +2,10 @@ package it.chalmers.gamma.app;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.classfile.Annotation;
+import java.lang.classfile.AnnotationValue;
+import java.lang.classfile.AttributedElement;
+import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.constantpool.Utf8Entry;
 import java.nio.file.Files;
@@ -57,6 +61,50 @@ class ApplicationBoundaryTest {
     }
     assertTrue(checked > 0);
     assertTrue(violations.isEmpty(), () -> String.join("\n", violations));
+  }
+
+  @Test
+  void readOnlyTransactionsReadOneSnapshot() throws Exception {
+    var violations = new ArrayList<String>();
+    int checked = 0;
+    for (var path : applicationClasses()) {
+      var type = ClassFile.of().parse(path);
+      var declarations = new ArrayList<AttributedElement>(type.methods());
+      declarations.add(type);
+      for (var declaration : declarations) {
+        var transactional =
+            declaration.findAttribute(Attributes.runtimeVisibleAnnotations()).stream()
+                .flatMap(attribute -> attribute.annotations().stream())
+                .filter(annotation ->
+                    annotation
+                        .classSymbol()
+                        .descriptorString()
+                        .equals("Lorg/springframework/transaction/annotation/Transactional;"))
+                .findFirst();
+        if (transactional.isEmpty() || !readOnly(transactional.get())) continue;
+        checked++;
+        if (!"REPEATABLE_READ".equals(isolation(transactional.get())))
+          violations.add(path.getFileName().toString());
+      }
+    }
+    assertTrue(checked > 0);
+    assertTrue(violations.isEmpty(), () -> String.join("\n", violations));
+  }
+
+  private static boolean readOnly(Annotation transactional) {
+    return transactional.elements().stream()
+        .anyMatch(element ->
+            element.name().equalsString("readOnly")
+                && element.value() instanceof AnnotationValue.OfBoolean flag
+                && flag.booleanValue());
+  }
+
+  private static String isolation(Annotation transactional) {
+    return transactional.elements().stream()
+        .filter(element -> element.name().equalsString("isolation"))
+        .map(element -> ((AnnotationValue.OfEnum) element.value()).constantName().stringValue())
+        .findFirst()
+        .orElse("DEFAULT");
   }
 
   static List<Path> applicationClasses() throws Exception {

@@ -28,6 +28,10 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.util.unit.DataSize;
 
 class RpcDispatcherTest {
@@ -40,6 +44,31 @@ class RpcDispatcherTest {
   private final List<Object> invoked = new ArrayList<>();
 
   private RuntimeException failure;
+
+  private final List<String> snapshots = new ArrayList<>();
+
+  private final PlatformTransactionManager transactions =
+      new PlatformTransactionManager() {
+        @Override
+        public TransactionStatus getTransaction(TransactionDefinition definition) {
+          snapshots.add(
+              "began read-only="
+                  + definition.isReadOnly()
+                  + " isolation="
+                  + definition.getIsolationLevel());
+          return new SimpleTransactionStatus();
+        }
+
+        @Override
+        public void commit(TransactionStatus status) {
+          snapshots.add(status.isRollbackOnly() ? "ended without a commit" : "committed");
+        }
+
+        @Override
+        public void rollback(TransactionStatus status) {
+          snapshots.add("rolled back");
+        }
+      };
 
   private final RpcDispatcher dispatcher =
       new RpcDispatcher(
@@ -68,6 +97,7 @@ class RpcDispatcherTest {
                             this.invoked.add(request);
                             return UpdateMyPostNamesResponse.getDefaultInstance();
                           })))),
+          this.transactions,
           DataSize.ofMegabytes(3));
 
   private final MockMvc mvc =
@@ -99,6 +129,26 @@ class RpcDispatcherTest {
     assertEquals("no-store", json.getHeader("Cache-Control"));
     assertEquals("{\"csrfToken\":\"t\"}", json.getContentAsString());
     assertEquals(json.getContentAsByteArray().length, json.getContentLength());
+  }
+
+  @Test
+  void aQueryIsAnsweredFromOneReadOnlySnapshotAndACommandChoosesItsOwnTransactions()
+      throws Exception {
+    assertEquals(200, call(request(CALL, "application/proto", new byte[0])).getStatus());
+    assertEquals(
+        List.of(
+            "began read-only=true isolation=" + TransactionDefinition.ISOLATION_REPEATABLE_READ,
+            "ended without a commit"),
+        this.snapshots);
+
+    this.snapshots.clear();
+    this.failure = new AccessGuard.AccessDeniedException();
+    assertEquals(403, call(request(CALL, "application/proto", new byte[0])).getStatus());
+    assertEquals("rolled back", this.snapshots.getLast());
+
+    this.snapshots.clear();
+    assertEquals(200, call(request(UPLOAD, "application/proto", new byte[0])).getStatus());
+    assertEquals(List.of(), this.snapshots);
   }
 
   @Test

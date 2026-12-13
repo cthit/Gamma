@@ -112,7 +112,9 @@ public class RegistrationFacade {
   public Optional<RegistrationView> pendingRegistration(String id) {
     this.accessGuard.require(isNotSignedIn());
 
-    return usable(id)
+    return Optional.ofNullable(id)
+        .flatMap(this.pendingRegistrations::get)
+        .filter(this::canStillFinish)
         .map(pending ->
             new RegistrationView(pending.token(), pending.email(), pending.emailConfirmed()));
   }
@@ -229,13 +231,15 @@ public class RegistrationFacade {
       return Optional.empty();
     }
     Optional<PendingRegistration> pending = this.pendingRegistrations.get(id);
-    if (pending.isPresent()
-        && !this.userActivationRepository.isTokenValid(
-            new UserActivationToken(pending.get().token()))) {
+    if (pending.isPresent() && !canStillFinish(pending.get())) {
       forget(id);
       return Optional.empty();
     }
     return pending;
+  }
+
+  private boolean canStillFinish(PendingRegistration pending) {
+    return this.userActivationRepository.isTokenValid(new UserActivationToken(pending.token()));
   }
 
   private static String wrongCodesKey(String token) {

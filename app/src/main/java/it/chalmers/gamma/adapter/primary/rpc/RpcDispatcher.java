@@ -14,6 +14,9 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -46,11 +49,16 @@ public class RpcDispatcher {
   static final long MAX_REQUEST_BYTES = 256 * 1024;
 
   private final Map<String, RpcMethod<?, ?>> methods = new HashMap<>();
+  private final TransactionTemplate snapshot;
   private final long maxFileRequestBytes;
 
   public RpcDispatcher(
       List<RpcService> services,
+      PlatformTransactionManager transactions,
       @Value("${spring.servlet.multipart.max-request-size}") DataSize maxRequestSize) {
+    this.snapshot = new TransactionTemplate(transactions);
+    this.snapshot.setReadOnly(true);
+    this.snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     for (RpcService service : services) {
       RpcServiceDefinition definition = service.rpcDefinition();
       for (RpcMethod<?, ?> method : definition.methods()) {
@@ -97,10 +105,18 @@ public class RpcDispatcher {
           RpcCode.INVALID_ARGUMENT, "The request has characters that can't be saved");
     }
 
+    Message output = rpc.isQuery() ? answerFromOneSnapshot(rpc, input) : rpc.invoke(input);
     return ResponseEntity.ok()
         .contentType(codec.mediaType())
         .cacheControl(CacheControl.noStore())
-        .body(codec.encode(rpc.invoke(input)));
+        .body(codec.encode(output));
+  }
+
+  private Message answerFromOneSnapshot(RpcMethod<?, ?> rpc, Message input) {
+    return this.snapshot.execute(status -> {
+      status.setRollbackOnly();
+      return rpc.invoke(input);
+    });
   }
 
   private static byte[] readBody(HttpServletRequest request, long maxBytes) throws IOException {

@@ -8,6 +8,7 @@ import it.chalmers.gamma.adapter.secondary.jdbc.apikey.settings.ApiKeySettingsRe
 import it.chalmers.gamma.adapter.secondary.jdbc.client.JdbcClientOwnership;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.approvals.ClientApprovalsRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.authority.ClientAuthorityRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryReferences;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcInfoQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.JdbcProfileQueries;
@@ -26,18 +27,24 @@ import it.chalmers.gamma.app.client.ClientAuthorityFacade;
 import it.chalmers.gamma.app.client.ClientAuthorityFacade.AuthorityMembers;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.approval.ClientApprovalsRepository;
+import it.chalmers.gamma.app.client.domain.approval.ClientGrants;
 import it.chalmers.gamma.app.client.domain.authority.Authority;
 import it.chalmers.gamma.app.client.domain.authority.AuthorityName;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
 import it.chalmers.gamma.app.directory.InfoDirectory;
+import it.chalmers.gamma.app.directory.MembershipQueries;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.post.domain.EmailPrefix;
 import it.chalmers.gamma.app.post.domain.Post;
+import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.ProfilePolicy;
+import it.chalmers.gamma.app.user.ProfileQueries;
+import it.chalmers.gamma.app.user.UserProfiles;
 import it.chalmers.gamma.app.user.domain.*;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.*;
 
 class ScopedDirectoryIntegrationTest extends DirectoryFixture {
@@ -83,6 +90,73 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
         ProfilePolicy.class,
         AccessGuard.class,
         ClientAuthorityFacade.class);
+    context.registerBean(
+        UserProfiles.class,
+        () ->
+            new UserProfiles(
+                context.getBean(AccessGuard.class),
+                context.getBean(ProfileQueries.class),
+                afterAnotherRequest(new JdbcDirectoryQueries(db)),
+                context.getBean(ClientGrants.class)));
+  }
+
+  private Runnable anotherRequest = () -> {};
+
+  private MembershipQueries afterAnotherRequest(MembershipQueries directory) {
+    return new MembershipQueries() {
+      @Override
+      public List<Membership> memberships(UserId user) {
+        anotherRequest.run();
+        return directory.memberships(user);
+      }
+
+      @Override
+      public List<Membership> membershipsForInfoKey(UserId user, ApiKeyId key) {
+        anotherRequest.run();
+        return directory.membershipsForInfoKey(user, key);
+      }
+
+      @Override
+      public Set<SuperGroupId> superGroupsOf(UserId user) {
+        return directory.superGroupsOf(user);
+      }
+    };
+  }
+
+  @AfterEach
+  void finishOtherRequests() {
+    anotherRequest = () -> {};
+  }
+
+  @Test
+  void aClientNeverReceivesAMembershipAddedAfterItsApprovalWasWithdrawn() throws Exception {
+    var grants = context.getBean(ClientApprovalsRepository.class);
+    var profiles = context.getBean(UserProfiles.class);
+    var client = client("Directory", null);
+    grants.addClientApproval(user, client);
+    actor = new Api(ApiKeyId.generate(), ApiKeyType.CLIENT, Optional.of(client));
+    var later = addPost(2);
+    anotherRequest =
+        () ->
+            CompletableFuture.runAsync(
+                    () -> {
+                      grants.deleteUserApproval(client, user);
+                      groups.save(
+                          group.withGroupMembers(
+                              List.of(
+                                  member(user, post), member(user, later), member(hidden, post))));
+                    })
+                .join();
+
+    var answer = profiles.withGroupsForClient(user.value()).orElseThrow();
+
+    assertEquals(
+        List.of(post.id().value()),
+        answer.groups().stream().map(membership -> membership.post().id()).toList());
+    anotherRequest = () -> {};
+    assertEquals(2, new JdbcDirectoryQueries(db).memberships(user).size());
+    assertThrows(
+        AccessGuard.AccessDeniedException.class, () -> profiles.withGroupsForClient(user.value()));
   }
 
   @Test

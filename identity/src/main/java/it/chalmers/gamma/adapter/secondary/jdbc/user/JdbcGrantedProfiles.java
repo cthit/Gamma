@@ -6,6 +6,8 @@ import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class JdbcGrantedProfiles implements GrantedProfiles {
@@ -18,6 +20,7 @@ public class JdbcGrantedProfiles implements GrantedProfiles {
   }
 
   @Override
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Optional<GammaUser> forGrant(ProfilePolicy.OAuthGrant grant) {
     return accounts
         .findById(grant.subject().value())
