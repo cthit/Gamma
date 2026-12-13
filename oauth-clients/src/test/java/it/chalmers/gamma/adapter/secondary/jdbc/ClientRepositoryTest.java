@@ -38,6 +38,9 @@ import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.common.Text;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.*;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.*;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -132,6 +135,37 @@ class ClientRepositoryTest extends DirectoryFixture {
     db.update("UPDATE g_user SET locked=false WHERE user_id=?", hidden.value());
     roles.save(authority.reassign(List.of(), List.of(), List.of()), List.of(user));
     assertEquals(List.of(hidden), roles.get(client, staff).orElseThrow().users());
+  }
+
+  @Test
+  void anAuthorityUnderEditCannotBeReplacedBeforeTheEditIsSaved() throws Exception {
+    var roles = context.getBean(ClientAuthorityRepository.class);
+    var client = client("Owned", user);
+    var staff = new AuthorityName("staff");
+    roles.create(client, staff);
+    roles.save(new Authority(client, staff, List.of(), List.of(), List.of(user)), List.of());
+    var tx = new TransactionTemplate(context.getBean(JdbcTransactionManager.class));
+    try (var administrator = Executors.newSingleThreadExecutor()) {
+      var replaced =
+          tx.execute(status -> {
+            var loaded = roles.lock(client, staff).orElseThrow();
+            var replacement =
+                administrator.submit(() -> {
+                  roles.delete(client, staff);
+                  roles.create(client, staff);
+                  roles.save(
+                      new Authority(client, staff, List.of(), List.of(), List.of(hidden)),
+                      List.of());
+                  return null;
+                });
+            assertThrows(TimeoutException.class, () -> replacement.get(300, TimeUnit.MILLISECONDS));
+            roles.save(loaded.reassign(List.of(), List.of(), List.of()), List.of(user));
+            return replacement;
+          });
+      replaced.get(10, TimeUnit.SECONDS);
+    }
+    assertEquals(List.of(hidden), roles.get(client, staff).orElseThrow().users());
+    assertEquals(Optional.empty(), roles.lock(client, new AuthorityName("missing")));
   }
 
   @Test

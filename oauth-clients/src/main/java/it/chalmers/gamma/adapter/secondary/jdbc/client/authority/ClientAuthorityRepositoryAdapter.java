@@ -53,21 +53,24 @@ public class ClientAuthorityRepositoryAdapter implements ClientAuthorityReposito
   }
 
   @Override
-  public void lockChanges() {
-    db.execute("SELECT pg_advisory_xact_lock(7102465)");
+  public Optional<Authority> lock(ClientUid client, AuthorityName name) {
+    return held(client, name) ? get(client, name) : Optional.empty();
+  }
+
+  private boolean held(ClientUid client, AuthorityName name) {
+    return exists(
+        db,
+        "SELECT 1 FROM g_client_authority WHERE client_uid=? AND authority_name=? FOR UPDATE",
+        client.value(),
+        name.value());
   }
 
   @Override
   public void save(Authority authority, List<UserId> previousUsers) {
     var id = authority.client().value();
     var name = authority.name().value();
-    if (one(
-            db,
-            "SELECT 1 FROM g_client_authority WHERE client_uid=? AND authority_name=? FOR UPDATE",
-            (r, n) -> r.getInt(1),
-            id,
-            name)
-        .isEmpty()) throw new ClientAuthorityNotFoundRuntimeException();
+    if (!held(authority.client(), authority.name()))
+      throw new ClientAuthorityNotFoundRuntimeException();
     try {
       var removed = new HashSet<>(previousUsers);
       removed.removeAll(authority.users());

@@ -16,7 +16,7 @@ public interface ClientAuthorityRepository {
   void save(Authority authority, List<UserId> previousUsers)
       throws ClientAuthorityNotFoundRuntimeException, NotCompleteClientAuthorityException;
 
-  void lockChanges();
+  Optional<Authority> lock(ClientUid clientUid, AuthorityName authorityName);
 
   List<AuthorityName> names(ClientUid clientUid);
 

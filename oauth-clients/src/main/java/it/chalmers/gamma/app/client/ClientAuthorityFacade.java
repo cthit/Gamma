@@ -80,10 +80,9 @@ public class ClientAuthorityFacade {
 
     this.accessGuard.requireEither(isAdmin(), ownerOfClient(uid));
 
-    this.clientAuthorityRepository.lockChanges();
     Authority authority =
         this.clientAuthorityRepository
-            .get(uid, new AuthorityName(name))
+            .lock(uid, new AuthorityName(name))
             .orElseThrow(ClientAuthorityNotFoundException::new);
     var updated = members.assignTo(uid, authority.name());
     var references = details(List.of(authority, updated));

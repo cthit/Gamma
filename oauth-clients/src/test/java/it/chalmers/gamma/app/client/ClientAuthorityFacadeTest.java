@@ -50,8 +50,7 @@ class ClientAuthorityFacadeTest {
   @BeforeEach
   void signInAsAdmin() {
     actors.signIn(this.me, true);
-    this.answers.put("lockChanges", args -> null);
-    this.answers.put("get", args -> Optional.of(authority(List.of(this.pam))));
+    this.answers.put("lock", args -> Optional.of(authority(List.of(this.pam))));
     this.answers.put("superGroups", args -> Map.of());
     this.answers.put("posts", args -> Map.of());
     this.answers.put(
@@ -75,7 +74,7 @@ class ClientAuthorityFacadeTest {
             members(this.pam.id().value(), this.dwight.id().value()));
 
     assertEquals(List.of(pam.id(), dwight.id()), saved.getFirst().users());
-    assertEquals(List.of("lockChanges", "get"), this.calls.subList(0, 2));
+    assertEquals("lock", this.calls.getFirst());
   }
 
   @Test
@@ -86,14 +85,13 @@ class ClientAuthorityFacadeTest {
             facade()
                 .setMembers(this.clientUid, "admin", members(), members(this.dwight.id().value())));
 
-    assertEquals(
-        List.of("lockChanges", "get", "superGroups", "posts", "publicProfiles"), this.calls);
+    assertEquals(List.of("lock", "superGroups", "posts", "publicProfiles"), this.calls);
     assertEquals(List.of(), saved);
   }
 
   @Test
   void editingAnAuthorityPreservesAssignmentsHiddenFromTheEditor() throws Exception {
-    answers.put("get", args -> Optional.of(authority(List.of(pam, dwight))));
+    answers.put("lock", args -> Optional.of(authority(List.of(pam, dwight))));
     answers.put("publicProfiles", args -> Map.of(pam.id(), new PublicProfile(pam)));
     answers.put(
         "save",
