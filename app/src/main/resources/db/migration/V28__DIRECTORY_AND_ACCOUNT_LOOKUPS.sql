@@ -11,8 +11,27 @@ BEGIN
 END;
 $$;
 
-ALTER TABLE g_user DROP CONSTRAINT g_user_email_key;
+DO $$
+DECLARE
+    existing name;
+BEGIN
+    FOR existing IN
+        SELECT c.conname FROM pg_constraint c
+        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+        WHERE c.contype = 'u'
+          AND c.conrelid = 'g_user'::regclass
+          AND cardinality(c.conkey) = 1
+          AND a.attname = 'email'
+    LOOP
+        EXECUTE format('ALTER TABLE g_user DROP CONSTRAINT %I', existing);
+    END LOOP;
+END;
+$$;
+
 CREATE UNIQUE INDEX g_user_email_key ON g_user (g_email_identity(email));
+
+UPDATE g_user SET locked = FALSE WHERE locked IS NULL;
+ALTER TABLE g_user ALTER COLUMN locked SET NOT NULL;
 
 CREATE INDEX g_membership_group ON g_membership (group_id);
 CREATE INDEX g_membership_post ON g_membership (post_id);

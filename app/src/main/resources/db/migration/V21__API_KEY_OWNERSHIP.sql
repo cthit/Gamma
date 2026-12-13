@@ -9,8 +9,22 @@ ALTER TABLE g_api_key_account_scaffold_requires_managed
     FOREIGN KEY (settings_id, super_group_type_name)
     REFERENCES g_api_key_to_super_group_type ON DELETE CASCADE;
 
+DO $$
+DECLARE
+    existing name;
+BEGIN
+    FOR existing IN
+        SELECT conname FROM pg_constraint
+        WHERE contype = 'f'
+          AND conrelid = 'g_api_key_to_super_group_type'::regclass
+          AND confrelid = 'g_api_key_settings'::regclass
+    LOOP
+        EXECUTE format('ALTER TABLE g_api_key_to_super_group_type DROP CONSTRAINT %I', existing);
+    END LOOP;
+END;
+$$;
+
 ALTER TABLE g_api_key_to_super_group_type
-    DROP CONSTRAINT g_api_key_to_super_group_type_settings_id_fkey,
     ADD CONSTRAINT selected_type_settings FOREIGN KEY (settings_id)
         REFERENCES g_api_key_settings ON DELETE CASCADE;
 
