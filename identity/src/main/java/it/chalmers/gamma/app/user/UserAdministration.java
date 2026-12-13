@@ -3,8 +3,10 @@ package it.chalmers.gamma.app.user;
 import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
 import it.chalmers.gamma.app.user.domain.*;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -130,6 +132,10 @@ public class UserAdministration {
     UserId userId = new UserId(updateUser.id);
     GammaUser oldUser =
         userRepository.lockForChange(userId).orElseThrow(UserRepository.UserNotFoundException::new);
+    if (updateUser.loadedVersion.isPresent()
+        && updateUser.loadedVersion.getAsInt() != oldUser.extended().version()) {
+      throw new StaleDomainObjectException();
+    }
     Email previousEmail = oldUser.extended().email();
     Email newEmail = new Email(updateUser.email);
     boolean emailChanged = !newEmail.sameAddress(previousEmail);
@@ -180,5 +186,6 @@ public class UserAdministration {
       String lastName,
       String email,
       String language,
-      int acceptanceYear) {}
+      int acceptanceYear,
+      OptionalInt loadedVersion) {}
 }

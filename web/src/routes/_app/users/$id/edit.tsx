@@ -48,7 +48,12 @@ function EditUser() {
       "acceptanceYear",
       "language",
     ]);
-    await update.mutateAsync({ id, ...values, acceptanceYear: Number(values.acceptanceYear) });
+    await update.mutateAsync({
+      id,
+      ...values,
+      acceptanceYear: Number(values.acceptanceYear),
+      version: user.version,
+    });
     await refreshPeople(queryClient);
     toast.success("User updated");
   }

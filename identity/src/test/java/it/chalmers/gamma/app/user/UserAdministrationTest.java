@@ -9,6 +9,7 @@ import it.chalmers.gamma.adapter.secondary.jdbc.user.JdbcSessionCleanupQueue;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.datadeletion.DataDeletionRecorder;
 import it.chalmers.gamma.app.mail.domain.MailPurpose.Flow;
 import it.chalmers.gamma.app.user.domain.*;
@@ -17,6 +18,7 @@ import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeToken;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetToken;
 import java.util.List;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.*;
 
 class UserAdministrationTest extends IdentityFixture {
@@ -155,6 +157,25 @@ class UserAdministrationTest extends IdentityFixture {
     assertTrue(events.isEmpty());
   }
 
+  @Test
+  void anEditLoadedBeforeTheAccountChangedIsRefusedWithoutOverwritingIt() throws Exception {
+    int loaded = version();
+    context
+        .getBean(UserRepository.class)
+        .setEmail(user, new Email("alice@example.org"), new Email("verified@example.org"));
+    assertThrows(
+        StaleDomainObjectException.class,
+        () -> update("alice@example.org", OptionalInt.of(loaded)));
+    assertEquals("verified@example.org", email());
+    assertTrue(events.isEmpty());
+    update("verified@example.org", OptionalInt.of(version()));
+    assertEquals(
+        "Target",
+        db.queryForObject("SELECT nick FROM g_user WHERE user_id=?", String.class, user.value()));
+    update("verified@example.org");
+    assertEquals("verified@example.org", email());
+  }
+
   private void assertLinksWithdrawn() {
     assertTrue(resets.getUserOfValidToken(reset).isEmpty());
     assertTrue(emailChanges.get(change, user).isEmpty());
@@ -167,7 +188,17 @@ class UserAdministrationTest extends IdentityFixture {
   }
 
   private void update(String email) {
+    update(email, OptionalInt.empty());
+  }
+
+  private void update(String email, OptionalInt loadedVersion) {
     facade.updateUser(
-        new UserAdministration.UpdateUser(user.value(), "Target", "Tar", "Get", email, "EN", 2026));
+        new UserAdministration.UpdateUser(
+            user.value(), "Target", "Tar", "Get", email, "EN", 2026, loadedVersion));
+  }
+
+  private int version() {
+    return db.queryForObject(
+        "SELECT coalesce(version, 0) FROM g_user WHERE user_id=?", Integer.class, user.value());
   }
 }

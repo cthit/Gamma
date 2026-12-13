@@ -52,6 +52,7 @@ import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -194,6 +195,7 @@ public class PeopleRpc implements PeopleServiceRpc {
         .setEmail(user.email())
         .setAcceptanceYear(user.acceptanceYear())
         .setLanguage(user.language())
+        .setVersion(user.version())
         .build();
   }
 
@@ -256,7 +258,8 @@ public class PeopleRpc implements PeopleServiceRpc {
               request.getLastName(),
               request.getEmail(),
               request.getLanguage(),
-              request.getAcceptanceYear()));
+              request.getAcceptanceYear(),
+              request.hasVersion() ? OptionalInt.of(request.getVersion()) : OptionalInt.empty()));
     } catch (UserAdministration.EmailNotUniqueException e) {
       throw RpcException.invalidField("email", "Email is already in use");
     } catch (IllegalArgumentException e) {
