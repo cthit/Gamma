@@ -8,7 +8,7 @@ import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryReference
 import it.chalmers.gamma.adapter.secondary.jdbc.user.AccountQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.JdbcAccountSecurity;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.JdbcProfileQueries;
-import it.chalmers.gamma.adapter.secondary.jdbc.user.UserAvatarRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.user.JdbcUserAvatars;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.UserRepositoryAdapter;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
@@ -33,7 +33,6 @@ import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.domain.Language;
 import it.chalmers.gamma.app.user.domain.LastName;
 import it.chalmers.gamma.app.user.domain.Nick;
-import it.chalmers.gamma.app.user.domain.UserAvatarRepository;
 import it.chalmers.gamma.app.user.domain.UserExtended;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
@@ -58,7 +57,7 @@ class AccountRepositoryTest extends DirectoryFixture {
     context.register(
         AccountQueries.class,
         UserRepositoryAdapter.class,
-        UserAvatarRepositoryAdapter.class,
+        JdbcUserAvatars.class,
         JdbcAccountSecurity.class);
   }
 
@@ -219,17 +218,6 @@ class AccountRepositoryTest extends DirectoryFixture {
     users.save(current.withAvatarUri(avatar));
     assertThrows(StaleDomainObjectException.class, () -> users.save(current));
     assertEquals(avatar, account(user).orElseThrow().extended().avatarUri());
-  }
-
-  @Test
-  void adminAvatarRemovalCannotBeUndoneBySavingAStaleProfile() {
-    var avatars = context.getBean(UserAvatarRepository.class);
-    users.save(account(user).orElseThrow().withAvatarUri(new ImageUri("alice.jpg")));
-    var stale = account(user).orElseThrow();
-    avatars.removeAvatarUri(user);
-    assertThrows(StaleDomainObjectException.class, () -> users.save(stale));
-    assertTrue(avatars.getAvatarUri(user).isEmpty());
-    assertThrows(java.util.NoSuchElementException.class, () -> avatars.removeAvatarUri(user));
   }
 
   @Test

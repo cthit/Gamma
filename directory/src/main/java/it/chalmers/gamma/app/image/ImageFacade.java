@@ -12,7 +12,7 @@ import it.chalmers.gamma.app.image.domain.Image;
 import it.chalmers.gamma.app.image.domain.ImageService;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
-import it.chalmers.gamma.app.user.domain.UserAvatarRepository;
+import it.chalmers.gamma.app.user.domain.UserAvatars;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.List;
 import java.util.Optional;
@@ -33,19 +33,19 @@ public class ImageFacade {
   private final ImageService imageService;
   private final GroupRepository groupRepository;
   private final GroupImageQueries groupImages;
-  private final UserAvatarRepository userAvatarRepository;
+  private final UserAvatars userAvatars;
 
   public ImageFacade(
       AccessGuard accessGuard,
       ImageService imageService,
       GroupRepository groupRepository,
-      UserAvatarRepository userAvatarRepository,
+      UserAvatars userAvatars,
       GroupImageQueries groupImages) {
     this.accessGuard = accessGuard;
     this.imageService = imageService;
     this.groupRepository = groupRepository;
     this.groupImages = groupImages;
-    this.userAvatarRepository = userAvatarRepository;
+    this.userAvatars = userAvatars;
   }
 
   public GroupImageChange setGroupBanner(UUID groupId, Image image)
@@ -161,14 +161,7 @@ public class ImageFacade {
   }
 
   private ImageUri userAvatarUri(UUID userId) {
-    return this.userAvatarRepository
-        .getAvatarUri(new UserId(userId))
-        .orElse(ImageUri.defaultUserAvatar());
-  }
-
-  public void removeUserAvatar(UUID userId) {
-    this.accessGuard.require(isAdmin());
-    this.userAvatarRepository.removeAvatarUri(new UserId(userId));
+    return this.userAvatars.getAvatarUri(new UserId(userId)).orElse(ImageUri.defaultUserAvatar());
   }
 
   public ImageDetails getSuperGroupAvatar(UUID superGroupId) {
