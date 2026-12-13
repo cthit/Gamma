@@ -1,6 +1,6 @@
 package it.chalmers.gamma.security.signin;
 
-import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
+import it.chalmers.gamma.app.signin.EmailSignInCodes.MailedCode;
 import java.io.Serial;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -12,9 +12,9 @@ public final class EmailCodeAuthenticationRequestToken extends AbstractAuthentic
 
   private final String name;
   private final String code;
-  private final @Nullable SentCode sent;
+  private final @Nullable MailedCode sent;
 
-  public EmailCodeAuthenticationRequestToken(String name, String code, @Nullable SentCode sent) {
+  public EmailCodeAuthenticationRequestToken(String name, String code, @Nullable MailedCode sent) {
     super(List.of());
     this.name = name;
     this.code = code;
@@ -37,7 +37,7 @@ public final class EmailCodeAuthenticationRequestToken extends AbstractAuthentic
     return this.name;
   }
 
-  public @Nullable SentCode sent() {
+  public @Nullable MailedCode sent() {
     return this.sent;
   }
 

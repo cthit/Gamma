@@ -3,7 +3,7 @@ package it.chalmers.gamma.adapter.primary.spa;
 import it.chalmers.gamma.adapter.primary.rpc.signin.ConfirmStep;
 import it.chalmers.gamma.app.signin.AdminRecovery;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
-import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
+import it.chalmers.gamma.app.signin.EmailSignInCodes.MailedCode;
 import it.chalmers.gamma.app.user.domain.SessionStart;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.passwordreset.UserResetPasswordFacade;
@@ -94,9 +94,9 @@ public class SignInPagesController {
       return null;
     }
 
-    Optional<SentCode> sent =
+    Optional<MailedCode> sent =
         PendingEmailCode.get(session, authentication.getName())
-            .filter(code -> !code.isExpired(verifiedAt));
+            .filter(code -> this.emailSignInCodes.isUsable(userId, code, verifiedAt));
     if (sent.isEmpty() && tooManyCodes == null) {
       this.emailSignInCodes
           .send(userId, session.getId())
@@ -108,11 +108,15 @@ public class SignInPagesController {
   @PostMapping(EmailCodeAuthenticationFilter.RESEND_URL)
   public ModelAndView resendEmail(HttpSession session) {
     String name = SecurityContextHolder.getContext().getAuthentication().getName();
-    Optional<SentCode> sent = PendingEmailCode.get(session, name);
-    if (sent.isPresent() && !sent.get().canResend(Instant.now())) {
+    UserId userId = UserId.valueOf(name);
+    Instant now = Instant.now();
+    Optional<MailedCode> sent =
+        PendingEmailCode.get(session, name)
+            .filter(code -> this.emailSignInCodes.isUsable(userId, code, now));
+    if (sent.isPresent() && !sent.get().code().canResend(now)) {
       return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL + "?wait");
     }
-    Optional<SentCode> next = this.emailSignInCodes.send(UserId.valueOf(name), session.getId());
+    Optional<MailedCode> next = this.emailSignInCodes.send(userId, session.getId());
     if (next.isEmpty()) {
       return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL + "?not-sent");
     }

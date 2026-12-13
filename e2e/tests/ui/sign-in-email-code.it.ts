@@ -3,6 +3,7 @@ import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import {
   enterEmailCodeIfAsked,
   givePassword,
+  login,
   logout,
 } from "../../helpers/auth";
 import {
@@ -10,7 +11,8 @@ import {
   waitForMailLink,
   waitForSignInCode,
 } from "../../helpers/mail";
-import { csrfTokenOf, formValuesOf } from "../../helpers/a11y";
+import { csrfTokenOf, formValuesOf, personWithText } from "../../helpers/a11y";
+import { uniqueEmail } from "../../helpers/strings";
 import {
   issueAdminRecoveryLink,
   saveSetupRecoveryKey,
@@ -74,6 +76,60 @@ test("a password alone doesn't sign in an account without an authenticator app",
     maxRedirects: 0,
   });
   expect(reused.headers()["location"]).toContain("/login/email?expired");
+});
+
+test("a code mailed before an administrator corrected the address no longer signs in, and the next code goes to the corrected address", async ({
+  page,
+  gamma,
+  browser,
+}) => {
+  const before = await signInCodeCount(gamma.url, "jhalpert@example.org");
+  await givePassword(page, gamma.url, "jhalpert");
+  await expect(page).toHaveURL(/\/login\/email$/);
+  const outdated = await waitForSignInCode(
+    gamma.url,
+    before,
+    "jhalpert@example.org",
+  );
+
+  const corrected = uniqueEmail("corrected");
+  const context = await browser.newContext();
+  const admin = await context.newPage();
+  await login(
+    admin,
+    gamma.url,
+    gamma.adminCid ?? "",
+    gamma.adminPassword ?? "",
+    "admin",
+  );
+  await admin.goto(`${gamma.url}/users`, { timeout: 30000 });
+  await personWithText(admin, "jhalpert").getByRole("link").first().click();
+  await admin.getByRole("button", { name: "Edit user" }).click();
+  await admin.getByLabel("Email", { exact: true }).fill(corrected);
+  await admin.getByRole("button", { name: "Save" }).click();
+  await expect(admin.getByText("User updated")).toBeVisible();
+  await context.close();
+
+  const mailedToCorrected = await signInCodeCount(gamma.url, corrected);
+  await page.getByLabel("Six digit code", { exact: true }).fill(outdated);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page).toHaveURL(/\/login\/email\?expired/);
+  await expect(
+    page.getByText("That code had expired, so we sent you a new one."),
+  ).toBeVisible();
+  await expect(page.getByText("j***t@example.org")).toHaveCount(0);
+  const current = await waitForSignInCode(
+    gamma.url,
+    mailedToCorrected,
+    corrected,
+  );
+  expect(await signInCodeCount(gamma.url, "jhalpert@example.org")).toBe(
+    before + 1,
+  );
+
+  await page.getByLabel("Six digit code", { exact: true }).fill(current);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByText("Hey, Big Tuna!")).toBeVisible();
 });
 
 test("the email step opened several times at once mails one code, and that code signs in", async ({

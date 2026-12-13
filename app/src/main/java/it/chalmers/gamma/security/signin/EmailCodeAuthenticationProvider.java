@@ -1,7 +1,7 @@
 package it.chalmers.gamma.security.signin;
 
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
-import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
+import it.chalmers.gamma.app.signin.EmailSignInCodes.MailedCode;
 import it.chalmers.gamma.app.signin.WrongCodeLimit;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.time.Instant;
@@ -40,8 +40,8 @@ public class EmailCodeAuthenticationProvider implements AuthenticationProvider {
       throw new BadCredentialsException("Not a user");
     }
 
-    SentCode sent = request.sent();
-    if (sent == null || sent.isExpired(checkedAt)) {
+    MailedCode mailed = request.sent();
+    if (!this.codes.isUsable(userId, mailed, checkedAt)) {
       throw new EmailCodeExpiredException();
     }
 
@@ -54,7 +54,7 @@ public class EmailCodeAuthenticationProvider implements AuthenticationProvider {
             });
 
     try (attempt) {
-      if (!sent.matches(request.getCredentials())) {
+      if (!mailed.code().matches(request.getCredentials())) {
         attempt.wrong();
         throw new BadCredentialsException("Wrong code");
       }

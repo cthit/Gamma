@@ -2,11 +2,22 @@ package it.chalmers.gamma.security.signin;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import it.chalmers.gamma.app.authentication.Actor;
+import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
+import it.chalmers.gamma.app.signin.EmailSignInCodes.MailedCode;
 import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
 import it.chalmers.gamma.app.signin.SignInRequirements.UserSignInMethods;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
+import it.chalmers.gamma.app.user.domain.AcceptanceYear;
+import it.chalmers.gamma.app.user.domain.Cid;
+import it.chalmers.gamma.app.user.domain.FirstName;
+import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.domain.Language;
+import it.chalmers.gamma.app.user.domain.LastName;
+import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.SessionState;
+import it.chalmers.gamma.app.user.domain.UserExtended;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -151,8 +162,18 @@ class EmailFactorAuthorizationTest {
   }
 
   @Test
-  void theCodeIsCheckedAndWrongOnesAreLimited() {
+  void theCodeIsCheckedAgainstTheAddressItWasMailedToAndWrongOnesAreLimited() {
     Map<String, Long> counts = new HashMap<>();
+    GammaUser account =
+        new GammaUser(
+            this.userId,
+            new Cid("alice"),
+            new Nick("alice"),
+            new FirstName("Test"),
+            new LastName("Person"),
+            new AcceptanceYear(2020),
+            Language.EN,
+            new UserExtended(new Email("alice@example.org"), 0, false, null));
     EmailSignInCodes codes =
         new EmailSignInCodes(
             new ThrottlingService(null) {
@@ -166,11 +187,11 @@ class EmailFactorAuthorizationTest {
                 counts.merge(key, -1L, Long::sum);
               }
             },
-            null,
+            () -> (Actor.SigningIn) () -> account,
             null,
             null);
     EmailCodeAuthenticationProvider provider = new EmailCodeAuthenticationProvider(codes);
-    SentCode sent = new SentCode("123456", Instant.now());
+    MailedCode sent = new MailedCode(new SentCode("123456", Instant.now()), "alice@example.org");
     String name = this.userId.value().toString();
 
     Authentication result =
@@ -188,11 +209,23 @@ class EmailFactorAuthorizationTest {
         () ->
             provider.authenticate(
                 new EmailCodeAuthenticationRequestToken(
+                    name, "123456", new MailedCode(sent.code(), "former@example.org"))));
+    assertNotNull(
+        provider.authenticate(
+            new EmailCodeAuthenticationRequestToken(
+                name, "123456", new MailedCode(sent.code(), null))));
+    assertThrows(
+        EmailCodeExpiredException.class,
+        () ->
+            provider.authenticate(
+                new EmailCodeAuthenticationRequestToken(
                     name,
                     "123456",
-                    new SentCode(
-                        "123456",
-                        Instant.now().minus(EmailSignInCodes.VALIDITY).minusSeconds(1)))));
+                    new MailedCode(
+                        new SentCode(
+                            "123456",
+                            Instant.now().minus(EmailSignInCodes.VALIDITY).minusSeconds(1)),
+                        "alice@example.org"))));
 
     for (int i = 0; i < EmailSignInCodes.MAX_WRONG_CODES_PER_DAY; i++) {
       assertThrows(

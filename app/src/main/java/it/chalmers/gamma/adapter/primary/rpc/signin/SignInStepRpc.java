@@ -37,7 +37,7 @@ public class SignInStepRpc implements SignInStepServiceRpc {
     boolean sent =
         session != null
             && PendingEmailCode.get(session, authentication.getName())
-                .filter(code -> !code.isExpired(now))
+                .filter(code -> this.emailSignInCodes.isUsable(userId, code, now))
                 .isPresent();
 
     GetEmailCodeStepResponse.Builder response =

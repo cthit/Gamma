@@ -4,14 +4,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.mail.domain.MailPurpose.Challenge;
 import it.chalmers.gamma.app.mail.domain.MailService;
+import it.chalmers.gamma.app.signin.EmailSignInCodes.MailedCode;
 import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
 import it.chalmers.gamma.app.user.domain.*;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -64,55 +66,99 @@ class EmailSignInCodesTest {
     assertTrue(sent.canResend(sentAt.plus(EmailSignInCodes.RESEND_AFTER)));
   }
 
+  private final UserId id = UserId.generate();
+  private final GammaUser user =
+      new GammaUser(
+          id,
+          new Cid("alice"),
+          new Nick("alice"),
+          new FirstName("Test"),
+          new LastName("Person"),
+          new AcceptanceYear(2020),
+          Language.EN,
+          new UserExtended(new Email("alice@example.org"), 0, false, null));
+  private final Map<Challenge, String> queued = new LinkedHashMap<>();
+  private final Map<String, Long> counts = new HashMap<>();
+  private final Map<String, SentCode> issued = new HashMap<>();
+
+  private EmailSignInCodes codes(MailService mail) {
+    return new EmailSignInCodes(
+        new ThrottlingService(null) {
+          @Override
+          public long count(String key) {
+            return counts.merge(key, 1L, Long::sum);
+          }
+
+          @Override
+          public void uncount(String key) {
+            counts.merge(key, -1L, Long::sum);
+          }
+        },
+        () -> (Actor.SigningIn) () -> user,
+        mail,
+        (scope, candidate) -> issued.computeIfAbsent(scope, ignored -> candidate));
+  }
+
+  private MailService queue() {
+    return stub(
+        MailService.class, args -> queued.putIfAbsent((Challenge) args[0], (String) args[3]));
+  }
+
   @Test
   void aSecondRequestForTheSameSignInGetsTheCodeAlreadyMailedWithoutAnotherMail() {
-    UserId id = UserId.generate();
-    GammaUser user =
-        new GammaUser(
-            id,
-            new Cid("alice"),
-            new Nick("alice"),
-            new FirstName("Test"),
-            new LastName("Person"),
-            new AcceptanceYear(2020),
-            Language.EN,
-            new UserExtended(new Email("alice@example.org"), 0, false, null));
-    List<String> mailed = new ArrayList<>();
-    Map<String, Long> counts = new HashMap<>();
-    Map<String, SentCode> issued = new HashMap<>();
-    EmailSignInCodes codes =
-        new EmailSignInCodes(
-            new ThrottlingService(null) {
-              @Override
-              public long count(String key) {
-                return counts.merge(key, 1L, Long::sum);
-              }
-
-              @Override
-              public void uncount(String key) {
-                counts.merge(key, -1L, Long::sum);
-              }
-            },
-            () -> (Actor.SigningIn) () -> user,
-            stub(MailService.class, args -> mailed.add((String) args[3])),
-            (scope, candidate) -> issued.computeIfAbsent(scope, ignored -> candidate));
+    EmailSignInCodes codes = codes(queue());
 
     var other = UserId.generate();
     assertTrue(codes.send(other, "session").isEmpty());
     assertTrue(codes.maskedEmail(other).isEmpty());
     assertEquals(Optional.of("a***e@example.org"), codes.maskedEmail(id));
     assertTrue(counts.isEmpty());
-    assertTrue(mailed.isEmpty());
-    SentCode first = codes.send(id, "session").orElseThrow();
-    SentCode overtaken = codes.send(id, "session").orElseThrow();
-    SentCode elsewhere = codes.send(id, "other session").orElseThrow();
+    assertTrue(queued.isEmpty());
+    MailedCode first = codes.send(id, "session").orElseThrow();
+    MailedCode overtaken = codes.send(id, "session").orElseThrow();
+    MailedCode elsewhere = codes.send(id, "other session").orElseThrow();
 
     assertEquals(first, overtaken);
+    var mailed = List.copyOf(queued.values());
     assertEquals(2, mailed.size());
-    assertTrue(mailed.getFirst().contains(first.code()));
-    assertTrue(mailed.getLast().contains(elsewhere.code()));
+    assertTrue(mailed.getFirst().contains(first.code().code()));
+    assertTrue(mailed.getLast().contains(elsewhere.code().code()));
+    assertEquals("alice@example.org", first.email());
+    Instant now = Instant.now();
+    assertTrue(codes.isUsable(id, first, now));
+    assertTrue(codes.isUsable(id, new MailedCode(first.code(), null), now));
+    assertFalse(codes.isUsable(id, new MailedCode(first.code(), "former@example.org"), now));
+    assertFalse(codes.isUsable(id, first, now.plus(EmailSignInCodes.VALIDITY)));
+    assertFalse(codes.isUsable(other, first, now));
+    assertFalse(codes.isUsable(id, null, now));
+    assertFalse(first.toString().contains(first.code().code()));
     assertEquals(List.of(2L), List.copyOf(counts.values()));
     assertEquals(2, issued.size());
+  }
+
+  @Test
+  void aCodeWhoseMailWasNeverQueuedIsQueuedByTheNextRequestForTheSameSignIn() {
+    var outage = new IllegalStateException("The queue is unavailable");
+    assertSame(
+        outage,
+        assertThrows(
+            IllegalStateException.class,
+            () ->
+                codes(
+                        stub(
+                            MailService.class,
+                            args -> {
+                              throw outage;
+                            }))
+                    .send(id, "session")));
+    assertEquals(1, issued.size());
+
+    MailedCode retried = codes(queue()).send(id, "session").orElseThrow();
+
+    assertEquals(List.copyOf(issued.values()), List.of(retried.code()));
+    assertEquals(1, queued.size());
+    assertTrue(queued.values().iterator().next().contains(retried.code().code()));
+    assertEquals(List.of(1L), List.copyOf(counts.values()));
   }
 
   @SuppressWarnings("unchecked")

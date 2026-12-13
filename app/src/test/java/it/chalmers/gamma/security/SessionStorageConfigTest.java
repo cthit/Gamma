@@ -157,7 +157,7 @@ class SessionStorageConfigTest {
       RedisSerializer<Object> serializer =
           (RedisSerializer<Object>) bean.invoke(config.getDeclaredConstructor().newInstance());
       Class<?> pendingCode = gamma.loadClass("it.chalmers.gamma.security.signin.PendingEmailCode");
-      Object pending = pendingCode.getDeclaredConstructors()[0].newInstance("user-id", null);
+      Object pending = pendingCode.getDeclaredConstructors()[0].newInstance("user-id", null, null);
 
       Object restored = serializer.deserialize(serializer.serialize(pending));
 

@@ -50,7 +50,7 @@ public class EmailSignInCodes extends WrongCodeLimit {
     this.issuedCodes = issuedCodes;
   }
 
-  public Optional<SentCode> send(UserId userId, String sessionId) {
+  public Optional<MailedCode> send(UserId userId, String sessionId) {
     var user = account(userId);
     if (user.isEmpty()) return Optional.empty();
 
@@ -59,16 +59,15 @@ public class EmailSignInCodes extends WrongCodeLimit {
       return Optional.empty();
     }
 
+    String email = user.get().extended().email().value();
     SentCode candidate = SentCode.generate();
     SentCode sent =
-        this.issuedCodes.issue("sign-in:" + userId.value() + ":" + sessionId, candidate);
-    if (!sent.equals(candidate)) {
-      this.throttling.uncount(mailKey(userId));
-      return Optional.of(sent);
-    }
+        this.issuedCodes.issue(
+            "sign-in:" + userId.value() + ":" + sessionId + ":" + email, candidate);
+    if (!sent.equals(candidate)) this.throttling.uncount(mailKey(userId));
     this.mailService.sendChallenge(
-        new Challenge(Flow.SIGN_IN, sessionId),
-        user.get().extended().email().value(),
+        new Challenge(Flow.SIGN_IN, sessionId, sent.sentAt().toEpochMilli() + "|" + email),
+        email,
         "Your sign-in code for the IT division of Chalmers",
         """
         Use this code to finish signing in to the account %s:
@@ -82,7 +81,15 @@ public class EmailSignInCodes extends WrongCodeLimit {
         If you need help getting into your account, contact ita@chalmers.it.
         """
             .formatted(user.get().cid().value(), sent.code(), VALIDITY.toMinutes()));
-    return Optional.of(sent);
+    return Optional.of(new MailedCode(sent, email));
+  }
+
+  public boolean isUsable(UserId userId, MailedCode mailed, Instant now) {
+    return mailed != null
+        && !mailed.code().isExpired(now)
+        && account(userId)
+            .filter(user -> mailed.wasMailedTo(user.extended().email().value()))
+            .isPresent();
   }
 
   public Optional<String> maskedEmail(UserId userId) {
@@ -124,6 +131,18 @@ public class EmailSignInCodes extends WrongCodeLimit {
 
   private static String mailKey(UserId userId) {
     return "sign-in-email-mail:" + userId.value();
+  }
+
+  public record MailedCode(SentCode code, String email) implements Serializable {
+
+    boolean wasMailedTo(String address) {
+      return this.email == null || this.email.equals(address);
+    }
+
+    @Override
+    public String toString() {
+      return "MailedCode[" + this.code + "]";
+    }
   }
 
   public record SentCode(String code, Instant sentAt) implements Serializable {
