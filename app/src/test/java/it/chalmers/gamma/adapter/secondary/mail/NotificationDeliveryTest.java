@@ -55,6 +55,21 @@ class NotificationDeliveryTest {
       }
       assertEquals(Set.of("latest", "other", "registration"), bodies);
       assertTrue(outbox.next().isEmpty());
+      var transaction = new TransactionTemplate(new JdbcTransactionManager(source));
+      var issued = new Challenge(Flow.SIGN_IN, "session-c", "first");
+      assertFalse(issued.toString().contains("first"));
+      transaction.executeWithoutResult(
+          status -> queue.sendChallenge(issued, email, "login", "code"));
+      outbox.acknowledge(outbox.next().orElseThrow());
+      transaction.executeWithoutResult(
+          status -> queue.sendChallenge(issued, email, "login", "code"));
+      assertTrue(outbox.next().isEmpty());
+      transaction.executeWithoutResult(status ->
+          queue.sendChallenge(
+              new Challenge(Flow.SIGN_IN, "session-c", "second"), email, "login", "next"));
+      assertEquals(
+          "next",
+          json.readTree(outbox.payload(outbox.next().orElseThrow())).get("body").asString());
     }
   }
 

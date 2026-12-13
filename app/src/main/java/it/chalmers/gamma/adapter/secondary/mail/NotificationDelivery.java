@@ -73,9 +73,12 @@ class NotificationDelivery implements MailService, DataDeletionDigestService.Del
 
   private boolean submit(MailPurpose purpose, String email, String subject, String body) {
     var id =
-        purpose == Notice.DAILY_DIGEST
-            ? identifier(digestKey, LocalDate.now(zone) + "|" + email)
-            : UUID.randomUUID();
+        switch (purpose) {
+          case Notice.DAILY_DIGEST -> identifier(digestKey, LocalDate.now(zone) + "|" + email);
+          case Challenge challenge when challenge.attempt() != null ->
+              identifier(challengeKey, slot(challenge) + "|" + challenge.attempt());
+          default -> UUID.randomUUID();
+        };
     var payload = json.writeValueAsString(new Message(email, subject, body));
     if (purpose instanceof Challenge challenge) {
       outbox.replace(key(challenge), id, payload, Duration.ofMinutes(10));
@@ -94,7 +97,11 @@ class NotificationDelivery implements MailService, DataDeletionDigestService.Del
   }
 
   private UUID key(Challenge challenge) {
-    return identifier(challengeKey, challenge.flow().name() + "|" + challenge.scope());
+    return identifier(challengeKey, slot(challenge));
+  }
+
+  private static String slot(Challenge challenge) {
+    return challenge.flow().name() + "|" + challenge.scope();
   }
 
   private static UUID identifier(SecretKey key, String identity) {

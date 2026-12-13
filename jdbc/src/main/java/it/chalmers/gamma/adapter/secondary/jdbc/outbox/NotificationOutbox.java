@@ -42,6 +42,7 @@ public class NotificationOutbox {
         ON CONFLICT(challenge_id) DO UPDATE SET
           delivery_id=excluded.delivery_id, payload=excluded.payload, expires_at=excluded.expires_at,
           attempts=0, retry_after=clock_timestamp()
+        WHERE g_notification_outbox.delivery_id<>excluded.delivery_id
         """,
         challengeId,
         id,

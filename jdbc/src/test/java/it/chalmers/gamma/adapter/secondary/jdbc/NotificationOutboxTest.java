@@ -51,6 +51,27 @@ class NotificationOutboxTest extends PostgresTest {
   }
 
   @Test
+  void queuingTheSameDeliveryAgainNeitherRestartsNorRepeatsIt() {
+    var outbox = context.getBean(NotificationOutbox.class);
+    var key = UUID.randomUUID();
+    var id = UUID.randomUUID();
+    var lifetime = Duration.ofMinutes(10);
+    outbox.replace(key, id, "code", lifetime);
+    var claimed = outbox.claim(id).orElseThrow();
+
+    outbox.replace(key, id, "code", lifetime);
+
+    assertTrue(outbox.isCurrent(claimed));
+    assertTrue(outbox.next().isEmpty());
+    outbox.acknowledge(claimed);
+    outbox.replace(key, id, "code", lifetime);
+    assertTrue(outbox.next().isEmpty());
+    var later = UUID.randomUUID();
+    outbox.replace(key, later, "next", lifetime);
+    assertEquals("next", outbox.payload(outbox.claim(later).orElseThrow()));
+  }
+
+  @Test
   void aCancelledChallengeIsNeitherDeliveredNorRetriedAndCanBeIssuedAgain() {
     var outbox = context.getBean(NotificationOutbox.class);
     var key = UUID.randomUUID();

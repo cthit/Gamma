@@ -16,10 +16,16 @@ public sealed interface MailPurpose {
     SIGN_IN
   }
 
-  record Challenge(Flow flow, String scope) implements MailPurpose {
+  record Challenge(Flow flow, String scope, String attempt) implements MailPurpose {
+    public Challenge(Flow flow, String scope) {
+      this(flow, scope, null);
+    }
+
     public Challenge {
       Objects.requireNonNull(flow);
       if (scope.isBlank()) throw new IllegalArgumentException("Expected a challenge scope");
+      if (attempt != null && attempt.isBlank())
+        throw new IllegalArgumentException("Expected a challenge attempt");
     }
 
     @Override
