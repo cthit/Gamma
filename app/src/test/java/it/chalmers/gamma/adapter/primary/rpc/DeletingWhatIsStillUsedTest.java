@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,7 +83,8 @@ class DeletingWhatIsStillUsedTest {
   void aPostThatNoOneHoldsIsDeletedAtOnce() {
     posts(false, null).deletePost(deletePost());
 
-    assertEquals(List.of("existsById", "existsById_Post_Id", "deleteById"), this.calls);
+    assertEquals(
+        List.of("lockDeletions", "existsById", "existsById_Post_Id", "deleteById"), this.calls);
   }
 
   @Test
@@ -280,7 +282,9 @@ class DeletingWhatIsStillUsedTest {
 
     @Override
     public void execute(String sql) {
-      assertEquals("SELECT pg_advisory_xact_lock(7102466)", sql);
+      assertTrue(
+          Set.of("SELECT pg_advisory_xact_lock(7102466)", "SELECT pg_advisory_xact_lock(7102468)")
+              .contains(sql));
       calls.add("lockDeletions");
     }
 
@@ -310,6 +314,12 @@ class DeletingWhatIsStillUsedTest {
           value instanceof Long count
               ? count > 0
               : value instanceof Boolean found ? found : check.equals("existsById"));
+    }
+
+    @Override
+    public int update(String sql) {
+      assertTrue(sql.contains("UPDATE g_post p SET post_order"));
+      return 0;
     }
 
     @Override

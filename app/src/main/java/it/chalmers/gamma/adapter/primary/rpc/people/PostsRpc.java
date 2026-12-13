@@ -153,7 +153,7 @@ public class PostsRpc implements PostServiceRpc {
     List<UUID> ids = request.getIdsList().stream().map(PostsRpc::postId).toList();
     try {
       this.postFacade.setOrder(ids);
-    } catch (IllegalArgumentException e) {
+    } catch (PostRepository.PostsChangedException e) {
       throw new RpcException(
           RpcCode.FAILED_PRECONDITION, "The posts have changed. Reload the page and try again.");
     }

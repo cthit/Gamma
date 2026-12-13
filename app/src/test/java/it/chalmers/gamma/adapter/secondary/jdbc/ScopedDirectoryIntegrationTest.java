@@ -37,7 +37,6 @@ import it.chalmers.gamma.app.directory.InfoDirectory;
 import it.chalmers.gamma.app.directory.MembershipQueries;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.post.domain.EmailPrefix;
-import it.chalmers.gamma.app.post.domain.Post;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.user.ProfilePolicy;
 import it.chalmers.gamma.app.user.ProfileQueries;
@@ -213,8 +212,7 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     actor = new Api(key, ApiKeyType.INFO);
     assertTrue(info.groups().isEmpty());
     settings.setInfoSettings(key, new ApiKeyInfoSettings(0, List.of(type)));
-    posts.save(
-        new Post(post.id(), post.version(), post.name(), new EmailPrefix("board"), post.order()));
+    posts.save(post.id(), post.version(), post.name(), new EmailPrefix("board"));
     groups.setBannerUri(group.id(), Optional.of(new ImageUri("board.png")), g -> {});
     var types = withinQueries(1, info::groups);
     assertEquals(1, types.size());

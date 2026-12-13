@@ -10,8 +10,4 @@ public record Post(PostId id, int version, Text name, EmailPrefix emailPrefix, O
     Objects.requireNonNull(name);
     Objects.requireNonNull(emailPrefix);
   }
-
-  public Post withOrder(Order newOrder) {
-    return new Post(id, version, name, emailPrefix, newOrder);
-  }
 }

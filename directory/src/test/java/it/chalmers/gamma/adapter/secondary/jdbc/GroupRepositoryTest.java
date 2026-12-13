@@ -14,7 +14,10 @@ import it.chalmers.gamma.app.group.domain.GroupYears;
 import it.chalmers.gamma.app.group.domain.UnofficialPostName;
 import it.chalmers.gamma.app.image.domain.ImageUri;
 import it.chalmers.gamma.app.post.domain.Order;
+import it.chalmers.gamma.app.post.domain.EmailPrefix;
 import it.chalmers.gamma.app.post.domain.PostRepository;
+import it.chalmers.gamma.app.post.domain.Post;
+import it.chalmers.gamma.app.post.domain.PostId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroup;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupRepository.SuperGroupIsUsedException;
@@ -25,6 +28,7 @@ import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
+import java.util.stream.IntStream;
 
 class GroupRepositoryTest extends DirectoryFixture {
   @Test
@@ -188,15 +192,15 @@ class GroupRepositoryTest extends DirectoryFixture {
   }
 
   @Test
-  void theFirstEditOfAnUnversionedParentOrPostAdvancesItsVersion() {
+  void theFirstEditOfAnUnversionedParentOrPostAdvancesItsVersion() throws Exception {
     db.update("UPDATE g_super_group SET version=NULL");
     db.update("UPDATE g_post SET version=NULL");
     var parent = parents.get(group.superGroupId()).orElseThrow();
     var position = posts.get(post.id()).orElseThrow();
     parents.save(parent);
-    posts.save(position);
+    rename(position);
     assertThrows(StaleDomainObjectException.class, () -> parents.save(parent));
-    assertThrows(StaleDomainObjectException.class, () -> posts.save(position));
+    assertThrows(StaleDomainObjectException.class, () -> rename(position));
   }
 
   @Test
@@ -366,19 +370,80 @@ class GroupRepositoryTest extends DirectoryFixture {
   }
 
   @Test
-  void postChangesRejectStaleCopies() {
-    posts.save(post.withOrder(new Order(4)));
-    assertThrows(StaleDomainObjectException.class, () -> posts.save(post));
-    assertEquals(4, posts.get(post.id()).orElseThrow().order().value());
+  void postChangesRejectStaleCopiesAndLeaveThePositionAlone() throws Exception {
+    var other = addPost(2);
+    posts.setOrder(List.of(other.id(), post.id()));
+    rename(post);
+    assertThrows(StaleDomainObjectException.class, () -> rename(post));
+    assertEquals(1, posts.get(post.id()).orElseThrow().order().value());
+    assertEquals(post.version() + 1, posts.get(post.id()).orElseThrow().version());
+    assertEquals(other, posts.get(other.id()).map(p -> withOrder(p, 2)).orElseThrow());
   }
 
   @Test
-  void deletingAnUnusedPostAlsoRemovesItsTranslation() throws Exception {
+  void deletingAnUnusedPostAlsoRemovesItsTranslationAndALaterEditFindsNothing() throws Exception {
     var unused = addPost(2);
     int before = db.queryForObject("SELECT count(*) FROM g_text", Integer.class);
     posts.delete(unused.id());
     assertEquals(before - 1, db.queryForObject("SELECT count(*) FROM g_text", Integer.class));
-    assertThrows(StaleDomainObjectException.class, () -> posts.save(unused));
+    assertThrows(PostRepository.PostNotFoundException.class, () -> rename(unused));
+  }
+
+  @Test
+  void positionsStayConsecutiveWhenPostsAreDeletedAndCreated() throws Exception {
+    var second = addPost(5);
+    var third = addPost(5);
+    posts.delete(second.id());
+    var fourth = PostId.generate();
+    posts.add(fourth, new Text("Ny", "New"), EmailPrefix.none());
+
+    assertEquals(List.of(0, 1, 2), posts.getAll().stream().map(p -> p.order().value()).toList());
+    assertEquals(
+        List.of(post.id(), third.id(), fourth), posts.getAll().stream().map(Post::id).toList());
+  }
+
+  @Test
+  void postsCreatedAtTheSameTimeGetDifferentPositions() throws Exception {
+    int creators = 6;
+    var start = new CountDownLatch(1);
+    try (var pool = Executors.newFixedThreadPool(creators)) {
+      var created = new ArrayList<Future<?>>();
+      for (int n = 0; n < creators; n++) {
+        created.add(
+            pool.submit(() -> {
+              start.await();
+              posts.add(PostId.generate(), new Text("Ny", "New"), EmailPrefix.none());
+              return null;
+            }));
+      }
+      start.countDown();
+      for (var done : created) done.get(30, TimeUnit.SECONDS);
+    }
+
+    assertEquals(
+        IntStream.rangeClosed(0, creators).boxed().toList(),
+        posts.getAll().stream().map(p -> p.order().value()).toList());
+  }
+
+  @Test
+  void reorderingNeedsEveryPostExactlyOnce() throws Exception {
+    var second = addPost(1);
+    var third = addPost(1);
+    var changed = PostRepository.PostsChangedException.class;
+    assertThrows(changed, () -> posts.setOrder(List.of(post.id(), second.id())));
+    assertThrows(changed, () -> posts.setOrder(List.of(post.id(), second.id(), second.id())));
+    assertThrows(changed, () -> posts.setOrder(List.of(post.id(), second.id(), PostId.generate())));
+    assertThrows(
+        changed,
+        () -> posts.setOrder(List.of(post.id(), second.id(), third.id(), PostId.generate())));
+
+    posts.setOrder(List.of(third.id(), post.id(), second.id()));
+
+    assertEquals(
+        List.of(third.id(), post.id(), second.id()),
+        posts.getAll().stream().map(Post::id).toList());
+    assertEquals(List.of(0, 1, 2), posts.getAll().stream().map(p -> p.order().value()).toList());
+    assertEquals(post.version(), posts.get(post.id()).orElseThrow().version());
   }
 
   @Test
@@ -387,13 +452,16 @@ class GroupRepositoryTest extends DirectoryFixture {
     assertEquals(2, reload().groupMembers().size());
   }
 
-  @Test
-  void reorderingRollsBackWhenTheLastPostIsStale() {
-    var other = addPost(2);
-    var sorted = new ArrayList<>(List.of(post, other));
-    sorted.sort(Comparator.comparing(p -> p.id().value()));
-    posts.save(sorted.getLast());
-    assertThrows(StaleDomainObjectException.class, () -> posts.saveAll(sorted.reversed()));
-    assertEquals(sorted.getFirst(), posts.get(sorted.getFirst().id()).orElseThrow());
+  private void rename(Post position) throws PostRepository.PostNotFoundException {
+    posts.save(position.id(), position.version(), new Text("Ny", "New"), position.emailPrefix());
+  }
+
+  private static Post withOrder(Post position, int order) {
+    return new Post(
+        position.id(),
+        position.version(),
+        position.name(),
+        position.emailPrefix(),
+        new Order(order));
   }
 }

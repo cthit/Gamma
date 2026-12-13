@@ -12,7 +12,6 @@ import it.chalmers.gamma.app.group.domain.GroupRepository;
 import it.chalmers.gamma.app.group.domain.GroupRepository.UnofficialPostNameChange;
 import it.chalmers.gamma.app.group.domain.UnofficialPostName;
 import it.chalmers.gamma.app.post.domain.EmailPrefix;
-import it.chalmers.gamma.app.post.domain.Order;
 import it.chalmers.gamma.app.post.domain.Post;
 import it.chalmers.gamma.app.post.domain.PostId;
 import it.chalmers.gamma.app.post.domain.PostRepository;
@@ -71,7 +70,8 @@ public abstract class DirectoryFixture extends PostgresTest {
 
   protected Post addPost(int order) {
     var id = PostId.generate();
-    posts.save(new Post(id, 0, new Text("Post", "Position"), EmailPrefix.none(), new Order(order)));
+    posts.add(id, new Text("Post", "Position"), EmailPrefix.none());
+    db.update("UPDATE g_post SET post_order=? WHERE post_id=?", order, id.value());
     return posts.get(id).orElseThrow();
   }
 

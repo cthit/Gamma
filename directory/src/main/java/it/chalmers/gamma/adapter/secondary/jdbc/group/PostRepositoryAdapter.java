@@ -3,6 +3,7 @@ package it.chalmers.gamma.adapter.secondary.jdbc.group;
 import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.Texts;
+import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.common.Text;
 import it.chalmers.gamma.app.post.domain.EmailPrefix;
 import it.chalmers.gamma.app.post.domain.Order;
@@ -11,9 +12,10 @@ import it.chalmers.gamma.app.post.domain.PostId;
 import it.chalmers.gamma.app.post.domain.PostRepository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -44,43 +46,75 @@ public class PostRepositoryAdapter implements PostRepository {
         new Order(r.getInt("post_order")));
   }
 
-  @Override
-  public void save(Post post) {
-    UUID id = post.id().value();
-    var stored =
-        one(
-            db,
-            "SELECT version FROM g_post WHERE post_id=? FOR NO KEY UPDATE",
-            (r, n) -> r.getInt(1),
-            id);
-    if (isNew(stored, post.version())) {
-      db.update(
-          "INSERT INTO g_post(post_id,post_name,email_prefix,post_order,version,created_at,updated_at) VALUES(?,?,?,?,1,now(),now())",
-          id,
-          Texts.insert(db, post.name()),
-          post.emailPrefix().value(),
-          post.order().value());
-    } else {
-      UUID text =
-          db.queryForObject(
-              "UPDATE g_post SET email_prefix=?,post_order=?,version=coalesce(version, 0)+1,updated_at=clock_timestamp() WHERE post_id=? RETURNING post_name",
-              UUID.class,
-              post.emailPrefix().value(),
-              post.order().value(),
-              id);
-      Texts.update(db, text, post.name());
-    }
+  private void serialize() {
+    db.execute("SELECT pg_advisory_xact_lock(7102468)");
+  }
+
+  private void renumber() {
+    db.update(
+        """
+        UPDATE g_post p SET post_order=n.position
+        FROM (SELECT post_id,row_number() OVER (ORDER BY post_order,post_id)-1 AS position FROM g_post) n
+        WHERE n.post_id=p.post_id AND p.post_order IS DISTINCT FROM n.position
+        """);
   }
 
   @Override
-  public void saveAll(List<Post> posts) {
-    posts.stream().sorted(Comparator.comparing(p -> p.id().value())).forEachOrdered(this::save);
+  public void add(PostId id, Text name, EmailPrefix emailPrefix) {
+    serialize();
+    renumber();
+    db.update(
+        """
+        INSERT INTO g_post(post_id,post_name,email_prefix,post_order,version,created_at,updated_at)
+        VALUES(?,?,?,(SELECT count(*) FROM g_post),1,now(),now())
+        """,
+        id.value(),
+        Texts.insert(db, name),
+        emailPrefix.value());
+  }
+
+  @Override
+  public void save(PostId id, int version, Text name, EmailPrefix emailPrefix)
+      throws PostNotFoundException {
+    int stored =
+        one(
+                db,
+                "SELECT coalesce(version,0) FROM g_post WHERE post_id=? FOR NO KEY UPDATE",
+                (r, n) -> r.getInt(1),
+                id.value())
+            .orElseThrow(PostNotFoundException::new);
+    if (stored != version) throw new StaleDomainObjectException();
+    UUID text =
+        db.queryForObject(
+            "UPDATE g_post SET email_prefix=?,version=coalesce(version, 0)+1,updated_at=clock_timestamp() WHERE post_id=? RETURNING post_name",
+            UUID.class,
+            emailPrefix.value(),
+            id.value());
+    Texts.update(db, text, name);
+  }
+
+  @Override
+  @Transactional(rollbackFor = PostsChangedException.class)
+  public void setOrder(List<PostId> order) throws PostsChangedException {
+    serialize();
+    var ids = order.stream().map(PostId::value).toList();
+    var stored = db.queryForList("SELECT post_id FROM g_post", UUID.class);
+    if (ids.size() != stored.size() || !Set.copyOf(stored).equals(new HashSet<>(ids)))
+      throw new PostsChangedException();
+    db.update(
+        """
+        UPDATE g_post p SET post_order=n.position-1
+        FROM unnest(?::uuid[]) WITH ORDINALITY AS n(post_id,position)
+        WHERE n.post_id=p.post_id AND p.post_order IS DISTINCT FROM n.position-1
+        """,
+        (Object) ids.toArray(UUID[]::new));
   }
 
   @Override
   @Transactional(rollbackFor = PostIsUsedException.class)
   public void delete(PostId postId) throws PostNotFoundException, PostIsUsedException {
     UUID id = postId.value();
+    serialize();
     if (!exists(db, "SELECT 1 FROM g_post WHERE post_id=?", id)) throw new PostNotFoundException();
     if (exists(db, "SELECT 1 FROM g_membership WHERE post_id=?", id))
       throw new PostIsUsedException();
@@ -90,20 +124,16 @@ public class PostRepositoryAdapter implements PostRepository {
       if (violates(e, "g_membership_post_id_fkey")) throw new PostIsUsedException();
       throw e;
     }
+    renumber();
   }
 
   @Override
   public List<Post> getAll() {
-    return db.query(SELECT + " ORDER BY p.post_order", PostRepositoryAdapter::read);
+    return db.query(SELECT + " ORDER BY p.post_order,p.post_id", PostRepositoryAdapter::read);
   }
 
   @Override
   public Optional<Post> get(PostId id) {
     return one(db, SELECT + " WHERE p.post_id=?", PostRepositoryAdapter::read, id.value());
-  }
-
-  @Override
-  public int numberOfPosts() {
-    return db.queryForObject("SELECT count(*) FROM g_post", Integer.class);
   }
 }

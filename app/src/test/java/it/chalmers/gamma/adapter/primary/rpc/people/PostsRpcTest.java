@@ -130,6 +130,24 @@ class PostsRpcTest {
     assertEquals(RpcCode.NOT_FOUND, error.code());
   }
 
+  @Test
+  void aPostDeletedWhileItsFormWasOpenIsNotFound() {
+    signIn(true);
+    RpcException error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                rpc()
+                    .updatePost(
+                        UpdatePostRequest.newBuilder()
+                            .setId(POST_ID.toString())
+                            .setVersion(1)
+                            .setSvName("Ordförande")
+                            .setEnName("Chairman")
+                            .build()));
+    assertEquals(RpcCode.NOT_FOUND, error.code());
+  }
+
   private static GetPostRequest get() {
     return GetPostRequest.newBuilder().setId(POST_ID.toString()).build();
   }
@@ -141,6 +159,9 @@ class PostsRpcTest {
                 PostRepository.class.getClassLoader(),
                 new Class<?>[] {PostRepository.class},
                 (proxy, method, args) -> {
+                  if (method.getName().equals("save")) {
+                    throw new PostRepository.PostNotFoundException();
+                  }
                   if (!method.getName().equals("get")) {
                     throw new AssertionError("Unexpected call: " + method.getName());
                   }

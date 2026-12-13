@@ -2,8 +2,6 @@ package it.chalmers.gamma.bootstrap;
 
 import it.chalmers.gamma.app.common.Text;
 import it.chalmers.gamma.app.post.domain.EmailPrefix;
-import it.chalmers.gamma.app.post.domain.Order;
-import it.chalmers.gamma.app.post.domain.Post;
 import it.chalmers.gamma.app.post.domain.PostId;
 import it.chalmers.gamma.app.post.domain.PostRepository;
 import org.slf4j.Logger;
@@ -33,16 +31,11 @@ public class PostBootstrap {
 
     LOGGER.info("========== POST BOOTSTRAP ==========");
 
-    int i = 0;
     for (MockData.MockPost mockPost : mockData.posts()) {
-      this.postRepository.save(
-          new Post(
-              new PostId(mockPost.id()),
-              0,
-              new Text(mockPost.postName().sv(), mockPost.postName().en()),
-              EmailPrefix.none(),
-              new Order(i)));
-      i++;
+      this.postRepository.add(
+          new PostId(mockPost.id()),
+          new Text(mockPost.postName().sv(), mockPost.postName().en()),
+          EmailPrefix.none());
     }
     LOGGER.info("Posts created");
     LOGGER.info("==========                ==========");
