@@ -67,10 +67,13 @@ public class PostFacade {
     return this.postRepository.getAll().stream().map(PostSummary::new).toList();
   }
 
-  public void setOrder(List<UUID> orderedPosts) throws PostRepository.PostsChangedException {
+  public void setOrder(List<UUID> orderedPosts, Optional<List<UUID>> loaded)
+      throws PostRepository.PostsChangedException {
     this.accessGuard.require(isAdmin());
 
-    this.postRepository.setOrder(orderedPosts.stream().map(PostId::new).toList());
+    this.postRepository.setOrder(
+        orderedPosts.stream().map(PostId::new).toList(),
+        loaded.map(shown -> shown.stream().map(PostId::new).toList()));
   }
 
   public record NewPost(String svText, String enText, String emailPrefix) {}

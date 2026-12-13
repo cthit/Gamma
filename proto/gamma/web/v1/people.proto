@@ -251,6 +251,7 @@ message DeletePostResponse {}
 
 message SetPostOrderRequest {
   repeated string ids = 1;
+  repeated string loaded_ids = 2;
 }
 
 message SetPostOrderResponse {}

@@ -11,7 +11,7 @@ public interface PostRepository {
   void save(PostId id, int version, Text name, EmailPrefix emailPrefix)
       throws PostNotFoundException;
 
-  void setOrder(List<PostId> order) throws PostsChangedException;
+  void setOrder(List<PostId> order, Optional<List<PostId>> loaded) throws PostsChangedException;
 
   void delete(PostId postId) throws PostNotFoundException, PostIsUsedException;
 

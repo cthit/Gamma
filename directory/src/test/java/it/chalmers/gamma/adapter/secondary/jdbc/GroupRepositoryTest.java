@@ -400,7 +400,7 @@ class GroupRepositoryTest extends DirectoryFixture {
   @Test
   void postChangesRejectStaleCopiesAndLeaveThePositionAlone() throws Exception {
     var other = addPost(2);
-    posts.setOrder(List.of(other.id(), post.id()));
+    posts.setOrder(List.of(other.id(), post.id()), Optional.empty());
     rename(post);
     assertThrows(StaleDomainObjectException.class, () -> rename(post));
     assertEquals(1, posts.get(post.id()).orElseThrow().order().value());
@@ -458,20 +458,41 @@ class GroupRepositoryTest extends DirectoryFixture {
     var second = addPost(1);
     var third = addPost(1);
     var changed = PostRepository.PostsChangedException.class;
-    assertThrows(changed, () -> posts.setOrder(List.of(post.id(), second.id())));
-    assertThrows(changed, () -> posts.setOrder(List.of(post.id(), second.id(), second.id())));
-    assertThrows(changed, () -> posts.setOrder(List.of(post.id(), second.id(), PostId.generate())));
+    assertThrows(changed, () -> reorder(List.of(post.id(), second.id())));
+    assertThrows(changed, () -> reorder(List.of(post.id(), second.id(), second.id())));
+    assertThrows(changed, () -> reorder(List.of(post.id(), second.id(), PostId.generate())));
     assertThrows(
-        changed,
-        () -> posts.setOrder(List.of(post.id(), second.id(), third.id(), PostId.generate())));
+        changed, () -> reorder(List.of(post.id(), second.id(), third.id(), PostId.generate())));
 
-    posts.setOrder(List.of(third.id(), post.id(), second.id()));
+    reorder(List.of(third.id(), post.id(), second.id()));
 
     assertEquals(
         List.of(third.id(), post.id(), second.id()),
         posts.getAll().stream().map(Post::id).toList());
     assertEquals(List.of(0, 1, 2), posts.getAll().stream().map(p -> p.order().value()).toList());
     assertEquals(post.version(), posts.get(post.id()).orElseThrow().version());
+  }
+
+  private void reorder(List<PostId> order) throws PostRepository.PostsChangedException {
+    posts.setOrder(order, Optional.empty());
+  }
+
+  @Test
+  void aMoveMadeOnAnOrderSomeoneElseHasSinceChangedIsRefused() throws Exception {
+    var second = addPost(1);
+    var third = addPost(1);
+    var shown = posts.getAll().stream().map(Post::id).toList();
+    var theirs = List.of(third.id(), post.id(), second.id());
+    posts.setOrder(theirs, Optional.of(shown));
+
+    assertThrows(
+        PostRepository.PostsChangedException.class,
+        () -> posts.setOrder(List.of(second.id(), post.id(), third.id()), Optional.of(shown)));
+    assertEquals(theirs, posts.getAll().stream().map(Post::id).toList());
+
+    var mine = List.of(post.id(), third.id(), second.id());
+    posts.setOrder(mine, Optional.of(theirs));
+    assertEquals(mine, posts.getAll().stream().map(Post::id).toList());
   }
 
   @Test

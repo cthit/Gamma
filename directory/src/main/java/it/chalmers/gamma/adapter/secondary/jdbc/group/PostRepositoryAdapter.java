@@ -95,10 +95,15 @@ public class PostRepositoryAdapter implements PostRepository {
 
   @Override
   @Transactional(rollbackFor = PostsChangedException.class)
-  public void setOrder(List<PostId> order) throws PostsChangedException {
+  public void setOrder(List<PostId> order, Optional<List<PostId>> loaded)
+      throws PostsChangedException {
     serialize();
     var ids = order.stream().map(PostId::value).toList();
-    var stored = db.queryForList("SELECT post_id FROM g_post", UUID.class);
+    var stored =
+        db.queryForList("SELECT post_id FROM g_post ORDER BY post_order,post_id", UUID.class);
+    if (loaded
+        .filter(shown -> !shown.stream().map(PostId::value).toList().equals(stored))
+        .isPresent()) throw new PostsChangedException();
     if (ids.size() != stored.size() || !Set.copyOf(stored).equals(new HashSet<>(ids)))
       throw new PostsChangedException();
     db.update(

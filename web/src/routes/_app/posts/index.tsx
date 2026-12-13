@@ -61,7 +61,12 @@ function Posts() {
       ...old,
       posts: numbered,
     }));
-    void setOrder.mutateAsync({ ids: reordered.map((post) => post.id) }).catch(() => undefined);
+    void setOrder
+      .mutateAsync({
+        ids: reordered.map((post) => post.id),
+        loadedIds: posts.map((post) => post.id),
+      })
+      .catch(() => undefined);
   }
 
   return (

@@ -36,6 +36,7 @@ import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -151,8 +152,9 @@ public class PostsRpc implements PostServiceRpc {
   @Override
   public SetPostOrderResponse setPostOrder(SetPostOrderRequest request) {
     List<UUID> ids = request.getIdsList().stream().map(PostsRpc::postId).toList();
+    List<UUID> loaded = request.getLoadedIdsList().stream().map(PostsRpc::postId).toList();
     try {
-      this.postFacade.setOrder(ids);
+      this.postFacade.setOrder(ids, loaded.isEmpty() ? Optional.empty() : Optional.of(loaded));
     } catch (PostRepository.PostsChangedException e) {
       throw new RpcException(
           RpcCode.FAILED_PRECONDITION, "The posts have changed. Reload the page and try again.");
