@@ -12,6 +12,8 @@ import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class DirectoryScaleTest extends PostgresTest {
   private DirectorySearch search;
@@ -74,6 +76,26 @@ class DirectoryScaleTest extends PostgresTest {
     assertTrue(withinQueries(1, () -> yearbook.group(term)).orElseThrow().members().size() >= 10);
     assertTrue(withinQueries(1, () -> yearbook.history(member)).memberships().size() > 1);
     assertFalse(withinQueries(2, () -> yearbook.holders(chair)).isEmpty());
+  }
+
+  @Test
+  void readsOfOneGroupPostOrParentUseTheirIndexesAtThisScale() {
+    db.execute("ANALYZE");
+    db.execute("SELECT pg_stat_reset()");
+    new TransactionTemplate(context.getBean(JdbcTransactionManager.class))
+        .executeWithoutResult(status -> {
+          yearbook.group(term);
+          yearbook.holders(chair);
+          yearbook.edition(owner);
+          yearbook.history(member);
+          db.execute("SELECT pg_stat_force_next_flush()");
+        });
+    var used =
+        db.queryForList(
+            "SELECT indexrelname::text FROM pg_stat_user_indexes WHERE idx_scan > 0", String.class);
+    assertTrue(
+        used.containsAll(List.of("g_membership_group", "g_membership_post", "g_group_parent")),
+        used.toString());
   }
 
   @Test
