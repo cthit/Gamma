@@ -262,9 +262,16 @@ class AdminRpcsTest {
     this.answers.put("lockChanges", args -> null);
     this.answers.put("getAll", args -> List.of(new UserId(this.me), new UserId(this.other)));
     this.answers.put(
-        "setGdprTrainedStatus",
+        "train",
         args -> {
-          changes.add(((UserId) args[0]).value() + "=" + args[1]);
+          var users = (List<?>) args[0];
+          users.forEach(user -> changes.add(((UserId) user).value() + "=true"));
+          return users.size();
+        });
+    this.answers.put(
+        "untrain",
+        args -> {
+          ((List<?>) args[0]).forEach(user -> changes.add(((UserId) user).value() + "=false"));
           return null;
         });
 
@@ -289,10 +296,15 @@ class AdminRpcsTest {
     this.answers.put("people", args -> List.of());
     this.answers.put("getAll", args -> List.copyOf(trained));
     this.answers.put(
-        "setGdprTrainedStatus",
+        "train",
         args -> {
-          if ((boolean) args[1]) trained.add((UserId) args[0]);
-          else trained.remove((UserId) args[0]);
+          ((List<?>) args[0]).forEach(user -> trained.add((UserId) user));
+          return ((List<?>) args[0]).size();
+        });
+    this.answers.put(
+        "untrain",
+        args -> {
+          trained.removeAll((List<?>) args[0]);
           return null;
         });
     String loaded =
@@ -314,7 +326,8 @@ class AdminRpcsTest {
     RpcException error = assertThrows(RpcException.class, () -> gdpr().changeGdprTrained(change));
     assertEquals(RpcCode.ABORTED, error.code());
     assertEquals(GdprTrainingRpc.CHANGED_MEANWHILE, error.getMessage());
-    assertEquals(false, this.calls.contains("setGdprTrainedStatus"));
+    assertEquals(false, this.calls.contains("train"));
+    assertEquals(false, this.calls.contains("untrain"));
     assertTrue(this.calls.indexOf("lockChanges") < this.calls.indexOf("getAll"));
     assertEquals(List.of(new UserId(this.me), new UserId(third)), trained);
   }
@@ -341,7 +354,8 @@ class AdminRpcsTest {
 
     assertEquals(RpcCode.ABORTED, error.code());
     assertEquals(GdprTrainingRpc.CHANGED_MEANWHILE, error.getMessage());
-    assertEquals(false, this.calls.contains("setGdprTrainedStatus"));
+    assertEquals(false, this.calls.contains("train"));
+    assertEquals(false, this.calls.contains("untrain"));
     assertTrue(this.calls.indexOf("lockChanges") < this.calls.indexOf("getAll"));
   }
 

@@ -71,4 +71,28 @@ class GdprTrainingTest extends IdentityFixture {
         it.chalmers.gamma.app.authentication.AccessGuard.AccessDeniedException.class,
         () -> training.changeGdprTrained(saved, List.of(trained), List.of()));
   }
+
+  @Test
+  void aChangeThatTrainsAnAccountRemovedMeanwhileIsRefusedWhole() {
+    var training = context.getBean(UserGdprTrainingFacade.class);
+    UUID removed = UUID.randomUUID();
+    signIn(admin);
+    training.changeGdprTrained(
+        training.getGdprTrained().revision(), List.of(admin.value()), List.of());
+    var loaded = training.getGdprTrained();
+
+    assertThrows(
+        StaleDomainObjectException.class,
+        () ->
+            training.changeGdprTrained(
+                loaded.revision(), List.of(user.value(), removed), List.of(admin.value())));
+    assertEquals(loaded, training.getGdprTrained());
+    assertThrows(
+        StaleDomainObjectException.class,
+        () -> training.setGdprTrained(loaded.users(), List.of(user.value(), removed)));
+    assertEquals(loaded, training.getGdprTrained());
+
+    training.changeGdprTrained(loaded.revision(), List.of(user.value()), List.of(admin.value()));
+    assertEquals(java.util.Set.of(user.value()), training.getGdprTrained().users());
+  }
 }

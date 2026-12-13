@@ -5,6 +5,7 @@ import static it.chalmers.gamma.adapter.secondary.jdbc.JdbcRows.*;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.gdpr.GdprTrainedRepository;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,12 +20,23 @@ public class GdprTrainedRepositoryAdapter implements GdprTrainedRepository {
   }
 
   @Override
-  public void setGdprTrainedStatus(UserId id, boolean trained) {
-    if (trained)
-      db.update(
-          "INSERT INTO g_gdpr_trained(user_id,created_at) VALUES(?,now()) ON CONFLICT DO NOTHING",
-          id.value());
-    else db.update("DELETE FROM g_gdpr_trained WHERE user_id=?", id.value());
+  public int train(List<UserId> users) {
+    return db.update(
+        """
+        INSERT INTO g_gdpr_trained(user_id,created_at)
+        SELECT user_id,now() FROM g_user WHERE user_id=ANY(?::uuid[]) FOR KEY SHARE
+        ON CONFLICT DO NOTHING
+        """,
+        (Object) ids(users));
+  }
+
+  @Override
+  public void untrain(List<UserId> users) {
+    db.update("DELETE FROM g_gdpr_trained WHERE user_id=ANY(?::uuid[])", (Object) ids(users));
+  }
+
+  private static UUID[] ids(List<UserId> users) {
+    return users.stream().map(UserId::value).toArray(UUID[]::new);
   }
 
   @Override

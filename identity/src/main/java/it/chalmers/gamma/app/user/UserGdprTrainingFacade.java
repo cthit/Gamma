@@ -13,6 +13,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -74,17 +75,20 @@ public class UserGdprTrainingFacade {
 
   private GdprTrained change(Set<UUID> before, Collection<UUID> added, Collection<UUID> removed) {
     Set<UUID> after = new HashSet<>(before);
-    for (UUID userId : added) {
-      if (after.add(userId)) {
-        this.gdprTrainedRepository.setGdprTrainedStatus(new UserId(userId), true);
-      }
+    after.addAll(added);
+    after.removeAll(Set.copyOf(removed));
+    List<UserId> newlyTrained =
+        after.stream().filter(user -> !before.contains(user)).map(UserId::new).toList();
+    List<UserId> noLongerTrained =
+        before.stream().filter(user -> !after.contains(user)).map(UserId::new).toList();
+    if (!newlyTrained.isEmpty()
+        && this.gdprTrainedRepository.train(newlyTrained) != newlyTrained.size()) {
+      throw new StaleDomainObjectException();
     }
-    for (UUID userId : removed) {
-      if (after.remove(userId)) {
-        this.gdprTrainedRepository.setGdprTrainedStatus(new UserId(userId), false);
-      }
+    if (!noLongerTrained.isEmpty()) {
+      this.gdprTrainedRepository.untrain(noLongerTrained);
     }
-    return new GdprTrained(after);
+    return new GdprTrained(Set.copyOf(after));
   }
 
   private GdprTrained trained() {

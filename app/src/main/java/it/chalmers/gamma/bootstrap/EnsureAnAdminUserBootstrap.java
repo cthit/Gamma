@@ -5,6 +5,7 @@ import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.app.user.gdpr.GdprTrainedRepository;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -91,7 +92,7 @@ public class EnsureAnAdminUserBootstrap {
     }
 
     this.adminRepository.setAdmin(adminUser.id(), true);
-    this.gdprTrainedRepository.setGdprTrainedStatus(adminUser.id(), true);
+    this.gdprTrainedRepository.train(List.of(adminUser.id()));
 
     LOGGER.info("Admin user created -> cid:" + name + ",password:" + password);
 

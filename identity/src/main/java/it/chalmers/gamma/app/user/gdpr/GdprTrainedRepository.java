@@ -5,7 +5,9 @@ import java.util.List;
 
 public interface GdprTrainedRepository {
 
-  void setGdprTrainedStatus(UserId userId, boolean gdprTrained);
+  int train(List<UserId> users);
+
+  void untrain(List<UserId> users);
 
   List<UserId> getAll();
 
