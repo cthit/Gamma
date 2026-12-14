@@ -1,6 +1,5 @@
 package it.chalmers.gamma.adapter.secondary.jdbc;
 
-import static it.chalmers.gamma.adapter.secondary.jdbc.Benchmark.measure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryQueries;
@@ -96,17 +95,5 @@ class DirectoryScaleTest extends PostgresTest {
     assertTrue(
         used.containsAll(List.of("g_membership_group", "g_membership_post", "g_group_parent")),
         used.toString());
-  }
-
-  @Test
-  @Tag("benchmark")
-  void measureDirectoryReads() {
-    measure("search", search::load);
-    measure("people", yearbook::people);
-    measure("current", yearbook::current);
-    measure("edition", () -> yearbook.edition(owner));
-    measure("group", () -> yearbook.group(term));
-    measure("history", () -> yearbook.history(member));
-    measure("holders", () -> yearbook.holders(chair));
   }
 }

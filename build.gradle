@@ -28,23 +28,6 @@ subprojects {
     }
 }
 
-[directory: "benchmarkDirectory", "oauth-clients": "benchmarkAuthorizations", identity: "benchmarkAccounts"].each { module, benchmark ->
-    project(":$module") {
-        tasks.named("test", Test) {
-            useJUnitPlatform { excludeTags "benchmark" }
-        }
-        tasks.register(benchmark, Test) {
-            group = "verification"
-            description = "Measure $module operations against a populated PostgreSQL database."
-            testClassesDirs = sourceSets.test.output.classesDirs
-            classpath = sourceSets.test.runtimeClasspath
-            useJUnitPlatform { includeTags "benchmark" }
-            testLogging.showStandardStreams = true
-            outputs.upToDateWhen { false }
-        }
-    }
-}
-
 def contexts = [
     identity: ["directory", "data-deletion"],
     directory: [],

@@ -51,9 +51,7 @@ make build-image
 GAMMA_UPGRADE_IMAGE=gamma-app:v18 make test-upgrade
 ```
 
-The integration tests count SQL statements with `pg_stat_statements` in disposable PostgreSQL containers. Directory tests use 10,000 generated students, 2,000 group terms and 24,000 memberships across 20 years. The OAuth benchmark uses 10,000 encrypted OIDC grants for 9,800 accounts across nine clients. It measures individual lookups, revocations and batches of three reads concurrent with a revocation.
-
-Run `./gradlew :directory:benchmarkDirectory :oauth-clients:benchmarkAuthorizations :identity:benchmarkAccounts` for medians and 95th percentiles after five warmups and 40 measured calls per operation. Compare runs on the same host. Query counts gate the build, and so does use of the lookup indexes at the tested scale. Timings do not: a [weekly workflow](.github/workflows/benchmarks.yml) runs the three benchmarks and publishes the numbers in its summary.
+The integration tests count SQL statements with `pg_stat_statements` in disposable PostgreSQL containers. Directory tests use 10,000 generated students, 2,000 group terms and 24,000 memberships across 20 years. The OAuth tests use 10,000 encrypted OIDC grants for 9,800 accounts across nine clients. Query counts gate the build, and so does use of the lookup indexes at the tested scale.
 
 ## Operate
 

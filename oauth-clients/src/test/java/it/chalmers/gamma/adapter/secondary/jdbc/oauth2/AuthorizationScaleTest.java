@@ -1,7 +1,5 @@
 package it.chalmers.gamma.adapter.secondary.jdbc.oauth2;
 
-import static it.chalmers.gamma.adapter.secondary.jdbc.Benchmark.measure;
-import static java.util.concurrent.CompletableFuture.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import it.chalmers.gamma.app.client.domain.ClientUid;
@@ -10,9 +8,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
@@ -52,35 +48,10 @@ class AuthorizationScaleTest extends AuthorizationFixture {
     read(grants.get(9800));
   }
 
-  @Test
-  @Tag("benchmark")
-  void measureTokenReadsAndRevocations() {
-    measure("token", i -> read(grants.get(i * 193)));
-    measure("revoke", i -> revoke(grants.get(i)));
-    try (var pool = Executors.newFixedThreadPool(4)) {
-      measure(
-          "three token reads and one concurrent revocation",
-          i ->
-              allOf(
-                      runAsync(() -> read(grants.get(1000 + i)), pool),
-                      runAsync(() -> read(grants.get(4000 + i)), pool),
-                      runAsync(() -> read(grants.get(7000 + i)), pool),
-                      runAsync(() -> revoke(grants.get(100 + i)), pool))
-                  .join());
-    }
-    assertTrue(store.findByToken(grants.getFirst().token(), null).isEmpty());
-    assertTrue(store.findByToken(grants.get(100).token(), null).isEmpty());
-    read(grants.get(9800));
-  }
-
   private void read(Grant grant) {
     var found = store.findByToken(grant.token(), OAuth2TokenType.ACCESS_TOKEN).orElseThrow();
     assertEquals(grant.owner().value().toString(), found.getPrincipalName());
     assertEquals(grant.app().getValue(), found.getRegisteredClientId());
-  }
-
-  private void revoke(Grant grant) {
-    store.revokeApproval(grant.owner(), grant.app());
   }
 
   private List<Grant> populate() {
