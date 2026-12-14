@@ -1,9 +1,9 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { EmailInput } from "@/components/private-fields";
 import { FormError, StepHeading } from "@/components/signin/parts";
 import { SignInCard } from "@/components/sign-in-card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { PasswordResetService } from "@/gen/gamma/web/v1/signin_pb";
 import { Field } from "@/lib/forms";
@@ -56,7 +56,7 @@ function ForgotPassword() {
         <p>Please enter your cid or email to begin the reset process.</p>
         <Field label="Cid or Email" error={errors.cidOrEmail}>
           {(control) => (
-            <EmailInput {...control} name="cidOrEmail" type="text" autoComplete="username" />
+            <Input {...control} name="cidOrEmail" type="text" autoComplete="username" />
           )}
         </Field>
         <FormError>

@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActionButton } from "@/components/action-button";
-import { EmailInput, PrivateEmail, PasswordInput } from "@/components/private-fields";
+import { PrivateEmail, PasswordInput } from "@/components/private-fields";
 import { Button } from "@/components/ui/button";
 import { BusyScope } from "@/lib/busy-scope";
 import { useSecretMutation } from "@/lib/secret-mutation";
@@ -321,7 +321,7 @@ function EmailForm({ onClose }: { onClose: () => void }) {
       onSave={save}
     >
       <Field label="New email" error={errors.newEmail}>
-        {(control) => <EmailInput {...control} name="newEmail" type="email" autoComplete="email" />}
+        {(control) => <Input {...control} name="newEmail" type="email" autoComplete="email" />}
       </Field>
       {hasPassword ? (
         <Field label="Current password" error={errors.currentPassword}>

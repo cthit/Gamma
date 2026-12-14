@@ -286,9 +286,8 @@ const restricted = {
       },
       {
         selector:
-          "JSXOpeningElement[name.name=/^(Input|input)$/] > JSXAttribute[name.name='type'][value.value=/^(email|password)$/]",
-        message:
-          "Use EmailInput or PasswordInput from private-fields so the value is only revealed temporarily.",
+          "JSXOpeningElement[name.name=/^(Input|input)$/] > JSXAttribute[name.name='type'][value.value='password']",
+        message: "Use PasswordInput from private-fields so the value is only revealed temporarily.",
       },
       {
         selector: exposedValue(["email", "emailAddress", "ownerEmail", "newEmail", "oldEmail"]),

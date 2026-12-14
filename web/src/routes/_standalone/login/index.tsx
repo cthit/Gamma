@@ -1,11 +1,12 @@
 import { Fingerprint, KeyRound, UserRoundPlus, LoaderCircle, ArrowRight } from "lucide-react";
 import { createFileRoute } from "@tanstack/react-router";
-import { EmailInput, PasswordInput } from "@/components/private-fields";
+import { PasswordInput } from "@/components/private-fields";
 import { useSearchFlags } from "@/components/signin/search";
 import { useState } from "react";
 import { Callout, SignInCard } from "@/components/sign-in-card";
 import { Divider, FooterLinks } from "@/components/signin/parts";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Field, FieldError, NativeForm } from "@/lib/forms";
 import { describePasskeyError, passkeysSupported, signInWithPasskey } from "@/lib/passkeys";
 import { loadNextPage } from "@/lib/rpc";
@@ -131,9 +132,7 @@ function Login() {
       <Divider>or with your password</Divider>
       <NativeForm action="/login" className="flex flex-col gap-4">
         <Field label="Cid or email">
-          {(control) => (
-            <EmailInput {...control} name="username" type="text" autoComplete="username" />
-          )}
+          {(control) => <Input {...control} name="username" type="text" autoComplete="username" />}
         </Field>
         <Field
           label="Password"

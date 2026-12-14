@@ -117,9 +117,7 @@ function AddressValue({ email, mailto, prefix }: Address) {
 }
 
 export function EmailInput(props: ComponentProps<typeof Input>) {
-  return (
-    <PrivateInput {...props} label={props.autoComplete === "username" ? "CID or email" : "email"} />
-  );
+  return <PrivateInput {...props} label="email" />;
 }
 
 export function PasswordInput(props: Omit<ComponentProps<typeof Input>, "type">) {

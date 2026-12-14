@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { EmailInput, RecoveryKeyInput } from "@/components/private-fields";
+import { RecoveryKeyInput } from "@/components/private-fields";
 import { FlagMessages, FooterLinks, StepHeading, THROTTLED } from "@/components/signin/parts";
 import { SignInCard } from "@/components/sign-in-card";
 import { useSearchFlags } from "@/components/signin/search";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Field, NativeForm } from "@/lib/forms";
 
 export const Route = createFileRoute("/_standalone/login/recovery")({
@@ -32,7 +33,7 @@ function Recovery() {
         </p>
         <Field label="Cid or email">
           {(control) => (
-            <EmailInput {...control} name="username" type="text" autoComplete="username" required />
+            <Input {...control} name="username" type="text" autoComplete="username" required />
           )}
         </Field>
         <Field

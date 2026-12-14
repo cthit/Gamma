@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { DataTable, DataTableColumns, DataTableEmpty } from "@/components/data-table";
 import { DetailsDialog } from "@/components/details-dialog";
 import { Page } from "@/components/page";
-import { EmailInput, PrivateEmail } from "@/components/private-fields";
+import { PrivateEmail } from "@/components/private-fields";
 import { Section } from "@/components/section";
 import { Callout } from "@/components/sign-in-card";
 import {
@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useBusyScope } from "@/lib/busy";
 import { BusyScope } from "@/lib/busy-scope";
 import { TableBody, TableCell, TableRow } from "@/components/ui/table";
@@ -329,7 +330,7 @@ function AddRecipient() {
       <Field label="Email" error={error}>
         {(control) => (
           <div className="flex gap-2">
-            <EmailInput
+            <Input
               {...control}
               name="email"
               type="text"

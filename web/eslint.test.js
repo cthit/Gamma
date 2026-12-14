@@ -76,8 +76,8 @@ test("the loader of a secret route returns nothing, which the router would keep"
 });
 
 test("addresses and credentials stay behind the shared reveal controls", () => {
-  for (const code of ['<input type="email" />', '<Input type="password" />']) {
-    assert.match(refused(code).join(), /EmailInput or PasswordInput/);
+  for (const code of ['<input type="password" />', '<Input type="password" />']) {
+    assert.match(refused(code).join(), /PasswordInput/);
   }
   for (const code of [
     "<span>{user.email}</span>",
@@ -90,6 +90,7 @@ test("addresses and credentials stay behind the shared reveal controls", () => {
   }
   for (const code of [
     '<EmailInput type="email" />',
+    '<Input type="email" />',
     "<PasswordInput />",
     "<PrivateEmail email={account.email} />",
     "<Field error={errors.email} />",
