@@ -1,3 +1,5 @@
+import { postsBy } from "@/components/groups/posts";
+import { GroupName } from "@/components/groups/group-name";
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
@@ -7,7 +9,7 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 import { useState } from "react";
-import { ConfirmAction } from "@/components/groups/confirm";
+import { ConfirmButton } from "@/components/confirm-button";
 import { GroupFormFields } from "@/components/groups/group-form";
 import {
   rowKey,
@@ -22,14 +24,14 @@ import {
   groupFormOptionsQuery,
   groupQuery,
   groupsOverviewQuery,
-  invalidateGroups,
   prefetchPeople,
   present,
 } from "@/components/groups/queries";
 import { isAlumni } from "@/components/groups/alumni";
-import { GroupAvatar, GroupBanner, MemberGrid } from "@/components/groups/yearbook";
+import { GroupAvatar } from "@/components/directory-images";
+import { GroupBanner, MemberGrid } from "@/components/groups/yearbook";
 import { Page } from "@/components/page";
-import { Copyable } from "@/components/people/copyable";
+import { GroupTechnicalDetails } from "@/components/groups/technical-details";
 import { KeyValue, KeyValueRow } from "@/components/people/key-value";
 import { Section } from "@/components/section";
 import { Button } from "@/components/ui/button";
@@ -51,6 +53,7 @@ import { fieldErrors } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 import { loadSession, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { refreshDirectory } from "@/lib/refresh-directory";
 
 export const Route = createFileRoute("/_app/groups/$id")({
   loader: async ({ context: { queryClient }, params, ...load }) => {
@@ -59,7 +62,6 @@ export const Route = createFileRoute("/_app/groups/$id")({
       ensureQuery(queryClient, load, GroupsService.method.getGroup, { id: params.id }),
     ]);
     if (session.user?.admin) {
-      // What the edit form needs, so that it opens at once.
       prefetchPeople(queryClient, load);
       await ensureQuery(queryClient, load, GroupsService.method.getGroupFormOptions, {});
     }
@@ -75,8 +77,6 @@ function GroupPage() {
   const superGroup = present(group.superGroup);
 
   const old = isAlumni(superGroup.type);
-  // The versions that changes of the group's images made on this page gave it, by the version
-  // before: an admin's edit of the group, which holds nothing of its images, follows them.
   const [imageChanges, setImageChanges] = useState<ReadonlyMap<number, number>>(() => new Map());
   const imageSaved = (groupVersion: number) => {
     setImageChanges((current) => new Map(current).set(groupVersion - 1, groupVersion));
@@ -86,7 +86,7 @@ function GroupPage() {
     <Page
       width="narrow"
       back={{ to: "/groups", label: "Groups" }}
-      title={group.prettyName}
+      title={<GroupName name={group.prettyName} />}
       titleId="group-name"
       leading={<GroupAvatar groupId={group.id} avatarVersion={group.avatarVersion} size={56} />}
       description={
@@ -94,9 +94,10 @@ function GroupPage() {
           to="/super-groups/$id"
           params={{ id: superGroup.id }}
           hash={`g-${group.id}`}
-          className="font-medium hover:text-primary-text hover:underline"
+          className="inline-flex min-h-6 max-w-full flex-wrap items-center gap-x-1 font-medium text-primary-text hover:underline"
         >
-          {superGroup.prettyName}
+          <GroupName name={superGroup.prettyName} />
+          <span>· All years</span>
         </Link>
       }
     >
@@ -104,7 +105,10 @@ function GroupPage() {
 
       <Section title="Members" titleId="group-members" level={3}>
         {group.members.length > 0 ? (
-          <MemberGrid members={group.members} labelledBy="group-name" />
+          <MemberGrid
+            members={postsBy(group.members, (member) => member.userId)}
+            labelledBy="group-name"
+          />
         ) : (
           <p className="text-muted-foreground">{group.prettyName} has no members yet.</p>
         )}
@@ -124,13 +128,11 @@ function GroupPage() {
   );
 }
 
-/** A name the member typed for a post, and the saved name they started from. */
 interface Draft {
   name: string;
   from: string;
 }
 
-/** Members give their posts names of their own, such as "Chairman" becoming "Big boss". */
 function MyPostNames({ groupId }: { groupId: string }) {
   const queryClient = useQueryClient();
   const userId = useMe().id;
@@ -138,23 +140,14 @@ function MyPostNames({ groupId }: { groupId: string }) {
   const update = useMutation(GroupsService.method.updateMyPostNames, {
     meta: fieldFailuresShownInPlace,
   });
-  // What the member typed, by post. The fields are the posts the member has now, so a refetch
-  // that adds, removes or reorders posts keeps each draft with its own post, and a post without
-  // a draft shows its saved name.
   const [drafts, setDrafts] = useState<ReadonlyMap<string, Draft>>(() => new Map());
-  // The names the saves made, shown until the group shows them or something newer: the page may
-  // not have taken the answers, such as when it holds the group from before another change. Each
-  // save answers with the names it changed only, so it is shown together with the saves before it
-  // that the group doesn't show yet.
   const lastSaves = useSavedChanges<ReadonlyMap<string, string>>(
     { version: data.group?.version, dataUpdatedAt },
     (earlier, later) => new Map([...earlier, ...later]),
   );
-  /** The saved name of a post, which the field shows and the next change is made from. */
   const savedName = (post: GroupMember) =>
     lastSaves.shown?.get(post.postId) ?? post.unofficialPostName;
 
-  // The errors of the last save, by post: Gamma names the fields by their place in the request.
   const byField = fieldErrors(update.error);
   const errors = new Map(
     (update.variables?.posts ?? []).flatMap(({ postId }, i) => {
@@ -169,9 +162,6 @@ function MyPostNames({ groupId }: { groupId: string }) {
   }));
 
   async function save() {
-    // Only the names the member changed, of the posts they still have, each with the name it was
-    // changed from: Gamma saves none of them when someone else changed one meanwhile, and the
-    // names the member didn't touch are never sent back over a change made since.
     const sent = data.myPosts.flatMap(({ postId }) => {
       const draft = drafts.get(postId);
       return draft && draft.name !== draft.from
@@ -179,7 +169,6 @@ function MyPostNames({ groupId }: { groupId: string }) {
         : [];
     });
     if (sent.length === 0) {
-      // Nothing changed: there is nothing to save, and nothing to show.
       toast.success("Your unofficial post names were saved.");
       return;
     }
@@ -187,17 +176,13 @@ function MyPostNames({ groupId }: { groupId: string }) {
       groupId,
       posts: sent,
     });
-    // The names as Gamma saved them, trimmed.
     const names = new Map(sent.map(({ postId }, i) => [postId, unofficialPostNames[i] ?? ""]));
-    // Shown at once, here and on home, when the group they show is the one the save changed.
     const { saved, loaded } = showSavedPostNames(queryClient, {
       groupId,
       userId,
       names,
       groupVersion,
     });
-    // The fields show the names saved, and the next save changes from them, until the group shows
-    // them or something newer, also when it doesn't load again.
     lastSaves.record(names, saved);
     setDrafts(
       (current) =>
@@ -236,7 +221,6 @@ function MyPostNames({ groupId }: { groupId: string }) {
                       setDrafts((current) =>
                         new Map(current).set(post.postId, {
                           name: value,
-                          // The saved name when the member started typing in this field.
                           from: current.get(post.postId)?.from ?? from,
                         }),
                       );
@@ -255,7 +239,6 @@ function MyPostNames({ groupId }: { groupId: string }) {
   );
 }
 
-/** The group's details, which only admins see, and where they edit or delete it. */
 function AdminCard({
   group,
   data,
@@ -303,14 +286,12 @@ function GroupDetails({
 
   async function deleteGroup({ leadTo }: ActionContext) {
     await remove.mutateAsync({ id: group.id });
-    await invalidateGroups(queryClient, "none");
-    // The page navigated to opens complete. An error is left for it to load again and show.
+    await refreshDirectory(queryClient, "none");
     await queryClient.query(groupsOverviewQuery()).catch(() => undefined);
     await leadTo(() => navigate({ to: "/groups" }));
   }
 
   return (
-    // Delete and Edit are done one at a time, and are disabled until the page has left.
     <BusyScope>
       <Card>
         <CardHeader>
@@ -318,46 +299,52 @@ function GroupDetails({
         </CardHeader>
         <CardContent>
           <KeyValue>
-            <KeyValueRow name="Id">
-              <Copyable value={group.id} label="group id" />
-            </KeyValueRow>
             <KeyValueRow name="Name">{admin?.name}</KeyValueRow>
-            <KeyValueRow name="Pretty name">{group.prettyName}</KeyValueRow>
+            <KeyValueRow name="Pretty name">
+              <GroupName name={group.prettyName} />
+            </KeyValueRow>
             <KeyValueRow name="Super group">
               <Link to="/super-groups/$id" params={{ id: superGroup.id }} className="link">
-                {superGroup.prettyName}
+                <GroupName name={superGroup.prettyName} />
               </Link>
             </KeyValueRow>
           </KeyValue>
+          <GroupTechnicalDetails value={group.id} label="Group ID" />
           {group.members.length > 0 ? (
             <>
               <h3 className="text-eyebrow text-muted-foreground uppercase">Members</h3>
               <ul className="flex flex-col gap-1">
-                {group.members.map((member) => (
-                  <li key={`${member.userId}-${member.postId}`} className="break-words">
-                    <Link to="/users/$id" params={{ id: member.userId }} className="link">
-                      {member.nick}
-                    </Link>
-                    <span aria-hidden> - </span>
-                    <Link to="/posts/$id" params={{ id: member.postId }} className="link">
-                      {member.postName}
-                      {member.unofficialPostName ? ` - ${member.unofficialPostName}` : ""}
-                    </Link>
-                  </li>
-                ))}
+                {postsBy(group.members, (member) => member.userId).map(
+                  ({ id, first: member, posts }) => (
+                    <li key={id} className="break-words">
+                      <Link to="/users/$id" params={{ id }} className="link">
+                        {member.nick}
+                      </Link>
+                      {posts.map((post, index) => (
+                        <span key={post.postId}>
+                          <span aria-hidden>{index === 0 ? " - " : " · "}</span>
+                          <Link to="/posts/$id" params={{ id: post.postId }} className="link">
+                            {post.postName}
+                            {post.unofficialPostName ? " - " + post.unofficialPostName : ""}
+                          </Link>
+                        </span>
+                      ))}
+                    </li>
+                  ),
+                )}
               </ul>
             </>
           ) : null}
         </CardContent>
         <CardFooter>
-          <ConfirmAction
+          <ConfirmButton
             title="Delete the group?"
             description="Are you sure you want to delete this group?"
-            action="Delete"
-            onConfirm={deleteGroup}
+            confirm="Delete"
+            action={deleteGroup}
           >
-            <Button variant="destructive">Delete</Button>
-          </ConfirmAction>
+            Delete
+          </ConfirmButton>
           <Button variant="secondary" onClick={onEdit}>
             Edit
           </Button>
@@ -383,9 +370,6 @@ function EditGroup({
   const update = useMutation(GroupsService.method.updateGroup, {
     meta: fieldFailuresShownInPlace,
   });
-  // The version the form was loaded with: saving fails if someone else saved meanwhile. A change of
-  // the group's images made on this page since only changes what the form doesn't hold, so the
-  // form takes the version it gave the group.
   const [loadedVersion] = useState(data.admin?.version ?? 0);
   let version = loadedVersion;
   for (let next = imageChanges.get(version); next !== undefined; next = imageChanges.get(version)) {
@@ -406,13 +390,12 @@ function EditGroup({
     })),
   }));
   const errors: GroupFieldErrors = fieldErrors(update.error);
-  // The rows of members that the last save sent, which its errors are about.
   const [sentRows, setSentRows] = useState<readonly string[]>([]);
 
   async function save() {
     setSentRows(state.members.map((member) => member.key));
     await update.mutateAsync({ id: group.id, version, group: toGroupFields(state) });
-    await invalidateGroups(queryClient);
+    await refreshDirectory(queryClient);
   }
 
   return (
@@ -447,10 +430,9 @@ function EditGroup({
 }
 
 function GroupError({ error }: ErrorComponentProps) {
-  const { id } = Route.useParams();
   return (
     <NotFoundOr error={error} back={{ to: "/groups", label: "Go to all groups" }}>
-      Group with the id: [{id}] was not found.
+      This group could not be found.
     </NotFoundOr>
   );
 }

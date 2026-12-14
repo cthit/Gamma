@@ -76,7 +76,6 @@ test("a new user who chooses a passkey sets it up right after creating their acc
       userPage.getByRole("radio", { name: /With a passkey \(recommended\)/ }),
     ).toBeChecked();
     await expect(userPage.getByLabel("Password", { exact: true })).toBeHidden();
-    // A passkey sign-in never asks for an email code, so there is no browser to remember.
     await expect(
       userPage.getByLabel(
         "Don't ask for an email code on this browser for 30 days",

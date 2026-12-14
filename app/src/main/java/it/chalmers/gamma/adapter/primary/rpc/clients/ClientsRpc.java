@@ -8,15 +8,19 @@ import it.chalmers.gamma.app.client.ClientApprovalFacade;
 import it.chalmers.gamma.app.client.ClientAuthorityFacade;
 import it.chalmers.gamma.app.client.ClientFacade;
 import it.chalmers.gamma.app.client.domain.ClientRedirectUrl.ClientRedirectUrlValidator;
+import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.authority.AuthorityName.AuthorityNameValidator;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
-import it.chalmers.gamma.app.common.PrettyName.PrettyNameValidator;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.common.TextValue.TextValueValidator;
+import it.chalmers.gamma.app.directory.PostSummary;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.post.PostFacade;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.validation.SuccessfulValidation;
+import it.chalmers.gamma.app.validation.ValidationHelper;
+import it.chalmers.gamma.app.validation.Validator;
 import it.chalmers.gamma.rpc.v1.ApiKeyCredentials;
 import it.chalmers.gamma.rpc.v1.ApiKeyDetails;
 import it.chalmers.gamma.rpc.v1.ClientAuthority;
@@ -57,44 +61,40 @@ import it.chalmers.gamma.rpc.v1.SetClientAuthorityMembersResponse;
 import it.chalmers.gamma.rpc.v1.UserOwnedClient;
 import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/**
- * The official clients, the clients of users and their authorities. The facades decide who may see
- * and change a client: admins, and the owner of a user's client.
- */
 @Component
 public class ClientsRpc implements ClientsServiceRpc {
 
   static final String CLIENT_NOT_FOUND = "This client was not found.";
   static final String AUTHORITY_NOT_FOUND = "This authority was not found.";
+  static final String NO_SUCH_SUPER_GROUP =
+      "A super group to restrict the client to was not found.";
 
   private final ClientFacade clientFacade;
   private final ClientAuthorityFacade clientAuthorityFacade;
   private final ClientApprovalFacade clientApprovalFacade;
   private final SuperGroupFacade superGroupFacade;
   private final PostFacade postFacade;
-  private final UserFacade userFacade;
 
   public ClientsRpc(
       ClientFacade clientFacade,
       ClientAuthorityFacade clientAuthorityFacade,
       ClientApprovalFacade clientApprovalFacade,
       SuperGroupFacade superGroupFacade,
-      PostFacade postFacade,
-      UserFacade userFacade) {
+      PostFacade postFacade) {
     this.clientFacade = clientFacade;
     this.clientAuthorityFacade = clientAuthorityFacade;
     this.clientApprovalFacade = clientApprovalFacade;
     this.superGroupFacade = superGroupFacade;
     this.postFacade = postFacade;
-    this.userFacade = userFacade;
   }
 
   @Override
@@ -111,17 +111,14 @@ public class ClientsRpc implements ClientsServiceRpc {
   @Override
   public ListUserClientsResponse listUserClients(ListUserClientsRequest request) {
     ListUserClientsResponse.Builder response = ListUserClientsResponse.newBuilder();
-    for (ClientFacade.ClientDTO client : this.clientFacade.getAll()) {
-      if (client.owner() instanceof ClientFacade.ClientDTO.UserOwner(UserFacade.UserDTO owner)) {
-        String email = emailOf(owner.id());
-        response.addClients(
-            UserOwnedClient.newBuilder()
-                .setClient(summary(client))
-                .setOwnerId(owner.id().toString())
-                .setOwnerFullName(owner.fullName())
-                .setOwnerEmail(email)
-                .setOwnerMailto(email.isEmpty() ? "" : MailtoLink.href(email)));
-      }
+    for (ClientFacade.UserClient client : this.clientFacade.getUserClients()) {
+      response.addClients(
+          UserOwnedClient.newBuilder()
+              .setClient(summary(client.client()))
+              .setOwnerId(client.owner().id().toString())
+              .setOwnerFullName(client.owner().fullName())
+              .setOwnerEmail(client.ownerEmail())
+              .setOwnerMailto(MailtoLink.href(client.ownerEmail())));
     }
     return response.build();
   }
@@ -155,12 +152,11 @@ public class ClientsRpc implements ClientsServiceRpc {
           .forEach(superGroup -> details.addRestrictions(superGroup(superGroup)));
     }
 
-    if (client.owner() instanceof ClientFacade.ClientDTO.UserOwner(UserFacade.UserDTO owner)) {
+    if (client.owner() instanceof ClientFacade.ClientDTO.UserOwner(PublicProfile owner)) {
       if (owner.id().equals(currentUserId())) {
         details.setOwnedByMe(true);
       } else {
-        // Only admins can see someone else's client, and only they may see the owner's email.
-        String email = emailOf(owner.id());
+        String email = this.clientFacade.getOwnerEmail(uid).orElse("");
         details.setOwner(
             ClientOwner.newBuilder()
                 .setUserId(owner.id().toString())
@@ -212,27 +208,27 @@ public class ClientsRpc implements ClientsServiceRpc {
             request.getRedirectUrl());
     List<UUID> restrictions = new ArrayList<>();
     for (String superGroupId : request.getRestrictionsList()) {
-      Optional<UUID> id = Ids.parse(superGroupId).filter(this::superGroupExists);
-      if (id.isEmpty()) {
-        errors.add("restrictions", "A super group to restrict the client to was not found.");
-        break;
-      }
-      if (!restrictions.contains(id.get())) {
-        restrictions.add(id.get());
-      }
+      Ids.parse(superGroupId)
+          .ifPresentOrElse(
+              restrictions::add, () -> errors.add("restrictions", NO_SUCH_SUPER_GROUP));
     }
     errors.throwIfAny();
 
-    ClientFacade.CreatedClientDTO created =
-        this.clientFacade.createOfficialClient(
-            new ClientFacade.NewClient(
-                request.getRedirectUrl(),
-                request.getPrettyName(),
-                request.getSvDescription(),
-                request.getEnDescription(),
-                request.getGenerateApiKey(),
-                request.getEmailScope(),
-                new ClientFacade.NewClientRestrictions(restrictions)));
+    ClientFacade.CreatedClientDTO created;
+    try {
+      created =
+          this.clientFacade.createOfficialClient(
+              new ClientFacade.NewClient(
+                  request.getRedirectUrl(),
+                  request.getPrettyName(),
+                  request.getSvDescription(),
+                  request.getEnDescription(),
+                  request.getGenerateApiKey(),
+                  request.getEmailScope(),
+                  new ClientFacade.NewClientRestrictions(restrictions)));
+    } catch (ClientRepository.SuperGroupNotFoundRuntimeException e) {
+      throw errors.add("restrictions", NO_SUCH_SUPER_GROUP).failure();
+    }
 
     return CreateOfficialClientResponse.newBuilder()
         .setId(created.client().clientUid().toString())
@@ -269,9 +265,13 @@ public class ClientsRpc implements ClientsServiceRpc {
   @Override
   public ResetClientSecretResponse resetClientSecret(ResetClientSecretRequest request) {
     UUID uid = requireClient(request.getId()).clientUid();
-    return ResetClientSecretResponse.newBuilder()
-        .setClientSecret(this.clientFacade.resetClientSecret(uid))
-        .build();
+    try {
+      return ResetClientSecretResponse.newBuilder()
+          .setClientSecret(this.clientFacade.resetClientSecret(uid))
+          .build();
+    } catch (ClientFacade.ClientNotFoundException e) {
+      throw RpcException.notFound(CLIENT_NOT_FOUND);
+    }
   }
 
   @Override
@@ -340,16 +340,11 @@ public class ClientsRpc implements ClientsServiceRpc {
     return DeleteClientAuthorityResponse.getDefaultInstance();
   }
 
-  /**
-   * The client, once the facade has checked that the signed in user may see it. Whether a client
-   * exists is only revealed to those who may see it.
-   */
   private ClientFacade.ClientDTO requireClient(String id) {
     UUID uid = Ids.parse(id).orElseThrow(() -> RpcException.notFound(CLIENT_NOT_FOUND));
     return this.clientFacade.get(uid).orElseThrow(() -> RpcException.notFound(CLIENT_NOT_FOUND));
   }
 
-  /** A name that is not valid can never have been created. */
   private static String requireAuthorityName(String name) {
     if (!(new AuthorityNameValidator().validate(name) instanceof SuccessfulValidation)) {
       throw RpcException.notFound(AUTHORITY_NOT_FOUND);
@@ -387,32 +382,34 @@ public class ClientsRpc implements ClientsServiceRpc {
         .orElseThrow(() -> RpcException.invalidField("members", "Choose who has the authority."));
   }
 
+  private static final Validator<String> REDIRECT_URL =
+      ValidationHelper.withValidators(
+          new ClientRedirectUrlValidator(),
+          url -> ValidationHelper.result(url.length() <= 256, "Must be at most 256 characters"),
+          url -> ValidationHelper.result(url.indexOf('#') < 0, "Cannot contain a fragment (#)"),
+          url -> ValidationHelper.result(isUri(url), "Must be a valid URL"));
+
+  private static boolean isUri(String url) {
+    try {
+      new URI(url);
+      return true;
+    } catch (URISyntaxException e) {
+      return false;
+    }
+  }
+
   private static FieldErrors validateClient(
       String prettyName, String svDescription, String enDescription, String redirectUrl) {
     return new FieldErrors()
-        .check("prettyName", new PrettyNameValidator(), prettyName)
+        .check("prettyName", CredentialNames.VALIDATOR, prettyName)
         .check("svDescription", new TextValueValidator(), svDescription)
         .check("enDescription", new TextValueValidator(), enDescription)
-        .check("redirectUrl", new ClientRedirectUrlValidator(), redirectUrl);
-  }
-
-  private boolean superGroupExists(UUID id) {
-    return this.superGroupFacade.getAll().stream()
-        .anyMatch(superGroup -> superGroup.id().equals(id));
-  }
-
-  /** The email of a user, for admins. Empty when they have none. */
-  private String emailOf(UUID userId) {
-    return this.userFacade
-        .getExtendedAsAdmin(userId)
-        .map(UserFacade.UserExtendedDTO::email)
-        .map(ClientsRpc::nullToEmpty)
-        .orElse("");
+        .check("redirectUrl", REDIRECT_URL, redirectUrl);
   }
 
   private static UUID currentUserId() {
     if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication user) {
-      return user.gammaUser().id().value();
+      return user.userId().value();
     }
     return null;
   }
@@ -467,18 +464,18 @@ public class ClientsRpc implements ClientsServiceRpc {
         .build();
   }
 
-  private static ClientSuperGroup superGroup(SuperGroupFacade.SuperGroupDTO superGroup) {
+  private static ClientSuperGroup superGroup(SuperGroupSummary superGroup) {
     return ClientSuperGroup.newBuilder()
         .setId(superGroup.id().toString())
         .setPrettyName(superGroup.prettyName())
         .build();
   }
 
-  private static ClientPost post(PostFacade.PostDTO post) {
+  private static ClientPost post(PostSummary post) {
     return ClientPost.newBuilder().setId(post.id().toString()).setEnName(post.enName()).build();
   }
 
-  private static ClientUser user(UserFacade.UserDTO user) {
+  private static ClientUser user(PublicProfile user) {
     return ClientUser.newBuilder()
         .setId(user.id().toString())
         .setNick(user.nick())

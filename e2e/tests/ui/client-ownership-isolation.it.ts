@@ -40,15 +40,11 @@ test("another user cannot read, reset, delete, or change authorities on another 
     await expect(
       other.getByRole("link", { name: "Admins", exact: true }),
     ).toHaveCount(0);
-    // The client's page shows nothing of it.
     await other.goto(`${gamma.url}/clients/${client.clientUid}`);
     await expect(other.getByText("403 - Unauthorized")).toBeVisible();
     await expect(other.getByText("Client details")).toHaveCount(0);
     await expect(other.getByText(client.clientId)).toHaveCount(0);
 
-    // Calls with the attacker's own session and CSRF token, so denial must come from
-    // authorization. A client id that doesn't exist is denied the same way, so guessing ids
-    // reveals nothing either.
     const id = client.clientUid;
     const operations = [
       { method: "ClientsService/GetClient", body: { id } },
@@ -103,7 +99,6 @@ test("another user cannot read, reset, delete, or change authorities on another 
       exact: true,
     }),
   ).toBeVisible();
-  // The original secret still authenticates, proving a denied reset did not mutate it.
   const grant = await authorizeClientWithPkce(
     page,
     gamma.url,

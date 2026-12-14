@@ -1,5 +1,6 @@
+import { postsBy } from "./posts";
 import { Plus } from "lucide-react";
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FormFields } from "@/components/form-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +16,6 @@ import { YearKind, type GetGroupFormOptionsResponse } from "@/gen/gamma/web/v1/g
 import { Field, FieldError } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
-/** "25" for one year, "25/26" for two, like Gamma names groups. */
 function yearsLabel(kind: YearKind, start: number) {
   if (kind === YearKind.NONE || Number.isNaN(start)) return "";
   const short = (year: number) => String(year % 100).padStart(2, "0");
@@ -28,10 +28,6 @@ const kinds = [
   { kind: YearKind.NONE, value: "none", label: "None" },
 ] as const;
 
-/**
- * The year of a group: one year (25), two years (24/25) or none, with the second year and the name
- * people will see, such as "digIT 25", as the admin types.
- */
 function YearFields({
   state,
   onChange,
@@ -74,7 +70,6 @@ function YearFields({
           </label>
         ))}
       </div>
-      {/* Hidden without years; disabled, a leftover year is not sent. */}
       <div className={cn("flex items-center gap-3", none && "hidden")}>
         <label className="sr-only" htmlFor={`${id}-start`}>
           First year
@@ -111,14 +106,6 @@ function YearFields({
   );
 }
 
-/**
- * The fields of the create and edit forms of a group. `superGroupFirst` puts the super group at the
- * top, where picking one fills in the rest on the create form.
- *
- * `errors` are those of the request that failed last, and `sentRows` the keys of the members' rows
- * it sent, in order: Gamma names the errors of a member by its place in the request, and rows may
- * have been removed or added since, so each error is shown under the row that it is about.
- */
 export function GroupFormFields({
   state,
   onChange,
@@ -219,7 +206,8 @@ function MembersEditor({
   sentRows: readonly string[];
 }) {
   const addRef = useRef<HTMLButtonElement>(null);
-  // Where each row was in the request that failed.
+  const [moved, setMoved] = useState<string>();
+  const people = postsBy(members, (member) => member.userId ?? member.key);
   const sentAt = new Map(sentRows.map((key, i) => [key, i]));
   const rowError = (key: string, field: "" | ".unofficialPostName") => {
     const i = sentAt.get(key);
@@ -227,27 +215,41 @@ function MembersEditor({
   };
 
   function update(key: string, change: Partial<MemberRow>) {
+    setMoved("userId" in change ? key : undefined);
     onChange(members.map((member) => (member.key === key ? { ...member, ...change } : member)));
   }
 
   return (
     <div className="flex flex-col gap-4">
-      {members.map((member) => (
-        <MemberRowFields
-          key={member.key}
-          member={member}
-          posts={posts}
-          error={rowError(member.key, "")}
-          nameError={rowError(member.key, ".unofficialPostName")}
-          onChange={(change) => {
-            update(member.key, change);
-          }}
-          onRemove={() => {
-            onChange(members.filter((other) => other.key !== member.key));
-            // The row and its button are gone; keep the focus in the form.
-            addRef.current?.focus();
-          }}
-        />
+      {people.map(({ id, first, posts: assignments }) => (
+        <fieldset key={id} className="min-w-0 rounded-lg border bg-muted p-4">
+          {first.nick === undefined ? null : (
+            <legend className="float-left mb-3 w-full wrap-break-word font-semibold">
+              {first.nick}
+            </legend>
+          )}
+          <div className="clear-both flex flex-col gap-4">
+            {assignments.map((member) => (
+              <MemberRowFields
+                key={member.key}
+                member={member}
+                nick={first.nick}
+                multiple={assignments.length > 1}
+                focused={moved === member.key}
+                posts={posts}
+                error={rowError(member.key, "")}
+                nameError={rowError(member.key, ".unofficialPostName")}
+                onChange={(change) => {
+                  update(member.key, change);
+                }}
+                onRemove={() => {
+                  onChange(members.filter((other) => other.key !== member.key));
+                  addRef.current?.focus();
+                }}
+              />
+            ))}
+          </div>
+        </fieldset>
       ))}
       <Button
         ref={addRef}
@@ -269,6 +271,9 @@ function MembersEditor({
 
 function MemberRowFields({
   member,
+  nick,
+  multiple,
+  focused,
   posts,
   error,
   nameError,
@@ -276,6 +281,9 @@ function MemberRowFields({
   onRemove,
 }: {
   member: MemberRow;
+  nick: string | undefined;
+  multiple: boolean;
+  focused: boolean;
   posts: GetGroupFormOptionsResponse["posts"];
   error?: string | undefined;
   nameError?: string | undefined;
@@ -283,10 +291,17 @@ function MemberRowFields({
   onRemove: () => void;
 }) {
   const id = useId();
-  const isNew = member.nick === undefined;
+  const unnamed = member.userId === undefined;
+  const postName = multiple ? posts.find((post) => post.id === member.postId)?.enName : undefined;
+  const person = nick ?? "new member";
+  const rowRef = useRef<HTMLDivElement>(null);
+  const focusOnMountRef = useRef(focused);
+  useEffect(() => {
+    if (focusOnMountRef.current) rowRef.current?.querySelector<HTMLElement>("select")?.focus();
+  }, []);
   return (
-    <div className="rounded-lg border bg-muted p-4">
-      {isNew ? (
+    <div ref={rowRef} className="not-first:border-t not-first:pt-4">
+      {unnamed ? (
         <div className="mb-4 flex flex-col gap-1.5">
           <span aria-hidden className="text-sm leading-5 font-medium">
             User
@@ -295,16 +310,14 @@ function MemberRowFields({
             label="User"
             required
             value={member.userId}
-            onChange={(userId) => {
-              onChange({ userId });
+            onChange={(userId, person) => {
+              if (person) onChange({ userId, nick: person.nick });
             }}
             invalid={Boolean(error)}
             describedBy={error ? `${id}-error` : undefined}
           />
         </div>
-      ) : (
-        <p className="mb-3 font-semibold">{member.nick}</p>
-      )}
+      ) : null}
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Post" className="min-w-48 flex-1">
           {(control) => (
@@ -339,7 +352,7 @@ function MemberRowFields({
         </Field>
         <Button
           variant="secondary"
-          aria-label={`Delete ${member.nick ?? "new member"}`}
+          aria-label={postName ? `Delete ${postName} for ${person}` : `Delete ${person}`}
           onClick={onRemove}
         >
           Delete

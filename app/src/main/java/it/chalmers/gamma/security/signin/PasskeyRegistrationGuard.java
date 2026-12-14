@@ -1,51 +1,31 @@
 package it.chalmers.gamma.security.signin;
 
-import it.chalmers.gamma.app.signin.PasskeyReplacesPassword;
-import it.chalmers.gamma.app.signin.SignInSetupRecoveryKey;
+import it.chalmers.gamma.app.authentication.Actor;
+import it.chalmers.gamma.app.signin.PasskeyRegistration;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
-import jakarta.transaction.Transactional;
-import java.util.UUID;
-import org.springframework.security.core.Authentication;
+import java.util.Optional;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 
-@Service
-public class PasskeyRegistrationGuard {
+@Component
+public final class PasskeyRegistrationGuard implements PasskeyRegistration.Session {
+  private final SignInAuthorizationManagers authorization;
 
-  private final UserRepository userRepository;
-  private final SignInAuthorizationManagers signInAuthorizationManagers;
-  private final PasskeyReplacesPassword passkeyReplacesPassword;
-  private final SignInSetupRecoveryKey setupRecoveryKey;
-
-  public PasskeyRegistrationGuard(
-      UserRepository userRepository,
-      SignInAuthorizationManagers signInAuthorizationManagers,
-      PasskeyReplacesPassword passkeyReplacesPassword,
-      SignInSetupRecoveryKey setupRecoveryKey) {
-    this.userRepository = userRepository;
-    this.signInAuthorizationManagers = signInAuthorizationManagers;
-    this.passkeyReplacesPassword = passkeyReplacesPassword;
-    this.setupRecoveryKey = setupRecoveryKey;
+  public PasskeyRegistrationGuard(SignInAuthorizationManagers authorization) {
+    this.authorization = authorization;
   }
 
-  @Transactional
-  public void register(Runnable save) {
-    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-    if (authentication == null || !authentication.isAuthenticated()) {
-      throw new IllegalStateException("Only signed in users add passkeys");
-    }
-
-    UserId userId = new UserId(UUID.fromString(authentication.getName()));
-    this.userRepository.lockSignInMethods(userId);
-    if (!this.signInAuthorizationManagers.mayAddPasskeyNow(authentication)) {
+  @Override
+  public Optional<Actor.Setup> requirePermission(UserId owner) {
+    var authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (authentication == null
+        || !authentication.isAuthenticated()
+        || !owner.value().toString().equals(authentication.getName())
+        || !authorization.mayAddPasskeyNow(authentication)) {
       throw new IllegalStateException("Not allowed to add a passkey");
     }
-
-    save.run();
-    this.passkeyReplacesPassword.passkeyAdded(userId);
-    if (authentication instanceof SignInSetupAuthenticationToken setup) {
-      this.setupRecoveryKey.retireUsedKey(setup.getPrincipal());
-    }
+    return authentication instanceof SignInSetupAuthenticationToken setup
+        ? Optional.of(setup.getPrincipal())
+        : Optional.empty();
   }
 }

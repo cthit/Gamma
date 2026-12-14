@@ -5,6 +5,7 @@ import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.app.user.gdpr.GdprTrainedRepository;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,19 +39,18 @@ public class EnsureAnAdminUserBootstrap {
     LOGGER.info("========== ENSURE AN ADMIN BOOTSTRAP ==========");
 
     if (!this.bootstrapSettings.adminSetup()) {
-      LOGGER.info("Ensuring admin setup is disabled. I hope you know what you're doing...");
+      LOGGER.info("Administrator setup is disabled.");
       return;
     }
 
-    if (!adminRepository.getAll().isEmpty()) {
-      LOGGER.info(
-          "There is already at least one user that is admin. Not creating a new admin user...");
+    if (adminRepository.hasAdminOrPendingRecovery()) {
+      LOGGER.info("An administrator already exists or is recovering access.");
       return;
     }
 
     String admin = "admin";
 
-    if (this.userRepository.get(new Cid(admin)).isPresent()) {
+    if (this.userRepository.findId(new Cid(admin)).isPresent()) {
       LOGGER.error(
           "There's no user that is admin right now, but there is a user that is named admin. "
               + "Note that there are no admin users right now and none will be created.");
@@ -92,7 +92,7 @@ public class EnsureAnAdminUserBootstrap {
     }
 
     this.adminRepository.setAdmin(adminUser.id(), true);
-    this.gdprTrainedRepository.setGdprTrainedStatus(adminUser.id(), true);
+    this.gdprTrainedRepository.train(List.of(adminUser.id()));
 
     LOGGER.info("Admin user created -> cid:" + name + ",password:" + password);
 

@@ -8,6 +8,7 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.apikey.ApiKeyFacade;
 import it.chalmers.gamma.app.apikey.ApiKeySettingsFacade;
+import it.chalmers.gamma.app.apikey.domain.settings.ApiKeySettingsRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.rpc.v1.CreateApiKeyRequest;
@@ -39,7 +40,6 @@ class ApiKeysRpcTest {
           if (apiKeyId.equals(CLIENT_KEY)) {
             return Optional.of(new ApiKeyDTO(CLIENT_KEY, "Client", "", "", "CLIENT"));
           }
-          // Like for the key of someone else's client.
           throw new AccessGuard.AccessDeniedException();
         }
 
@@ -60,13 +60,16 @@ class ApiKeysRpcTest {
       new ApiKeySettingsFacade(null, null) {
         @Override
         public int setInfoSettings(UUID apiKeyId, ApiKeySettingsInfoDTO settings) {
+          if (!List.of("committee", "society").containsAll(settings.superGroupTypes())) {
+            throw new ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException();
+          }
           calls.add("set info settings " + settings.superGroupTypes());
           return settings.version() + 1;
         }
       };
 
   private final SuperGroupFacade superGroups =
-      new SuperGroupFacade(null, null, null, null, null) {
+      new SuperGroupFacade(null, null, null) {
         @Override
         public List<String> getAllTypes() {
           return List.of("committee", "society");
@@ -134,6 +137,20 @@ class ApiKeysRpcTest {
   }
 
   @Test
+  void anApiKeyNameLongerThanCanBeStoredIsAFieldError() {
+    RpcException error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                this.rpc.createApiKey(
+                    CreateApiKeyRequest.newBuilder()
+                        .setKeyType("INFO")
+                        .setPrettyName("A".repeat(31))
+                        .build()));
+    assertEquals(List.of("prettyName"), fields(error));
+  }
+
+  @Test
   void infoSettingsOnlyTakeSuperGroupTypesThatExist() {
     RpcException error =
         assertThrows(
@@ -163,10 +180,6 @@ class ApiKeysRpcTest {
     assertEquals(List.of("get"), this.calls);
   }
 
-  /**
-   * The settings come back as they were saved, with their new version: the page's next save is a
-   * change from that version, whether or not loading the key again works.
-   */
   @Test
   void infoSettingsAreSavedAndComeBackWithTheirNewVersion() {
     var saved =

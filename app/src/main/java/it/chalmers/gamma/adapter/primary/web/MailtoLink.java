@@ -2,14 +2,6 @@ package it.chalmers.gamma.adapter.primary.web;
 
 import java.nio.charset.StandardCharsets;
 
-/**
- * Builds {@code mailto:} hrefs for email addresses.
- *
- * <p>RFC 6068 section 2 only allows unreserved characters and {@code ! $ ' ( ) * + : @} to appear
- * unencoded in the recipient. Everything else (for example {@code # ? / = & ; %}, which are all
- * valid in an email local part) must be percent-encoded, otherwise the address is cut short or
- * interpreted as a header field. {@code ,} separates recipients and is encoded as well.
- */
 public final class MailtoLink {
 
   private static final String ALLOWED = "-._~!$'()*+:@";

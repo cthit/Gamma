@@ -1,10 +1,9 @@
 import { ActionButton } from "@/components/action-button";
-import { ConfirmButton } from "@/components/security/confirm-button";
+import { ConfirmButton } from "@/components/confirm-button";
 import type { PasskeyAdder } from "@/components/security/use-add-passkey";
 import { Input } from "@/components/ui/input";
 import { Field, FieldError } from "@/lib/forms";
 
-/** The name of the new passkey, and what went wrong adding it. */
 export function PasskeyLabelField({ adder, label }: { adder: PasskeyAdder; label: string }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -29,10 +28,6 @@ export function PasskeyLabelField({ adder, label }: { adder: PasskeyAdder; label
   );
 }
 
-/**
- * Starts the passkey prompt. When the passkey replaces the user's password, it asks first, with
- * `replaces` saying what goes.
- */
 export function AddPasskeyButton({
   adder,
   replaces,

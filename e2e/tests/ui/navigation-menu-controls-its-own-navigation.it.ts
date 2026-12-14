@@ -1,10 +1,6 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 
-// The navigation is beside the page on wide screens, and in a menu on narrow ones. Both are in the
-// page while the menu is open, so they must not share ids: the menu button controls the menu's
-// navigation, and each list of admin pages is named by its own heading.
-
 test("the menu button controls the navigation in the menu, which shares no ids with the other", async ({
   page,
   gamma,
@@ -18,7 +14,6 @@ test("the menu button controls the navigation in the menu, which shares no ids w
     "admin",
   );
 
-  // The open menu hides the rest of the page from assistive technology, the button too.
   const button = page.getByRole("button", {
     name: "Menu",
     includeHidden: true,

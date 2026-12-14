@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShieldUser } from "lucide-react";
 import { Page } from "@/components/page";
 import { SettingsSection, SettingsSections } from "@/components/section";
-import { ConfirmButton } from "@/components/security/confirm-button";
+import { ConfirmButton } from "@/components/confirm-button";
 import { loadFresh, useChange } from "@/components/security/data";
 import { AddPasskeyButton, PasskeyLabelField } from "@/components/security/passkeys";
 import { useAddPasskey } from "@/components/security/use-add-passkey";
@@ -28,7 +28,6 @@ import {
 import { BusyScope } from "@/lib/busy-scope";
 import { loadNextPage } from "@/lib/rpc";
 
-/** Messages that the steps of this page come back with, as ?done=... and ?error=... */
 const doneMessages: Record<string, string> = {
   "passkey-added": "The passkey was added. You sign in with passkeys only.",
   "passkey-removed": "The passkey was removed.",
@@ -99,7 +98,6 @@ function Security() {
         </article>
       ) : null}
 
-      {/* Each card is a busy scope: its actions are done one at a time (see lib/busy.ts). */}
       <SettingsSections>
         <BusyScope>
           <Passkeys methods={methods} />
@@ -141,8 +139,6 @@ function Passkeys({ methods }: Methods) {
     : methods.hasPassword
       ? "Your password"
       : undefined;
-  // Adding a passkey can end this sign-in, which then asks for the new passkey before the page
-  // shows again. A full page load keeps the message through that.
   const adder = useAddPasskey(() => loadNextPage("/me/security?done=passkey-added"));
 
   return (
@@ -161,7 +157,6 @@ function Passkeys({ methods }: Methods) {
             <TableRow>
               <TableHead>Name</TableHead>
               <TableHead>Added</TableHead>
-              {/* On phones it is shown under the name, so that the row fits. */}
               <TableHead className="hidden sm:table-cell">Last used</TableHead>
               <TableHead>
                 <span className="sr-only">Actions</span>
@@ -225,7 +220,6 @@ function PasskeyRow({ passkey, only, admin }: { passkey: Passkey; only: boolean;
       </TableCell>
       <TableCell className="text-right">
         {only && !admin ? (
-          // Users who aren't admins choose a password to sign in with instead.
           <Button variant="destructive" size="sm" asChild>
             <Link to="/me/security/passkeys/replace-with-password">Remove</Link>
           </Button>
@@ -335,13 +329,8 @@ function EmailRecovery({ methods }: Methods) {
         <>
           <CardContent>
             <p>
-              If you forget your password or lose your passkeys, you can set up a new way to sign in
-              through a link mailed to you. Anyone who can read your email can do that too.
-            </p>
-            <p>
-              You can turn email recovery off. You then get a recovery key to get back in with
-              instead, which you must keep safe. If you lose it too, only an admin can let you back
-              in.
+              Anyone with access to your inbox can recover your account. If you turn this off, keep
+              your recovery key safe. Only an admin can help if you lose it too.
             </p>
           </CardContent>
           <CardFooter>
@@ -420,7 +409,6 @@ function RecoveryKey({ methods }: Methods) {
   );
 }
 
-/** Whether a way of signing in is on, under its title. */
 function Status({ on }: { on: boolean }) {
   return (
     <div>

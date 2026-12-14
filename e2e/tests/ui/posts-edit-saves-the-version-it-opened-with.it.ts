@@ -1,3 +1,4 @@
+import { signal } from "../../helpers/hold-calls";
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
@@ -5,10 +6,6 @@ import { adminCredentials } from "../../helpers/gamma";
 import { rpcJson } from "../../helpers/rpc";
 import { uniqueCid, uniqueLabel } from "../../helpers/strings";
 
-/**
- * Makes the page refetch what it shows, as when the user comes back to the tab a while later.
- * Needs the clock installed before the page was loaded.
- */
 async function refetchLikeAfterAWhile(page: Page) {
   await page.clock.fastForward("02:00");
   await page.evaluate(() => {
@@ -45,7 +42,6 @@ test("a post edited by someone else while its form is open is not saved over, ev
   const mine = uniqueLabel("Mine");
   await page.getByLabel("English name", { exact: true }).fill(mine);
 
-  // Someone else renames the post meanwhile.
   const theirs = uniqueLabel("Theirs");
   const post = await rpcJson<{ svName: string; version?: number }>(
     page,
@@ -61,7 +57,6 @@ test("a post edited by someone else while its form is open is not saved over, ev
     emailPrefix,
   });
 
-  // The page around the form shows their change, and the form keeps what was typed.
   await Promise.all([
     page.waitForResponse((response) =>
       response.url().endsWith(".PostService/GetPost"),
@@ -122,7 +117,6 @@ test("a post edit that is refused once the admin has left the page still says so
     .getByLabel("English name", { exact: true })
     .fill(uniqueLabel("Mine"));
 
-  // Someone else renames the post meanwhile.
   const theirs = uniqueLabel("Theirs");
   const post = await rpcJson<{ svName: string; version?: number }>(
     page,
@@ -138,13 +132,7 @@ test("a post edit that is refused once the admin has left the page still says so
     emailPrefix,
   });
 
-  // Gamma answers once the admin has gone to another page.
-  let release = () => {
-    // Replaced below.
-  };
-  const left = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: left, resolve: release } = signal();
   const isSave = (url: URL) => url.pathname.endsWith(".PostService/UpdatePost");
   await page.route(isSave, async (route) => {
     await left;
@@ -159,7 +147,6 @@ test("a post edit that is refused once the admin has left the page still says so
   release();
   expect((await answered).status()).toBe(409);
 
-  // The page it would offer to reload is gone, so it only says what happened.
   const alert = page
     .getByRole("alert")
     .filter({ hasText: "modified by someone else" });

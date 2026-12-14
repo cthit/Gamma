@@ -3,6 +3,7 @@ package it.chalmers.gamma.security.api;
 import it.chalmers.gamma.app.apikey.domain.ApiKey;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyRepository;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.client.domain.Client;
 import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.security.authentication.ApiAuthentication;
@@ -40,7 +41,7 @@ public class ApiAuthenticationProvider implements AuthenticationProvider {
       throw new ApiAuthenticationException();
     }
 
-    final Optional<Client> maybeClient = this.clientRepository.getByApiKey(apiKey.apiKeyToken());
+    final Optional<Client> maybeClient = clientFor(apiKey);
 
     return ApiAuthenticationToken.fromAuthenticatedApiKey(
         new ApiAuthentication() {
@@ -54,6 +55,12 @@ public class ApiAuthenticationProvider implements AuthenticationProvider {
             return maybeClient;
           }
         });
+  }
+
+  private Optional<Client> clientFor(ApiKey key) {
+    if (key.keyType() != ApiKeyType.CLIENT) return Optional.empty();
+    return Optional.of(
+        clientRepository.getByApiKey(key).orElseThrow(ApiAuthenticationException::new));
   }
 
   @Override

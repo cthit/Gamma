@@ -29,17 +29,12 @@ class PageRedirectsTest {
       saveThroughContinuation(call, cache);
 
       SavedRequest saved = cache.getRequest(call, this.response);
-      // Spring's own cache adds its "continue" parameter.
       assertTrue(saved.getRedirectUrl().startsWith("https://gamma.test/me/security?tab=1"));
       assertEquals("GET", saved.getMethod());
       assertWithoutCallHeaders(saved);
     }
   }
 
-  /**
-   * The web interface sends the page percent-encoded, as a header only carries Latin-1, and it is
-   * saved as the browser had it, and loaded as such once the sign-in step is done.
-   */
   @Test
   void anEncodedPageIsSavedAsItIs() throws Exception {
     RequestCache cache = PageRedirects.requestCache();
@@ -70,7 +65,6 @@ class PageRedirectsTest {
             "https://evil.example/",
             "//evil.example/",
             "/\\evil.example",
-            // The browser's path of these is //evil.example, another site once it is followed.
             "/.//evil.example/",
             "/%2E//evil.example/",
             "/me/..//evil.example/",
@@ -87,7 +81,6 @@ class PageRedirectsTest {
 
       saveThroughContinuation(call, cache);
 
-      // The step returns home instead.
       assertNull(cache.getRequest(call, this.response), page);
     }
 
@@ -97,15 +90,9 @@ class PageRedirectsTest {
     assertNull(cache.getRequest(withoutPage, this.response));
   }
 
-  /**
-   * A call that needs a sign-in step saves nothing as it is answered: only loading the step with
-   * the continuation of its answer does, so an answer that the browser doesn't follow, as the user
-   * has gone elsewhere, never changes where a step they went to returns to.
-   */
   @Test
   void aCallChangesWhereAStepReturnsToOnlyOnceItsStepIsLoaded() throws Exception {
     RequestCache cache = PageRedirects.requestCache();
-    // The admin opens Admins, which needs the step, while a save of the edit page is under way.
     cache.saveRequest(page("/admins"), this.response);
     MockHttpServletRequest save = rpc("/users/1/edit");
 
@@ -115,7 +102,6 @@ class PageRedirectsTest {
     assertEquals(
         "https://gamma.test/admins", cache.getRequest(save, this.response).getRedirectUrl());
 
-    // Had the browser followed it, the step would return to the edit page.
     MockHttpServletResponse followed = new MockHttpServletResponse();
     assertTrue(PageRedirects.followContinuation(page(location), followed, cache));
     assertEquals("/login/confirm", followed.getRedirectedUrl());
@@ -155,7 +141,6 @@ class PageRedirectsTest {
       assertEquals("/login/confirm", followed.getRedirectedUrl());
     }
 
-    // Nor does another session know it.
     String location = PageRedirects.stepForRpc(rpc("/users/1/edit"), "/login/confirm");
     MockHttpServletRequest elsewhere = page(location);
     MockHttpSession other = new MockHttpSession();
@@ -214,7 +199,6 @@ class PageRedirectsTest {
     assertThrows(IllegalArgumentException.class, () -> new SignInStepEntryPoint("/elsewhere"));
   }
 
-  /** What saving the page of {@code call} for a step did before: the browser follows the step. */
   private void saveThroughContinuation(MockHttpServletRequest call, RequestCache cache)
       throws Exception {
     String location = PageRedirects.stepForRpc(call, "/login/confirm");
@@ -224,7 +208,6 @@ class PageRedirectsTest {
 
   @Test
   void anEncodedPathOfACallIsACallToo() throws Exception {
-    // Tomcat decodes the path before Spring Security and Spring MVC see it.
     MockHttpServletRequest call = rpc("/me");
     call.setRequestURI("/%72pc/gamma.web.v1.MeService/UpdatePassword");
     assertTrue(PageRedirects.isRpc(call));
@@ -313,7 +296,6 @@ class PageRedirectsTest {
     assertEquals("/login/confirm", pageResponse.getRedirectedUrl());
   }
 
-  /** A page load of {@code location}, a path with its query, if it has one. */
   private MockHttpServletRequest page(String location) {
     int question = location.indexOf('?');
     String path = question < 0 ? location : location.substring(0, question);
@@ -337,13 +319,11 @@ class PageRedirectsTest {
     return request;
   }
 
-  /** A call of the web interface, made from {@code page}. */
   private MockHttpServletRequest rpc(String page) {
     String path = "/rpc/gamma.web.v1.MeService/UpdatePassword";
     MockHttpServletRequest request = page(path);
     request.setMethod("POST");
     request.setServletPath(path);
-    // HTTP/2 and most proxies send header names in lower case.
     request.addHeader("content-type", "application/json");
     request.addHeader("connect-protocol-version", "1");
     request.addHeader("sec-fetch-dest", "empty");

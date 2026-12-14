@@ -10,7 +10,6 @@ import {
 import { uniqueLabel } from "../../helpers/strings";
 import type { APIResponse } from "@playwright/test";
 
-/** The token endpoint refused the exchange with `error`, and handed out no tokens. */
 async function expectRejectedExchange(response: APIResponse, error: string) {
   expect([400, 401]).toContain(response.status());
   expect(response.headers()["content-type"]).toContain("application/json");
@@ -138,7 +137,6 @@ test("OAuth rejects invalid exchanges and authorization code replay", async ({
       invalid === "secret" ? "invalid_client" : "invalid_grant",
     );
   }
-  // A code that was exchanged once can't be exchanged again.
   const grant = await authorizeClientWithPkce(
     page,
     gamma.url,

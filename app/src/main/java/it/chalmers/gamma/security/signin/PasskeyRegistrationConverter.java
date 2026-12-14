@@ -1,5 +1,6 @@
 package it.chalmers.gamma.security.signin;
 
+import it.chalmers.gamma.app.signin.domain.PasskeyLabel;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,10 +17,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * Spring Security's passkey JSON converter, which also rejects a registration whose label is
- * missing or too long. The registration filter answers 400 when the request can't be read.
- */
 public class PasskeyRegistrationConverter implements HttpMessageConverter<Object> {
 
   private final JsonMapper mapper =

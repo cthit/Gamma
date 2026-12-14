@@ -36,7 +36,6 @@ function AllowList() {
       titleId={titleId}
       description="Cids that may create an account in Gamma."
     >
-      {/* The form beside the list on wide screens, above it on narrow ones. */}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="lg:order-last">
           <AllowCid />

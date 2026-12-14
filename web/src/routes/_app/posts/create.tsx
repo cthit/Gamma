@@ -4,7 +4,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { UnauthorizedPage } from "@/components/error-pages";
 import { PostFields } from "@/components/people/post-fields";
 import { postValues } from "@/components/people/post-values";
-import { refreshPeople } from "@/components/people/queries";
+import { refreshDirectory } from "@/lib/refresh-directory";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Page } from "@/components/page";
@@ -32,15 +32,13 @@ function CreatePost() {
   const otherError =
     create.error && Object.keys(errors).length === 0 ? errorMessage(create.error) : undefined;
 
-  // Only admins create posts, which Gamma checks.
   if (!user?.admin) {
     return <UnauthorizedPage />;
   }
 
   async function submit(form: HTMLFormElement, { leadTo }: ActionContext) {
     const { id } = await create.mutateAsync(postValues(form));
-    await refreshPeople(queryClient);
-    // Not once the admin has started to go elsewhere meanwhile.
+    await refreshDirectory(queryClient, "all");
     await leadTo(() => navigate({ to: "/posts/$id", params: { id } }));
   }
 

@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import it.chalmers.gamma.app.user.UserCreationFacade;
+import it.chalmers.gamma.app.user.registration.AccountRegistration.NewUserByCode;
+import it.chalmers.gamma.app.user.registration.AccountRegistration.Registered;
+import it.chalmers.gamma.app.user.registration.RegistrationFacade;
 import it.chalmers.gamma.rpc.v1.ActivateCidRequest;
 import it.chalmers.gamma.rpc.v1.CreateAccountRequest;
 import it.chalmers.gamma.rpc.v1.CreateAccountResponse;
@@ -19,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -109,6 +112,17 @@ class RegistrationRpcTest {
   }
 
   @Test
+  void startingOverReplacesTheRegistrationOfThisBrowser() {
+    callFrom(this.browser);
+    this.rpc.startRegistration(start("given@example.org"));
+    callFrom(this.browser);
+    this.rpc.startRegistration(start("other@example.org"));
+
+    assertEquals(Set.of("registration-2"), this.registrations.pending.keySet());
+    assertEquals(List.of(), this.registrations.discarded);
+  }
+
+  @Test
   void anotherLinkGivesUpTheRegistrationOfThisBrowser() {
     confirmedRegistration();
 
@@ -138,7 +152,7 @@ class RegistrationRpcTest {
     callFrom(this.browser);
     this.rpc.startRegistration(start("given@example.org"));
     this.registrations.pending.replaceAll(
-        (id, view) -> new UserCreationFacade.RegistrationView(view.token(), view.email(), true));
+        (id, view) -> new RegistrationFacade.RegistrationView(view.token(), view.email(), true));
   }
 
   private GetRegistrationResponse registration(String token, boolean changeEmail) {
@@ -166,16 +180,16 @@ class RegistrationRpcTest {
         .setAcceptUserAgreement(true);
   }
 
-  /** Registrations kept in memory, for one valid registration link. */
-  private static final class Registrations extends UserCreationFacade {
+  private static final class Registrations extends RegistrationFacade {
 
     private final List<String> activated = new ArrayList<>();
     private final Map<String, RegistrationView> pending = new HashMap<>();
     private final List<String> discarded = new ArrayList<>();
     private boolean created;
+    private int started;
 
     Registrations() {
-      super(null, null, null, null, null, null, null, "https://gamma.example");
+      super(null, null, null, null, null, null, null);
     }
 
     @Override
@@ -189,8 +203,9 @@ class RegistrationRpcTest {
     }
 
     @Override
-    public String startRegistration(String token, String email) {
-      String id = "registration-" + (this.pending.size() + 1);
+    public String startRegistration(String token, String email, Optional<String> replaced) {
+      replaced.ifPresent(this.pending::remove);
+      String id = "registration-" + ++this.started;
       this.pending.put(id, new RegistrationView(token, email, false));
       return id;
     }

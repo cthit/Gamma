@@ -1,50 +1,45 @@
 package it.chalmers.gamma;
 
 import it.chalmers.gamma.app.datadeletion.DataDeletionDigestService;
-import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
-import it.chalmers.gamma.app.user.emailchange.domain.EmailChangeRepository;
-import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
+import it.chalmers.gamma.app.oauth2.AuthorizationExpiry;
+import it.chalmers.gamma.app.user.AccountLinkExpiry;
+import it.chalmers.gamma.app.user.SessionCleanup;
 import java.util.concurrent.TimeUnit;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
 public class ScheduledTasks {
 
-  private static final Logger LOGGER = LoggerFactory.getLogger(ScheduledTasks.class);
-
-  private final UserActivationRepository userActivationRepository;
-  private final PasswordResetRepository passwordResetRepository;
+  private final SessionCleanup sessions;
+  private final AccountLinkExpiry links;
+  private final AuthorizationExpiry authorizations;
   private final DataDeletionDigestService dataDeletionDigestService;
-  private final EmailChangeRepository emailChangeRepository;
 
   public ScheduledTasks(
-      UserActivationRepository userActivationRepository,
-      PasswordResetRepository passwordResetRepository,
-      DataDeletionDigestService dataDeletionDigestService,
-      EmailChangeRepository emailChangeRepository) {
-    this.userActivationRepository = userActivationRepository;
-    this.passwordResetRepository = passwordResetRepository;
+      SessionCleanup sessions,
+      AccountLinkExpiry links,
+      AuthorizationExpiry authorizations,
+      DataDeletionDigestService dataDeletionDigestService) {
+    this.sessions = sessions;
+    this.links = links;
+    this.authorizations = authorizations;
     this.dataDeletionDigestService = dataDeletionDigestService;
-    this.emailChangeRepository = emailChangeRepository;
+  }
+
+  @Scheduled(fixedDelay = 1000, scheduler = "sessionCleanupScheduler")
+  public void removeDeletedAccountSessions() {
+    sessions.drain();
+  }
+
+  @Scheduled(timeUnit = TimeUnit.MINUTES, fixedDelay = 1)
+  public void clearExpiredAuthorizations() {
+    authorizations.expire();
   }
 
   @Scheduled(timeUnit = TimeUnit.MINUTES, fixedRate = 15)
-  public void clearInvalidActivationCodes() {
-    int i = userActivationRepository.removeInvalidActivationCodes();
-    if (i > 0) {
-      LOGGER.info("Removed {} expired user activation codes", i);
-    }
-  }
-
-  @Scheduled(timeUnit = TimeUnit.MINUTES, fixedRate = 15)
-  public void clearInvalidPasswordResetTokens() {
-    int i = passwordResetRepository.removeInvalidPasswordResetTokens();
-    if (i > 0) {
-      LOGGER.info("Removed {} expired password reset tokens", i);
-    }
+  public void clearExpiredAccountLinks() {
+    links.expire();
   }
 
   @Scheduled(
@@ -57,13 +52,5 @@ public class ScheduledTasks {
   @Scheduled(cron = "0 0 3 * * *", zone = "Europe/Stockholm")
   public void removeOldClearedDataDeletionRequests() {
     dataDeletionDigestService.removeOldClearedRequests();
-  }
-
-  @Scheduled(timeUnit = TimeUnit.MINUTES, fixedRate = 15)
-  public void clearExpiredEmailChanges() {
-    int i = emailChangeRepository.removeExpired();
-    if (i > 0) {
-      LOGGER.info("Removed {} expired email change requests", i);
-    }
   }
 }

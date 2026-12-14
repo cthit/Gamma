@@ -10,7 +10,6 @@ test("a recovery link an admin generated for one user is never shown on another 
   const token = new URL(link).searchParams.get("token") ?? "";
   expect(token).not.toBe("");
 
-  // Straight to another user's page, with search.
   await page.keyboard.press("ControlOrMeta+k");
   await page
     .getByRole("combobox", { name: "Search everywhere" })
@@ -25,13 +24,12 @@ test("a recovery link an admin generated for one user is never shown on another 
 
   const card = articleByHeading(page, "How the user signs in");
   await expect(card).toBeVisible();
-  await expect(card.getByRole("code")).toHaveCount(0);
   await expect(
-    page.getByText(/^Single-use recovery link, valid for/),
+    card.getByRole("group", { name: "recovery link", exact: true }),
   ).toHaveCount(0);
+  await expect(card.getByRole("status")).toHaveCount(0);
   expect(await page.content()).not.toContain(token);
 
-  // Nor on the first user's page, once left.
   await page.goBack();
   await expect(
     page.getByRole("heading", { level: 2, name: "Big Tuna", exact: true }),

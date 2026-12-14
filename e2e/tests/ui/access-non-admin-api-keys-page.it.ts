@@ -14,7 +14,6 @@ test("given a non admin user when opening api keys page then unauthorized is sho
     timeout: 10000,
   });
 
-  // The methods of the api key pages are turned away as well, also those that change nothing.
   for (const method of ["ListApiKeys", "ListApiKeyTypes"]) {
     const response = await rpc(page, gamma.url, `ApiKeysService/${method}`);
     expect(await rpcErrorCode(response), method).toBe("permission_denied");

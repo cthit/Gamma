@@ -3,12 +3,11 @@ package it.chalmers.gamma.security.signin;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.signin.RecoveryKeyUse;
 import it.chalmers.gamma.app.signin.domain.RecoveryKey;
+import it.chalmers.gamma.app.user.domain.AccountLookup;
 import it.chalmers.gamma.app.user.domain.Cid;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.validation.SuccessfulValidation;
 import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
-import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -23,12 +22,12 @@ public class RecoveryKeyAuthenticationProvider implements AuthenticationProvider
   private static final Logger LOGGER =
       LoggerFactory.getLogger(RecoveryKeyAuthenticationProvider.class);
 
-  private final UserRepository userRepository;
+  private final AccountLookup accountLookup;
   private final RecoveryKeyUse recoveryKeyUse;
 
   public RecoveryKeyAuthenticationProvider(
-      UserRepository userRepository, RecoveryKeyUse recoveryKeyUse) {
-    this.userRepository = userRepository;
+      AccountLookup accountLookup, RecoveryKeyUse recoveryKeyUse) {
+    this.accountLookup = accountLookup;
     this.recoveryKeyUse = recoveryKeyUse;
   }
 
@@ -41,7 +40,7 @@ public class RecoveryKeyAuthenticationProvider implements AuthenticationProvider
         find(request.getPrincipal())
             .orElseThrow(() -> new BadCredentialsException("Wrong cid, email or recovery key"));
 
-    Instant usedAt =
+    var start =
         this.recoveryKeyUse
             .use(userId, RecoveryKey.parse(request.getCredentials()))
             .orElseThrow(() -> new BadCredentialsException("Wrong cid, email or recovery key"));
@@ -49,8 +48,7 @@ public class RecoveryKeyAuthenticationProvider implements AuthenticationProvider
     LOGGER.info("User {} signed in with their recovery key", userId.value());
 
     return new SignInSetupAuthenticationToken(
-        new SignInSetupAuthentication(
-            userId.value(), SignInSetupAuthentication.Reason.RECOVERY_KEY, usedAt));
+        new SignInSetupAuthentication(start, SignInSetupAuthentication.Reason.RECOVERY_KEY));
   }
 
   private Optional<UserId> find(String username) {
@@ -60,10 +58,10 @@ public class RecoveryKeyAuthenticationProvider implements AuthenticationProvider
 
     String identifier = username.trim().toLowerCase(Locale.ROOT);
     if (new Email.EmailValidator().validate(identifier) instanceof SuccessfulValidation) {
-      return this.userRepository.findId(new Email(identifier));
+      return this.accountLookup.findId(new Email(identifier));
     }
     if (new Cid.CidValidator().validate(identifier) instanceof SuccessfulValidation) {
-      return this.userRepository.findId(new Cid(identifier));
+      return this.accountLookup.findId(new Cid(identifier));
     }
     return Optional.empty();
   }

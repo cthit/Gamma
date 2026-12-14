@@ -12,7 +12,6 @@ import { useSearchFlags } from "@/components/signin/search";
 import { Button } from "@/components/ui/button";
 import { NativeForm } from "@/lib/forms";
 
-/** The authenticator app step, after the password. Posted to Gamma's TOTP sign-in filter. */
 export const Route = createFileRoute("/_standalone/login/totp")({
   component: Totp,
 });

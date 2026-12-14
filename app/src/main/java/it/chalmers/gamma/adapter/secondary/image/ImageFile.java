@@ -4,11 +4,6 @@ import it.chalmers.gamma.app.image.domain.Image;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * An uploaded image. Its type is read from the file's own first bytes, never from the name or the
- * content type that the browser claims, so that only JPEG, PNG and GIF files are ever stored and
- * served, with the matching extension.
- */
 public record ImageFile(byte[] bytes) implements Image {
 
   public enum Type {

@@ -7,15 +7,8 @@ import { holdCalls } from "../../helpers/hold-calls";
 import { rpcJson } from "../../helpers/rpc";
 import { uniqueLabel } from "../../helpers/strings";
 
-// The actions of a card or a step of a page are done one at a time: its form's save, and its
-// buttons that do something on their own, such as Remove, Delete or Cancel. While one of them
-// runs, from the click until everything it does is done, loading again what it changed and
-// leaving the page included, every control of the card is disabled. And an action leads the user
-// elsewhere only while its page is still shown.
-
 const DIGIT_2025_ID = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
 
-// A valid 1x1 PNG.
 const onePixelPng = {
   name: "avatar.png",
   mimeType: "image/png",
@@ -25,7 +18,6 @@ const onePixelPng = {
   ),
 };
 
-/** Lets the page run for a while, for anything it would do by then to show. */
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
     () => new Promise((resolve) => window.setTimeout(resolve, 500)),
@@ -56,12 +48,10 @@ test("a group image can't be uploaded while it is being removed", async ({
     name: "Remove avatar",
     exact: true,
   });
-  // The group gets an avatar of its own.
   await choose.setInputFiles(onePixelPng);
   await upload.click();
   await expect(remove).toBeVisible();
 
-  // Another one is chosen, and the avatar removed meanwhile.
   await choose.setInputFiles(onePixelPng);
   await expect(upload).toBeEnabled();
   const release = await holdCalls(page, "GroupsService/RemoveGroupImage");
@@ -105,7 +95,6 @@ test("an api key's settings stay disabled until the page has loaded what was sav
   });
   const save = card.getByRole("button", { name: "Save", exact: true });
 
-  // The save is answered, but loading the key again is not.
   const release = await holdCalls(page, "ApiKeysService/GetApiKey");
   const [saved] = await Promise.all([
     page.waitForResponse((response) =>
@@ -136,7 +125,6 @@ test("a deleted group's Delete stays disabled until the page has left", async ({
   const card = articleByHeading(page, "Group details");
   const remove = card.getByRole("button", { name: "Delete", exact: true });
 
-  // The group is deleted, but the list of groups that the page goes to doesn't load yet.
   const release = await holdCalls(page, "GroupsService/GetGroupsOverview");
   await remove.click();
   const [deleted] = await Promise.all([
@@ -174,10 +162,8 @@ test("a user who leaves while a group is deleted isn't taken back to the list of
     .getByRole("button", { name: "Delete", exact: true })
     .click();
 
-  // The user goes elsewhere before the group is deleted.
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/");
-  // Once deleted, the list of groups is loaded, which the page would go to.
   const deleted = page.waitForResponse((response) =>
     response.url().endsWith(".GroupsService/DeleteGroup"),
   );

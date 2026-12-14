@@ -1,3 +1,4 @@
+import { sql } from "../../helpers/sql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import {
   issueAdminRecoveryLink,
@@ -12,29 +13,12 @@ import { saveRecoveryKey } from "../../helpers/recovery-key";
 import type { GammaEnvironment } from "../../gamma-setup";
 import type { Page } from "@playwright/test";
 
-async function sql(env: GammaEnvironment, statement: string): Promise<string> {
-  const result = await env.postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-At",
-    "-c",
-    statement,
-  ]);
-  expect(result.exitCode, result.stderr).toBe(0);
-  return result.stdout.trim();
-}
-
 const userOf = (cid: string) =>
   `(SELECT user_id FROM g_user WHERE cid='${cid}')`;
 
 const signInState = (env: GammaEnvironment, cid: string) =>
   sql(
-    env,
+    env.postgres,
     `SELECT coalesce(password, '-'),
        (SELECT COUNT(*) FROM user_credentials c JOIN user_entities e ON c.user_entity_user_id = e.id
           WHERE e.name = ${userOf(cid)}::text),

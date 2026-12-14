@@ -9,15 +9,10 @@ import {
 } from "@/components/data-table";
 import { TableBody, TableCell, TableRow } from "@/components/ui/table";
 import type { ClientSummary } from "@/gen/gamma/web/v1/clients_pb";
-import { Copyable } from "./copyable";
+import { CopyableId } from "@/components/copyable";
 
 const noColumns: string[] = [];
 
-/**
- * A table of clients: the name links to the client's page, which the whole row opens, and the
- * client id can be copied. `extraColumns` and each row's `cells` add columns, such as who owns
- * the client.
- */
 export function ClientsTable({
   labelledBy,
   rows,
@@ -45,7 +40,7 @@ export function ClientsTable({
                 </Link>
               </TableCell>
               <TableCell>
-                <Copyable value={client.clientId} label={`client id ${client.clientId}`} />
+                <CopyableId value={client.clientId} label={`client id ${client.clientId}`} />
               </TableCell>
               {cells}
             </TableRow>

@@ -40,7 +40,6 @@ class SpaControllerTest {
 
   @Test
   void unknownPathsAreNotFoundForClientsThatDontTakeAPage() throws Exception {
-    // Not 406: the error controller answers them with a JSON error, like any unknown path.
     assertEquals(404, request("/does-not-exist", "application/json").getResponse().getStatus());
     assertEquals(404, request("/me", "text/html;q=0, application/json").getResponse().getStatus());
     assertEquals(404, request("/me", "not a media type").getResponse().getStatus());
@@ -70,7 +69,6 @@ class SpaControllerTest {
 
   @Test
   void missingFilesOfTheBuildAreNotFound() throws Exception {
-    // A script of an earlier build, after a deploy: it must fail to load, not load a page.
     assertEquals(404, request("/assets/index-0ld.js", "*/*").getResponse().getStatus());
     assertEquals(404, request("/assets/index-0ld.css", "text/css,*/*").getResponse().getStatus());
     assertEquals(404, request("/img/gone.svg", "*/*").getResponse().getStatus());
@@ -87,7 +85,6 @@ class SpaControllerTest {
   }
 
   private MvcResult request(String path, String accept) throws Exception {
-    // As a URI, so that what is encoded in it stays encoded.
     var request = get(URI.create(path));
     if (accept != null) {
       request.header("Accept", accept);

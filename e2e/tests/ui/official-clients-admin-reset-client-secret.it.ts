@@ -1,3 +1,5 @@
+import { revealSecret } from "../../helpers/private-fields";
+import { confirmReset } from "../../helpers/credentials-dialog";
 import {
   expect,
   testWithDefaultGamma as test,
@@ -40,12 +42,9 @@ test("given an official client when an admin resets its secret then a new secret
   const credentialsArticle = articleByHeading(page, "Credentials");
   await expect(credentialsArticle).toBeVisible({ timeout: 10000 });
 
-  const oldSecret = (
-    await credentialsArticle.getByRole("code").first().innerText()
-  ).trim();
+  const oldSecret = await revealSecret(page, "client secret");
   expect(oldSecret.length).toBeGreaterThan(0);
 
-  page.once("dialog", async (dialog) => dialog.accept());
   await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -56,18 +55,12 @@ test("given an official client when an admin resets its secret then a new secret
         response.status() >= 200 &&
         response.status() < 400,
     ),
-    page.getByRole("button", { name: "Reset client secret" }).click(),
+    confirmReset(page, "Reset client secret"),
   ]);
 
   const newCredentialsArticle = articleByHeading(page, "Credentials");
   await expect(newCredentialsArticle).toBeVisible({ timeout: 10000 });
-  await expect(newCredentialsArticle.getByRole("code").first()).not.toHaveText(
-    oldSecret,
-  );
-
-  const newSecret = (
-    await newCredentialsArticle.getByRole("code").first().innerText()
-  ).trim();
+  const newSecret = await revealSecret(page, "client secret");
   expect(newSecret.length).toBeGreaterThan(0);
   expect(newSecret).not.toBe(oldSecret);
 });

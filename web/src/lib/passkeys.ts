@@ -1,12 +1,7 @@
 import { CSRF_HEADER, getCsrfToken, loadPage, reloadForNewToken, samePath } from "@/lib/rpc";
 
-/** Set by Gamma on a 403 that refuses a request for its CSRF token (SignInAccessDeniedHandler). */
 const CSRF_REJECTED_HEADER = "X-Gamma-Csrf-Rejected";
 
-/**
- * Passkeys use Spring Security's WebAuthn endpoints, which take and return JSON with binary
- * values encoded as base64url.
- */
 function base64urlEncode(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = "";
@@ -28,12 +23,9 @@ async function post<T>(url: string, body?: unknown): Promise<T> {
     body: body === undefined ? null : JSON.stringify(body),
     credentials: "same-origin",
   });
-  // A sign-in step is needed first, such as confirming the sign-in.
   if (response.redirected) {
     return loadPage(response.url);
   }
-  // The session behind the CSRF token has ended or changed, which Gamma says with a header of
-  // its own: load the page again for a new token. Any other refusal is an error to show.
   if (response.status === 403 && response.headers.has(CSRF_REJECTED_HEADER)) {
     return reloadForNewToken(window.location.href);
   }
@@ -45,7 +37,6 @@ async function post<T>(url: string, body?: unknown): Promise<T> {
 
 type CredentialDescriptor = { id: string } & Record<string, unknown>;
 
-/** Signs in with a passkey and returns where Gamma wants the browser to go next. */
 export async function signInWithPasskey(): Promise<string> {
   const options = await post<
     { challenge: string; allowCredentials?: CredentialDescriptor[] } & Record<string, unknown>
@@ -80,11 +71,9 @@ export async function signInWithPasskey(): Promise<string> {
   if (!result.authenticated) {
     throw new Error("The passkey was not accepted");
   }
-  // The page to return to is saved as a full url, which only pages of Gamma's own origin may be.
   return samePath(result.redirectUrl ?? "/") ?? "/";
 }
 
-/** Creates a passkey on this device and adds it to the signed in account. */
 export async function registerPasskey(label: string): Promise<void> {
   const options = await post<
     {
@@ -116,7 +105,6 @@ export async function registerPasskey(label: string): Promise<void> {
         response: {
           attestationObject: base64urlEncode(response.attestationObject),
           clientDataJSON: base64urlEncode(response.clientDataJSON),
-          // Browsers from before WebAuthn level 2 don't tell.
           transports: "getTransports" in response ? response.getTransports() : [],
         },
         type: credential.type,
@@ -131,7 +119,6 @@ export async function registerPasskey(label: string): Promise<void> {
   }
 }
 
-/** What to tell the user when a passkey prompt fails. */
 export function describePasskeyError(error: unknown): string {
   const name = error instanceof DOMException ? error.name : undefined;
   if (name === "NotAllowedError") {

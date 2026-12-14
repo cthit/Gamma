@@ -1,4 +1,5 @@
 import { Check, ExternalLink } from "lucide-react";
+import { PrivateEmail } from "@/components/private-fields";
 import { StepHeading } from "@/components/signin/parts";
 import { Callout, SignInCard } from "@/components/sign-in-card";
 import { Button } from "@/components/ui/button";
@@ -6,10 +7,6 @@ import type { Consent } from "@/gen/gamma/web/v1/signin_pb";
 import { NativeForm } from "@/lib/forms";
 import { useOnlyAnswer } from "@/lib/native-form-posted";
 
-/**
- * Asks whether to authorize a client. Both answers are posted to Gamma's authorization endpoint:
- * authorizing sends the scopes, denying sends none.
- */
 export function ConsentPage({
   consent,
   clientId,
@@ -19,8 +16,6 @@ export function ConsentPage({
   clientId: string;
   state: string;
 }) {
-  // Both answers are disabled once either is posted, for as long as the page is shown: a denial
-  // must never follow an authorization that may still reach Gamma, nor the other way around.
   const answered = useOnlyAnswer();
   const posted = answered !== "ready";
   const shared = [
@@ -84,10 +79,7 @@ export function ConsentPage({
           {consent.owner.email ? (
             <p>
               If you have questions about it, email the owner at{" "}
-              <a className="link" href={consent.owner.mailto}>
-                {consent.owner.email}
-              </a>
-              .
+              <PrivateEmail email={consent.owner.email} mailto={consent.owner.mailto} />.
             </p>
           ) : null}
         </Callout>
@@ -104,7 +96,6 @@ export function ConsentPage({
   );
 }
 
-/** Why a client can't be authorized, such as a missing parameter or an unknown client. */
 export function ConsentIssuePage({ title, description }: { title: string; description: string }) {
   return (
     <SignInCard>

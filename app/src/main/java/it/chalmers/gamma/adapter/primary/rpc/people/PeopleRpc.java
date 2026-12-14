@@ -7,13 +7,14 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.directory.SuperGroupTypes;
 import it.chalmers.gamma.app.common.Email.EmailValidator;
 import it.chalmers.gamma.app.common.UUIDValidator;
-import it.chalmers.gamma.app.group.GroupFacade;
-import it.chalmers.gamma.app.group.GroupFacade.GroupWithMembersDTO;
-import it.chalmers.gamma.app.image.ImageFacade;
-import it.chalmers.gamma.app.signin.SignInMethodsFacade;
-import it.chalmers.gamma.app.user.UserCreationFacade;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.directory.Yearbook;
+import it.chalmers.gamma.app.signin.AdminRecovery;
+import it.chalmers.gamma.app.signin.SignInSettings;
+import it.chalmers.gamma.app.user.AdminProfile;
+import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.UserAdministration;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
+import it.chalmers.gamma.app.user.UserProfiles;
 import it.chalmers.gamma.app.user.domain.AcceptanceYear.AcceptanceYearValidator;
 import it.chalmers.gamma.app.user.domain.Cid.CidValidator;
 import it.chalmers.gamma.app.user.domain.FirstName.FirstNameValidator;
@@ -37,6 +38,7 @@ import it.chalmers.gamma.rpc.v1.GetUserForEditResponse;
 import it.chalmers.gamma.rpc.v1.ListPeopleRequest;
 import it.chalmers.gamma.rpc.v1.ListPeopleResponse;
 import it.chalmers.gamma.rpc.v1.ListedPerson;
+import it.chalmers.gamma.rpc.v1.LoadedUser;
 import it.chalmers.gamma.rpc.v1.PeopleServiceRpc;
 import it.chalmers.gamma.rpc.v1.PersonMate;
 import it.chalmers.gamma.rpc.v1.PersonMembership;
@@ -51,17 +53,10 @@ import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/**
- * The people page, a person's page and what admins do with accounts. Admin access is checked by the
- * facades, like before.
- */
 @Component
 public class PeopleRpc implements PeopleServiceRpc {
 
@@ -73,84 +68,66 @@ public class PeopleRpc implements PeopleServiceRpc {
   static final String RESET_YOURSELF = "Admins can't reset how they sign in themselves.";
   static final String CHOOSE_LANGUAGE = "Choose Swedish or English";
 
-  private final UserFacade userFacade;
-  private final UserCreationFacade userCreationFacade;
+  private final UserAdministration administration;
+  private final UserProfiles profiles;
   private final UserGdprTrainingFacade userGdprTrainingFacade;
-  private final ImageFacade imageFacade;
-  private final SignInMethodsFacade signInMethodsFacade;
-  private final GroupFacade groupFacade;
+  private final SignInSettings signInSettings;
+  private final AdminRecovery adminRecovery;
+  private final Yearbook yearbook;
 
   public PeopleRpc(
-      UserFacade userFacade,
-      UserCreationFacade userCreationFacade,
+      UserAdministration administration,
+      UserProfiles profiles,
       UserGdprTrainingFacade userGdprTrainingFacade,
-      ImageFacade imageFacade,
-      SignInMethodsFacade signInMethodsFacade,
-      GroupFacade groupFacade) {
-    this.userFacade = userFacade;
-    this.userCreationFacade = userCreationFacade;
+      SignInSettings signInSettings,
+      AdminRecovery adminRecovery,
+      Yearbook yearbook) {
+    this.administration = administration;
+    this.profiles = profiles;
     this.userGdprTrainingFacade = userGdprTrainingFacade;
-    this.imageFacade = imageFacade;
-    this.signInMethodsFacade = signInMethodsFacade;
-    this.groupFacade = groupFacade;
+    this.signInSettings = signInSettings;
+    this.adminRecovery = adminRecovery;
+    this.yearbook = yearbook;
   }
 
   @Override
   public ListPeopleResponse listPeople(ListPeopleRequest request) {
-    Map<UUID, List<GroupWithMembersDTO>> current =
-        Yearbook.currentGroupsByUser(this.groupFacade.getAllWithMembers());
     ListPeopleResponse.Builder response = ListPeopleResponse.newBuilder();
-    this.userFacade.getAll().stream()
-        .sorted(Comparator.comparing(user -> user.nick().toLowerCase(Locale.ROOT)))
-        .forEach(user ->
-            response.addPeople(
-                ListedPerson.newBuilder()
-                    .setId(user.id().toString())
-                    .setNick(user.nick())
-                    .setFirstName(user.firstName())
-                    .setLastName(user.lastName())
-                    .setCid(user.cid())
-                    .addAllCurrentSuperGroups(
-                        current.getOrDefault(user.id(), List.of()).stream()
-                            .map(group ->
-                                PersonSuperGroup.newBuilder()
-                                    .setId(group.superGroup().id().toString())
-                                    .setName(group.superGroup().prettyName())
-                                    .build())
-                            .toList())));
+    for (Yearbook.Person person : this.yearbook.people()) {
+      PublicProfile user = person.user();
+      response.addPeople(
+          ListedPerson.newBuilder()
+              .setId(user.id().toString())
+              .setNick(user.nick())
+              .setAvatarVersion(user.avatarVersion())
+              .setFirstName(user.firstName())
+              .setLastName(user.lastName())
+              .setCid(user.cid())
+              .addAllCurrentSuperGroups(
+                  person.currentSuperGroups().stream()
+                      .map(superGroup ->
+                          PersonSuperGroup.newBuilder()
+                              .setId(superGroup.id().toString())
+                              .setName(superGroup.prettyName())
+                              .build())
+                      .toList()));
+    }
     return response.build();
   }
 
-  /**
-   * What everyone signed in can see of a person. Admins also find locked users, who are hidden from
-   * everyone else.
-   */
   @Override
   public GetPersonResponse getPerson(GetPersonRequest request) {
     UUID id = userId(request.getId());
-    UserFacade.UserDTO user =
-        (isAdmin()
-                ? this.userFacade
-                    .getExtendedAsAdmin(id)
-                    .map(u ->
-                        new UserFacade.UserDTO(
-                            u.cid(),
-                            u.nick(),
-                            u.firstName(),
-                            u.lastName(),
-                            u.id(),
-                            u.acceptanceYear()))
-                : this.userFacade.get(id))
-            .orElseThrow(PeopleRpc::userNotFound);
+    PublicProfile user = this.yearbook.person(id).orElseThrow(PeopleRpc::userNotFound);
 
-    Yearbook.History history = Yearbook.history(id, this.groupFacade.getAllWithMembers());
+    Yearbook.History history = this.yearbook.history(id);
     return GetPersonResponse.newBuilder()
         .setId(user.id().toString())
         .setNick(user.nick())
         .setFirstName(user.firstName())
         .setLastName(user.lastName())
         .setCid(user.cid())
-        .setAvatarVersion(this.imageFacade.getAvatarVersion(id))
+        .setAvatarVersion(user.avatarVersion())
         .addAllMemberships(
             history.memberships().stream()
                 .map(membership ->
@@ -172,6 +149,9 @@ public class PeopleRpc implements PeopleServiceRpc {
                     PersonMate.newBuilder()
                         .setUserId(mate.user().id().toString())
                         .setNick(mate.user().nick())
+                        .setFirstName(mate.user().firstName())
+                        .setLastName(mate.user().lastName())
+                        .setAvatarVersion(mate.user().avatarVersion())
                         .setGroupId(mate.group().id().toString())
                         .setGroupName(mate.group().prettyName())
                         .setSuperGroupId(mate.group().superGroup().id().toString())
@@ -183,9 +163,8 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Override
   public GetUserAccountResponse getUserAccount(GetUserAccountRequest request) {
     UUID id = userId(request.getId());
-    UserFacade.UserExtendedDTO user =
-        this.userFacade.getExtendedAsAdmin(id).orElseThrow(PeopleRpc::userNotFound);
-    var signInMethods = this.signInMethodsFacade.getForUser(id);
+    AdminProfile user = profiles.getExtendedAsAdmin(id).orElseThrow(PeopleRpc::userNotFound);
+    var signInMethods = this.signInSettings.forUser(id);
     return GetUserAccountResponse.newBuilder()
         .setId(user.id().toString())
         .setName(user.firstName() + " '" + user.nick() + "' " + user.lastName())
@@ -208,10 +187,8 @@ public class PeopleRpc implements PeopleServiceRpc {
 
   @Override
   public GetUserForEditResponse getUserForEdit(GetUserForEditRequest request) {
-    UserFacade.UserExtendedDTO user =
-        this.userFacade
-            .getExtendedAsAdmin(userId(request.getId()))
-            .orElseThrow(PeopleRpc::userNotFound);
+    AdminProfile user =
+        profiles.getExtendedAsAdmin(userId(request.getId())).orElseThrow(PeopleRpc::userNotFound);
     return GetUserForEditResponse.newBuilder()
         .setNick(user.nick())
         .setFirstName(user.firstName())
@@ -237,8 +214,8 @@ public class PeopleRpc implements PeopleServiceRpc {
 
     try {
       UUID id =
-          this.userCreationFacade.createUser(
-              new UserCreationFacade.NewUser(
+          this.administration.createUser(
+              new UserAdministration.NewUser(
                   request.getPassword(),
                   request.getNick(),
                   request.getFirstName(),
@@ -248,10 +225,10 @@ public class PeopleRpc implements PeopleServiceRpc {
                   request.getCid(),
                   request.getLanguage()));
       return CreateUserResponse.newBuilder().setId(id.toString()).build();
-    } catch (UserCreationFacade.CidNotUniqueException e) {
-      throw RpcException.invalidField("cid", e.getMessage());
-    } catch (UserCreationFacade.EmailNotUniqueException e) {
-      throw RpcException.invalidField("email", e.getMessage());
+    } catch (UserAdministration.CidNotUniqueException e) {
+      throw RpcException.invalidField("cid", "Cid is already in use");
+    } catch (UserAdministration.EmailNotUniqueException e) {
+      throw RpcException.invalidField("email", "Email is already in use");
     } catch (IllegalArgumentException e) {
       throw new RpcException(RpcCode.INVALID_ARGUMENT, e.getMessage());
     }
@@ -269,19 +246,29 @@ public class PeopleRpc implements PeopleServiceRpc {
         .check("language", PeopleRpc::validateLanguage, request.getLanguage())
         .throwIfAny();
 
-    if (this.userFacade.getExtendedAsAdmin(id).isEmpty()) {
-      throw userNotFound();
-    }
+    LoadedUser loaded = request.getLoaded();
     try {
-      this.userFacade.updateUser(
-          new UserFacade.UpdateUser(
+      this.administration.updateUser(
+          new UserAdministration.UpdateUser(
               id,
               request.getNick(),
               request.getFirstName(),
               request.getLastName(),
               request.getEmail(),
               request.getLanguage(),
-              request.getAcceptanceYear()));
+              request.getAcceptanceYear(),
+              request.hasLoaded()
+                  ? Optional.of(
+                      new UserAdministration.Details(
+                          loaded.getNick(),
+                          loaded.getFirstName(),
+                          loaded.getLastName(),
+                          loaded.getEmail(),
+                          loaded.getLanguage(),
+                          loaded.getAcceptanceYear()))
+                  : Optional.empty()));
+    } catch (UserAdministration.EmailNotUniqueException e) {
+      throw RpcException.invalidField("email", "Email is already in use");
     } catch (IllegalArgumentException e) {
       throw new RpcException(RpcCode.INVALID_ARGUMENT, e.getMessage());
     }
@@ -292,8 +279,8 @@ public class PeopleRpc implements PeopleServiceRpc {
   public SetUserLockedResponse setUserLocked(SetUserLockedRequest request) {
     UUID id = userId(request.getId());
     try {
-      this.userFacade.setLocked(id, request.getLocked());
-    } catch (UserFacade.CannotLockYourselfException e) {
+      this.administration.setLocked(id, request.getLocked());
+    } catch (UserAdministration.CannotLockYourselfException e) {
       throw RpcException.failedPrecondition(LOCK_YOURSELF);
     }
     return SetUserLockedResponse.getDefaultInstance();
@@ -301,26 +288,23 @@ public class PeopleRpc implements PeopleServiceRpc {
 
   @Override
   public DeleteUserResponse deleteUser(DeleteUserRequest request) {
-    this.userFacade.deleteUser(userId(request.getId()));
+    this.administration.deleteUser(userId(request.getId()));
     return DeleteUserResponse.getDefaultInstance();
   }
 
   @Override
   public ResetSignInResponse resetSignIn(ResetSignInRequest request) {
     UUID id = userId(request.getId());
-    // The answer is a bearer link: never cache it, and never send it on as a referrer.
     HttpServletResponse response = RpcContext.response();
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Referrer-Policy", "no-referrer");
     try {
-      return ResetSignInResponse.newBuilder()
-          .setRecoveryLink(this.signInMethodsFacade.resetSignInMethods(id))
-          .build();
-    } catch (SignInMethodsFacade.AdminRecoveryRequiresDemotionException e) {
+      return ResetSignInResponse.newBuilder().setRecoveryLink(adminRecovery.issueLink(id)).build();
+    } catch (AdminRecovery.RequiresDemotionException e) {
       throw RpcException.failedPrecondition(RESET_ADMIN);
-    } catch (SignInMethodsFacade.UserLockedException e) {
+    } catch (AdminRecovery.UserLockedException e) {
       throw RpcException.failedPrecondition(RESET_LOCKED);
-    } catch (IllegalArgumentException e) {
+    } catch (AdminRecovery.SelfRecoveryException e) {
       throw RpcException.failedPrecondition(RESET_YOURSELF);
     }
   }
@@ -342,14 +326,9 @@ public class PeopleRpc implements PeopleServiceRpc {
     return RpcException.notFound("The user was not found.");
   }
 
-  private static boolean isAdmin() {
-    return AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn
-        && signedIn.isAdmin();
-  }
-
   private static boolean isSignedInUser(UUID userId) {
     return AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn
-        && signedIn.gammaUser().id().value().equals(userId);
+        && signedIn.userId().value().equals(userId);
   }
 
   private static String nullToEmpty(String value) {

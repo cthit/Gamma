@@ -10,30 +10,30 @@ import it.chalmers.gamma.app.admin.AdminFacade;
 import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.admin.domain.AdminRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.client.domain.ClientRepository;
+import it.chalmers.gamma.app.authentication.ClientOwnership;
 import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.datadeletion.DataDeletionFacade;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRecipientRepository;
 import it.chalmers.gamma.app.datadeletion.domain.DataDeletionRequestRepository;
+import it.chalmers.gamma.app.directory.DirectoryQueries;
+import it.chalmers.gamma.app.directory.Yearbook;
+import it.chalmers.gamma.app.mail.domain.MailService;
 import it.chalmers.gamma.app.signin.domain.RecentSignIn;
+import it.chalmers.gamma.app.signin.domain.RecoveryKeyRepository;
+import it.chalmers.gamma.app.throttling.ThrottleCounters;
 import it.chalmers.gamma.app.throttling.ThrottlingManagementFacade;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.PublicProfiles;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
 import it.chalmers.gamma.app.user.activation.ActivationCodeFacade;
 import it.chalmers.gamma.app.user.activation.domain.UserActivationRepository;
 import it.chalmers.gamma.app.user.allowlist.AllowListFacade;
 import it.chalmers.gamma.app.user.allowlist.AllowListRepository;
-import it.chalmers.gamma.app.user.domain.AcceptanceYear;
-import it.chalmers.gamma.app.user.domain.Cid;
-import it.chalmers.gamma.app.user.domain.FirstName;
-import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.LastName;
-import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.domain.UserRepository;
 import it.chalmers.gamma.app.user.gdpr.GdprTrainedRepository;
 import it.chalmers.gamma.rpc.v1.AddDataDeletionRecipientRequest;
 import it.chalmers.gamma.rpc.v1.AllowCidRequest;
+import it.chalmers.gamma.rpc.v1.ChangeGdprTrainedRequest;
 import it.chalmers.gamma.rpc.v1.ClearDataDeletionRequestRequest;
 import it.chalmers.gamma.rpc.v1.DeleteActivationCodeRequest;
 import it.chalmers.gamma.rpc.v1.DeleteThrottlingKeyRequest;
@@ -48,6 +48,7 @@ import it.chalmers.gamma.rpc.v1.RemoveAllowedCidRequest;
 import it.chalmers.gamma.rpc.v1.RemoveDataDeletionRecipientRequest;
 import it.chalmers.gamma.rpc.v1.SetAdminsRequest;
 import it.chalmers.gamma.rpc.v1.SetGdprTrainedRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -58,7 +59,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -68,7 +68,6 @@ class AdminRpcsTest {
   private final UUID other = UUID.randomUUID();
   private final List<String> calls = new ArrayList<>();
 
-  /** Answers of the fake repositories, by method name. Anything else fails the test. */
   private final Map<String, Answer> answers = new HashMap<>();
 
   @AfterEach
@@ -98,6 +97,12 @@ class AdminRpcsTest {
                 gdpr()
                     .setGdprTrained(
                         SetGdprTrainedRequest.newBuilder().addUserIds(this.me.toString()).build()),
+            () ->
+                gdpr()
+                    .changeGdprTrained(
+                        ChangeGdprTrainedRequest.newBuilder()
+                            .addAddedUserIds(this.me.toString())
+                            .build()),
             () -> dataDeletion().getDataDeletion(GetDataDeletionRequest.getDefaultInstance()),
             () ->
                 dataDeletion()
@@ -140,10 +145,17 @@ class AdminRpcsTest {
     signIn(true);
     UUID third = UUID.randomUUID();
     List<String> changes = new ArrayList<>();
+    var clearedKeys = new ArrayList<UserId>();
+    this.answers.put(
+        "delete",
+        args -> {
+          clearedKeys.add((UserId) args[0]);
+          return null;
+        });
     this.answers.put("getAll", args -> List.of(new UserId(this.me), new UserId(this.other)));
     this.answers.put("lockAdminChanges", args -> null);
     this.answers.put("countUsableAdmins", args -> 1L);
-    this.answers.put("isUnlockedAdmin", args -> true);
+    this.answers.put("lockActiveAdmin", args -> true);
     this.answers.put(
         "setAdmin",
         args -> {
@@ -157,24 +169,23 @@ class AdminRpcsTest {
                 .addUserIds(this.me.toString())
                 .addUserIds(this.me.toString())
                 .addUserIds(third.toString())
-                // In any order, and more than once.
                 .addLoadedUserIds(this.other.toString())
                 .addLoadedUserIds(this.me.toString())
                 .addLoadedUserIds(this.other.toString())
                 .build());
 
     assertEquals(List.of(third + "=true", this.other + "=false"), changes);
+    assertEquals(List.of(new UserId(third)), clearedKeys);
   }
 
   @Test
   void savingAdminsThatSomeoneElseChangedMeanwhileChangesNothing() {
     signIn(true);
     UUID third = UUID.randomUUID();
-    // Someone else made other an admin after the page was loaded with only me.
     this.answers.put("getAll", args -> List.of(new UserId(this.me), new UserId(this.other)));
     this.answers.put("lockAdminChanges", args -> null);
     this.answers.put("countUsableAdmins", args -> 1L);
-    this.answers.put("isUnlockedAdmin", args -> true);
+    this.answers.put("lockActiveAdmin", args -> true);
 
     RpcException error =
         assertThrows(
@@ -191,7 +202,6 @@ class AdminRpcsTest {
     assertEquals(RpcCode.ABORTED, error.code());
     assertEquals(AdminRpc.CHANGED_MEANWHILE, error.getMessage());
     assertEquals(false, this.calls.contains("setAdmin"));
-    // The admins are read once no other change of them can commit any more.
     assertTrue(this.calls.indexOf("lockAdminChanges") < this.calls.indexOf("getAll"));
   }
 
@@ -201,7 +211,7 @@ class AdminRpcsTest {
     this.answers.put("getAll", args -> List.of(new UserId(this.me)));
     this.answers.put("lockAdminChanges", args -> null);
     this.answers.put("countUsableAdmins", args -> 1L);
-    this.answers.put("isUnlockedAdmin", args -> true);
+    this.answers.put("lockActiveAdmin", args -> true);
 
     RpcException error =
         assertThrows(
@@ -234,7 +244,7 @@ class AdminRpcsTest {
     this.answers.put("getAll", args -> List.of(new UserId(this.me)));
     this.answers.put("lockAdminChanges", args -> null);
     this.answers.put("countUsableAdmins", args -> 1L);
-    this.answers.put("isUnlockedAdmin", args -> true);
+    this.answers.put("lockActiveAdmin", args -> true);
 
     RpcException error =
         assertThrows(
@@ -252,9 +262,16 @@ class AdminRpcsTest {
     this.answers.put("lockChanges", args -> null);
     this.answers.put("getAll", args -> List.of(new UserId(this.me), new UserId(this.other)));
     this.answers.put(
-        "setGdprTrainedStatus",
+        "train",
         args -> {
-          changes.add(((UserId) args[0]).value() + "=" + args[1]);
+          var users = (List<?>) args[0];
+          users.forEach(user -> changes.add(((UserId) user).value() + "=true"));
+          return users.size();
+        });
+    this.answers.put(
+        "untrain",
+        args -> {
+          ((List<?>) args[0]).forEach(user -> changes.add(((UserId) user).value() + "=false"));
           return null;
         });
 
@@ -271,9 +288,53 @@ class AdminRpcsTest {
   }
 
   @Test
+  void aChangeToWhoIsGdprTrainedIsSavedOnlyFromTheListItWasMadeOn() {
+    signIn(true);
+    UUID third = UUID.randomUUID();
+    List<UserId> trained = new ArrayList<>(List.of(new UserId(this.me), new UserId(this.other)));
+    this.answers.put("lockChanges", args -> null);
+    this.answers.put("people", args -> List.of());
+    this.answers.put("getAll", args -> List.copyOf(trained));
+    this.answers.put(
+        "train",
+        args -> {
+          ((List<?>) args[0]).forEach(user -> trained.add((UserId) user));
+          return ((List<?>) args[0]).size();
+        });
+    this.answers.put(
+        "untrain",
+        args -> {
+          trained.removeAll((List<?>) args[0]);
+          return null;
+        });
+    String loaded =
+        gdpr().listGdprTrained(ListGdprTrainedRequest.getDefaultInstance()).getRevision();
+    ChangeGdprTrainedRequest change =
+        ChangeGdprTrainedRequest.newBuilder()
+            .setLoadedRevision(loaded)
+            .addAddedUserIds(third.toString())
+            .addRemovedUserIds(this.other.toString())
+            .build();
+
+    String saved = gdpr().changeGdprTrained(change).getRevision();
+
+    assertEquals(List.of(new UserId(this.me), new UserId(third)), trained);
+    assertEquals(
+        saved, gdpr().listGdprTrained(ListGdprTrainedRequest.getDefaultInstance()).getRevision());
+    assertEquals(false, saved.equals(loaded));
+    this.calls.clear();
+    RpcException error = assertThrows(RpcException.class, () -> gdpr().changeGdprTrained(change));
+    assertEquals(RpcCode.ABORTED, error.code());
+    assertEquals(GdprTrainingRpc.CHANGED_MEANWHILE, error.getMessage());
+    assertEquals(false, this.calls.contains("train"));
+    assertEquals(false, this.calls.contains("untrain"));
+    assertTrue(this.calls.indexOf("lockChanges") < this.calls.indexOf("getAll"));
+    assertEquals(List.of(new UserId(this.me), new UserId(third)), trained);
+  }
+
+  @Test
   void savingGdprTrainedThatSomeoneElseChangedMeanwhileChangesNothing() {
     signIn(true);
-    // Someone else took other off after the page was loaded with both.
     this.answers.put("lockChanges", args -> null);
     this.answers.put("getAll", args -> List.of(new UserId(this.me)));
 
@@ -293,7 +354,8 @@ class AdminRpcsTest {
 
     assertEquals(RpcCode.ABORTED, error.code());
     assertEquals(GdprTrainingRpc.CHANGED_MEANWHILE, error.getMessage());
-    assertEquals(false, this.calls.contains("setGdprTrainedStatus"));
+    assertEquals(false, this.calls.contains("train"));
+    assertEquals(false, this.calls.contains("untrain"));
     assertTrue(this.calls.indexOf("lockChanges") < this.calls.indexOf("getAll"));
   }
 
@@ -330,7 +392,7 @@ class AdminRpcsTest {
   @Test
   void aCidThatIsAlreadyAllowedOrAUserIsRefusedOnItsField() {
     signIn(true);
-    this.answers.put("get", args -> java.util.Optional.empty());
+    this.answers.put("findId", args -> java.util.Optional.empty());
     this.answers.put(
         "allow",
         args -> {
@@ -343,7 +405,7 @@ class AdminRpcsTest {
             () -> allowList().allowCid(AllowCidRequest.newBuilder().setCid("tester").build()));
     assertField(allowed, "cid", "The cid is already allowed");
 
-    this.answers.put("get", args -> java.util.Optional.of(user(this.other)));
+    this.answers.put("findId", args -> java.util.Optional.of(new UserId(this.other)));
     RpcException user =
         assertThrows(
             RpcException.class,
@@ -415,12 +477,13 @@ class AdminRpcsTest {
   }
 
   private AccessGuard accessGuard() {
-    return new AccessGuard(fake(UserRepository.class), fake(ClientRepository.class));
+    return new AccessGuard(new AuthenticationExtractor(), fake(ClientOwnership.class));
   }
 
   private ActivationCodeRpc activationCodes() {
     return new ActivationCodeRpc(
-        new ActivationCodeFacade(accessGuard(), fake(UserActivationRepository.class)));
+        new ActivationCodeFacade(
+            accessGuard(), fake(UserActivationRepository.class), fake(MailService.class)));
   }
 
   private AdminRpc admins() {
@@ -428,7 +491,13 @@ class AdminRpcsTest {
     RecentSignIn recent = fake(RecentSignIn.class);
     this.answers.putIfAbsent("isRecent", args -> true);
     return new AdminRpc(
-        new AdminFacade(accessGuard(), admins, recent, new UsableAdminGuard(admins)), users());
+        new AdminFacade(
+            accessGuard(),
+            admins,
+            fake(RecoveryKeyRepository.class),
+            recent,
+            new UsableAdminGuard(admins, new AuthenticationExtractor())),
+        users());
   }
 
   private GdprTrainingRpc gdpr() {
@@ -442,25 +511,24 @@ class AdminRpcsTest {
             accessGuard(),
             fake(DataDeletionRequestRepository.class),
             fake(DataDeletionRecipientRepository.class),
-            fake(UserRepository.class)));
+            fake(PublicProfiles.class)));
   }
 
   private AllowListRpc allowList() {
     return new AllowListRpc(
         new AllowListFacade(
             accessGuard(), fake(AllowListRepository.class), fake(UserRepository.class)),
-        new ActivationCodeFacade(accessGuard(), fake(UserActivationRepository.class)));
+        new ActivationCodeFacade(
+            accessGuard(), fake(UserActivationRepository.class), fake(MailService.class)));
   }
 
   private ThrottlingRpc throttling() {
-    // Without a connection, any use of Redis fails.
     return new ThrottlingRpc(
-        new ThrottlingManagementFacade(accessGuard(), new StringRedisTemplate()));
+        new ThrottlingManagementFacade(accessGuard(), fake(ThrottleCounters.class)));
   }
 
-  private UserFacade users() {
-    return new UserFacade(
-        accessGuard(), fake(UserRepository.class), null, null, null, null, null, null, null);
+  private Yearbook users() {
+    return new Yearbook(accessGuard(), fake(DirectoryQueries.class));
   }
 
   private interface Answer {
@@ -495,18 +563,6 @@ class AdminRpcsTest {
     SecurityContextHolder.getContext()
         .setAuthentication(
             UsernamePasswordAuthenticationToken.authenticated(
-                new UserAuthentication(user(this.me), admin), null, List.of()));
-  }
-
-  private static GammaUser user(UUID id) {
-    return new GammaUser(
-        new UserId(id),
-        new Cid("tester"),
-        new Nick("Tester"),
-        new FirstName("Test"),
-        new LastName("User"),
-        new AcceptanceYear(2026),
-        null,
-        null);
+                new UserAuthentication(new UserId(this.me), admin), null, List.of()));
   }
 }

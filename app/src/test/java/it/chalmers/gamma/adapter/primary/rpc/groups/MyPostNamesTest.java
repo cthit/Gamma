@@ -8,17 +8,12 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.group.GroupFacade;
-import it.chalmers.gamma.app.user.domain.AcceptanceYear;
-import it.chalmers.gamma.app.user.domain.Cid;
-import it.chalmers.gamma.app.user.domain.FirstName;
-import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.LastName;
-import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.rpc.v1.FieldViolation;
 import it.chalmers.gamma.rpc.v1.FieldViolations;
 import it.chalmers.gamma.rpc.v1.MyPostName;
 import it.chalmers.gamma.rpc.v1.UpdateMyPostNamesRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,10 +28,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.util.unit.DataSize;
 
-/** Members name their own posts, from the home page or the group's page. */
 class MyPostNamesTest {
 
-  /** The version a change of the names gives the group. */
   private static final int GROUP_VERSION = 8;
 
   private final UUID me = UUID.randomUUID();
@@ -45,20 +38,10 @@ class MyPostNamesTest {
 
   @BeforeEach
   void signIn() {
-    GammaUser user =
-        new GammaUser(
-            new UserId(this.me),
-            new Cid("jhalpert"),
-            new Nick("Jim"),
-            new FirstName("Jim"),
-            new LastName("Halpert"),
-            new AcceptanceYear(2020),
-            null,
-            null);
     SecurityContextHolder.getContext()
         .setAuthentication(
             UsernamePasswordAuthenticationToken.authenticated(
-                new UserAuthentication(user, false), null, List.of()));
+                new UserAuthentication(new UserId(this.me), false), null, List.of()));
   }
 
   @AfterEach
@@ -71,7 +54,6 @@ class MyPostNamesTest {
     List<Object> changed = new ArrayList<>();
     GroupsRpc rpc = rpc(recording(changed));
 
-    // The names come back as they were saved.
     assertEquals(
         List.of("Boss"),
         rpc.updateMyPostNames(request(name(this.post, "Chairman", " Boss ")))
@@ -83,7 +65,6 @@ class MyPostNamesTest {
             List.of(new GroupFacade.UnofficialPostNameChange(this.post, "Chairman", "Boss"))),
         changed);
 
-    // A blank name removes it, from no name at all as well.
     changed.clear();
     assertEquals(
         List.of(""),
@@ -104,7 +85,6 @@ class MyPostNamesTest {
     rpc(recording(changed))
         .updateMyPostNames(request(name(other, "Second in command", "Deputy boss")));
 
-    // The member's other post, which they didn't change, is left as it is.
     assertEquals(
         List.of(
             this.group,
@@ -115,10 +95,6 @@ class MyPostNamesTest {
         changed);
   }
 
-  /**
-   * The group's version after the change, so that the group's page can keep an admin's edit of the
-   * group from starting at the version before it.
-   */
   @Test
   void theGroupsNewVersionComesBackWhenANameChanged() {
     GroupsRpc rpc = rpc(recording(new ArrayList<>()));
@@ -135,7 +111,6 @@ class MyPostNamesTest {
     List<Object> changed = new ArrayList<>();
     GroupsRpc rpc = rpc(recording(changed));
 
-    // Each error is named by the place of its post in the request.
     RpcException invalid =
         fails(
             RpcCode.INVALID_ARGUMENT,
@@ -148,7 +123,6 @@ class MyPostNamesTest {
         ((FieldViolations) invalid.details().getFirst())
             .getViolationsList().stream().map(FieldViolation::getField).toList());
 
-    // A post that isn't one, or one named twice.
     fails(
         RpcCode.NOT_FOUND,
         () ->
@@ -172,7 +146,7 @@ class MyPostNamesTest {
   void aNameSomeoneElseChangedMeanwhileAbortsTheSave() {
     GroupsRpc rpc =
         rpc(
-            new GroupFacade(new AccessGuard(null, null), null, null, null, null) {
+            new GroupFacade(new AccessGuard(new AuthenticationExtractor(), null), null) {
               @Override
               public OptionalInt changeUnofficialPostNames(
                   UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {
@@ -187,12 +161,6 @@ class MyPostNamesTest {
     assertEquals(GroupsRpc.POST_NAME_CHANGED_MEANWHILE, aborted.getMessage());
   }
 
-  /**
-   * Every saved name is a valid one, so a name changed from one that isn't was changed meanwhile.
-   * It is never compared with the saved names: PostgreSQL fails a query with a NUL character. (A
-   * call through the dispatcher with a NUL character never gets here: it is refused as
-   * invalid_argument first, see RpcDispatcherTest.)
-   */
   @Test
   void aNameChangedFromAnInvalidNameAbortsTheSaveWithoutComparingIt() {
     List<Object> changed = new ArrayList<>();
@@ -211,7 +179,6 @@ class MyPostNamesTest {
     }
     assertEquals(List.of(), changed);
 
-    // A name typed wrong is still shown as such.
     fails(
         RpcCode.INVALID_ARGUMENT,
         () -> rpc.updateMyPostNames(request(name(this.post, "<b>", "x".repeat(51)))));
@@ -225,7 +192,7 @@ class MyPostNamesTest {
             GroupFacade.GroupNotFoundRuntimeException::new)) {
       GroupsRpc rpc =
           rpc(
-              new GroupFacade(new AccessGuard(null, null), null, null, null, null) {
+              new GroupFacade(new AccessGuard(new AuthenticationExtractor(), null), null) {
                 @Override
                 public OptionalInt changeUnofficialPostNames(
                     UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {
@@ -252,9 +219,8 @@ class MyPostNamesTest {
         () -> rpc(null).updateMyPostNames(request(name(this.post, "", "Boss"))));
   }
 
-  /** A facade that records what it is asked to change. */
   private static GroupFacade recording(List<Object> changed) {
-    return new GroupFacade(new AccessGuard(null, null), null, null, null, null) {
+    return new GroupFacade(new AccessGuard(new AuthenticationExtractor(), null), null) {
       @Override
       public OptionalInt changeUnofficialPostNames(
           UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {
@@ -280,7 +246,7 @@ class MyPostNamesTest {
   }
 
   private static GroupsRpc rpc(GroupFacade groups) {
-    return new GroupsRpc(groups, null, null, null, DataSize.ofMegabytes(2));
+    return new GroupsRpc(null, groups, null, null, null, null, DataSize.ofMegabytes(2));
   }
 
   private static RpcException fails(RpcCode code, Executable call) {

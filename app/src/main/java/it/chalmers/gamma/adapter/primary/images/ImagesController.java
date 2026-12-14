@@ -12,15 +12,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Serves avatars and banners.
- *
- * <p>Image urls rendered by Gamma include the version of the image ({@code ?v=}, see {@link
- * it.chalmers.gamma.app.image.domain.ImageUri#version()}). Since a new upload gives a new version,
- * a response for the current version never changes and can be cached for a long time. Requests
- * without a version, or with an outdated one, must be revalidated with the ETag so that a new
- * upload is picked up immediately.
- */
 @RestController
 @RequestMapping("/images")
 public class ImagesController {
@@ -48,19 +39,23 @@ public class ImagesController {
     return versionedImage(this.imageFacade.getGroupAvatar(id), version);
   }
 
+  @GetMapping("/group/avatar/default")
+  public ResponseEntity<byte[]> getDefaultGroupAvatar(
+      @RequestParam(value = "v", required = false) String version) {
+    return versionedImage(this.imageFacade.getDefaultGroupAvatar(), version);
+  }
+
   @GetMapping("/group/banner/{id}")
   public ResponseEntity<byte[]> getGroupBanner(
       @PathVariable("id") UUID id, @RequestParam(value = "v", required = false) String version) {
     return versionedImage(this.imageFacade.getGroupBanner(id), version);
   }
 
-  /** Returns the avatar of a random group in the super group, so it must never be cached. */
   @GetMapping("/super-group/avatar/{id}")
   public ResponseEntity<byte[]> getSuperGroupAvatar(@PathVariable("id") UUID id) {
     return uncachedImage(this.imageFacade.getSuperGroupAvatar(id));
   }
 
-  /** Returns the banner of a random group in the super group, so it must never be cached. */
   @GetMapping("/super-group/banner/{id}")
   public ResponseEntity<byte[]> getSuperGroupBanner(@PathVariable("id") UUID id) {
     return uncachedImage(this.imageFacade.getSuperGroupBanner(id));
@@ -73,7 +68,6 @@ public class ImagesController {
             ? VERSIONED_CACHE_CONTROL
             : UNVERSIONED_CACHE_CONTROL;
 
-    // Spring answers 304 Not Modified when the request's If-None-Match matches the ETag.
     return ResponseEntity.ok()
         .contentType(mediaType(image))
         .cacheControl(cacheControl)

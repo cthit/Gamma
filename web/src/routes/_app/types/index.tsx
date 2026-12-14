@@ -2,7 +2,7 @@ import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { invalidateGroups, requireAdmin, superGroupTypesQuery } from "@/components/groups/queries";
+import { requireAdmin, superGroupTypesQuery } from "@/components/groups/queries";
 import {
   clickableRowClass,
   DataTable,
@@ -21,6 +21,7 @@ import { fieldFailuresShownInPlace } from "@/lib/failures";
 import { fieldErrors } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 import { ensureQuery } from "@/lib/query";
+import { refreshDirectory } from "@/lib/refresh-directory";
 
 export const Route = createFileRoute("/_app/types/")({
   loader: async ({ context: { queryClient }, ...load }) => {
@@ -30,7 +31,6 @@ export const Route = createFileRoute("/_app/types/")({
   component: TypesPage,
 });
 
-/** The types of super groups, such as committee or society. */
 function TypesPage() {
   const { data } = useSuspenseQuery(superGroupTypesQuery());
   return (
@@ -67,7 +67,7 @@ function CreateType() {
 
   async function submit() {
     await create.mutateAsync({ type });
-    await invalidateGroups(queryClient);
+    await refreshDirectory(queryClient);
   }
 
   return (

@@ -5,12 +5,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import it.chalmers.gamma.app.signin.SignInMethodsFacade;
-import it.chalmers.gamma.app.signin.domain.Passkey;
+import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.authentication.Actor;
+import it.chalmers.gamma.app.signin.SignInConfirmation;
+import it.chalmers.gamma.app.signin.SignInRequirements.UserSignInMethods;
+import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.rpc.v1.GetConfirmStepResponse;
 import it.chalmers.gamma.security.signin.SignInFactors;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -31,7 +37,7 @@ class ConfirmStepTest {
         factor(SignInFactors.PASSWORD, Instant.now().minusSeconds(1200)),
         factor(SignInFactors.PASSKEY, Instant.now().minusSeconds(900)));
 
-    GetConfirmStepResponse page = shown(new ConfirmStep(facade(passkeyAdmin())));
+    GetConfirmStepResponse page = shown(new ConfirmStep(confirmation(passkeyAdmin())));
 
     assertFalse(page.getPasskeyAdded());
     assertFalse(page.getAdminNeedsPasskey());
@@ -41,7 +47,7 @@ class ConfirmStepTest {
   void passwordSessionWithoutPasskeyFactorShowsPasskeyAddedBannerAfterReplacement() {
     signIn(factor(SignInFactors.PASSWORD, Instant.now()));
 
-    GetConfirmStepResponse page = shown(new ConfirmStep(facade(passkeyAdmin())));
+    GetConfirmStepResponse page = shown(new ConfirmStep(confirmation(passkeyAdmin())));
 
     assertTrue(page.getPasskeyAdded());
     assertTrue(page.getAdminNeedsPasskey());
@@ -53,11 +59,7 @@ class ConfirmStepTest {
     signIn(factor(SignInFactors.PASSWORD, Instant.now()));
 
     ConfirmStep.Decision decision =
-        new ConfirmStep(
-                facade(
-                    new SignInMethodsFacade.SignInMethodsDTO(
-                        true, List.of(), true, false, false, null, false)))
-            .decide();
+        new ConfirmStep(confirmation(methods(false, true, false, true))).decide();
 
     assertEquals(new ConfirmStep.GoTo("/login/totp"), decision);
   }
@@ -67,11 +69,7 @@ class ConfirmStepTest {
     signIn(factor(SignInFactors.PASSWORD, Instant.now()));
 
     ConfirmStep.Decision decision =
-        new ConfirmStep(
-                facade(
-                    new SignInMethodsFacade.SignInMethodsDTO(
-                        true, List.of(), false, false, false, null, false)))
-            .decide();
+        new ConfirmStep(confirmation(methods(false, true, false, false))).decide();
 
     assertEquals(new ConfirmStep.GoTo("/login/email"), decision);
   }
@@ -80,15 +78,14 @@ class ConfirmStepTest {
     return assertInstanceOf(ConfirmStep.Show.class, step.decide()).page();
   }
 
-  private static SignInMethodsFacade.SignInMethodsDTO passkeyAdmin() {
-    return new SignInMethodsFacade.SignInMethodsDTO(
-        false,
-        List.of(new Passkey("cred-1", "Laptop", Instant.now(), Instant.now())),
-        false,
-        false,
-        false,
-        null,
-        true);
+  private static UserSignInMethods passkeyAdmin() {
+    return methods(true, false, true, false);
+  }
+
+  private static UserSignInMethods methods(
+      boolean admin, boolean password, boolean passkey, boolean totp) {
+    return new UserSignInMethods(
+        UserId.generate(), admin, password, passkey, totp, false, false, new SessionState(0, null));
   }
 
   private static GrantedAuthority factor(String factor, Instant issuedAt) {
@@ -101,13 +98,13 @@ class ConfirmStepTest {
             UsernamePasswordAuthenticationToken.authenticated("user-id", null, List.of(factors)));
   }
 
-  private static SignInMethodsFacade facade(SignInMethodsFacade.SignInMethodsDTO methods) {
-    return new SignInMethodsFacade(
-        null, null, null, null, null, null, null, null, null, null, null, null, null, null) {
-      @Override
-      public SignInMethodsDTO getMineAtSignInStep() {
-        return methods;
-      }
-    };
+  private static SignInConfirmation confirmation(UserSignInMethods methods) {
+    Actor.SigningIn actor = methods::userId;
+    var profile =
+        new PublicProfile("alex", "Alex", "Alex", "Person", methods.userId().value(), 2026, null);
+    return new SignInConfirmation(
+        new AccessGuard(() -> actor, null),
+        id -> Optional.of(methods),
+        ids -> Map.of(methods.userId(), profile));
   }
 }

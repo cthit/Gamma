@@ -1,7 +1,6 @@
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Test-only probe for the JRE-only app image's private tmpfs uploads. */
 public class UploadFileProbe {
   public static void main(String[] args) throws Exception {
     Path file = Path.of("/tmp/uploads").resolve(args[1]);

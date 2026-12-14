@@ -1,12 +1,3 @@
-/**
- * Stands in for the react-remove-scroll package, which Radix's dialogs, menus and popovers use to
- * stop the page from scrolling behind them. That package injects <style> elements, which Gamma's
- * Content Security Policy rightly blocks, since it allows no inline styles at all. This version
- * marks the root element instead, and styles.css stops the page from scrolling while it is marked.
- * With `scrollbar-gutter: stable`, the page keeps the scrollbar's space, so nothing shifts.
- *
- * vite.config.ts points imports of react-remove-scroll here.
- */
 import { useLayoutEffect, type ElementType, type HTMLAttributes, type Ref } from "react";
 
 const LOCKED = "data-scroll-locked";
@@ -29,7 +20,6 @@ type RemoveScrollProps = HTMLAttributes<HTMLElement> & {
   ref?: Ref<HTMLElement> | undefined;
   as?: ElementType | undefined;
   enabled?: boolean | undefined;
-  // Options of react-remove-scroll that Radix passes and this version has no need for.
   allowPinchZoom?: boolean | undefined;
   shards?: unknown[] | undefined;
   noIsolation?: boolean | undefined;
@@ -63,7 +53,6 @@ function RemoveScrollComponent({
   return <Component {...props}>{children}</Component>;
 }
 
-/** The class names that react-remove-scroll offers for fixed elements; nothing needs them here. */
 RemoveScrollComponent.classNames = {
   fullWidth: "width-before-scroll-bar",
   zeroRight: "right-scroll-bar-position",

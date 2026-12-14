@@ -34,8 +34,6 @@ test("pages and dialogs work under a policy that allows nothing inline", async (
   expect(policy).not.toContain("nonce-");
 
   await login(page, gamma.url, "jhalpert", "password1337", "Big Tuna");
-  // Pages of paths that only look like images, and an error page of the images, are the page
-  // with its policy too: the policy is the page's own, whichever filter chain took the request.
   for (const path of ["/images?x", "/imagesfoo", "/images/nope"]) {
     const answer = await page.goto(`${gamma.url}${path}`);
     expect(
@@ -52,7 +50,6 @@ test("pages and dialogs work under a policy that allows nothing inline", async (
     ).toBeVisible();
   }
 
-  // A dialog stops the page behind it from scrolling without injecting styles.
   const rootOverflow = () =>
     page.evaluate(() => getComputedStyle(document.documentElement).overflowY);
   await page.keyboard.press("ControlOrMeta+k");

@@ -6,6 +6,7 @@ import {
   MeService,
 } from "@/gen/gamma/web/v1/me_pb";
 import { showSaved, type Saved } from "@/lib/query";
+import { refreshDirectory } from "@/lib/refresh-directory";
 import { transport } from "@/lib/rpc";
 import { sessionQueryKey } from "@/lib/session";
 
@@ -28,19 +29,12 @@ export const meQueryKey = createConnectQueryKey({
   cardinality: "finite",
 });
 
-/**
- * Loads you again after you changed yourself: home, and the header ("Hey, nick!" and the avatar).
- * Neither has versions, so the answer of the change is never shown in them: they may hold
- * something newer by then (see showSaved). Settles once they have loaded, and returns what the
- * change made, for the form that made it to show until then, also when they fail to load.
- */
 export async function reloadMe(queryClient: QueryClient): Promise<Saved> {
   const { saved } = showSaved(queryClient, meQueryKey, undefined, { invalidate: false });
   showSaved(queryClient, sessionQueryKey, undefined, { invalidate: false });
-  await Promise.all(
-    [meQueryKey, sessionQueryKey].map((queryKey) =>
-      queryClient.invalidateQueries({ queryKey, exact: true }),
-    ),
-  );
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: sessionQueryKey, exact: true }),
+    refreshDirectory(queryClient, "all"),
+  ]);
   return saved;
 }

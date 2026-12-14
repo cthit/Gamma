@@ -5,11 +5,6 @@ import { waitForMailLink } from "../../helpers/mail";
 import { mutationCache } from "../../helpers/query-cache";
 import { defined } from "../../helpers/defined";
 
-// Passwords, reset tokens and other secrets are only sent, never kept in the page: TanStack Query
-// keeps the request of a mutation, and its answer, for minutes after its form is gone, also once
-// it failed. So after a refused call, the mutation cache holds its failure and nothing it sent.
-
-/** Asserts that the mutation cache holds a failed call, and none of `secrets`. */
 async function expectFailureWithoutSecrets(page: Page, secrets: string[]) {
   const { statuses, strings } = await mutationCache(page);
   expect(statuses).toContain("error");
@@ -26,7 +21,6 @@ test("a refused password change keeps no password in the page", async ({
 }) => {
   await login(page, gamma.url, "pbeesly", "password1337", "Pam-Pam");
   await page.getByRole("button", { name: "Change password" }).click();
-  // The current password is right, but the new ones differ.
   await page
     .getByLabel("Current password", { exact: true })
     .fill("password1337");

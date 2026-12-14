@@ -5,31 +5,17 @@ package gamma.web.v1;
 option java_multiple_files = true;
 option java_package = "it.chalmers.gamma.rpc.v1";
 
-// Error detail of an invalid_argument error: the fields of the request that were not valid.
 message FieldViolations {
   repeated FieldViolation violations = 1;
 }
 
 message FieldViolation {
-  // Name of the request field, in lower camel case like the generated TypeScript (for example
-  // "firstName"). Nested and repeated fields use dots and indexes, like "members[2].postId".
   string field = 1;
   string message = 2;
 }
 
-// Error detail telling the browser to load another page, for example to sign in again or to
-// confirm a sign-in. For a sign-in step, Gamma has done nothing yet, and the location carries a
-// continuation: loading it makes the step return to the page the call was made from. A browser
-// that doesn't follow it, as the user went elsewhere meanwhile, changes nothing.
 message Redirect {
-  // A same-origin path, always starting with a single "/".
   string location = 1;
-  // Set when the page is loaded again only to get a new CSRF token, not for a sign-in step. The
-  // web interface does that once for a page: if the new token fails as well, loading the page
-  // again would only repeat it.
   bool reload = 2;
-  // Set when the call made a change that ended the session, such as removing the password: the
-  // location is where to sign in again, and the web interface goes there whatever the user did
-  // meanwhile, as nothing else works any more.
   bool session_ended = 3;
 }

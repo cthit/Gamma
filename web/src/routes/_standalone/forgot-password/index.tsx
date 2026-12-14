@@ -12,7 +12,6 @@ import { formValues } from "@/lib/form-submit";
 import { errorMessage, fieldErrors } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 
-/** Asks for a link to reset the password. Whether the account exists is never told. */
 export const Route = createFileRoute("/_standalone/forgot-password/")({
   component: ForgotPassword,
 });
@@ -45,7 +44,11 @@ function ForgotPassword() {
             <p>
               If you're certain that you've entered your CID or email correctly but still haven't
               received the password recovery email, it could be due to a rate limit. If you suspect
-              this to be the case, please reach out to ita@chalmers.it for further assistance.
+              this to be the case, please reach out to{" "}
+              <a className="link" href="mailto:ita@chalmers.it">
+                IT support
+              </a>{" "}
+              for further assistance.
             </p>
             <Separator />
           </div>

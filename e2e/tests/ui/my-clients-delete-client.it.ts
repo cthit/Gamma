@@ -1,3 +1,4 @@
+import { confirmAction } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { uniqueLabel } from "../../helpers/strings";
@@ -27,10 +28,13 @@ test("given a personal client when deleting it then it is removed from my client
     page.getByRole("button", { name: "Create" }).click(),
   ]);
 
-  page.once("dialog", async (dialog) => dialog.accept());
   await Promise.all([
     page.waitForURL("**/my-clients", { timeout: 15000 }),
-    page.getByRole("button", { name: "Delete" }).click(),
+    confirmAction(
+      page,
+      page.getByRole("button", { name: "Delete" }),
+      "Delete client",
+    ),
   ]);
 
   await expect(page.getByText(prettyName)).toHaveCount(0);

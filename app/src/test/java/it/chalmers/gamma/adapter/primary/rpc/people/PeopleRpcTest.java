@@ -5,12 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
+import it.chalmers.gamma.app.admin.UsableAdminGuard;
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.common.Email;
-import it.chalmers.gamma.app.signin.SignInMethodsFacade;
-import it.chalmers.gamma.app.user.UserCreationFacade;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.signin.AdminRecovery;
+import it.chalmers.gamma.app.signin.SignInSettings;
+import it.chalmers.gamma.app.user.UserAdministration;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
+import it.chalmers.gamma.app.user.UserProfiles;
 import it.chalmers.gamma.app.user.domain.*;
 import it.chalmers.gamma.rpc.v1.CreateUserRequest;
 import it.chalmers.gamma.rpc.v1.DeleteUserRequest;
@@ -22,6 +23,7 @@ import it.chalmers.gamma.rpc.v1.GetUserForEditRequest;
 import it.chalmers.gamma.rpc.v1.ResetSignInRequest;
 import it.chalmers.gamma.rpc.v1.SetUserLockedRequest;
 import it.chalmers.gamma.rpc.v1.UpdateUserRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.util.List;
 import java.util.UUID;
@@ -36,10 +38,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/**
- * The facades check who may do what. These tests run them without any repositories, so a check that
- * is missing fails with a NullPointerException instead of the expected denial.
- */
 class PeopleRpcTest {
 
   private static final String OTHER = UUID.randomUUID().toString();
@@ -143,44 +141,22 @@ class PeopleRpcTest {
   }
 
   private static PeopleRpc rpc() {
-    AccessGuard accessGuard = new AccessGuard(null, null);
+    var actors = new AuthenticationExtractor();
+    AccessGuard accessGuard = new AccessGuard(actors, null);
+    var admins = new UsableAdminGuard(null, actors);
     return new PeopleRpc(
-        new UserFacade(accessGuard, null, null, null, null, null, null, null, null),
-        new UserCreationFacade(accessGuard, null, null, null, null, null, null, ""),
+        new UserAdministration(accessGuard, null, null, null, null, null, null, admins),
+        new UserProfiles(accessGuard, null, null, null),
         new UserGdprTrainingFacade(accessGuard, null),
-        null,
-        new SignInMethodsFacade(
-            accessGuard,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "",
-            null),
+        new SignInSettings(accessGuard, null),
+        new AdminRecovery(accessGuard, admins, null, null, null, null, null, null, null),
         null);
   }
 
   private static void signIn(boolean admin) {
-    GammaUser user =
-        new GammaUser(
-            new UserId(UUID.randomUUID()),
-            new Cid("tester"),
-            new Nick("Tester"),
-            new FirstName("Test"),
-            new LastName("User"),
-            new AcceptanceYear(2026),
-            Language.EN,
-            new UserExtended(new Email("tester@example.org"), 0, false, null));
     SecurityContextHolder.getContext()
         .setAuthentication(
             UsernamePasswordAuthenticationToken.authenticated(
-                new UserAuthentication(user, admin), null, List.of()));
+                new UserAuthentication(new UserId(UUID.randomUUID()), admin), null, List.of()));
   }
 }

@@ -12,7 +12,6 @@ import { formValues } from "@/lib/form-submit";
 import { errorMessage, fieldErrors } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 
-/** The start of creating an account: Gamma mails a registration link to the cid's student email. */
 export const Route = createFileRoute("/_standalone/activate-cid")({
   component: ActivateCid,
 });

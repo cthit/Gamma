@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { ErrorPage, MessagePage, NotFoundPage } from "@/components/error-pages";
 import { RouteError } from "@/components/route-error";
 import { serverError, type ServerError } from "@/lib/server-error";
-import { loadSession, useSession } from "@/lib/session";
+import { loadPageSession, useSession } from "@/lib/session";
 import { Backdrop, Lockup } from "@/components/sign-in-card";
 import { Toaster } from "@/components/toaster";
 
@@ -13,8 +13,7 @@ export interface RouterContext {
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
-  // Before any page's loader, since every call needs the session's CSRF token.
-  beforeLoad: ({ context, ...load }) => loadSession(context.queryClient, load),
+  beforeLoad: ({ context, ...load }) => loadPageSession(context.queryClient, load),
   component: Root,
   notFoundComponent: NotFoundPage,
   errorComponent: ({ error }) => <RouteError error={error} />,
@@ -38,8 +37,11 @@ function ServerErrorPage({ error }: { error: ServerError }) {
     ) : error.kind === "no-access-to-client" ? (
       <MessagePage title="Missing access to client">
         <p>
-          You are missing access to authorize with this client. Please contact ita@chalmers.it if
-          you have any questions.
+          You are missing access to authorize with this client. Please contact{" "}
+          <a className="link" href="mailto:ita@chalmers.it">
+            IT support
+          </a>{" "}
+          if you have any questions.
         </p>
       </MessagePage>
     ) : (

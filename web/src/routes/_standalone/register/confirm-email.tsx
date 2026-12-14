@@ -1,6 +1,7 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { PrivateEmail } from "@/components/private-fields";
 import { RegistrationLinkBad, RegistrationStopped } from "@/components/signin/messages";
 import { CodeField, FlagMessages, FormError, StepHeading } from "@/components/signin/parts";
 import { CancelRegistration } from "@/components/signin/registration";
@@ -21,7 +22,6 @@ import { RpcForm } from "@/lib/rpc-form";
 import { useSecretMutation } from "@/lib/secret-mutation";
 import { secretRoute } from "@/lib/secret-route";
 
-/** The code mailed to the email of a registration. Only the browser that gave the email sees it. */
 export const Route = createFileRoute("/_standalone/register/confirm-email")({
   ...secretRoute,
   loader: async ({ context, ...load }) => {
@@ -47,7 +47,6 @@ function ConfirmEmail() {
   const [message, setMessage] = useState<Message>();
   const [wrongCode, setWrongCode] = useState(false);
   const [ended, setEnded] = useState<"stopped" | "bad-link">();
-  // A new key empties the code field, like the page did when it was loaded again.
   const [attempt, setAttempt] = useState(0);
 
   const confirm = useSecretMutation(RegistrationService.method.confirmRegistrationEmail, {
@@ -132,8 +131,11 @@ function ConfirmEmail() {
           }}
         />
         <p>
-          Enter the six digit code we sent to <strong>{email}</strong>. Once your email is
-          confirmed, you fill in the rest of your account.
+          Enter the six digit code we sent to{" "}
+          <strong>
+            <PrivateEmail email={email} />
+          </strong>
+          . Once your email is confirmed, you fill in the rest of your account.
         </p>
         <p>
           Not the right email?{" "}
@@ -159,10 +161,6 @@ function ConfirmEmail() {
   );
 }
 
-/**
- * Mails a new code. It is an action of the step's card (see SignInCard): the code can't be resent
- * while the step saves, nor the step saved while it is.
- */
 function ResendCode({ onResent }: { onResent: (message: Message) => void }) {
   const navigate = useNavigate();
   const resend = useMutation(RegistrationService.method.resendRegistrationCode, {
@@ -195,7 +193,7 @@ function ResendCode({ onResent }: { onResent: (message: Message) => void }) {
       <p>
         Didn't get the code, or need help? Contact{" "}
         <a className="link" href="mailto:ita@chalmers.it">
-          ita@chalmers.it
+          IT support
         </a>
         .
       </p>

@@ -1,3 +1,6 @@
 package it.chalmers.gamma.security.authentication;
 
-public non-sealed interface LocalRunnerAuthentication extends GammaAuthentication {}
+import it.chalmers.gamma.app.authentication.Actor;
+
+public non-sealed interface LocalRunnerAuthentication
+    extends GammaAuthentication, Actor.LocalRunner {}

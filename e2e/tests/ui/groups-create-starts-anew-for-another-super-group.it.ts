@@ -2,10 +2,6 @@ import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 
-// The new group form starts as the next group of the super group it is opened for. Opening it for
-// another super group while it is open, such as with "New group in ..." in the search, starts it
-// anew for that one.
-
 const DIGIT_ID = "aed27030-ad90-4526-855c-1e909b1dcecb";
 const STYRIT_ID = "2157ee72-04cd-4029-8d57-77142d3ef5fa";
 
@@ -34,7 +30,6 @@ test("the new group form opened for another super group from the search starts a
   const prettyName = page.getByLabel("Pretty name", { exact: true });
   const name = page.getByLabel("Name", { exact: true });
 
-  // What the form starts as for styrIT.
   await openFor(page, `${gamma.url}/groups/create?superGroup=${STYRIT_ID}`);
   await expect(superGroup).toHaveValue(STYRIT_ID);
   const styritName = await name.inputValue();

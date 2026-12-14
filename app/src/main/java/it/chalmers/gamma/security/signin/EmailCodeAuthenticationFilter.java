@@ -1,6 +1,5 @@
 package it.chalmers.gamma.security.signin;
 
-import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.security.LoginThrottlingFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -22,28 +21,21 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.savedrequest.RequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
-/**
- * Checks the code mailed to accounts that sign in with a password and have no authenticator app.
- */
 public class EmailCodeAuthenticationFilter extends AbstractAuthenticationProcessingFilter {
 
   public static final String URL = "/login/email";
 
   public static final String RESEND_URL = URL + "/resend";
 
-  /** The checkbox that remembers the browser for {@link TrustedBrowsers#VALIDITY}. */
   public static final String REMEMBER_PARAMETER = "remember";
 
-  private final SignInRequirements signInRequirements;
   private final TrustedBrowsers trustedBrowsers;
 
   public EmailCodeAuthenticationFilter(
       AuthenticationManager authenticationManager,
       RequestCache requestCache,
-      SignInRequirements signInRequirements,
       TrustedBrowsers trustedBrowsers) {
     super(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, URL));
-    this.signInRequirements = signInRequirements;
     this.trustedBrowsers = trustedBrowsers;
     setAuthenticationManager(authenticationManager);
     setMfaEnabled(true);
@@ -72,17 +64,6 @@ public class EmailCodeAuthenticationFilter extends AbstractAuthenticationProcess
     if (!SignInAuthorizationManagers.isUserSession(current)) {
       throw new BadCredentialsException("Sign in with a password first");
     }
-    // This filter runs before revoked sessions are signed out, and a password change resets the
-    // code limit, so a revoked session must not get to guess again.
-    boolean revoked =
-        this.signInRequirements
-            .of(current.getName())
-            .map(
-                user -> user.locked() || SignInFactors.isRevoked(current, user.sessionsRevokedAt()))
-            .orElse(true);
-    if (revoked) {
-      throw new BadCredentialsException("The session was revoked");
-    }
 
     String code = request.getParameter("code");
     return getAuthenticationManager()
@@ -101,7 +82,6 @@ public class EmailCodeAuthenticationFilter extends AbstractAuthenticationProcess
       Authentication authResult)
       throws IOException, ServletException {
     LoginThrottlingFilter.uncount(request);
-    // A code works once.
     PendingEmailCode.clear(request.getSession(false));
     if (request.getParameter(REMEMBER_PARAMETER) != null) {
       authResult.getAuthorities().stream()
@@ -110,8 +90,8 @@ public class EmailCodeAuthenticationFilter extends AbstractAuthenticationProcess
           .map(FactorGrantedAuthority.class::cast)
           .findFirst()
           .ifPresent(email ->
-              this.trustedBrowsers.trust(
-                  request, response, UserId.valueOf(authResult.getName()), email.getIssuedAt()));
+              this.trustedBrowsers.rememberSignIn(
+                  request, response, authResult, email.getIssuedAt()));
     }
     super.successfulAuthentication(request, response, chain, authResult);
   }

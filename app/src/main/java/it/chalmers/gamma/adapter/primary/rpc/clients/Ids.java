@@ -4,12 +4,10 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Reads the ids of requests, which are UUIDs in their usual form. */
 final class Ids {
 
   private Ids() {}
 
-  /** The id, or nothing when it is not a UUID. Lenient forms such as {@code 1-2-3-4-5} are not. */
   static Optional<UUID> parse(String value) {
     try {
       UUID id = UUID.fromString(value);

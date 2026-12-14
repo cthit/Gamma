@@ -21,7 +21,6 @@ test("given an allowed cid when completing registration then the new user can si
   const nick = uniqueCid("nick");
   const email = uniqueEmail("newuser");
 
-  // The email is confirmed before the rest of the account is asked for.
   await giveRegistrationEmail(page, email);
   await confirmRegistrationEmail(page, gamma.url, email);
   await expect(page.getByText(email, { exact: true })).toBeVisible();

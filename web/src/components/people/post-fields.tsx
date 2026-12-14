@@ -3,7 +3,6 @@ import { Field } from "@/lib/forms";
 import type { PostValues } from "@/components/people/post-values";
 import type { FieldErrors } from "@/lib/rpc";
 
-/** The names of a post and the prefix of its email address. */
 export function PostFields({
   defaults,
   errors,

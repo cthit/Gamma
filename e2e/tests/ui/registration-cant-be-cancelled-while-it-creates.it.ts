@@ -10,10 +10,6 @@ import {
 } from "../../helpers/registration";
 import { uniqueCid, uniqueEmail } from "../../helpers/strings";
 
-// The last step of a registration is one busy scope: while its account is being created, its
-// Cancel registration, in the footer, is disabled. Cancelling then would end the registration and
-// use up its link while the account is made from it.
-
 test("a registration can't be cancelled while its account is being created", async ({
   page,
   gamma,
@@ -38,7 +34,6 @@ test("a registration can't be cancelled while its account is being created", asy
   await page.getByRole("button", { name: "Create account" }).click();
   const cancel = page.getByRole("button", { name: "Cancel registration" });
   await expect(cancel).toBeDisabled();
-  // A click on it does nothing meanwhile.
   await clickWithTheMouse(page, cancel);
   await page.evaluate(
     () => new Promise((resolve) => window.setTimeout(resolve, 500)),

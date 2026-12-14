@@ -13,12 +13,19 @@ test("the passkey button works again after the session behind an open sign-in pa
   await logout(page);
 
   await page.goto(`${gamma.url}/login`);
+  const passkey = page.getByRole("button", { name: "Sign in with a passkey" });
+  await expect(passkey).toBeEnabled();
   await page.context().clearCookies();
 
-  const reloaded = page.waitForEvent("load");
-  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
-  await reloaded;
+  const [refused] = await Promise.all([
+    page.waitForResponse(`${gamma.url}/webauthn/authenticate/options`),
+    page.waitForEvent("load"),
+    passkey.click(),
+  ]);
+  expect(refused.status()).toBe(403);
+  expect(refused.headers()["x-gamma-csrf-rejected"]).toBe("true");
   await expect(page).toHaveURL(/\/login$/);
+  await expect(passkey).toBeEnabled();
 
   await signInWithPasskey(page);
   await expect(page.getByText("Hey, Big Tuna!")).toBeVisible({

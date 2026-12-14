@@ -16,11 +16,6 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.web.csrf.DefaultCsrfToken;
 import org.springframework.security.web.csrf.InvalidCsrfTokenException;
 
-/**
- * A call whose CSRF token is no longer the session's is told to load its page again, for a new
- * token. The web interface does that only once for a page, so the answer must say that it is such a
- * reload, and not a sign-in step.
- */
 class SignInAccessDeniedHandlerTest {
 
   @Test

@@ -14,10 +14,6 @@ import { Button } from "@/components/ui/button";
 import { SignInStepService } from "@/gen/gamma/web/v1/signin_pb";
 import { NativeForm } from "@/lib/forms";
 
-/**
- * The email code step, after the password of an account without an authenticator app. Gamma
- * mails the code when the page is opened, and the code is posted to its email code filter.
- */
 export const Route = createFileRoute("/_standalone/login/email")({
   loader: ({ context, ...load }) =>
     loadStep(context.queryClient, load, SignInStepService.method.getEmailCodeStep, {}),
@@ -30,12 +26,14 @@ function EmailCode() {
     "too-many-codes",
     "expired",
     "resent",
+    "not-sent",
     "wait",
     "error",
   ]);
   const { maskedEmail, sent, trustedDays } = Route.useLoaderData();
   const has = (flag: (typeof flags)[number]) => flags.includes(flag);
   const tooManyCodes = has("too-many-codes");
+  const notSent = has("not-sent") || (!sent && !tooManyCodes);
 
   return (
     <SignInCard
@@ -44,7 +42,7 @@ function EmailCode() {
           <p>
             Can't get into your email, or need help getting into your account? Contact{" "}
             <a className="link" href="mailto:ita@chalmers.it">
-              ita@chalmers.it
+              IT support
             </a>
             .
           </p>
@@ -62,10 +60,12 @@ function EmailCode() {
         <FlagMessages
           flags={[
             ...flags.filter((flag) => flag === "throttle" || flag === "too-many-codes"),
-            ...(!sent && !tooManyCodes ? (["not-sent"] as const) : []),
-            ...(has("expired") && sent ? (["expired"] as const) : []),
-            ...(has("resent") && sent && !has("expired") ? (["resent"] as const) : []),
-            ...(has("wait") ? (["wait"] as const) : []),
+            ...(notSent ? (["not-sent"] as const) : []),
+            ...(has("expired") && sent && !notSent ? (["expired"] as const) : []),
+            ...(has("resent") && sent && !has("expired") && !notSent && !has("wait")
+              ? (["resent"] as const)
+              : []),
+            ...(has("wait") && !notSent ? (["wait"] as const) : []),
           ]}
           messages={{
             throttle: { tone: "danger", text: THROTTLED },
@@ -75,7 +75,9 @@ function EmailCode() {
             },
             "not-sent": {
               tone: "danger",
-              text: "Too many codes have been sent to your email today. Use the latest code you got, or try again later.",
+              text: sent
+                ? "Too many codes have been sent to your email today, so we didn't send a new one. Use the latest code you got."
+                : "Too many codes have been sent to your email today. Try again tomorrow, or sign in with a passkey or your recovery key.",
             },
             expired: { tone: "warning", text: "That code had expired, so we sent you a new one." },
             resent: { tone: "success", text: "We sent you a new code." },
@@ -85,7 +87,7 @@ function EmailCode() {
             },
           }}
         />
-        {maskedEmail ? (
+        {sent && maskedEmail ? (
           <p>
             Enter the six digit code we sent to <strong>{maskedEmail}</strong>.
           </p>

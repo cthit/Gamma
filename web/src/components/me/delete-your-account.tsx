@@ -2,11 +2,11 @@ import { useSuspenseQuery } from "@connectrpc/connect-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useId, useState } from "react";
+import { PrivateEmail, PasswordInput } from "@/components/private-fields";
 import { Button } from "@/components/ui/button";
 import { Page } from "@/components/page";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AccountDeletionService, type GetAccountDeletionResponse } from "@/gen/gamma/web/v1/me_pb";
 import { fieldFailuresShownInPlace } from "@/lib/failures";
@@ -16,17 +16,11 @@ import { RpcForm } from "@/lib/rpc-form";
 import { useMe } from "@/lib/session";
 import { useSecretMutation } from "@/lib/secret-mutation";
 
-/** Deleting your account, and what happens to the data that clients have about you. */
 export function DeleteYourAccount() {
   const deletion = useSuspenseQuery(AccountDeletionService.method.getAccountDeletion, {}).data;
 
   const remove = useSecretMutation(AccountDeletionService.method.deleteAccount, {
-    // The account is gone, and so is the session: the page leaves for signing in, also once the
-    // form is gone, and the form stays disabled, also should the page not open (see
-    // loadNextPage).
     onSuccess: () => loadNextPage("/login?deleted"),
-    // A failure about a field is shown at it while the form is on the page; any other, or any
-    // once the user has left, is told in a message once (see failures.ts).
     meta: fieldFailuresShownInPlace,
   });
   const errors = fieldErrors<keyof DeletionErrors>(remove.error);
@@ -51,7 +45,7 @@ export function DeleteYourAccount() {
           </Link>{" "}
           for retained request records and contact details. You can contact{" "}
           <a className="link" href="mailto:ita@chalmers.it">
-            ita@chalmers.it
+            IT support
           </a>{" "}
           after your account is deleted.
         </p>
@@ -61,7 +55,6 @@ export function DeleteYourAccount() {
   );
 }
 
-/** What happens to the data that each kind of client has about you. */
 function ClientSections({ deletion }: { deletion: GetAccountDeletionResponse }) {
   const { ownedClients, officialClients, hasClearedDeletionRecords, clientOwners } = deletion;
   return (
@@ -110,11 +103,10 @@ function ClientSections({ deletion }: { deletion: GetAccountDeletionResponse }) 
           <ul className="flex list-disc flex-col gap-2 pl-6">
             {clientOwners.map((owner) => (
               <li key={owner.email}>
-                <strong>{owner.name}</strong> <span>owns {owner.clients.join(", ")}</span>
+                <strong>{owner.name === owner.email ? "A client owner" : owner.name}</strong>{" "}
+                <span>owns {owner.clients.join(", ")}</span>
                 <br />
-                <a className="link break-all" href={owner.mailto}>
-                  Email {owner.email}
-                </a>
+                <PrivateEmail email={owner.email} mailto={owner.mailto} prefix="Email " />
               </li>
             ))}
           </ul>
@@ -130,7 +122,7 @@ function ClientSections({ deletion }: { deletion: GetAccountDeletionResponse }) 
             Delete all personal information you collected about users through these clients before
             continuing. If you must retain particular data by law, contact{" "}
             <a className="link" href="mailto:ita@chalmers.it">
-              ita@chalmers.it
+              IT support
             </a>{" "}
             to resolve that before deleting your account.
           </p>
@@ -142,7 +134,6 @@ function ClientSections({ deletion }: { deletion: GetAccountDeletionResponse }) 
 
 type DeletionErrors = FieldErrors<"clientDataDeleted" | "password">;
 
-/** The card of deleting the account: what it means, the confirmations it needs, and its button. */
 function DeleteAccountForm({
   ownsClients,
   errors,
@@ -151,9 +142,7 @@ function DeleteAccountForm({
 }: {
   ownsClients: boolean;
   errors: DeletionErrors;
-  /** Deletes the account, and settles once that has failed. */
   onSave: (request: { password: string; clientDataDeleted: boolean }) => Promise<unknown>;
-  /** What deleting the account means. */
   children: ReactNode;
 }) {
   const { hasPassword } = useMe();
@@ -184,12 +173,7 @@ function DeleteAccountForm({
             {hasPassword ? (
               <Field label="Confirm password" error={errors.password}>
                 {(control) => (
-                  <Input
-                    {...control}
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                  />
+                  <PasswordInput {...control} name="password" autoComplete="current-password" />
                 )}
               </Field>
             ) : null}
@@ -205,7 +189,6 @@ function DeleteAccountForm({
   );
 }
 
-/** Owners of clients confirm that they deleted what their clients collected. */
 function ClientDataConfirmation({
   checked,
   onCheckedChange,

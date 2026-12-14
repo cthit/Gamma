@@ -9,10 +9,6 @@ import { AdminRecoveryService } from "@/gen/gamma/web/v1/signin_pb";
 import { NativeForm } from "@/lib/forms";
 import { secretRoute } from "@/lib/secret-route";
 
-/**
- * A single-use recovery link that an admin gave after verifying who the user is. Using it is
- * posted to Gamma, which starts setting up a new way to sign in.
- */
 export const Route = createFileRoute("/_standalone/admin-recovery")({
   ...secretRoute,
   loader: async ({ context, ...load }) => {

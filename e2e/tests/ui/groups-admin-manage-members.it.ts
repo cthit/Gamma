@@ -1,6 +1,6 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
-import { articleByHeading, pickUser } from "../../helpers/a11y";
+import { articleByHeading, chooseUser } from "../../helpers/a11y";
 
 const digitGroupId = "047ac437-a789-4cc5-bb6e-ba50efd7c509";
 
@@ -37,7 +37,6 @@ test("given an admin when editing group members then members can be removed and 
   });
 
   const editArticle = articleByHeading(page, "Edit group details");
-  // Every member row has a button named "Delete <member>".
   const memberRows = editArticle.getByRole("button", { name: /^Delete / });
   while ((await memberRows.count()) > 0) {
     await memberRows.first().click();
@@ -48,7 +47,7 @@ test("given an admin when editing group members then members can be removed and 
 
   await expect(memberRows).toHaveCount(1);
 
-  await pickUser(
+  await chooseUser(
     editArticle.getByRole("combobox", { name: "User", exact: true }),
     "Boss",
   );

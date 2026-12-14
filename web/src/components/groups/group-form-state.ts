@@ -2,7 +2,6 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { YearKind, type GroupFieldsSchema } from "@/gen/gamma/web/v1/groups_pb";
 import type { FieldErrors } from "@/lib/rpc";
 
-/** A member being edited. Members who were in the group show their nick; new ones get a picker. */
 export interface MemberRow {
   key: string;
   userId?: string | undefined;
@@ -26,7 +25,6 @@ export function rowKey() {
   return `member-${nextKey}`;
 }
 
-/** The fields as the API takes them. */
 export function toGroupFields(state: GroupFormState): MessageInitShape<typeof GroupFieldsSchema> {
   const year = Number.parseInt(state.yearStart, 10);
   return {
@@ -43,7 +41,6 @@ export function toGroupFields(state: GroupFormState): MessageInitShape<typeof Gr
   };
 }
 
-/** The errors of the group forms, by the field of the request. */
 export type GroupFieldErrors = FieldErrors<
   | "superGroupId"
   | "name"

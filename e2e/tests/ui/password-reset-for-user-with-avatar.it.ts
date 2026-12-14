@@ -1,25 +1,8 @@
+import { uploadAvatar } from "../../helpers/avatar";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login, logout } from "../../helpers/auth";
 import { waitForMailLink } from "../../helpers/mail";
 import { issueAdminRecoveryLink } from "../../helpers/admin-recovery";
-import type { Page } from "@playwright/test";
-
-async function uploadAvatar(page: Page) {
-  await page.getByLabel("Choose a new avatar", { exact: true }).setInputFiles({
-    name: "avatar.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9l8AAAAASUVORK5CYII=",
-      "base64",
-    ),
-  });
-  await page
-    .getByRole("button", { name: "Upload avatar", exact: true })
-    .click();
-  await expect(
-    page.getByText("You have uploaded a new avatar", { exact: true }),
-  ).toBeVisible();
-}
 
 test("a user with an avatar can reset their password by email", async ({
   page,

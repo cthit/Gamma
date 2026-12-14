@@ -1,16 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
-/** Holds every call of `method` until the returned function is called. */
+export function signal(): PromiseWithResolvers<void> {
+  return Promise.withResolvers();
+}
+
 export async function holdCalls(
   page: Page,
   method: string,
 ): Promise<() => void> {
-  let release = () => {
-    // Replaced below.
-  };
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: released, resolve: release } = signal();
   await page.route(`**/rpc/gamma.web.v1.${method}`, async (route) => {
     await released;
     await route.continue().catch(() => undefined);
@@ -18,7 +16,6 @@ export async function holdCalls(
   return release;
 }
 
-/** Clicks where a control is, as a user would, also when it is disabled. */
 export async function clickWithTheMouse(
   page: Page,
   control: Locator,

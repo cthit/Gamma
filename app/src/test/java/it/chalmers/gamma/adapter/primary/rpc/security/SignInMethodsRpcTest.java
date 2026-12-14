@@ -9,21 +9,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.security.PendingRecoveryKey.Purpose;
-import it.chalmers.gamma.app.common.Email;
+import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade;
-import it.chalmers.gamma.app.signin.SignInMethodsFacade.SignInMethodsDTO;
+import it.chalmers.gamma.app.signin.SignInSettings;
 import it.chalmers.gamma.app.signin.TotpCodes;
 import it.chalmers.gamma.app.signin.domain.Passkey;
 import it.chalmers.gamma.app.signin.domain.RecoveryKey;
 import it.chalmers.gamma.app.signin.domain.TotpSecret;
-import it.chalmers.gamma.app.user.domain.AcceptanceYear;
-import it.chalmers.gamma.app.user.domain.Cid;
-import it.chalmers.gamma.app.user.domain.FirstName;
-import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.Language;
-import it.chalmers.gamma.app.user.domain.LastName;
-import it.chalmers.gamma.app.user.domain.Nick;
-import it.chalmers.gamma.app.user.domain.UserExtended;
+import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.domain.SessionStart;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.rpc.v1.CancelTotpSetupRequest;
 import it.chalmers.gamma.rpc.v1.ConfirmRecoveryKeyRequest;
@@ -36,6 +30,7 @@ import it.chalmers.gamma.rpc.v1.Redirect;
 import it.chalmers.gamma.rpc.v1.RemovePasskeyRequest;
 import it.chalmers.gamma.rpc.v1.ReplaceLastPasskeyRequest;
 import it.chalmers.gamma.rpc.v1.StartTotpSetupRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import it.chalmers.gamma.security.signin.CurrentSignIn;
 import jakarta.servlet.http.HttpServletRequest;
@@ -45,6 +40,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,6 +60,17 @@ class SignInMethodsRpcTest {
   private final SignInMethodsRpc rpc =
       new SignInMethodsRpc(
           this.facade,
+          new SignInSettings(
+              new AccessGuard(new AuthenticationExtractor(), null),
+              user ->
+                  new SignInSettings.Details(
+                      true,
+                      List.of(new Passkey("abc", "Phone", Instant.now(), null)),
+                      false,
+                      true,
+                      false,
+                      null,
+                      false)),
           new CurrentSignIn() {
             @Override
             public void end(HttpServletRequest request, HttpServletResponse response) {
@@ -79,7 +86,15 @@ class SignInMethodsRpcTest {
               calls.add("addFactor " + factor);
             }
           },
-          null);
+          null,
+          ids ->
+              ids.stream()
+                  .collect(
+                      Collectors.toMap(
+                          id -> id,
+                          id ->
+                              new PublicProfile(
+                                  "jhalpert", "Jim", "Jim", "Halpert", id.value(), 2020, null))));
 
   @BeforeEach
   void setUp() {
@@ -263,7 +278,6 @@ class SignInMethodsRpcTest {
 
     Redirect redirect = (Redirect) error.details().getFirst();
     assertEquals("/login?security-changed", redirect.getLocation());
-    // The web interface goes there whatever the user did meanwhile, as the change was made.
     assertTrue(redirect.getSessionEnded());
     assertEquals(List.of("end"), this.calls);
   }
@@ -312,22 +326,11 @@ class SignInMethodsRpcTest {
   }
 
   private static void signInAs(UUID id) {
-    GammaUser user =
-        new GammaUser(
-            new UserId(id),
-            new Cid("jhalpert"),
-            new Nick("Jim"),
-            new FirstName("Jim"),
-            new LastName("Halpert"),
-            new AcceptanceYear(2020),
-            Language.EN,
-            new UserExtended(new Email("jim@example.com"), 1, false, null));
     var token = UsernamePasswordAuthenticationToken.authenticated(id.toString(), null, List.of());
-    token.setDetails(new UserAuthentication(user, false));
+    token.setDetails(new UserAuthentication(new UserId(id), false));
     SecurityContextHolder.getContext().setAuthentication(token);
   }
 
-  /** The facade, which checks access and changes the account, is tested on its own. */
   private static class FakeFacade extends SignInMethodsFacade {
 
     boolean canUseTotp = true;
@@ -339,24 +342,12 @@ class SignInMethodsRpcTest {
     String replacedWith;
 
     FakeFacade() {
-      super(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
-    }
-
-    @Override
-    public SignInMethodsDTO getMine() {
-      return new SignInMethodsDTO(
-          true,
-          List.of(new Passkey("abc", "Phone", Instant.now(), null)),
-          false,
-          true,
-          false,
-          null,
-          false);
+      super(null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @Override
     public TotpSecret startTotpSetup() {
-      return TotpSecret.generate();
+      return TotpCodes.generateSecret();
     }
 
     @Override
@@ -395,9 +386,9 @@ class SignInMethodsRpcTest {
     }
 
     @Override
-    public Instant replaceLastPasskeyWithPassword(String credentialId, String newPassword) {
+    public SessionStart replaceLastPasskeyWithPassword(String credentialId, String newPassword) {
       this.replacedWith = newPassword;
-      return Instant.now();
+      return SessionStart.newAccount(UserId.generate());
     }
 
     @Override

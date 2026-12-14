@@ -6,11 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.authentication.AccessGuard;
-import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.common.Text;
-import it.chalmers.gamma.app.group.domain.EmailPrefix;
-import it.chalmers.gamma.app.group.domain.GroupRepository;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.post.PostFacade;
+import it.chalmers.gamma.app.post.domain.EmailPrefix;
 import it.chalmers.gamma.app.post.domain.Order;
 import it.chalmers.gamma.app.post.domain.Post;
 import it.chalmers.gamma.app.post.domain.PostId;
@@ -23,6 +22,7 @@ import it.chalmers.gamma.rpc.v1.FieldViolations;
 import it.chalmers.gamma.rpc.v1.GetPostRequest;
 import it.chalmers.gamma.rpc.v1.SetPostOrderRequest;
 import it.chalmers.gamma.rpc.v1.UpdatePostRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -101,6 +101,26 @@ class PostsRpcTest {
   }
 
   @Test
+  void anEmailPrefixLongerThanCanBeStoredIsAFieldError() {
+    signIn(true);
+    RpcException error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                rpc()
+                    .createPost(
+                        CreatePostRequest.newBuilder()
+                            .setSvName("Ordförande")
+                            .setEnName("Chairman")
+                            .setEmailPrefix("a".repeat(21))
+                            .build()));
+    FieldViolation violation =
+        ((FieldViolations) error.details().getFirst()).getViolationsList().getFirst();
+    assertEquals("emailPrefix", violation.getField());
+    assertEquals("Must be at most 20 characters", violation.getMessage());
+  }
+
+  @Test
   void unknownPostsAreNotFound() {
     signIn(true);
     RpcException error =
@@ -110,11 +130,28 @@ class PostsRpcTest {
     assertEquals(RpcCode.NOT_FOUND, error.code());
   }
 
+  @Test
+  void aPostDeletedWhileItsFormWasOpenIsNotFound() {
+    signIn(true);
+    RpcException error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                rpc()
+                    .updatePost(
+                        UpdatePostRequest.newBuilder()
+                            .setId(POST_ID.toString())
+                            .setVersion(1)
+                            .setSvName("Ordförande")
+                            .setEnName("Chairman")
+                            .build()));
+    assertEquals(RpcCode.NOT_FOUND, error.code());
+  }
+
   private static GetPostRequest get() {
     return GetPostRequest.newBuilder().setId(POST_ID.toString()).build();
   }
 
-  /** Posts that only know of one post, used by no group. Saving anything fails the test. */
   private static PostsRpc rpc() {
     PostRepository posts =
         (PostRepository)
@@ -122,6 +159,9 @@ class PostsRpcTest {
                 PostRepository.class.getClassLoader(),
                 new Class<?>[] {PostRepository.class},
                 (proxy, method, args) -> {
+                  if (method.getName().equals("save")) {
+                    throw new PostRepository.PostNotFoundException();
+                  }
                   if (!method.getName().equals("get")) {
                     throw new AssertionError("Unexpected call: " + method.getName());
                   }
@@ -133,34 +173,23 @@ class PostsRpcTest {
                           new EmailPrefix("styrit"),
                           new Order(0)));
                 });
-    GroupRepository groups =
-        (GroupRepository)
-            Proxy.newProxyInstance(
-                GroupRepository.class.getClassLoader(),
-                new Class<?>[] {GroupRepository.class},
-                (proxy, method, args) -> {
-                  if (!method.getName().equals("getAllByPost")) {
-                    throw new AssertionError("Unexpected call: " + method.getName());
-                  }
-                  return List.of();
-                });
-    return new PostsRpc(new PostFacade(new AccessGuard(null, null), posts, groups));
+    PostFacade postFacade =
+        new PostFacade(new AccessGuard(new AuthenticationExtractor(), null), posts);
+    return new PostsRpc(
+        postFacade,
+        new Yearbook(null, null) {
+          @Override
+          public List<HolderRow> holders(UUID id) {
+            assertEquals(POST_ID, id);
+            return List.of();
+          }
+        });
   }
 
   private static void signIn(boolean admin) {
-    GammaUser user =
-        new GammaUser(
-            new UserId(UUID.randomUUID()),
-            new Cid("tester"),
-            new Nick("Tester"),
-            new FirstName("Test"),
-            new LastName("User"),
-            new AcceptanceYear(2026),
-            Language.EN,
-            new UserExtended(new Email("tester@example.org"), 0, false, null));
     SecurityContextHolder.getContext()
         .setAuthentication(
             UsernamePasswordAuthenticationToken.authenticated(
-                new UserAuthentication(user, admin), null, List.of()));
+                new UserAuthentication(new UserId(UUID.randomUUID()), admin), null, List.of()));
   }
 }

@@ -1,9 +1,19 @@
-.PHONY: build-image test-e2e e2e
+.PHONY: build-image test-e2e test-upgrade e2e check-compatibility
+
+BASE_REF ?= main
+GAMMA_UPGRADE_IMAGE ?= ghcr.io/cthit/gamma@sha256:61ce1735b1133d43ad754d6ed45de07c7bc5173571c5fd4911b2bfbd269dee8f
 
 build-image:
 	@echo "Building Gamma Docker image..."
 	./gradlew bootBuildImage
 	docker image tag app:latest gamma-app:test
+
+check-compatibility:
+	git diff --exit-code --no-renames --diff-filter=DMT "$(BASE_REF)" -- app/src/main/resources/db/migration
+	web/node_modules/.bin/buf breaking proto --against ".git#ref=$(BASE_REF),subdir=proto"
+
+test-upgrade:
+	cd e2e && GAMMA_UPGRADE_IMAGE="$(GAMMA_UPGRADE_IMAGE)" pnpm exec playwright test --config playwright.upgrade.config.ts $(E2E_ARGS)
 
 test-e2e:
 ifdef GAMMA_VERSION

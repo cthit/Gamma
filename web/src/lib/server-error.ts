@@ -1,8 +1,3 @@
-/**
- * When Gamma answers a page load with an error, such as 404, it adds the error to the page as meta
- * tags (see SpaShell.java). The error is shown instead of the page of that url, until the user
- * goes elsewhere.
- */
 export interface ServerError {
   pathname: string;
   status: number;

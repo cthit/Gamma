@@ -1,0 +1,4 @@
+CREATE TABLE g_admin_recovery (
+    user_id UUID PRIMARY KEY REFERENCES g_user(user_id) ON DELETE CASCADE,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

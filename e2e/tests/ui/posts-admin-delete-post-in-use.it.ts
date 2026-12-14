@@ -1,8 +1,8 @@
+import { confirmAction } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { collectConsoleErrors } from "../../helpers/console-errors";
 
-// Chairman, which members of the mock groups hold.
 const CHAIRMAN = "7bb1db15-730d-4864-bfc3-99abe7c0ccf8";
 
 test("given a post that members hold when an admin deletes it then they are told why and the post stays", async ({
@@ -24,8 +24,11 @@ test("given a post that members hold when an admin deletes it then they are told
     page.getByRole("heading", { level: 2, name: "Chairman", exact: true }),
   ).toBeVisible();
 
-  page.once("dialog", async (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await confirmAction(
+    page,
+    page.getByRole("button", { name: "Delete", exact: true }),
+    "Delete post",
+  );
 
   await expect(
     page
@@ -35,7 +38,6 @@ test("given a post that members hold when an admin deletes it then they are told
         { exact: true },
       ),
   ).toBeVisible();
-  // The page stays usable: the post can still be edited or deleted.
   await expect(page).toHaveURL(`${gamma.url}/posts/${CHAIRMAN}`);
   await expect(
     page.getByRole("button", { name: "Delete", exact: true }),

@@ -7,12 +7,6 @@ import { cn } from "@/lib/utils";
 
 const MAX_SHOWN = 50;
 
-/**
- * Picks a person out of everyone in Gamma: type a nick, a name or a cid and pick from the matches.
- * A combobox with a listbox of options, which the keyboard and screen readers can use.
- *
- * `people` limits who can be picked; everyone in the search index by default.
- */
 export function UserPicker({
   label = "User",
   value,
@@ -26,7 +20,7 @@ export function UserPicker({
 }: {
   label?: string | undefined;
   value: string | undefined;
-  onChange: (userId: string | undefined) => void;
+  onChange: (userId: string | undefined, person?: SearchPerson) => void;
   people?: SearchPerson[];
   required?: boolean;
   invalid?: boolean;
@@ -47,7 +41,6 @@ export function UserPicker({
   const typed = query !== undefined && query.trim() !== "" && query.trim() !== chosen?.nick;
   const hits = typed ? people.filter((person) => matchesPerson(query, person)) : people;
   const shown = hits.slice(0, MAX_SHOWN);
-  // While the form saves, the input is disabled and nothing can be picked from the popup either.
   const busy = useBusy();
   const {
     open: openWhenIdle,
@@ -61,7 +54,7 @@ export function UserPicker({
     shown,
     typed,
     onChoose: (person) => {
-      onChange(person.id);
+      onChange(person.id, person);
     },
     onClose: () => {
       setQuery(undefined);
@@ -124,10 +117,6 @@ export function UserPicker({
   );
 }
 
-/**
- * Choosing with the keyboard from the search box, which keeps the focus: the arrows move through
- * the options, Enter and Tab choose, Escape closes.
- */
 function usePickerKeys({
   shown,
   typed,
@@ -186,7 +175,6 @@ function usePickerKeys({
   return { open, setOpen, active, setActive, choose, close, onKeyDown };
 }
 
-/** The popup of the combobox: the listbox, and what to do when it shows no one. */
 function PickerPopup({
   open,
   label,
@@ -201,7 +189,6 @@ function PickerPopup({
   label: string;
   listId: string;
   shown: SearchPerson[];
-  /** How many more match than are shown. */
   more: number;
   active: number;
   loading: boolean;
@@ -211,7 +198,6 @@ function PickerPopup({
     <div
       role="presentation"
       hidden={!open}
-      // Keeps the focus in the search box while choosing with the mouse.
       onMouseDown={(event) => {
         event.preventDefault();
       }}
@@ -225,7 +211,6 @@ function PickerPopup({
             role="option"
             aria-selected={i === active}
             tabIndex={-1}
-            // The keyboard chooses from the search box (see onKeyDown), which keeps the focus.
             onMouseDown={(event) => {
               event.preventDefault();
               onChoose(person);

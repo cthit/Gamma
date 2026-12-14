@@ -24,14 +24,9 @@ public class TotpAuthenticationFilter extends AbstractAuthenticationProcessingFi
 
   public static final String URL = "/login/totp";
 
-  private final SignInRequirements signInRequirements;
-
   public TotpAuthenticationFilter(
-      AuthenticationManager authenticationManager,
-      RequestCache requestCache,
-      SignInRequirements signInRequirements) {
+      AuthenticationManager authenticationManager, RequestCache requestCache) {
     super(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, URL));
-    this.signInRequirements = signInRequirements;
     setAuthenticationManager(authenticationManager);
     setMfaEnabled(true);
     setSecurityContextRepository(new HttpSessionSecurityContextRepository());
@@ -67,17 +62,6 @@ public class TotpAuthenticationFilter extends AbstractAuthenticationProcessingFi
     Authentication current = SecurityContextHolder.getContext().getAuthentication();
     if (!SignInAuthorizationManagers.isUserSession(current)) {
       throw new BadCredentialsException("Sign in with a password first");
-    }
-    // This filter runs before revoked sessions are signed out, and a password change resets the
-    // code limit, so a revoked session must not get to guess again.
-    boolean revoked =
-        this.signInRequirements
-            .of(current.getName())
-            .map(
-                user -> user.locked() || SignInFactors.isRevoked(current, user.sessionsRevokedAt()))
-            .orElse(true);
-    if (revoked) {
-      throw new BadCredentialsException("The session was revoked");
     }
 
     String code = request.getParameter("code");

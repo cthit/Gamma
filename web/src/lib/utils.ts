@@ -1,7 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
-// The type scale of styles.css (text-title, text-meta, ...) are font sizes, not text colours.
 const twMerge = extendTailwindMerge({
   extend: {
     classGroups: {

@@ -1,3 +1,4 @@
+import { confirmAction } from "../../helpers/credentials-dialog";
 import {
   expect,
   testWithDefaultGamma as test,
@@ -47,10 +48,13 @@ test("given an admin user when creating and deleting an official client then it 
   });
   await expect(page.getByText(prettyName)).toBeVisible({ timeout: 10000 });
 
-  page.once("dialog", async (dialog) => dialog.accept());
   await Promise.all([
     page.waitForURL("**/clients", { timeout: 15000 }),
-    page.getByRole("button", { name: "Delete" }).click(),
+    confirmAction(
+      page,
+      page.getByRole("button", { name: "Delete" }),
+      "Delete client",
+    ),
   ]);
 
   await expect(page.getByText(prettyName)).toHaveCount(0);

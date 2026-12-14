@@ -6,12 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import it.chalmers.gamma.app.user.domain.AcceptanceYear;
-import it.chalmers.gamma.app.user.domain.Cid;
-import it.chalmers.gamma.app.user.domain.FirstName;
-import it.chalmers.gamma.app.user.domain.GammaUser;
-import it.chalmers.gamma.app.user.domain.LastName;
-import it.chalmers.gamma.app.user.domain.Nick;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.security.authentication.UserAuthentication;
 import java.util.List;
@@ -107,23 +101,11 @@ class AdminOnlyTest {
     return AdminOnly.of(signIn).authorize(() -> authentication, new Object());
   }
 
-  /** A session as UpdateUserPrincipalFilter leaves it, with the user in the details. */
   private static Authentication signedIn(boolean admin) {
     UsernamePasswordAuthenticationToken token =
         UsernamePasswordAuthenticationToken.authenticated(
             UUID.randomUUID().toString(), null, List.of());
-    token.setDetails(
-        new UserAuthentication(
-            new GammaUser(
-                new UserId(UUID.randomUUID()),
-                new Cid("tester"),
-                new Nick("Tester"),
-                new FirstName("Test"),
-                new LastName("User"),
-                new AcceptanceYear(2026),
-                null,
-                null),
-            admin));
+    token.setDetails(new UserAuthentication(new UserId(UUID.randomUUID()), admin));
     return token;
   }
 }

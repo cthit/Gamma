@@ -1,0 +1,26 @@
+plugins {
+    id 'java-library'
+    id 'java-test-fixtures'
+}
+dependencies {
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    implementation "org.springframework:spring-context"
+    implementation "org.slf4j:slf4j-api"
+    implementation project(":core")
+    implementation "org.springframework:spring-jdbc"
+    implementation "org.postgresql:postgresql:42.7.15"
+
+    testFixturesApi platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    testFixturesApi project(":core")
+    testFixturesImplementation "com.zaxxer:HikariCP"
+    testFixturesApi "org.springframework:spring-context"
+    testFixturesApi "org.springframework:spring-jdbc"
+    testFixturesApi "org.junit.jupiter:junit-jupiter-api"
+    testFixturesApi "org.testcontainers:testcontainers-postgresql:2.0.5"
+    testFixturesApi "org.flywaydb:flyway-core"
+    testFixturesRuntimeOnly "org.flywaydb:flyway-database-postgresql"
+}
+sourceSets.testFixtures.resources {
+    srcDir rootProject.file("app/src/main/resources")
+    include "db/migration/**", "fixtures/**"
+}

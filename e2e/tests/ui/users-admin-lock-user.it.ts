@@ -1,3 +1,4 @@
+import { confirmAction } from "../../helpers/credentials-dialog";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { articleByHeading, personWithText } from "../../helpers/a11y";
@@ -32,10 +33,11 @@ test("given an admin when locking a user then the user is signed out and cannot 
       userDetails.getByRole("button", { name: "Unlock user", exact: true }),
     ).toHaveCount(0);
 
-    page.once("dialog", (dialog) => dialog.accept());
-    await userDetails
-      .getByRole("button", { name: "Lock user", exact: true })
-      .click();
+    await confirmAction(
+      page,
+      userDetails.getByRole("button", { name: "Lock user", exact: true }),
+      "Lock user",
+    );
 
     await expect(page.getByText("User locked")).toBeVisible({
       timeout: 10000,
@@ -47,14 +49,12 @@ test("given an admin when locking a user then the user is signed out and cannot 
       userDetails.getByRole("button", { name: "Lock user", exact: true }),
     ).toHaveCount(0);
 
-    // The session the user already had has ended.
     await user.goto(`${gamma.url}/users`, { timeout: 30000 });
     await expect(user).toHaveURL(/\/login/);
     await expect(user.getByLabel("Cid or email", { exact: true })).toBeVisible({
       timeout: 10000,
     });
 
-    // And the user can't sign in again.
     await user.getByLabel("Cid or email", { exact: true }).fill("jhalpert");
     await user.getByLabel("Password", { exact: true }).fill("password1337");
     await Promise.all([
@@ -65,7 +65,6 @@ test("given an admin when locking a user then the user is signed out and cannot 
       timeout: 10000,
     });
 
-    // Admins still see locked users.
     await page.goto(`${gamma.url}/users`, { timeout: 30000 });
     await personWithText(page, "jhalpert").getByRole("link").first().click();
     await articleByHeading(page, "User details")
@@ -128,10 +127,11 @@ test("given a signed in user when an admin locks and unlocks them before their n
     await personWithText(page, "pbeesly").getByRole("link").first().click();
 
     const userDetails = articleByHeading(page, "User details");
-    page.once("dialog", (dialog) => dialog.accept());
-    await userDetails
-      .getByRole("button", { name: "Lock user", exact: true })
-      .click();
+    await confirmAction(
+      page,
+      userDetails.getByRole("button", { name: "Lock user", exact: true }),
+      "Lock user",
+    );
     await expect(page.getByText("User locked")).toBeVisible({
       timeout: 10000,
     });
@@ -142,7 +142,6 @@ test("given a signed in user when an admin locks and unlocks them before their n
       timeout: 10000,
     });
 
-    // The session made no request while the user was locked.
     await user.goto(`${gamma.url}/users`, { timeout: 30000 });
     await expect(user).toHaveURL(/\/login/);
     await expect(user.getByLabel("Cid or email", { exact: true })).toBeVisible({

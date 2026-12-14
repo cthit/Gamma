@@ -1,3 +1,4 @@
+import { revealSecret } from "./private-fields";
 import {
   createHash,
   randomBytes,
@@ -74,12 +75,7 @@ export async function createUserClientViaUi(
     timeout: 10000,
   });
 
-  const clientSecret = (
-    await articleByHeading(page, "Credentials")
-      .getByRole("code")
-      .first()
-      .innerText()
-  ).trim();
+  const clientSecret = await revealSecret(page, "client secret");
   const clientId = (
     await articleByHeading(page, "Client details")
       .getByRole("code")
@@ -99,16 +95,10 @@ export async function createUserClientViaUi(
   };
 }
 
-/**
- * Authorizes the client on the consent page, if Gamma asks for consent, and
- * waits for the client's callback.
- */
 export async function authorizeIfAsked(page: Page): Promise<void> {
   const authorizeButton = page.getByRole("button", { name: "Authorize" });
   const atCallback = () =>
     new URL(page.url()).pathname.includes("/oauth2/callback");
-  // Gamma goes straight to the callback when it needs no consent. Otherwise the consent page
-  // shows the button once its data has loaded.
   await expect
     .poll(async () => atCallback() || (await authorizeButton.isVisible()), {
       timeout: 15000,

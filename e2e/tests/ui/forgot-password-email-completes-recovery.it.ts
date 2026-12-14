@@ -44,7 +44,6 @@ test("public password recovery follows the email, replaces the password, and rej
   await expect(
     page.getByText(/invalid|expired|already|not valid/i),
   ).toBeVisible();
-  // A direct call must not bypass the invalid-link screen.
   const replay = await rpc(
     page,
     gamma.url,

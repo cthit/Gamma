@@ -7,7 +7,6 @@ import { RouteError } from "@/components/route-error";
 import { Button } from "@/components/ui/button";
 import { hasCode } from "@/lib/rpc";
 
-/** "Not found" for a group, super group or type, with a way back to all of them. */
 export function NotFoundOr({
   error,
   children,

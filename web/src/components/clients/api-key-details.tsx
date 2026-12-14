@@ -3,7 +3,6 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import type { ApiKeyDetails } from "@/gen/gamma/web/v1/clients_pb";
 import { KeyValue, KeyValueList } from "./key-value";
 
-/** An api key's details. Its name is left out where it is the page's title (`showName={false}`). */
 export function ApiKeyDetailsCard({
   apiKey,
   actions,

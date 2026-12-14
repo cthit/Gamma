@@ -66,7 +66,6 @@ export async function addPasskey(page: Page, name: string): Promise<void> {
     .getByLabel(/Name of the (new )?passkey/, { exact: true })
     .fill(name);
   const button = page.getByRole("button", { name: "Add a passkey" });
-  // When the passkey replaces the password, the button asks in a dialog first.
   const replacesPassword =
     (await button.getAttribute("aria-haspopup")) === "dialog";
   if (replacesPassword) {
@@ -151,7 +150,6 @@ export async function finishAdminSignIn(
   const addPasskeyHeading = page.getByRole("heading", {
     name: "Add a passkey to continue",
   });
-  // The page shows one of the two once its data has loaded.
   await expect(
     addPasskeyHeading
       .or(page.getByRole("button", { name: "Sign in with a passkey" }))

@@ -24,7 +24,6 @@ test("given an activation code when admin deletes it then it is removed from act
   await page.getByLabel("Cid", { exact: true }).fill(cid);
 
   await Promise.all([
-    // The form updates this same URL; wait for persistence before logging out.
     expect(rowWithText(page, cid)).toBeVisible({
       timeout: 15000,
     }),

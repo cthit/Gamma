@@ -84,7 +84,6 @@ function RecoveryKeyFirst() {
 
 function Methods({ setup }: Setup) {
   const queryClient = useQueryClient();
-  // Shows what the setup has become, such as being done.
   const reload = () =>
     queryClient.invalidateQueries({
       queryKey: createConnectQueryKey({
@@ -100,7 +99,6 @@ function Methods({ setup }: Setup) {
     try {
       await setPassword.mutateAsync(passwords);
     } catch (error) {
-      // Shows what the setup has become, such as being done, also once this form is gone.
       void reload();
       throw error;
     }

@@ -1,3 +1,4 @@
+import { sql } from "../../helpers/sql";
 import type { Page } from "@playwright/test";
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
@@ -22,7 +23,6 @@ test("each of your own post names stays with its post when the group gets anothe
   await expect(viceChairman).toHaveCount(0);
   await chairman.fill("Big boss");
 
-  // Meanwhile Big Tuna becomes vice-chairman of the group as well.
   await sql(
     env.postgres,
     `INSERT INTO g_membership (created_at, user_id, group_id, post_id, unofficial_post_name)
@@ -30,7 +30,6 @@ test("each of your own post names stays with its post when the group gets anothe
      FROM g_user WHERE cid = 'jhalpert'`,
   );
 
-  // Saving loads the group again, with both posts.
   await save(page);
   await expect(chairman).toHaveValue("Big boss");
   await expect(viceChairman).toHaveValue("Second in command");
@@ -38,7 +37,6 @@ test("each of your own post names stays with its post when the group gets anothe
     "Second in command",
   );
 
-  // The new post's name can be changed, and an error shows at its own field.
   await viceChairman.fill("x".repeat(51));
   await save(page, false);
   await expect(viceChairman).toHaveAttribute("aria-invalid", "true");
@@ -70,8 +68,6 @@ test("your own post names follow what is saved after saving, so a later save nev
   const viceChairman = card.getByLabel("Vice-chairman", { exact: true });
   await chairman.fill("Big boss");
 
-  // Right after the save, before the page loads the group again, an admin gives the post another
-  // name.
   await page.route(
     (url) => url.pathname.endsWith(".GroupsService/GetGroup"),
     async (route) => {
@@ -88,7 +84,6 @@ test("your own post names follow what is saved after saving, so a later save nev
   await save(page);
   await expect(chairman).toHaveValue("Head honcho");
 
-  // Saving another post's name keeps the admin's change.
   await viceChairman.fill("Deputy boss");
   await save(page);
   expect(await ownName(env.postgres, CHAIRMAN_ID)).toBe("Head honcho");
@@ -121,23 +116,4 @@ async function ownName(
     `SELECT m.unofficial_post_name FROM g_membership m JOIN g_user u USING (user_id)
      WHERE u.cid = 'jhalpert' AND m.group_id = '${DIGIT_2025_ID}' AND m.post_id = '${postId}'`,
   );
-}
-
-async function sql(
-  postgres: StartedPostgreSqlContainer,
-  query: string,
-): Promise<string> {
-  const result = await postgres.exec([
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-tAc",
-    query,
-  ]);
-  if (result.exitCode !== 0) {
-    throw new Error(`psql failed: ${result.stderr}`);
-  }
-  return result.stdout.trim();
 }

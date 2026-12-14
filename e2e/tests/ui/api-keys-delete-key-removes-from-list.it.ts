@@ -1,3 +1,4 @@
+import { confirmAction } from "../../helpers/credentials-dialog";
 import {
   expect,
   testWithDefaultGamma as test,
@@ -26,11 +27,13 @@ test("given an existing api key when deleting it then it is removed from the api
     keyType: "INFO",
   });
 
-  page.once("dialog", async (dialog) => dialog.accept());
-
   await Promise.all([
     page.waitForURL("**/api-keys", { timeout: 15000 }),
-    page.getByRole("button", { name: "Delete" }).click(),
+    confirmAction(
+      page,
+      page.getByRole("button", { name: "Delete" }),
+      "Delete API key",
+    ),
   ]);
 
   await expect(page.getByText(prettyName)).toHaveCount(0);

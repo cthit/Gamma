@@ -1,26 +1,9 @@
+import { uploadAvatar } from "../../helpers/avatar";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { addPasskey } from "../../helpers/passkeys";
 import { rpc, rpcJson } from "../../helpers/rpc";
 import type { Page } from "@playwright/test";
-
-/** Changes something after signing in, so that the session has used its credentials. */
-async function uploadAvatar(page: Page): Promise<void> {
-  await page.getByLabel("Choose a new avatar", { exact: true }).setInputFiles({
-    name: "avatar.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9l8AAAAASUVORK5CYII=",
-      "base64",
-    ),
-  });
-  await page
-    .getByRole("button", { name: "Upload avatar", exact: true })
-    .click();
-  await expect(
-    page.getByText("You have uploaded a new avatar", { exact: true }),
-  ).toBeVisible();
-}
 
 async function addDeletionRacePasskey(
   page: Page,
@@ -80,14 +63,11 @@ for (const { scenario, clearPassword, password, prepare } of [
     await expect(
       page.getByRole("button", { name: "Delete the account", exact: true }),
     ).toBeVisible();
-    // Read before recovery holds the user's row, so that only the deletion waits for it.
     const { csrfToken } = await rpcJson<{ csrfToken: string }>(
       page,
       gamma.url,
       "SessionService/GetSession",
     );
-    // Keep recovery's credential/session changes uncommitted while deletion
-    // passes request authorization. It must check again after obtaining the lock.
     const recovery = sql(`
       SET application_name = 'gamma-recovery-race';
       BEGIN;
@@ -122,7 +102,6 @@ for (const { scenario, clearPassword, password, prepare } of [
     await recovery;
     const response = await deletion;
     expect(response.status()).toBeLessThan(500);
-    // A deleted account is the only successful answer.
     expect(response.ok()).toBe(false);
     expect(await sql("SELECT count(*) FROM g_user WHERE cid='jhalpert'")).toBe(
       "1",

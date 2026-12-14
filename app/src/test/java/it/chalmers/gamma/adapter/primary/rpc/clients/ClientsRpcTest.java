@@ -9,10 +9,12 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.client.ClientAuthorityFacade;
 import it.chalmers.gamma.app.client.ClientFacade;
+import it.chalmers.gamma.app.client.domain.ClientRepository;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
+import it.chalmers.gamma.app.directory.SuperGroupSummary;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.rpc.v1.ClientAuthorityMembers;
 import it.chalmers.gamma.rpc.v1.CreateClientAuthorityRequest;
 import it.chalmers.gamma.rpc.v1.CreateMyClientRequest;
@@ -38,7 +40,6 @@ class ClientsRpcTest {
 
   private final List<String> calls = new ArrayList<>();
 
-  /** A client facade that lets the signed in user see nothing, like for another user's client. */
   private final ClientFacade denyingClients =
       new ClientFacade(null, null, null, null, null) {
         @Override
@@ -54,7 +55,6 @@ class ClientsRpcTest {
         }
       };
 
-  /** A client facade with one client, which the signed in user may see. */
   private final ClientFacade allowingClients =
       new ClientFacade(null, null, null, null, null) {
         @Override
@@ -71,8 +71,8 @@ class ClientsRpcTest {
               client(
                   UUID.randomUUID(),
                   new ClientDTO.UserOwner(
-                      new UserFacade.UserDTO(
-                          "cid", "nick", "First", "Last", UUID.randomUUID(), 2020))));
+                      new PublicProfile(
+                          "cid", "nick", "First", "Last", UUID.randomUUID(), 2020, "version"))));
         }
 
         @Override
@@ -89,7 +89,7 @@ class ClientsRpcTest {
       };
 
   private final ClientAuthorityFacade authorities =
-      new ClientAuthorityFacade(null, null, null, null, null) {
+      new ClientAuthorityFacade(null, null, null, null) {
         @Override
         public void create(UUID clientUid, String name, AuthorityMembers members)
             throws ClientAuthorityRepository.ClientAuthorityAlreadyExistsException,
@@ -119,15 +119,15 @@ class ClientsRpcTest {
       };
 
   private final SuperGroupFacade superGroups =
-      new SuperGroupFacade(null, null, null, null, null) {
+      new SuperGroupFacade(null, null, null) {
         @Override
-        public List<SuperGroupDTO> getAll() {
+        public List<SuperGroupSummary> getAll() {
           return List.of();
         }
       };
 
   private ClientsRpc rpc(ClientFacade clients) {
-    return new ClientsRpc(clients, this.authorities, null, this.superGroups, null, null);
+    return new ClientsRpc(clients, this.authorities, null, this.superGroups, null);
   }
 
   @Test
@@ -199,19 +199,80 @@ class ClientsRpcTest {
   }
 
   @Test
-  void anOfficialClientCanOnlyBeRestrictedToSuperGroupsThatExist() {
+  void aClientNameOrRedirectUrlThatCannotBeStoredIsAFieldErrorInsteadOfAFailure() {
     RpcException error =
         assertThrows(
             RpcException.class,
             () ->
                 rpc(this.allowingClients)
-                    .createOfficialClient(
-                        CreateOfficialClientRequest.newBuilder()
-                            .setPrettyName("Client")
-                            .setRedirectUrl("https://example.org/callback")
-                            .addRestrictions(UUID.randomUUID().toString())
+                    .createMyClient(
+                        CreateMyClientRequest.newBuilder()
+                            .setPrettyName("A".repeat(31))
+                            .setRedirectUrl("https://example.org/callback#done")
                             .build()));
-    assertTrue(violations(error).containsKey("restrictions"));
+    Map<String, String> violations = violations(error);
+    assertEquals("Must be between 2 and 30", violations.get("prettyName"));
+    assertEquals("Cannot contain a fragment (#)", violations.get("redirectUrl"));
+
+    error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                rpc(this.allowingClients)
+                    .createMyClient(
+                        CreateMyClientRequest.newBuilder()
+                            .setPrettyName("A".repeat(30))
+                            .setRedirectUrl("https://example.org/" + "a".repeat(237))
+                            .build()));
+    assertEquals(Map.of("redirectUrl", "Must be at most 256 characters"), violations(error));
+
+    error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                rpc(this.allowingClients)
+                    .createMyClient(
+                        CreateMyClientRequest.newBuilder()
+                            .setPrettyName("A")
+                            .setRedirectUrl("https://example.org/call back")
+                            .build()));
+    assertEquals(
+        Map.of("prettyName", "Must be between 2 and 30", "redirectUrl", "Must be a valid URL"),
+        violations(error));
+    assertTrue(this.calls.isEmpty());
+  }
+
+  @Test
+  void anOfficialClientCanOnlyBeRestrictedToSuperGroupsThatExist() {
+    List<List<UUID>> asked = new ArrayList<>();
+    ClientFacade refusing =
+        new ClientFacade(null, null, null, null, null) {
+          @Override
+          public CreatedClientDTO createOfficialClient(NewClient newClient) {
+            asked.add(newClient.restrictions().superGroups());
+            throw new ClientRepository.SuperGroupNotFoundRuntimeException();
+          }
+        };
+    UUID gone = UUID.randomUUID();
+    CreateOfficialClientRequest.Builder request =
+        CreateOfficialClientRequest.newBuilder()
+            .setPrettyName("Client")
+            .setRedirectUrl("https://example.org/callback")
+            .addRestrictions(gone.toString())
+            .addRestrictions(gone.toString());
+
+    RpcException error =
+        assertThrows(RpcException.class, () -> rpc(refusing).createOfficialClient(request.build()));
+    assertEquals(Map.of("restrictions", ClientsRpc.NO_SUCH_SUPER_GROUP), violations(error));
+    assertEquals(List.of(List.of(gone)), asked);
+
+    error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                rpc(this.allowingClients)
+                    .createOfficialClient(request.addRestrictions("not an id").build()));
+    assertEquals(Map.of("restrictions", ClientsRpc.NO_SUCH_SUPER_GROUP), violations(error));
     assertTrue(this.calls.isEmpty());
   }
 
@@ -276,7 +337,6 @@ class ClientsRpcTest {
                 .setMembers(
                     ClientAuthorityMembers.newBuilder().addUserIds(UUID.randomUUID().toString()))
                 .build());
-    // The facade creates the authority with its members in one transaction.
     assertEquals(List.of("create authority members with 1 users"), this.calls);
   }
 

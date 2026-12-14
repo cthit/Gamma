@@ -3,7 +3,7 @@ package it.chalmers.gamma.adapter.primary.rpc.admin;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.admin.AdminFacade;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.rpc.v1.AdminServiceRpc;
 import it.chalmers.gamma.rpc.v1.ListAdminsRequest;
 import it.chalmers.gamma.rpc.v1.ListAdminsResponse;
@@ -17,18 +17,18 @@ import org.springframework.stereotype.Component;
 public class AdminRpc implements AdminServiceRpc {
 
   private final AdminFacade adminFacade;
-  private final UserFacade userFacade;
+  private final Yearbook yearbook;
 
-  public AdminRpc(AdminFacade adminFacade, UserFacade userFacade) {
+  public AdminRpc(AdminFacade adminFacade, Yearbook yearbook) {
     this.adminFacade = adminFacade;
-    this.userFacade = userFacade;
+    this.yearbook = yearbook;
   }
 
   @Override
   public ListAdminsResponse listAdmins(ListAdminsRequest request) {
     List<UUID> admins = this.adminFacade.getAllAdmins();
     return ListAdminsResponse.newBuilder()
-        .addAllUsers(AdminPageUsers.of(this.userFacade.getAll(), admins))
+        .addAllUsers(AdminPageUsers.of(this.yearbook.profiles(), admins))
         .build();
   }
 

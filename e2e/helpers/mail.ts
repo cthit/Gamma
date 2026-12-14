@@ -6,8 +6,6 @@ import type { StartedTestContainer } from "testcontainers";
 const execFileAsync = promisify(execFile);
 type MailPath = "/register" | "/forgot-password/finalize" | "/me/confirm-email";
 
-// Go's %#v uses quoted Go strings, not JSON: \a, \v, \xNN, octal and
-// \UNNNNNNNN escapes are valid too. Decode byte escapes before UTF-8 decoding.
 function unquoteGoString(quoted: string): string {
   const bytes: number[] = [];
   const escapes = new Map([
@@ -62,8 +60,6 @@ interface MailRecord {
   body?: string;
 }
 
-// Returns the complete Gotify mail records in the logs, or undefined when the
-// last record is still being written.
 function mailRecords(logs: string): MailRecord[] | undefined {
   const marker = /Sending mail:\s*gotify\.Mail\{/g;
   const records: MailRecord[] = [];
@@ -73,8 +69,6 @@ function mailRecords(logs: string): MailRecord[] | undefined {
     let quoted = false;
     let escaped = false;
     let end = start;
-    // Braces and newlines may occur in mail content or attachment structs.
-    // Only a complete outer struct is a complete log record.
     for (; end < logs.length && depth > 0; end++) {
       const character = logs[end];
       if (quoted) {
@@ -85,14 +79,10 @@ function mailRecords(logs: string): MailRecord[] | undefined {
       else if (character === "{") depth++;
       else if (character === "}") depth--;
     }
-    // A snapshot can end while Gotify is writing a record. Wait for the next
-    // snapshot instead of returning an older match ahead of that record.
     if (depth !== 0) return undefined;
     const record = logs.slice(start, end - 1);
     marker.lastIndex = end;
     const fields: MailRecord = {};
-    // Match every quoted field, consuming strings whole so field-like text in
-    // a subject/body cannot be mistaken for the top-level recipient or body.
     for (const [, name, value = ""] of record.matchAll(
       /\b(\w+):\s*("(?:[^"\\]|\\[\s\S])*")/g,
     )) {
@@ -107,7 +97,6 @@ function mailRecords(logs: string): MailRecord[] | undefined {
 
 const mailboxes = new Map<string, Pick<StartedTestContainer, "getId">>();
 
-/** Remembers which Gotify receives the mail of the Gamma at baseUrl. */
 export function registerMailbox(
   baseUrl: string,
   gotify: Pick<StartedTestContainer, "getId">,
@@ -173,7 +162,6 @@ async function waitForMailedCode(
   );
 }
 
-/** How many sign-in codes the Gamma at baseUrl has mailed so far. */
 export function signInCodeCount(
   baseUrl: string,
   recipient?: string,
@@ -181,7 +169,6 @@ export function signInCodeCount(
   return mailedCodeCount(baseUrl, SIGN_IN_CODE_SUBJECT, recipient);
 }
 
-/** Waits for a sign-in code mailed after the first `after` ones, and returns the newest one. */
 export function waitForSignInCode(
   baseUrl: string,
   after: number,
@@ -197,7 +184,6 @@ export function waitForSignInCode(
   );
 }
 
-/** How many codes confirming a new account's email have been mailed to the recipient. */
 export function registrationCodeCount(
   baseUrl: string,
   recipient: string,
@@ -205,7 +191,6 @@ export function registrationCodeCount(
   return mailedCodeCount(baseUrl, REGISTRATION_CODE_SUBJECT, recipient);
 }
 
-/** Waits for a code confirming a new account's email, mailed after the first `after` ones. */
 export function waitForRegistrationCode(
   baseUrl: string,
   recipient: string,
@@ -231,8 +216,6 @@ export function latestMailLink(
     for (const link of (record.body ?? "").matchAll(/https?:\/\/[^\s<>"']+/g)) {
       const url = new URL(link[0]);
       if (url.pathname === pathname && url.searchParams.get("token")) {
-        // Preserve the actual mailed path/query; BASE_URL uses the internal
-        // container port, so navigate through Gamma's externally mapped origin.
         latest = `${baseUrl}${url.pathname}${url.search}`;
       }
     }
@@ -244,9 +227,6 @@ async function gotifyLogs(
   gotify: Pick<StartedTestContainer, "getId">,
   deadline: number,
 ): Promise<string> {
-  // Read a finite snapshot, not `docker logs --follow`. execFile buffers
-  // partial stdout chunks with a UTF-8 decoder and closes its pipe listeners
-  // when the process exits. Its timeout kills a stuck reader as well.
   const { stdout } = await execFileAsync("docker", ["logs", gotify.getId()], {
     encoding: "utf8",
     timeout: Math.max(1, Math.ceil(deadline - performance.now())),
@@ -256,7 +236,6 @@ async function gotifyLogs(
   return stdout;
 }
 
-/** Waits for a mail to the recipient whose subject matches, and returns its body. */
 export async function waitForMail(
   gotify: Pick<StartedTestContainer, "getId">,
   recipient: string,

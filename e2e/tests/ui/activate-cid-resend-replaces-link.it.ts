@@ -6,6 +6,8 @@ import { waitForMailLink } from "../../helpers/mail";
 import { login, logout } from "../../helpers/auth";
 import { uniqueCid } from "../../helpers/strings";
 import { rowWithText } from "../../helpers/a11y";
+import { rpcJson } from "../../helpers/rpc";
+import { sql } from "../../helpers/sql";
 import type { Page } from "@playwright/test";
 
 async function requestActivation(page: Page, baseUrl: string, cid: string) {
@@ -17,6 +19,35 @@ async function requestActivation(page: Page, baseUrl: string, cid: string) {
     page.getByRole("button", { name: "Activate cid" }).click(),
   ]);
 }
+
+test("activation gives the same response for unlisted and allowed CIDs and queues only allowed mail", async ({
+  page,
+  gamma,
+  env,
+}) => {
+  const activate = (cid: string) =>
+    rpcJson(page, gamma.url, "RegistrationService/ActivateCid", { cid });
+  const deliveries = () =>
+    sql(env.postgres, "SELECT count(*) FROM g_notification_outbox");
+  await sql(
+    env.postgres,
+    "INSERT INTO g_allow_list(cid,created_at) VALUES('allowed',now())",
+  );
+  const unlisted = await activate("unlisted");
+  expect(unlisted).toEqual({});
+  expect(await deliveries()).toBe("0");
+  expect(await activate("allowed")).toEqual(unlisted);
+  expect(await deliveries()).toBe("1");
+  expect(await sql(env.postgres, "SELECT cid FROM g_user_activation")).toBe(
+    "allowed",
+  );
+  await waitForMailLink(
+    env.gotify,
+    gamma.url,
+    "allowed@chalmers.se",
+    "/register",
+  );
+});
 
 test("given a pending activation when requesting activation again then only the newest link works", async ({
   page,

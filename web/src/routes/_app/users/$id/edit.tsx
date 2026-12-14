@@ -1,8 +1,10 @@
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { refreshPeople } from "@/components/people/queries";
+import { useState } from "react";
+import { refreshDirectory } from "@/lib/refresh-directory";
 import { AcceptanceYearField, LanguageField } from "@/components/people/user-fields";
+import { EmailInput } from "@/components/private-fields";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,7 +19,6 @@ import { toast } from "@/lib/toast";
 import { RouteError } from "@/components/route-error";
 
 export const Route = createFileRoute("/_app/users/$id/edit")({
-  // Not cached: editing a user needs a recent sign-in, which Gamma checks every time the form opens.
   loader: ({ params, ...load }) =>
     callFor(load, PeopleService.method.getUserForEdit, { id: params.id }),
   errorComponent: ({ error }) => <RouteError error={error} />,
@@ -27,6 +28,14 @@ export const Route = createFileRoute("/_app/users/$id/edit")({
 function EditUser() {
   const { id } = Route.useParams();
   const user = Route.useLoaderData();
+  const [loaded] = useState({
+    nick: user.nick,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    email: user.email,
+    acceptanceYear: user.acceptanceYear,
+    language: user.language,
+  });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -48,8 +57,13 @@ function EditUser() {
       "acceptanceYear",
       "language",
     ]);
-    await update.mutateAsync({ id, ...values, acceptanceYear: Number(values.acceptanceYear) });
-    await refreshPeople(queryClient);
+    await update.mutateAsync({
+      id,
+      ...values,
+      acceptanceYear: Number(values.acceptanceYear),
+      loaded,
+    });
+    await refreshDirectory(queryClient, "all");
     toast.success("User updated");
   }
 
@@ -78,13 +92,12 @@ function EditUser() {
             </FormFields>
             <Field label="Email" error={errors.email}>
               {(control) => (
-                <Input {...control} name="email" type="email" defaultValue={user.email} />
+                <EmailInput {...control} name="email" type="email" defaultValue={user.email} />
               )}
             </Field>
             <p className="-mt-2 text-meta text-muted-foreground">
-              Changing the email turns email recovery off until the user verifies the new address
-              with Change email. To help someone who lost access to their account, use the recovery
-              link on the user's page instead.
+              Changing the email turns email recovery off until the user verifies the address. To
+              restore access, use Reset sign-in.
             </p>
             <AcceptanceYearField
               label="Which year did you start at IT?"

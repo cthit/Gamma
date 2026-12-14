@@ -1,8 +1,9 @@
+import { superGroupFields } from "@/components/groups/alumni";
 import { useMutation } from "@connectrpc/connect-query";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { invalidateGroups, requireAdmin, superGroupTypesQuery } from "@/components/groups/queries";
+import { requireAdmin, superGroupTypesQuery } from "@/components/groups/queries";
 import {
   SuperGroupFormFields,
   type SuperGroupFormState,
@@ -16,6 +17,7 @@ import { ensureQuery } from "@/lib/query";
 import { fieldErrors } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 import type { ActionContext } from "@/lib/busy";
+import { refreshDirectory } from "@/lib/refresh-directory";
 
 export const Route = createFileRoute("/_app/super-groups/create")({
   loader: async ({ context: { queryClient }, ...load }) => {
@@ -33,6 +35,7 @@ function CreateSuperGroupPage() {
     meta: fieldFailuresShownInPlace,
   });
   const [state, setState] = useState<SuperGroupFormState>(() => ({
+    alumniOf: "",
     name: "",
     prettyName: "",
     svDescription: "",
@@ -42,9 +45,8 @@ function CreateSuperGroupPage() {
   const errors = fieldErrors<keyof SuperGroupFormState>(create.error);
 
   async function submit(_form: HTMLFormElement, { leadTo }: ActionContext) {
-    const { id } = await create.mutateAsync({ superGroup: state });
-    await invalidateGroups(queryClient, "none");
-    // Not once the admin has started to go elsewhere meanwhile.
+    const { id } = await create.mutateAsync({ superGroup: superGroupFields(state) });
+    await refreshDirectory(queryClient, "none");
     await leadTo(() => navigate({ to: "/super-groups/$id", params: { id } }));
   }
 

@@ -6,7 +6,6 @@ import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 import org.springframework.stereotype.Component;
 
-/** All other cookie config can be found in application.yml */
 @Component
 public class CookieConfig {
 

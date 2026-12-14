@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MessageCard } from "@/components/signin/messages";
 
-/** After activating a cid. Whether the cid may register is never told. */
 export const Route = createFileRoute("/_standalone/email-sent")({
   component: EmailSent,
 });
@@ -26,7 +25,11 @@ function EmailSent() {
       <p>
         If you're certain that you've entered your CID correctly but still haven't received the
         account activation email, it could be due to a rate limit. If you suspect this to be the
-        case, please contact ita@chalmers.it for further assistance.
+        case, please contact{" "}
+        <a className="link" href="mailto:ita@chalmers.it">
+          IT support
+        </a>{" "}
+        for further assistance.
       </p>
     </MessageCard>
   );

@@ -4,10 +4,8 @@ import { login } from "../../helpers/auth";
 import { rpc, rpcErrorCode, rpcJson, rpcWith } from "../../helpers/rpc";
 import { uniqueCid, uniqueLabel } from "../../helpers/strings";
 
-// The mock data's digIT, which has groups.
 const DIGIT = "aed27030-ad90-4526-855c-1e909b1dcecb";
 
-/** The code and message of a failed call. */
 async function failure(
   response: APIResponse,
 ): Promise<{ code?: string; message?: string }> {
@@ -84,7 +82,6 @@ async function createApiKey(
   return credentials.apiKeyId;
 }
 
-/** The ids of the super groups whose members may sign in to a client. */
 async function restrictionsOf(
   page: Page,
   url: string,
@@ -167,7 +164,6 @@ test("deleting what is still used is refused, with what uses it", async ({
     });
     expect(await restrictionsOf(page, gamma.url, client)).toEqual([only]);
 
-    // Next to another super group, the client stays restricted to that one.
     const one = await createSuperGroup(page, gamma.url);
     const restricted = await createOfficialClient(page, gamma.url, [
       one,
@@ -213,7 +209,6 @@ test("deleting what is still used is refused, with what uses it", async ({
         "API keys still use this type. Remove it from their settings before deleting it.",
     });
 
-    // Deleting the key deletes its settings too.
     await rpcJson(page, gamma.url, "ApiKeysService/DeleteApiKey", { id: key });
     expect(
       await rpcErrorCode(
@@ -262,7 +257,6 @@ test("deleting what is still used is refused, with what uses it", async ({
   await test.step("an allowed cid with an activation code stays allowed", async () => {
     const cid = uniqueCid("act").slice(0, 10);
     await rpcJson(page, gamma.url, "AllowListService/AllowCid", { cid });
-    // Someone who is not signed in activates the cid.
     const activated = await rpcWith(
       request,
       gamma.url,

@@ -1,7 +1,11 @@
 package it.chalmers.gamma.security;
 
+import java.util.Map;
+import java.util.function.BiFunction;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.serializer.JdkSerializationRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -9,21 +13,40 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.webauthn.authentication.WebAuthnAuthentication;
+import org.springframework.session.MapSession;
+import org.springframework.session.config.SessionRepositoryCustomizer;
+import org.springframework.session.data.redis.RedisIndexedSessionRepository;
+import org.springframework.session.data.redis.RedisSessionMapper;
 
 @Configuration
 public class SessionStorageConfig {
 
   @Bean
+  SessionRepositoryCustomizer<RedisIndexedSessionRepository> incompleteSessionsAreNoSession(
+      @Value("${spring.session.data.redis.namespace:spring:session}") String namespace) {
+    return sessions ->
+        sessions.setRedisSessionMapper(
+            droppingIncompleteSessions(sessions.getSessionRedisOperations(), namespace));
+  }
+
+  static BiFunction<String, Map<String, Object>, MapSession> droppingIncompleteSessions(
+      RedisOperations<String, Object> redis, String namespace) {
+    RedisSessionMapper mapper = new RedisSessionMapper();
+    return (id, stored) -> {
+      try {
+        return mapper.apply(id, stored);
+      } catch (IllegalStateException incomplete) {
+        redis.delete(namespace + ":sessions:" + id);
+        return null;
+      }
+    };
+  }
+
+  @Bean
   RedisSerializer<Object> springSessionDefaultRedisSerializer() {
-    // Gamma's own classes in the session, such as PendingEmailCode, are read back with the class
-    // loader that loaded Gamma. Under spring-boot-devtools that is not the default one, and a
-    // class read with the default one is another class, which the session's readers don't know.
     return new JdkSerializationRedisSerializer(SessionStorageConfig.class.getClassLoader()) {
       @Override
       public byte[] serialize(Object value) {
-        // UserAuthentication and SigningInAuthentication hold a fresh database snapshot for this
-        // request only.
-        // Persist the login identity and factor times, never the profile in its details.
         if (value instanceof SecurityContext context) {
           Authentication auth = context.getAuthentication();
           if (auth instanceof UsernamePasswordAuthenticationToken token

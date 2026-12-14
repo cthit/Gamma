@@ -1,9 +1,10 @@
 package it.chalmers.gamma.adapter.primary.spa;
 
 import it.chalmers.gamma.adapter.primary.rpc.signin.ConfirmStep;
+import it.chalmers.gamma.app.signin.AdminRecovery;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
-import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
-import it.chalmers.gamma.app.signin.SignInMethodsFacade;
+import it.chalmers.gamma.app.signin.EmailSignInCodes.MailedCode;
+import it.chalmers.gamma.app.user.domain.SessionStart;
 import it.chalmers.gamma.app.user.domain.UserId;
 import it.chalmers.gamma.app.user.passwordreset.UserResetPasswordFacade;
 import it.chalmers.gamma.app.user.passwordreset.domain.PasswordResetRepository;
@@ -33,11 +34,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.ModelAndView;
 
-/**
- * The sign-in pages that do something on the server before they are shown, such as mailing a code
- * or sending the browser to another sign-in step, and the forms that start a sign-in setup session.
- * Who may open each is decided by the web security filter chain, by url.
- */
 @Controller
 public class SignInPagesController {
 
@@ -45,7 +41,7 @@ public class SignInPagesController {
   private final TrustedBrowsers trustedBrowsers;
   private final CurrentSignIn currentSignIn;
   private final ConfirmStep confirmStep;
-  private final SignInMethodsFacade signInMethodsFacade;
+  private final AdminRecovery adminRecovery;
   private final UserResetPasswordFacade userResetPasswordFacade;
   private final SignInSetupSessions signInSetupSessions;
   private final SpaShell shell;
@@ -55,7 +51,7 @@ public class SignInPagesController {
       TrustedBrowsers trustedBrowsers,
       CurrentSignIn currentSignIn,
       ConfirmStep confirmStep,
-      SignInMethodsFacade signInMethodsFacade,
+      AdminRecovery adminRecovery,
       UserResetPasswordFacade userResetPasswordFacade,
       SignInSetupSessions signInSetupSessions,
       SpaShell shell) {
@@ -63,7 +59,7 @@ public class SignInPagesController {
     this.trustedBrowsers = trustedBrowsers;
     this.currentSignIn = currentSignIn;
     this.confirmStep = confirmStep;
-    this.signInMethodsFacade = signInMethodsFacade;
+    this.adminRecovery = adminRecovery;
     this.userResetPasswordFacade = userResetPasswordFacade;
     this.signInSetupSessions = signInSetupSessions;
     this.shell = shell;
@@ -77,7 +73,6 @@ public class SignInPagesController {
     return this.shell.page();
   }
 
-  /** Mails the code, unless one that still works was mailed already or the browser is trusted. */
   @GetMapping(EmailCodeAuthenticationFilter.URL)
   public ResponseEntity<String> getEmail(
       @RequestParam(value = "too-many-codes", required = false) String tooManyCodes,
@@ -88,7 +83,6 @@ public class SignInPagesController {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     UserId userId = UserId.valueOf(authentication.getName());
 
-    // Taken before checking, so that a revocation committed after the check revokes the factor.
     Instant verifiedAt = Instant.now();
     boolean alreadyConfirmed = SignInFactors.isRecent(authentication, SignInFactors.EMAIL);
     if (alreadyConfirmed || this.trustedBrowsers.isTrusted(request, userId)) {
@@ -100,13 +94,12 @@ public class SignInPagesController {
       return null;
     }
 
-    Optional<SentCode> sent =
+    Optional<MailedCode> sent =
         PendingEmailCode.get(session, authentication.getName())
-            .filter(code -> !code.isExpired(verifiedAt));
-    // Too many wrong codes means new ones can't be used either.
+            .filter(code -> this.emailSignInCodes.isUsable(userId, code, verifiedAt));
     if (sent.isEmpty() && tooManyCodes == null) {
       this.emailSignInCodes
-          .send(userId)
+          .send(userId, session.getId())
           .ifPresent(code -> PendingEmailCode.save(session, authentication.getName(), code));
     }
     return this.shell.page();
@@ -115,12 +108,19 @@ public class SignInPagesController {
   @PostMapping(EmailCodeAuthenticationFilter.RESEND_URL)
   public ModelAndView resendEmail(HttpSession session) {
     String name = SecurityContextHolder.getContext().getAuthentication().getName();
-    Optional<SentCode> sent = PendingEmailCode.get(session, name);
-    if (sent.isPresent() && !sent.get().canResend(Instant.now())) {
+    UserId userId = UserId.valueOf(name);
+    Instant now = Instant.now();
+    Optional<MailedCode> sent =
+        PendingEmailCode.get(session, name)
+            .filter(code -> this.emailSignInCodes.isUsable(userId, code, now));
+    if (sent.isPresent() && !sent.get().code().canResend(now)) {
       return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL + "?wait");
     }
-    // Opening the page again mails the new code.
-    PendingEmailCode.clear(session);
+    Optional<MailedCode> next = this.emailSignInCodes.send(userId, session.getId());
+    if (next.isEmpty()) {
+      return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL + "?not-sent");
+    }
+    PendingEmailCode.save(session, name, next.get());
     return new ModelAndView("redirect:" + EmailCodeAuthenticationFilter.URL + "?resent");
   }
 
@@ -132,10 +132,6 @@ public class SignInPagesController {
     return this.shell.page();
   }
 
-  /**
-   * The page checks the link itself, and tells when it has no token. The link is secret, so it must
-   * not be kept or passed on.
-   */
   @GetMapping("/admin-recovery")
   public ResponseEntity<String> getAdminRecovery(HttpServletResponse response) {
     sensitive(response);
@@ -148,19 +144,14 @@ public class SignInPagesController {
       HttpServletRequest request,
       HttpServletResponse response) {
     sensitive(response);
-    SignInMethodsFacade.AdminRecoverySetup setup;
+    SessionStart setup;
     try {
-      setup = this.signInMethodsFacade.useAdminRecoveryLink(token);
+      setup = this.adminRecovery.redeem(token);
     } catch (PasswordResetRepository.TokenNotFoundRuntimeException | IllegalArgumentException e) {
-      // Without the token, the page tells that the link no longer works.
       return this.shell.page();
     }
     this.signInSetupSessions.start(
-        setup.userId(),
-        SignInSetupAuthentication.Reason.ADMIN_RECOVERY,
-        setup.startedAt(),
-        request,
-        response);
+        setup, SignInSetupAuthentication.Reason.ADMIN_RECOVERY, request, response);
     return new ModelAndView("redirect:" + SignInSetupSessions.SETUP_URL);
   }
 
@@ -169,23 +160,17 @@ public class SignInPagesController {
       @RequestParam("token") String token,
       HttpServletRequest request,
       HttpServletResponse response) {
-    UserResetPasswordFacade.PasskeySetup setup;
+    SessionStart setup;
     try {
       setup = this.userResetPasswordFacade.useTokenToSetUpPasskey(token);
     } catch (PasswordResetRepository.TokenNotFoundRuntimeException | IllegalArgumentException e) {
-      // The page of this url tells that the link no longer works.
       return this.shell.page();
     }
     this.signInSetupSessions.start(
-        setup.userId(),
-        SignInSetupAuthentication.Reason.EMAIL,
-        setup.startedAt(),
-        request,
-        response);
+        setup, SignInSetupAuthentication.Reason.EMAIL, request, response);
     return new ModelAndView("redirect:" + SignInSetupSessions.SETUP_URL);
   }
 
-  /** Goes on to the page that asked for signing in, like the other sign-in steps do. */
   private static void continueSignIn(HttpServletRequest request, HttpServletResponse response)
       throws IOException, ServletException {
     SavedRequestAwareAuthenticationSuccessHandler handler =

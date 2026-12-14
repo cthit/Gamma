@@ -5,17 +5,6 @@ import it.chalmers.gamma.app.validation.Validator;
 import it.chalmers.gamma.rpc.v1.FieldViolation;
 import it.chalmers.gamma.rpc.v1.FieldViolations;
 
-/**
- * Collects the invalid fields of a request, to be thrown as one {@code invalid_argument} error that
- * the web interface shows next to each field.
- *
- * <pre>{@code
- * new FieldErrors()
- *     .check("nick", new NickValidator(), request.getNick())
- *     .check("firstName", new FirstNameValidator(), request.getFirstName())
- *     .throwIfAny();
- * }</pre>
- */
 public final class FieldErrors {
 
   private final FieldViolations.Builder violations = FieldViolations.newBuilder();
@@ -39,7 +28,11 @@ public final class FieldErrors {
 
   public void throwIfAny() {
     if (!isEmpty()) {
-      throw RpcException.invalidFields(this.violations.build());
+      throw failure();
     }
+  }
+
+  public RpcException failure() {
+    return RpcException.invalidFields(this.violations.build());
   }
 }

@@ -15,10 +15,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * The create and edit forms of a group, checked like the old forms: the names, the year, a super
- * group, and no person twice on the same post. Field names are those of the web interface's form.
- */
 record GroupForm(
     String name,
     String prettyName,
@@ -79,12 +75,10 @@ record GroupForm(
     return new GroupForm(name, prettyName, kind, yearStart, superGroupId, members, errors);
   }
 
-  /** The first year to store, or null when the group has no year. */
   Integer startYear() {
     return this.yearKind == YearKind.YEAR_KIND_NONE ? null : this.yearStart;
   }
 
-  /** The second year to store, or null when the group has one year or none. */
   Integer endYear() {
     return this.yearKind == YearKind.YEAR_KIND_TWO ? this.yearStart + 1 : null;
   }

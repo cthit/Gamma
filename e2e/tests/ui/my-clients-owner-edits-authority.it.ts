@@ -51,7 +51,6 @@ test("the owner of a client can change who has an authority without recreating i
     "Pam-Pam",
   ]);
 
-  // Cancelling leaves the authority as it was.
   await authority.getByRole("button", { name: "Edit", exact: true }).click();
   const editForm = articleByHeading(page, "Edit editable");
   await expect(
@@ -66,7 +65,6 @@ test("the owner of a client can change who has an authority without recreating i
     "Pam-Pam",
   ]);
 
-  // Swap the super group for a post, and add a user.
   await authority.getByRole("button", { name: "Edit", exact: true }).click();
   await editForm
     .getByRole("button", { name: "Delete super group", exact: true })
@@ -83,7 +81,6 @@ test("the owner of a client can change who has an authority without recreating i
     name: "User",
     exact: true,
   });
-  // Wait for the new row, so that the existing one is not changed instead.
   await expect(userSelects).toHaveCount(2);
   await pickUser(userSelects.last(), "Big Tuna");
   await saveAndWait(
@@ -116,7 +113,6 @@ test("the owner of a client can change who has an authority without recreating i
       { superGroup: { id: PRIT_ID }, post: { id: CHAIRMAN_ID } },
     ],
   });
-  // The users are not listed above since they have not approved the client.
   for (const userId of [JHALPERT_ID, PBEESLY_ID]) {
     const response = await request.get(
       `${gamma.url}/api/client/v1/authorities/for/${userId}`,
@@ -125,7 +121,6 @@ test("the owner of a client can change who has an authority without recreating i
     expect(await response.json()).toEqual(["editable"]);
   }
 
-  // Removing every row leaves the authority without members.
   await page.reload();
   await authority.getByRole("button", { name: "Edit", exact: true }).click();
   await editForm
@@ -154,7 +149,6 @@ test("the owner of a client can change who has an authority without recreating i
   }
 });
 
-/** Saves the form of the article and waits for the response of the method at `path`. */
 async function saveAndWait(
   page: Page,
   article: Locator,

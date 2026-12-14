@@ -9,9 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.adapter.primary.rpc.security.PendingRecoveryKey.Purpose;
+import it.chalmers.gamma.app.authentication.Actor.Setup.Reason;
 import it.chalmers.gamma.app.signin.SignInSetupFacade;
 import it.chalmers.gamma.app.signin.SignInSetupFacade.SignInSetupDTO;
 import it.chalmers.gamma.app.signin.domain.RecoveryKey;
+import it.chalmers.gamma.app.user.domain.SessionStart;
 import it.chalmers.gamma.rpc.v1.CancelSignInSetupRequest;
 import it.chalmers.gamma.rpc.v1.ConfirmSignInSetupRecoveryKeyRequest;
 import it.chalmers.gamma.rpc.v1.CreateSignInSetupRecoveryKeyRequest;
@@ -21,12 +23,12 @@ import it.chalmers.gamma.rpc.v1.GetSignInSetupRecoveryKeyRequest;
 import it.chalmers.gamma.rpc.v1.Redirect;
 import it.chalmers.gamma.rpc.v1.SetSignInSetupPasswordRequest;
 import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
-import it.chalmers.gamma.security.authentication.SignInSetupAuthentication.Reason;
 import it.chalmers.gamma.security.signin.SignInSetupAuthenticationToken;
 import it.chalmers.gamma.security.signin.SignInSetupSessions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,7 +65,8 @@ class SignInSetupRpcTest {
     SecurityContextHolder.getContext()
         .setAuthentication(
             new SignInSetupAuthenticationToken(
-                new SignInSetupAuthentication(UUID.randomUUID(), Reason.EMAIL, Instant.now())));
+                new SignInSetupAuthentication(
+                    UUID.randomUUID(), SignInSetupAuthentication.Reason.EMAIL, Instant.now(), 0)));
   }
 
   @AfterEach
@@ -88,11 +91,6 @@ class SignInSetupRpcTest {
     assertNull(this.facade.password);
   }
 
-  /**
-   * A password that was saved is answered as saved, also when the setup is no longer allowed by
-   * then, such as for a user who was locked meanwhile: the answer comes from the change, and isn't
-   * read again after it.
-   */
   @Test
   void aSavedPasswordIsAnsweredFromTheChange() {
     setPassword("Long-enough-password", "Long-enough-password");
@@ -218,7 +216,6 @@ class SignInSetupRpcTest {
         .getLocation();
   }
 
-  /** The facade, which checks that the setup is still allowed, is tested on its own. */
   private static class FakeFacade extends SignInSetupFacade {
 
     boolean done;
@@ -228,13 +225,12 @@ class SignInSetupRpcTest {
     RecoveryKey recoveryKey;
 
     FakeFacade() {
-      super(null, null, null, null, null, null, null, null);
+      super(null, null, null, null, null, null);
     }
 
     @Override
     public SignInSetupDTO getSetup() {
       if (this.password != null) {
-        // As for a user who was locked once the password was saved.
         throw new IllegalStateException("The setup is no longer allowed");
       }
       return new SignInSetupDTO(
@@ -242,13 +238,13 @@ class SignInSetupRpcTest {
     }
 
     @Override
-    public Reason setPassword(String newPassword, String confirmPassword)
+    public Optional<SessionStart> setPassword(String newPassword, String confirmPassword)
         throws RecoveryKeyFirstException {
       if (this.needsRecoveryKey) {
         throw new RecoveryKeyFirstException();
       }
       this.password = newPassword;
-      return this.reason;
+      return Optional.empty();
     }
 
     @Override

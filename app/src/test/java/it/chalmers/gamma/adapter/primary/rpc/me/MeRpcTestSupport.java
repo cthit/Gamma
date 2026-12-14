@@ -34,7 +34,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/** A signed in user and the call being served, for testing the services of the home pages. */
 final class MeRpcTestSupport {
 
   private MeRpcTestSupport() {}
@@ -51,7 +50,6 @@ final class MeRpcTestSupport {
         new UserExtended(new Email("jim@example.com"), 1, false, null));
   }
 
-  /** Signs in the user and starts a call, as the web security filter chain would. */
   static void signInAndCall(GammaUser user) {
     var token =
         UsernamePasswordAuthenticationToken.authenticated(
@@ -61,7 +59,7 @@ final class MeRpcTestSupport {
                 FactorGrantedAuthority.withAuthority(FactorGrantedAuthority.WEBAUTHN_AUTHORITY)
                     .issuedAt(Instant.now().minusSeconds(900))
                     .build()));
-    token.setDetails(new UserAuthentication(user, false));
+    token.setDetails(new UserAuthentication(user.id(), false));
     SecurityContextHolder.getContext().setAuthentication(token);
 
     var request = new MockHttpServletRequest("POST", "/rpc/gamma.web.v1.MeService/Method");
@@ -82,7 +80,6 @@ final class MeRpcTestSupport {
     return error;
   }
 
-  /** The invalid fields of an {@code invalid_argument} error, by name. */
   static List<String> invalidFields(Executable call) {
     RpcException error = fails(RpcCode.INVALID_ARGUMENT, call);
     return ((FieldViolations) error.details().getFirst())
@@ -99,7 +96,6 @@ final class MeRpcTestSupport {
     return ((Redirect) error.details().getFirst()).getLocation();
   }
 
-  /** Counts how often the current sign-in was ended. */
   static final class RecordingSignIn extends CurrentSignIn {
     int ended;
 

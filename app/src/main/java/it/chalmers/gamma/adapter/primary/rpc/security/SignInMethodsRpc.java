@@ -10,10 +10,13 @@ import it.chalmers.gamma.app.signin.SignInMethodsFacade.PasswordUnavailableExcep
 import it.chalmers.gamma.app.signin.SignInMethodsFacade.RecoveryEmailUnverifiedException;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade.RecoveryKeyRequiredException;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade.RecoveryKeyUnavailableException;
-import it.chalmers.gamma.app.signin.SignInMethodsFacade.SignInMethodsDTO;
 import it.chalmers.gamma.app.signin.SignInMethodsFacade.TotpUnavailableException;
+import it.chalmers.gamma.app.signin.SignInSettings;
 import it.chalmers.gamma.app.signin.TotpCodes;
 import it.chalmers.gamma.app.signin.domain.TotpSecret;
+import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.PublicProfiles;
+import it.chalmers.gamma.app.user.domain.SessionStart;
 import it.chalmers.gamma.rpc.v1.CancelRecoveryKeyRequest;
 import it.chalmers.gamma.rpc.v1.CancelRecoveryKeyResponse;
 import it.chalmers.gamma.rpc.v1.CancelTotpSetupRequest;
@@ -60,14 +63,6 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import org.springframework.stereotype.Component;
 
-/**
- * The sign in and security page. Its url, and so every method here, needs a recent sign-in (see
- * {@code RpcAccessRules}), and the facade checks what the signed in user may change.
- *
- * <p>A new authenticator app secret or recovery key is kept in the session, bound to the signed in
- * user, from when it is created until it is saved or cancelled. The client only ever gets to see it
- * and type it back, so it can't choose its own.
- */
 @Component
 public class SignInMethodsRpc implements SignInMethodsServiceRpc {
 
@@ -80,22 +75,35 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
   static final String TOTP_UNAVAILABLE = PAGE + "?error=totp-unavailable";
   static final String RECOVERY_KEY_UNAVAILABLE = PAGE + "?error=recovery-key-unavailable";
 
+  private final SignInSettings settings;
   private final SignInMethodsFacade signInMethodsFacade;
   private final CurrentSignIn currentSignIn;
   private final TrustedBrowsers trustedBrowsers;
+  private final PublicProfiles profiles;
 
   public SignInMethodsRpc(
       SignInMethodsFacade signInMethodsFacade,
+      SignInSettings settings,
       CurrentSignIn currentSignIn,
-      TrustedBrowsers trustedBrowsers) {
+      TrustedBrowsers trustedBrowsers,
+      PublicProfiles profiles) {
     this.signInMethodsFacade = signInMethodsFacade;
+    this.settings = settings;
     this.currentSignIn = currentSignIn;
     this.trustedBrowsers = trustedBrowsers;
+    this.profiles = profiles;
+  }
+
+  private String cid() {
+    return signedInUser()
+        .flatMap(user -> this.profiles.publicProfile(user.userId()))
+        .map(PublicProfile::cid)
+        .orElse("");
   }
 
   @Override
   public GetSignInMethodsResponse getSignInMethods(GetSignInMethodsRequest request) {
-    SignInMethodsDTO methods = this.signInMethodsFacade.getMine();
+    var methods = settings.mine();
     return GetSignInMethodsResponse.newBuilder()
         .setAdmin(methods.isAdmin())
         .setHasPassword(methods.hasPassword())
@@ -121,37 +129,30 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
 
   @Override
   public GetReplaceLastPasskeyResponse getReplaceLastPasskey(GetReplaceLastPasskeyRequest request) {
-    SignInMethodsDTO methods = this.signInMethodsFacade.getMine();
+    var methods = settings.mine();
     if (methods.isAdmin() || methods.passkeys().size() != 1) {
       return GetReplaceLastPasskeyResponse.newBuilder().setLocation(PAGE).build();
     }
     return GetReplaceLastPasskeyResponse.newBuilder()
         .setPasskey(SecurityMessages.passkey(methods.passkeys().getFirst()))
-        .setCid(signedInUser().map(user -> user.gammaUser().cid().value()).orElse(""))
+        .setCid(cid())
         .build();
   }
 
   @Override
   public ReplaceLastPasskeyResponse replaceLastPasskey(ReplaceLastPasskeyRequest request) {
     SecurityMessages.checkNewPassword(request.getNewPassword(), request.getConfirmPassword());
-    UserAuthentication user =
-        signedInUser().orElseThrow(() -> RpcException.permissionDenied("Sign in first."));
-
-    Instant changedAt;
+    signedInUser().orElseThrow(() -> RpcException.permissionDenied("Sign in first."));
+    SessionStart replacement;
     try {
-      changedAt =
+      replacement =
           this.signInMethodsFacade.replaceLastPasskeyWithPassword(
               request.getCredentialId(), request.getNewPassword());
     } catch (NotLastPasskeyException | PasswordUnavailableException e) {
       return ReplaceLastPasskeyResponse.newBuilder().setLocation(PAGE).build();
     }
 
-    // Signing in with the password asks for a code mailed to the stored email, which may be an
-    // address the user can't read anymore. They just signed in with their passkey, which proves
-    // more than such a code does, so this browser isn't asked and they can still change their
-    // email.
-    this.trustedBrowsers.trust(
-        RpcContext.request(), RpcContext.response(), user.gammaUser().id(), changedAt);
+    this.trustedBrowsers.trust(RpcContext.request(), RpcContext.response(), replacement);
     throw signedOutAfterChange();
   }
 
@@ -190,7 +191,7 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
       return GetTotpSetupResponse.newBuilder().setLocation(totpUnavailable(session)).build();
     }
 
-    String cid = signedInUser().map(user -> user.gammaUser().cid().value()).orElse("");
+    String cid = cid();
     TotpSecret secret = pending.get().secret();
     return GetTotpSetupResponse.newBuilder()
         .setSecret(SecurityMessages.groupsOfFour(secret.value()))
@@ -351,7 +352,6 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
             }
             yield enableTotp(totp.get(), key, session);
           }
-          // Filtered out by pendingRecoveryKey.
           case SIGN_IN_SETUP -> PAGE;
         });
   }
@@ -377,9 +377,7 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
     return RECOVERY_KEY;
   }
 
-  /** Enables the app and returns where to go next, or signs out when it replaced another one. */
   private String enableTotp(PendingTotp totp, PendingRecoveryKey key, HttpSession session) {
-    // Taken before enabling, so a revocation committed after enabling also revokes this factor.
     Instant verifiedAt = Instant.now();
     boolean replaced;
     try {
@@ -404,7 +402,6 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
     return PAGE + "?done=totp-enabled";
   }
 
-  /** The recovery key pending on this page. One of setting up sign-in is not for this page. */
   private static Optional<PendingRecoveryKey> pendingRecoveryKey(HttpSession session) {
     return PendingRecoveryKey.get(session).filter(key -> key.purpose() != Purpose.SIGN_IN_SETUP);
   }
@@ -417,8 +414,6 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
     };
   }
 
-  // Sign-in methods can change in another tab while a setup is pending, so the stale setup is
-  // dropped.
   private static String unavailable(HttpSession session, Purpose purpose) {
     if (purpose == Purpose.ENABLE_TOTP) {
       return totpUnavailable(session);
@@ -437,9 +432,6 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
     return TOTP_UNAVAILABLE;
   }
 
-  /**
-   * Ends the session after a change that revoked the user's sessions, and sends them to sign in.
-   */
   private RpcException signedOutAfterChange() {
     this.currentSignIn.end(RpcContext.request(), RpcContext.response());
     return RpcException.sessionEnded(SIGNED_OUT);

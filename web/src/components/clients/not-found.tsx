@@ -3,7 +3,6 @@ import { FileQuestion } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 
-/** In place of the page of a client or api key that does not exist. */
 export function NotFound({
   thing,
   id,

@@ -34,7 +34,6 @@ public class BootstrapRunner {
         groupBootstrap.createGroups();
 
         apiKeyBootstrap.ensureApiKeys();
-        // After the api keys, since a client api key would make ensureApiKeys skip
         clientBootstrap.createClients();
 
         SecurityContextHolder.clearContext();

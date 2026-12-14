@@ -70,7 +70,6 @@ public class AllowListRpc implements AllowListServiceRpc {
     try {
       this.allowListFacade.removeFromAllowList(request.getCid());
     } catch (IllegalArgumentException | AllowListRepository.NotOnAllowListException e) {
-      // Not on the list anymore, which is what was asked for.
     } catch (AllowListRepository.HasActivationCodeException e) {
       throw RpcException.failedPrecondition(
           "This cid has an activation code. Delete the code on the activation codes page first.");

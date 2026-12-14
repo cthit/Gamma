@@ -14,7 +14,6 @@ test("a wrong current password is reported on the current password, however shor
     .fill("New-password-1337");
   await newPassword.fill("New-password-1337");
 
-  // Shorter than any valid password, then one that is valid but wrong.
   for (const wrong of ["short", "wrong-password-1337"]) {
     await current.fill(wrong);
     await page.getByRole("button", { name: "Save new password" }).click();
@@ -23,7 +22,6 @@ test("a wrong current password is reported on the current password, however shor
     await expect(newPassword).not.toHaveAttribute("aria-invalid", "true");
   }
 
-  // The password is unchanged, and the session still signed in.
   await expect(page).toHaveURL((url) => url.pathname === "/");
   await expect(page.getByText("Hey, Pam-Pam!")).toBeVisible();
 });

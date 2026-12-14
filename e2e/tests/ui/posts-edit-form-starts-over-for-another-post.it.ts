@@ -41,7 +41,6 @@ test("going from one post's edit form to another post never saves the first post
   const edited = uniqueLabel("E2E Edited First Post");
   await page.getByLabel("English name", { exact: true }).fill(edited);
 
-  // Straight to the other post, with search, while the form is still open.
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox", { name: "Search everywhere" }).fill(second);
   await page
@@ -53,11 +52,9 @@ test("going from one post's edit form to another post never saves the first post
   await expect(
     page.getByRole("heading", { level: 2, name: second, exact: true }),
   ).toBeVisible();
-  // The other post's page starts over, without the first post's form.
   await expect(page.getByRole("button", { name: "Edit post" })).toBeVisible();
   await expect(page.getByLabel("English name", { exact: true })).toBeHidden();
 
-  // And editing it starts from its own values.
   await page.getByRole("button", { name: "Edit post" }).click();
   await expect(page.getByLabel("English name", { exact: true })).toHaveValue(
     second,

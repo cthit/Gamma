@@ -1,29 +1,22 @@
 package it.chalmers.gamma.security.signin;
 
-import it.chalmers.gamma.adapter.secondary.jpa.user.UserEntity;
-import it.chalmers.gamma.adapter.secondary.jpa.user.UserJpaRepository;
+import it.chalmers.gamma.app.signin.SessionAccounts;
+import it.chalmers.gamma.app.user.domain.UserId;
 import java.net.URI;
-import java.util.Collections;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.webauthn.api.AuthenticatorSelectionCriteria;
 import org.springframework.security.web.webauthn.api.ImmutablePublicKeyCredentialUserEntity;
 import org.springframework.security.web.webauthn.api.PublicKeyCredentialRpEntity;
 import org.springframework.security.web.webauthn.api.PublicKeyCredentialUserEntity;
 import org.springframework.security.web.webauthn.api.ResidentKeyRequirement;
 import org.springframework.security.web.webauthn.api.UserVerificationRequirement;
-import org.springframework.security.web.webauthn.management.JdbcPublicKeyCredentialUserEntityRepository;
 import org.springframework.security.web.webauthn.management.PublicKeyCredentialUserEntityRepository;
 import org.springframework.security.web.webauthn.management.UserCredentialRepository;
 import org.springframework.security.web.webauthn.management.WebAuthnRelyingPartyOperations;
@@ -33,26 +26,14 @@ import org.springframework.security.web.webauthn.management.Webauthn4JRelyingPar
 public class PasskeyConfig {
 
   @Bean
-  public PublicKeyCredentialUserEntityRepository publicKeyCredentialUserEntityRepository(
-      JdbcOperations jdbcOperations) {
-    return new JdbcPublicKeyCredentialUserEntityRepository(jdbcOperations);
-  }
-
-  @Bean
-  public UserCredentialRepository userCredentialRepository(
-      JdbcOperations jdbcOperations, ObjectProvider<PasskeyRegistrationGuard> registrationGuard) {
-    return new PasskeyCredentialRepository(jdbcOperations, registrationGuard);
-  }
-
-  @Bean
   public WebAuthnRelyingPartyOperations webAuthnRelyingPartyOperations(
       PublicKeyCredentialUserEntityRepository userEntities,
       UserCredentialRepository userCredentials,
-      UserJpaRepository userJpaRepository,
+      SessionAccounts accounts,
       @Value("${application.base-url}") String baseUrl) {
     URI base = URI.create(baseUrl);
     Webauthn4JRelyingPartyOperations operations =
-        new UserBoundRelyingPartyOperations(
+        new Webauthn4JRelyingPartyOperations(
             userEntities,
             userCredentials,
             PublicKeyCredentialRpEntity.builder().id(base.getHost()).name("Gamma").build(),
@@ -66,10 +47,7 @@ public class PasskeyConfig {
               .build());
 
       PublicKeyCredentialUserEntity shownUser =
-          shownUser(
-              userEntities,
-              userJpaRepository,
-              SecurityContextHolder.getContext().getAuthentication());
+          shownUser(userEntities, accounts, SecurityContextHolder.getContext().getAuthentication());
       if (shownUser != null) {
         options.user(shownUser);
       }
@@ -80,7 +58,6 @@ public class PasskeyConfig {
     return operations;
   }
 
-  /** The origin as a browser sends it, which leaves out a default port. */
   static String originOf(URI base) {
     String scheme = base.getScheme().toLowerCase(Locale.ROOT);
     String host = base.getHost().toLowerCase(Locale.ROOT);
@@ -94,7 +71,7 @@ public class PasskeyConfig {
 
   private static PublicKeyCredentialUserEntity shownUser(
       PublicKeyCredentialUserEntityRepository userEntities,
-      UserJpaRepository userJpaRepository,
+      SessionAccounts accounts,
       Authentication authentication) {
     if (authentication == null) {
       return null;
@@ -113,36 +90,21 @@ public class PasskeyConfig {
       return null;
     }
 
-    return userJpaRepository
-        .findById(userId)
+    return accounts
+        .find(new UserId(userId))
+        .map(SessionAccounts.Owner::user)
         .map(user ->
             (PublicKeyCredentialUserEntity)
                 ImmutablePublicKeyCredentialUserEntity.builder()
                     .id(userEntity.getId())
-                    .name(user.cid())
-                    .displayName(user.firstName() + " '" + user.nick() + "' " + user.lastName())
+                    .name(user.cid().value())
+                    .displayName(
+                        user.firstName().value()
+                            + " '"
+                            + user.nick().value()
+                            + "' "
+                            + user.lastName().value())
                     .build())
         .orElse(null);
-  }
-
-  public static UserDetailsService passkeyUserDetailsService(UserJpaRepository userJpaRepository) {
-    return name -> {
-      UUID userId;
-      try {
-        userId = UUID.fromString(name);
-      } catch (IllegalArgumentException e) {
-        throw new UsernameNotFoundException("Not a user id");
-      }
-
-      UserEntity user =
-          userJpaRepository
-              .findById(userId)
-              .orElseThrow(() -> new UsernameNotFoundException("User not found"));
-      if (user.locked()) {
-        throw new UsernameNotFoundException("The account is locked");
-      }
-
-      return new User(name, "", true, true, true, true, Collections.emptyList());
-    };
   }
 }

@@ -2,11 +2,6 @@ import { expect, type Page } from "@playwright/test";
 import { signInCodeCount, waitForSignInCode } from "./mail";
 import { finishAdminSignIn, signInWithSavedPasskey } from "./passkeys";
 
-/**
- * Enters the code that was mailed after the first `codesBefore` codes, when the page asks for one.
- * Accounts without an authenticator app are asked for it after their password, unless the browser
- * entered a code for the account recently.
- */
 export async function enterEmailCodeIfAsked(
   page: Page,
   baseUrl: string,
@@ -31,7 +26,6 @@ export async function enterEmailCodeIfAsked(
   ]);
 }
 
-/** Signs in with a password, and the mailed code if one is asked for, without checking where it ends. */
 export async function signInWithPassword(
   page: Page,
   baseUrl: string,
@@ -39,13 +33,22 @@ export async function signInWithPassword(
   password: string,
 ): Promise<void> {
   const codesBefore = await signInCodeCount(baseUrl);
+  await submitPassword(page, username, password);
+  await enterEmailCodeIfAsked(page, baseUrl, codesBefore);
+}
+
+export async function givePassword(page: Page, baseUrl: string, cid: string) {
+  await page.goto(`${baseUrl}/login`);
+  await submitPassword(page, cid, "password1337");
+}
+
+async function submitPassword(page: Page, username: string, password: string) {
   await page.getByLabel("Cid or email", { exact: true }).fill(username);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await Promise.all([
     page.waitForURL((url) => url.pathname !== "/login", { timeout: 15000 }),
     page.getByRole("button", { name: "Login", exact: true }).click(),
   ]);
-  await enterEmailCodeIfAsked(page, baseUrl, codesBefore);
 }
 
 export async function login(

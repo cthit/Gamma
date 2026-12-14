@@ -1,5 +1,6 @@
 package it.chalmers.gamma.adapter.primary.rpc.admin;
 
+import it.chalmers.gamma.app.throttling.ThrottleCounters;
 import it.chalmers.gamma.app.throttling.ThrottlingManagementFacade;
 import it.chalmers.gamma.rpc.v1.DeleteThrottlingKeyRequest;
 import it.chalmers.gamma.rpc.v1.DeleteThrottlingKeyResponse;
@@ -25,11 +26,10 @@ public class ThrottlingRpc implements ThrottlingServiceRpc {
     return ListThrottlingKeysResponse.newBuilder()
         .addAllKeys(
             this.throttlingManagementFacade.getAll().stream()
-                .sorted(Comparator.comparing(ThrottlingManagementFacade.KeyValue::key))
+                .sorted(Comparator.comparing(ThrottleCounters.Counter::key))
                 .map(keyValue ->
                     ThrottlingKey.newBuilder()
                         .setKey(keyValue.key())
-                        // A key can expire between listing and reading it.
                         .setValue(Objects.requireNonNullElse(keyValue.value(), ""))
                         .build())
                 .toList())

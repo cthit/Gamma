@@ -1,3 +1,5 @@
+import { revealSecret } from "./private-fields";
+import { confirmReset } from "./credentials-dialog";
 import { expect, type Page } from "@playwright/test";
 import type { GammaInstance } from "../gamma-setup";
 import { login } from "./auth";
@@ -20,12 +22,11 @@ export async function issueAdminRecoveryLink(
   await page.goto(`${gamma.url}/users`);
   await personWithText(page, cid).getByRole("link").first().click();
   const article = articleByHeading(page, "How the user signs in");
-  page.once("dialog", (dialog) => dialog.accept());
-  await article
-    .getByRole("button", { name: "Reset sign-in and generate recovery link" })
-    .click();
-  await expect(article.getByRole("code")).toBeVisible();
-  const link = new URL((await article.getByRole("code").innerText()).trim());
+  await confirmReset(page, "Reset sign-in");
+  await expect(
+    article.getByRole("button", { name: "Copy recovery link" }),
+  ).toBeVisible();
+  const link = new URL(await revealSecret(page, "recovery link"));
   return `${gamma.url}${link.pathname}${link.search}`;
 }
 

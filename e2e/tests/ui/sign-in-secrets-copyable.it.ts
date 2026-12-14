@@ -1,3 +1,4 @@
+import { revealSecret } from "../../helpers/private-fields";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 import { articleByHeading } from "../../helpers/a11y";
@@ -18,11 +19,16 @@ test("given a user setting up an authenticator app when they click the copy butt
     .getByRole("button", { name: "Set up an authenticator app" })
     .click();
 
-  const secret = (
-    await page
-      .getByLabel("Key to enter in the app", { exact: true })
-      .innerText()
-  ).trim();
+  const secret = await revealSecret(page, "authenticator app key");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("code")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", {
+      name: "Show authenticator app key",
+      exact: true,
+    }),
+  ).toBeFocused();
   await expectCopies(
     page,
     page.getByRole("button", { name: "Copy authenticator app key" }),
@@ -37,9 +43,13 @@ test("given a user setting up an authenticator app when they click the copy butt
     page.getByRole("heading", { name: "Save your recovery key" }),
   ).toBeVisible();
 
-  const recoveryKey = (
-    await page.getByLabel("Your recovery key", { exact: true }).innerText()
-  ).trim();
+  const recoveryKey = await revealSecret(page, "recovery key");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("code")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Show recovery key", exact: true }),
+  ).toBeFocused();
   await expectCopies(
     page,
     page.getByRole("button", { name: "Copy recovery key" }),
@@ -54,11 +64,16 @@ test("given an admin who generated a recovery link when they click copy then the
 }) => {
   await allowClipboard(context, gamma.url);
 
-  await issueAdminRecoveryLink(page, gamma, "jhalpert");
+  const link = await issueAdminRecoveryLink(page, gamma, "jhalpert");
 
   const article = articleByHeading(page, "How the user signs in");
-  const link = (await article.getByRole("code").innerText()).trim();
   expect(link).toContain("/admin-recovery?token=");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("code")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Show recovery link", exact: true }),
+  ).toBeFocused();
   await expectCopies(
     page,
     article.getByRole("button", { name: "Copy recovery link" }),

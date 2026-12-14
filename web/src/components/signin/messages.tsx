@@ -3,7 +3,6 @@ import { StepHeading } from "@/components/signin/parts";
 import { SignInCard } from "@/components/sign-in-card";
 import { Button } from "@/components/ui/button";
 
-/** A page that only tells something, such as that a link no longer works. */
 export function MessageCard({
   title,
   children,
@@ -59,7 +58,7 @@ export function RegistrationStopped() {
       <p>
         Request a new registration link to start over. If you need help, contact{" "}
         <a className="link" href="mailto:ita@chalmers.it">
-          ita@chalmers.it
+          IT support
         </a>
         .
       </p>

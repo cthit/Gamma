@@ -59,8 +59,6 @@ test("given a banner larger than the limit when selecting it then an error is sh
   await expectGroupPageIntact(page);
 });
 
-// Connect's status for resource_exhausted is 429. A request larger than any
-// Gamma reads is refused before it is read, with 413.
 for (const [description, bytes, status] of [
   ["slightly larger than the limit", 2 * 1024 * 1024 + 100 * 1024, 429],
   ["far larger than the limit", 20 * 1024 * 1024, 413],
@@ -72,7 +70,6 @@ for (const [description, bytes, status] of [
     await openDigitGroupAsAdmin(page, gamma);
 
     const fileInput = page.getByLabel("Choose a new banner", { exact: true });
-    // Simulate a client that does not check the size before uploading.
     await fileInput.evaluate((input: unknown) => {
       (input as { removeAttribute(name: string): void }).removeAttribute(
         "data-max-size",

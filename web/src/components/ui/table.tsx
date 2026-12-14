@@ -1,11 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-/**
- * Gamma's tables: 44px rows, a muted header of small capitals and numbers in tabular figures. A
- * table wider than its container scrolls sideways inside it, never the page. Use them through
- * `DataTable` (components/data-table.tsx), which puts them on a card.
- */
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div data-slot="table-container" className="relative w-full overflow-x-auto">
@@ -53,7 +48,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors duration-150 hover:bg-hover has-aria-expanded:bg-hover data-[state=selected]:bg-muted",
+        "border-b transition-colors duration-150 hover:bg-hover focus-within:bg-hover has-aria-expanded:bg-hover data-[state=selected]:bg-primary-soft/65",
         className,
       )}
       {...props}

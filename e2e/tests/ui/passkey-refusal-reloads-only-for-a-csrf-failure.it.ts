@@ -2,10 +2,6 @@ import type { Page, Request } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { callHeaders } from "../../helpers/rpc";
 
-// The passkey endpoints are called with fetch. A 403 for a CSRF token that is no longer the
-// session's makes the page load again for a new one; any other 403 is an error to show.
-
-/** The paths of the pages that the tab loads from now on. */
 function pageLoads(page: Page): string[] {
   const loads: string[] = [];
   page.on("request", (request: Request) => {
@@ -53,7 +49,6 @@ test("a passkey request refused for another reason shows an error instead of loa
   );
   expect(loads).toEqual([]);
 
-  // A refusal for the CSRF token loads the page again, for a new one.
   await page.unrouteAll();
   await page.route("**/webauthn/authenticate/options", (route) =>
     route.fulfill({

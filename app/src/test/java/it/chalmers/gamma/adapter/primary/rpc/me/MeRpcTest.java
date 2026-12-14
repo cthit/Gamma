@@ -14,15 +14,20 @@ import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.image.ImageFacade;
 import it.chalmers.gamma.app.image.domain.Image;
 import it.chalmers.gamma.app.user.MeFacade;
+import it.chalmers.gamma.app.user.PersonalProfile;
+import it.chalmers.gamma.app.user.UserPasswords;
 import it.chalmers.gamma.app.user.domain.GammaUser;
 import it.chalmers.gamma.app.user.emailchange.UserEmailChangeFacade;
 import it.chalmers.gamma.rpc.v1.ChangePasswordRequest;
 import it.chalmers.gamma.rpc.v1.ConfirmEmailChangeRequest;
+import it.chalmers.gamma.rpc.v1.LoadedProfile;
 import it.chalmers.gamma.rpc.v1.RequestEmailChangeRequest;
 import it.chalmers.gamma.rpc.v1.SetAvatarRequest;
 import it.chalmers.gamma.rpc.v1.UpdateMeRequest;
+import it.chalmers.gamma.security.authentication.AuthenticationExtractor;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,7 +73,20 @@ class MeRpcTest {
             .setLastName("Halpert")
             .setLanguage("SV")
             .build());
-    assertEquals(List.of("updateMe Big Tuna SV"), this.calls);
+    rpc.updateMe(
+        UpdateMeRequest.newBuilder()
+            .setNick("Tuna")
+            .setFirstName("Jim")
+            .setLastName("Halpert")
+            .setLanguage("EN")
+            .setLoaded(
+                LoadedProfile.newBuilder()
+                    .setNick("Big Tuna")
+                    .setFirstName("Jim")
+                    .setLastName("Halpert")
+                    .setLanguage("SV"))
+            .build());
+    assertEquals(List.of("updateMe Big Tuna SV", "updateMe Tuna EN from Big Tuna SV"), this.calls);
   }
 
   @Test
@@ -94,8 +112,6 @@ class MeRpcTest {
 
     byte[] png = new byte[16];
     System.arraycopy(tooLarge, 0, png, 0, 8);
-    // The avatar that the change set, not one read again after it: another change may have come
-    // in between.
     assertEquals(
         "saved",
         rpc.setAvatar(SetAvatarRequest.newBuilder().setImage(ByteString.copyFrom(png)).build())
@@ -105,15 +121,15 @@ class MeRpcTest {
 
   @Test
   void aWrongCurrentPasswordKeepsTheSession() {
-    MeFacade me =
-        new StubMeFacade() {
+    UserPasswords passwords =
+        new UserPasswords(null, null, null, null, null) {
           @Override
           public void updatePassword(UpdatePassword updatePassword)
               throws PasswordIncorrectException {
             throw new PasswordIncorrectException();
           }
         };
-    MeRpc rpc = rpc(me);
+    MeRpc rpc = rpc(meFacade(), null, passwords);
 
     assertEquals(
         "Passwords not correct",
@@ -129,15 +145,15 @@ class MeRpcTest {
 
   @Test
   void changingThePasswordEndsTheSession() {
-    List<MeFacade.UpdatePassword> changes = new ArrayList<>();
-    MeFacade me =
-        new StubMeFacade() {
+    List<UserPasswords.UpdatePassword> changes = new ArrayList<>();
+    UserPasswords passwords =
+        new UserPasswords(null, null, null, null, null) {
           @Override
           public void updatePassword(UpdatePassword updatePassword) {
             changes.add(updatePassword);
           }
         };
-    MeRpc rpc = rpc(me);
+    MeRpc rpc = rpc(meFacade(), null, passwords);
 
     assertEquals(
         List.of("newPassword", "confirmNewPassword"),
@@ -158,7 +174,8 @@ class MeRpcTest {
             .build());
     assertEquals(
         List.of(
-            new MeFacade.UpdatePassword("password1337", "new-password-1337", "new-password-1337")),
+            new UserPasswords.UpdatePassword(
+                "password1337", "new-password-1337", "new-password-1337")),
         changes);
     assertEquals(1, this.signIn.ended);
   }
@@ -167,7 +184,17 @@ class MeRpcTest {
   void emailChangeErrorsAreShownAtTheirFields() {
     UserEmailChangeFacade emails =
         new UserEmailChangeFacade(
-            new AccessGuard(null, null), null, null, null, null, null, "http://localhost") {
+            new AccessGuard(new AuthenticationExtractor(), null),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
+            () -> true,
+            "http://localhost") {
           @Override
           public void requestEmailChange(String newEmailString, String currentPassword)
               throws PasswordIncorrectException, EmailAlreadyInUseException {
@@ -182,7 +209,7 @@ class MeRpcTest {
             throw new InvalidTokenException();
           }
         };
-    MeRpc rpc = rpc(meFacade(), emails);
+    MeRpc rpc = rpc(meFacade(), emails, null);
 
     assertEquals(
         List.of("newEmail"),
@@ -212,48 +239,40 @@ class MeRpcTest {
   }
 
   private MeRpc rpc(MeFacade me) {
-    return rpc(me, null);
+    return rpc(me, null, null);
   }
 
-  private MeRpc rpc(MeFacade me, UserEmailChangeFacade emails) {
+  private MeRpc rpc(MeFacade me, UserEmailChangeFacade emails, UserPasswords passwords) {
     ImageFacade images =
-        new ImageFacade(new AccessGuard(null, null), null, null, null) {
+        new ImageFacade(
+            new AccessGuard(new AuthenticationExtractor(), null), null, null, null, null) {
           @Override
           public String getAvatarVersion(UUID userId) {
             return "read again";
           }
         };
-    return new MeRpc(me, emails, null, images, this.signIn, DataSize.ofKilobytes(2));
+    return new MeRpc(me, passwords, emails, null, images, this.signIn, DataSize.ofKilobytes(2));
   }
 
-  /** Records the changes it is asked to make. */
   private class StubMeFacade extends MeFacade {
 
     StubMeFacade() {
-      super(
-          new AccessGuard(null, null),
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null);
+      super(new AccessGuard(new AuthenticationExtractor(), null), null, null, null, null);
     }
 
     @Override
-    public MeDTO getMe() {
+    public PersonalProfile getMe() {
       return fail("Not needed");
     }
 
     @Override
-    public void updateMe(UpdateMe updateMe) {
-      calls.add("updateMe " + updateMe.nick() + " " + updateMe.language());
+    public void updateMe(Profile profile, Optional<Profile> loaded) {
+      calls.add(
+          "updateMe "
+              + profile.nick()
+              + " "
+              + profile.language()
+              + loaded.map(shown -> " from " + shown.nick() + " " + shown.language()).orElse(""));
     }
 
     @Override

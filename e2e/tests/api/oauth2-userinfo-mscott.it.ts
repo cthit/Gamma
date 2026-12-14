@@ -1,13 +1,15 @@
+import { queryCounts, resetQueryCounts } from "../../helpers/sql";
 import { createHash, randomBytes } from "node:crypto";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { articleByHeading } from "../../helpers/a11y";
 import { signInWithPassword } from "../../helpers/auth";
-import { authorizeIfAsked } from "../../helpers/oauth";
+import { authorizeIfAsked, createUserClientViaUi } from "../../helpers/oauth";
 
 test("oauth2 userinfo returns expected claims for mscott", async ({
   page,
   request,
   gamma,
+  env,
 }) => {
   await page.goto(gamma.url, { timeout: 60000 });
   await expect(page.getByRole("heading", { name: "Gamma" })).toBeVisible({
@@ -18,50 +20,13 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
 
   await expect(page.getByText("Hey, Boss!")).toBeVisible({ timeout: 10000 });
 
-  await page.goto(`${gamma.url}/my-clients/create`, { timeout: 30000 });
-  await expect(page.getByText("Create new client")).toBeVisible({
-    timeout: 10000,
-  });
-
-  await page.getByLabel("Pretty name", { exact: true }).fill("E2E OIDC Client");
-  await page
-    .getByLabel("Swedish description", { exact: true })
-    .fill("E2E svensk beskrivning");
-  await page
-    .getByLabel("English description", { exact: true })
-    .fill("E2E english description");
-  const redirectUri = `${gamma.url}/oauth2/callback`;
-  await page.getByLabel("Redirect url", { exact: true }).fill(redirectUri);
-  await page.getByLabel("Include email scope", { exact: true }).check();
-
-  await Promise.all([
-    page.waitForResponse(
-      (response) =>
-        response.request().method() === "POST" &&
-        response
-          .url()
-          .endsWith("/rpc/gamma.web.v1.ClientsService/CreateMyClient") &&
-        response.status() >= 200 &&
-        response.status() < 400,
-    ),
-    page.getByRole("button", { name: "Create" }).click(),
-  ]);
-
-  await expect(page.getByText("Client details")).toBeVisible({
-    timeout: 10000,
-  });
-  const credentials = articleByHeading(page, "Credentials");
-  await expect(credentials).toBeVisible({ timeout: 10000 });
-
-  const clientSecret = (
-    await credentials.getByRole("code").first().innerText()
-  ).trim();
-  const clientId = (
-    await articleByHeading(page, "Client details")
-      .getByRole("code")
-      .first()
-      .innerText()
-  ).trim();
+  const { clientId, clientSecret, redirectUri } = await createUserClientViaUi(
+    page,
+    gamma.url,
+    "E2E OIDC Client",
+    { emailScope: true },
+  );
+  await expect(articleByHeading(page, "Credentials")).toBeVisible();
 
   expect(clientSecret).not.toEqual("");
   expect(clientId).not.toEqual("");
@@ -96,6 +61,7 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
   const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString(
     "base64",
   );
+  await resetQueryCounts(env.postgres);
   const tokenResponse = await request.post(`${gamma.url}/oauth2/token`, {
     headers: {
       Authorization: `Basic ${basicAuth}`,
@@ -109,6 +75,9 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
   });
 
   expect(tokenResponse.ok()).toBe(true);
+  const exchange = await queryCounts(env.postgres);
+  expect(exchange.tokenLookups, "PKCE verification and code exchange").toBe(2);
+  expect(exchange.total).toBeLessThanOrEqual(15);
 
   const tokenJson = (await tokenResponse.json()) as {
     access_token: string;
@@ -122,6 +91,7 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
   expect(tokenJson.scope).toContain("profile");
   expect(tokenJson.scope).toContain("email");
 
+  await resetQueryCounts(env.postgres);
   const userInfoResponse = await request.get(`${gamma.url}/oauth2/userinfo`, {
     headers: {
       Authorization: `Bearer ${tokenJson.access_token}`,
@@ -129,6 +99,9 @@ test("oauth2 userinfo returns expected claims for mscott", async ({
   });
 
   expect(userInfoResponse.ok()).toBe(true);
+  const userInfoQueries = await queryCounts(env.postgres);
+  expect(userInfoQueries.tokenLookups).toBe(1);
+  expect(userInfoQueries.total).toBeLessThanOrEqual(6);
 
   const userInfo = (await userInfoResponse.json()) as Record<string, unknown>;
   expect(userInfo["cid"]).toEqual("mscott");

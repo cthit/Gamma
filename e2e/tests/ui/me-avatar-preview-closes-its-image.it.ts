@@ -1,13 +1,6 @@
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
 import { login } from "../../helpers/auth";
 
-// The new avatar dialog shows the chosen image decoded into memory, which the browser only frees
-// when the page closes it. An image that is decoded after the dialog closed is closed as well.
-
-/**
- * Counts the images that pages decode and close, and holds each decode until
- * `window.releaseDecodes()` is called.
- */
 const countImages = `
   window.images = { decoded: 0, closed: 0 };
   let release;
@@ -27,8 +20,6 @@ const countImages = `
   };
 `;
 
-// A 1x1 PNG that the browser decodes: Chromium refuses a PNG whose chunk checksums are wrong,
-// which the server's image reader does not check.
 const onePixelPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
@@ -55,7 +46,6 @@ test("an avatar decoded after its dialog was cancelled is closed", async ({
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  // The image is decoded only now, after the preview is gone.
   await page.evaluate("window.releaseDecodes()");
   await expect
     .poll(() => page.evaluate<Counted>("window.images"))

@@ -5,9 +5,6 @@ import { uniqueLabel } from "../../helpers/strings";
 import { articleByHeading, rowWithText } from "../../helpers/a11y";
 
 const jhalpertUserId = "bc605869-9a4d-46ec-8a29-d00819d4c195";
-// '#', '/' and '=' are valid in an email local part but must be
-// percent-encoded in a mailto: href (RFC 6068), otherwise the
-// recipient is cut short or misread.
 const ownerEmail = "jhalpert#e2e/x=y@example.org";
 const ownerMailto = "mailto:jhalpert%23e2e%2Fx%3Dy@example.org";
 
@@ -59,6 +56,7 @@ test("given a user-owned client when admin opens user clients page then the clie
   });
   await expect(row.getByRole("code")).toHaveText(clientId);
 
+  await row.getByRole("button", { name: "Show email" }).click();
   const rowEmailLink = row.getByRole("link", { name: ownerEmail });
   await expect(rowEmailLink).toBeVisible();
   await expect(rowEmailLink).toHaveAttribute("href", ownerMailto);
@@ -77,6 +75,7 @@ test("given a user-owned client when admin opens user clients page then the clie
     .filter({ has: page.getByRole("link", { name: "Big Tuna" }) });
   await expect(ownedBy).toBeVisible();
   await expect(ownedBy.getByRole("link", { name: "Big Tuna" })).toBeVisible();
+  await ownedBy.getByRole("button", { name: "Show email" }).click();
   const ownerEmailLink = ownedBy.getByRole("link", { name: ownerEmail });
   await expect(ownerEmailLink).toBeVisible();
   await expect(ownerEmailLink).toHaveAttribute("href", ownerMailto);

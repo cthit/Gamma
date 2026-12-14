@@ -10,23 +10,12 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-/**
- * Gamma's one table: on a card, 44px rows, a muted header of small capitals. On narrow screens a
- * wide table scrolls sideways inside its card, never the page.
- *
- * - Name it with `aria-labelledby` (the page or section title) or a `<TableCaption>`.
- * - Make the primary column a link with `rowLinkClass`: the whole row is clickable, and the link
- *   is the one thing a keyboard or screen reader user meets. Give other controls in such a row
- *   `relative z-10` so they stay on top.
- * - Right align numbers with `className="text-right"` on the head and cells.
- */
 export function DataTable({
   className,
   toolbar,
   children,
   ...props
 }: React.ComponentProps<"table"> & {
-  /** A row above the table inside the card, such as a search box. */
   toolbar?: React.ReactNode;
 }) {
   return (
@@ -42,7 +31,6 @@ export function DataTable({
   );
 }
 
-/** The header row of a `DataTable`, from column names. Hidden names are only read out. */
 export function DataTableColumns({
   columns,
 }: {
@@ -68,7 +56,6 @@ export function DataTableColumns({
   );
 }
 
-/** The one row of a table with nothing in it, as high as a row of data. */
 export function DataTableEmpty({
   colSpan,
   children,
@@ -78,14 +65,13 @@ export function DataTableEmpty({
 }) {
   return (
     <TableRow className="hover:bg-transparent">
-      <TableCell colSpan={colSpan} className="h-24 text-center text-muted-foreground">
+      <TableCell colSpan={colSpan} className="h-32 text-center text-sm text-muted-foreground">
         {children}
       </TableCell>
     </TableRow>
   );
 }
 
-/** Rows of grey bars as high as rows of data, while a table's data loads. */
 export function DataTableSkeleton({ columns, rows = 5 }: { columns: number; rows?: number }) {
   return (
     <TableBody aria-hidden>
@@ -102,9 +88,7 @@ export function DataTableSkeleton({ columns, rows = 5 }: { columns: number; rows
   );
 }
 
-/** The row of a table whose primary column is a link with `rowLinkClass`. */
 export const clickableRowClass = "relative cursor-pointer";
 
-/** The link of a row's primary column. It covers the whole row of a `clickableRowClass` row. */
 export const rowLinkClass =
   "rounded-xs font-medium text-foreground underline-offset-4 hover:underline after:absolute after:inset-0 after:content-['']";

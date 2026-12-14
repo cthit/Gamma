@@ -64,7 +64,6 @@ function ApiKeys() {
   );
 }
 
-/** Lets a long type such as ACCOUNT_SCAFFOLD wrap after its underscores on narrow screens. */
 function BreakAfterUnderscores({ text }: { text: string }) {
   const [first = "", ...rest] = text.split("_");
   let position = first.length;
@@ -72,7 +71,6 @@ function BreakAfterUnderscores({ text }: { text: string }) {
     <>
       {first}
       {rest.map((part) => {
-        // Where the part starts in the text: unique, unlike the part itself.
         position += 1 + part.length;
         return (
           <Fragment key={position}>

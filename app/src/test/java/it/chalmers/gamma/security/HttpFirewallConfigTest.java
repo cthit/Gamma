@@ -8,10 +8,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.web.firewall.HttpFirewall;
 import org.springframework.security.web.firewall.RequestRejectedException;
 
-/**
- * A sign-in with a NUL character in its username looked the user up with it, which PostgreSQL
- * refuses, and logged an internal error. Such a request is turned away as a bad request instead.
- */
 class HttpFirewallConfigTest {
 
   private final HttpFirewall firewall = new HttpFirewallConfig().httpFirewall();

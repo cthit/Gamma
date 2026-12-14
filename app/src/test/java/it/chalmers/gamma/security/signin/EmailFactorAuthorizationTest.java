@@ -2,11 +2,23 @@ package it.chalmers.gamma.security.signin;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import it.chalmers.gamma.app.authentication.Actor;
+import it.chalmers.gamma.app.common.Email;
 import it.chalmers.gamma.app.signin.EmailSignInCodes;
+import it.chalmers.gamma.app.signin.EmailSignInCodes.MailedCode;
 import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
+import it.chalmers.gamma.app.signin.SignInRequirements.UserSignInMethods;
 import it.chalmers.gamma.app.throttling.ThrottlingService;
+import it.chalmers.gamma.app.user.domain.AcceptanceYear;
+import it.chalmers.gamma.app.user.domain.Cid;
+import it.chalmers.gamma.app.user.domain.FirstName;
+import it.chalmers.gamma.app.user.domain.GammaUser;
+import it.chalmers.gamma.app.user.domain.Language;
+import it.chalmers.gamma.app.user.domain.LastName;
+import it.chalmers.gamma.app.user.domain.Nick;
+import it.chalmers.gamma.app.user.domain.SessionState;
+import it.chalmers.gamma.app.user.domain.UserExtended;
 import it.chalmers.gamma.app.user.domain.UserId;
-import it.chalmers.gamma.security.signin.SignInRequirements.UserSignInMethods;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -116,8 +129,51 @@ class EmailFactorAuthorizationTest {
   }
 
   @Test
-  void theCodeIsCheckedAndWrongOnesAreLimited() {
+  void passwordlessConfirmationReadsOneSnapshotForBothFreshnessAndRequiredFactors() {
+    var reads = new AtomicInteger();
+    var checks =
+        new SignInAuthorizationManagers(
+            id -> {
+              reads.incrementAndGet();
+              return Optional.of(user(false, false, true, false));
+            },
+            null);
+    var stale = authentication(factor(SignInFactors.PASSKEY, Instant.now().minusSeconds(1200)));
+    assertFalse(checks.recentlySignedInIfPasswordless().authorize(() -> stale, null).isGranted());
+    assertEquals(1, reads.get());
+    var current = authentication(SignInFactors.PASSKEY);
+    assertTrue(checks.recentlySignedInIfPasswordless().authorize(() -> current, null).isGranted());
+    assertEquals(2, reads.get());
+  }
+
+  @Test
+  void bothPasswordChallengesRejectLockedAndRevokedSessions() {
+    var password = authentication(SignInFactors.PASSWORD);
+    for (boolean totp : List.of(true, false)) {
+      for (boolean locked : List.of(true, false)) {
+        var session = new SessionState(locked ? 0 : 1, null);
+        var checks =
+            managers(
+                new UserSignInMethods(userId, false, true, false, totp, true, locked, session));
+        var challenge = totp ? checks.signingInWithTotp() : checks.signingInWithEmail();
+        assertFalse(challenge.authorize(() -> password, null).isGranted());
+      }
+    }
+  }
+
+  @Test
+  void theCodeIsCheckedAgainstTheAddressItWasMailedToAndWrongOnesAreLimited() {
     Map<String, Long> counts = new HashMap<>();
+    GammaUser account =
+        new GammaUser(
+            this.userId,
+            new Cid("alice"),
+            new Nick("alice"),
+            new FirstName("Test"),
+            new LastName("Person"),
+            new AcceptanceYear(2020),
+            Language.EN,
+            new UserExtended(new Email("alice@example.org"), 0, false, null));
     EmailSignInCodes codes =
         new EmailSignInCodes(
             new ThrottlingService(null) {
@@ -131,10 +187,12 @@ class EmailFactorAuthorizationTest {
                 counts.merge(key, -1L, Long::sum);
               }
             },
+            () -> (Actor.SigningIn) () -> this.userId,
             null,
-            null);
+            null,
+            id -> Optional.of(account));
     EmailCodeAuthenticationProvider provider = new EmailCodeAuthenticationProvider(codes);
-    SentCode sent = new SentCode("123456", Instant.now());
+    MailedCode sent = new MailedCode(new SentCode("123456", Instant.now()), "alice@example.org");
     String name = this.userId.value().toString();
 
     Authentication result =
@@ -152,11 +210,23 @@ class EmailFactorAuthorizationTest {
         () ->
             provider.authenticate(
                 new EmailCodeAuthenticationRequestToken(
+                    name, "123456", new MailedCode(sent.code(), "former@example.org"))));
+    assertNotNull(
+        provider.authenticate(
+            new EmailCodeAuthenticationRequestToken(
+                name, "123456", new MailedCode(sent.code(), null))));
+    assertThrows(
+        EmailCodeExpiredException.class,
+        () ->
+            provider.authenticate(
+                new EmailCodeAuthenticationRequestToken(
                     name,
                     "123456",
-                    new SentCode(
-                        "123456",
-                        Instant.now().minus(EmailSignInCodes.VALIDITY).minusSeconds(1)))));
+                    new MailedCode(
+                        new SentCode(
+                            "123456",
+                            Instant.now().minus(EmailSignInCodes.VALIDITY).minusSeconds(1)),
+                        "alice@example.org"))));
 
     for (int i = 0; i < EmailSignInCodes.MAX_WRONG_CODES_PER_DAY; i++) {
       assertThrows(
@@ -179,21 +249,20 @@ class EmailFactorAuthorizationTest {
   }
 
   private SignInAuthorizationManagers managers(UserSignInMethods user) {
-    return new SignInAuthorizationManagers(
-        new SignInRequirements(null, null, null, null) {
-          @Override
-          public Optional<UserSignInMethods> of(String name) {
-            return Optional.of(user);
-          }
-        },
-        null,
-        null);
+    return new SignInAuthorizationManagers(id -> Optional.of(user), null);
   }
 
   private UserSignInMethods user(
       boolean admin, boolean hasPassword, boolean hasPasskey, boolean hasTotp) {
     return new UserSignInMethods(
-        this.userId, admin, hasPassword, hasPasskey, hasTotp, true, false, null);
+        this.userId,
+        admin,
+        hasPassword,
+        hasPasskey,
+        hasTotp,
+        true,
+        false,
+        new SessionState(0, null));
   }
 
   private Authentication authentication(String... factors) {

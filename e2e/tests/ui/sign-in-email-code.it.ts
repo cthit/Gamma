@@ -1,34 +1,26 @@
 import type { Page } from "@playwright/test";
 import { expect, testWithMockGamma as test } from "../../helpers/test-fixtures";
-import { enterEmailCodeIfAsked, logout } from "../../helpers/auth";
+import {
+  enterEmailCodeIfAsked,
+  givePassword,
+  login,
+  logout,
+} from "../../helpers/auth";
 import {
   signInCodeCount,
   waitForMailLink,
   waitForSignInCode,
 } from "../../helpers/mail";
-import { csrfTokenOf } from "../../helpers/a11y";
+import { csrfTokenOf, formValuesOf, personWithText } from "../../helpers/a11y";
+import { uniqueEmail } from "../../helpers/strings";
 import {
   issueAdminRecoveryLink,
   saveSetupRecoveryKey,
   startAdminRecovery,
 } from "../../helpers/admin-recovery";
 
-// Accounts without an authenticator app give a code mailed to them after their password, unless
-// the browser entered one for the account in the last 30 days.
-
-/** A six digit code that isn't `code`. */
 function otherCode(code: string): string {
   return code === "000000" ? "111111" : "000000";
-}
-
-async function givePassword(page: Page, baseUrl: string, cid: string) {
-  await page.goto(`${baseUrl}/login`);
-  await page.getByLabel("Cid or email", { exact: true }).fill(cid);
-  await page.getByLabel("Password", { exact: true }).fill("password1337");
-  await Promise.all([
-    page.waitForURL((url) => url.pathname !== "/login", { timeout: 15000 }),
-    page.getByRole("button", { name: "Login", exact: true }).click(),
-  ]);
 }
 
 test("a password alone doesn't sign in an account without an authenticator app", async ({
@@ -42,19 +34,18 @@ test("a password alone doesn't sign in an account without an authenticator app",
   await expect(
     page.getByRole("heading", { name: "Check your email" }),
   ).toBeVisible();
-  // Only the first and last character before the @ are shown, with a fixed number of stars.
   await expect(page.getByText("j***t@example.org")).toBeVisible();
   await expect(page.getByText("jhalpert@example.org")).toHaveCount(0);
-  await expect(
-    page.getByRole("link", { name: "ita@chalmers.it" }),
-  ).toHaveAttribute("href", "mailto:ita@chalmers.it");
+  await expect(page.getByRole("link", { name: "IT support" })).toHaveAttribute(
+    "href",
+    "mailto:ita@chalmers.it",
+  );
   const code = await waitForSignInCode(
     gamma.url,
     before,
     "jhalpert@example.org",
   );
 
-  // The session can't be used until the code is given.
   for (const path of ["/", "/me/security", "/login/confirm"]) {
     const response = await page.request.get(`${gamma.url}${path}`, {
       maxRedirects: 0,
@@ -63,7 +54,6 @@ test("a password alone doesn't sign in an account without an authenticator app",
     expect(response.headers()["location"], path).toContain("/login/email");
   }
 
-  // Reloading doesn't mail another code.
   await page.reload();
   await expect(page.getByText("j***t@example.org")).toBeVisible();
   expect(await signInCodeCount(gamma.url, "jhalpert@example.org")).toBe(
@@ -80,13 +70,103 @@ test("a password alone doesn't sign in an account without an authenticator app",
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByText("Hey, Big Tuna!")).toBeVisible();
 
-  // A code works once.
   const csrf = await csrfTokenOf(page.getByRole("button", { name: "Logout" }));
   const reused = await page.request.post(`${gamma.url}/login/email`, {
     form: { code, _csrf: csrf },
     maxRedirects: 0,
   });
   expect(reused.headers()["location"]).toContain("/login/email?expired");
+});
+
+test("a code mailed before an administrator corrected the address no longer signs in, and the next code goes to the corrected address", async ({
+  page,
+  gamma,
+  browser,
+}) => {
+  const before = await signInCodeCount(gamma.url, "jhalpert@example.org");
+  await givePassword(page, gamma.url, "jhalpert");
+  await expect(page).toHaveURL(/\/login\/email$/);
+  const outdated = await waitForSignInCode(
+    gamma.url,
+    before,
+    "jhalpert@example.org",
+  );
+
+  const corrected = uniqueEmail("corrected");
+  const context = await browser.newContext();
+  const admin = await context.newPage();
+  await login(
+    admin,
+    gamma.url,
+    gamma.adminCid ?? "",
+    gamma.adminPassword ?? "",
+    "admin",
+  );
+  await admin.goto(`${gamma.url}/users`, { timeout: 30000 });
+  await personWithText(admin, "jhalpert").getByRole("link").first().click();
+  await admin.getByRole("button", { name: "Edit user" }).click();
+  await admin.getByLabel("Email", { exact: true }).fill(corrected);
+  await admin.getByRole("button", { name: "Save" }).click();
+  await expect(admin.getByText("User updated")).toBeVisible();
+  await context.close();
+
+  const mailedToCorrected = await signInCodeCount(gamma.url, corrected);
+  await page.getByLabel("Six digit code", { exact: true }).fill(outdated);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page).toHaveURL(/\/login\/email\?expired/);
+  await expect(
+    page.getByText("That code had expired, so we sent you a new one."),
+  ).toBeVisible();
+  await expect(page.getByText("j***t@example.org")).toHaveCount(0);
+  const current = await waitForSignInCode(
+    gamma.url,
+    mailedToCorrected,
+    corrected,
+  );
+  expect(await signInCodeCount(gamma.url, "jhalpert@example.org")).toBe(
+    before + 1,
+  );
+
+  await page.getByLabel("Six digit code", { exact: true }).fill(current);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByText("Hey, Big Tuna!")).toBeVisible();
+});
+
+test("the email step opened several times at once mails one code, and that code signs in", async ({
+  page,
+  gamma,
+}) => {
+  const before = await signInCodeCount(gamma.url, "jhalpert@example.org");
+  await page.goto(`${gamma.url}/login`);
+  await page.getByLabel("Cid or email", { exact: true }).fill("jhalpert");
+  await page.getByLabel("Password", { exact: true }).fill("password1337");
+  const form = await formValuesOf(
+    page.getByRole("button", { name: "Login", exact: true }),
+  );
+  const password = await page.request.post(`${gamma.url}/login`, {
+    form,
+    maxRedirects: 0,
+  });
+  expect(password.status()).toBe(302);
+  expect(password.headers()["location"]).not.toContain("/login?");
+
+  const loads = await Promise.all(
+    [1, 2, 3, 4].map(() => page.request.get(`${gamma.url}/login/email`)),
+  );
+  expect(loads.map((load) => load.status())).toEqual([200, 200, 200, 200]);
+  const code = await waitForSignInCode(
+    gamma.url,
+    before,
+    "jhalpert@example.org",
+  );
+
+  await page.goto(`${gamma.url}/login/email`);
+  await page.getByLabel("Six digit code", { exact: true }).fill(code);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByText("Hey, Big Tuna!")).toBeVisible();
+  expect(await signInCodeCount(gamma.url, "jhalpert@example.org")).toBe(
+    before + 1,
+  );
 });
 
 test("a browser that entered the code is only remembered when it chooses to be", async ({
@@ -104,7 +184,6 @@ test("a browser that entered the code is only remembered when it chooses to be",
   await expect(page.getByText("Hey, Pam-Pam!")).toBeVisible();
   expect(await signInCodeCount(gamma.url)).toBe(before + 1);
 
-  // Another browser is asked, and isn't remembered unless it chooses to be.
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const other = await context.newPage();
@@ -246,7 +325,6 @@ test("a password set up through admin recovery signs in on that browser without 
     await user.getByRole("button", { name: "Continue to signing in" }).click();
     await expect(user).toHaveURL(/\/login\?sign-in-ready/);
 
-    // The stored email may be one the user can't read, so no code is asked for here.
     const before = await signInCodeCount(gamma.url);
     await user.getByLabel("Cid or email", { exact: true }).fill("jhalpert");
     await user
@@ -256,7 +334,6 @@ test("a password set up through admin recovery signs in on that browser without 
     await expect(user.getByText("Hey, Big Tuna!")).toBeVisible();
     expect(await signInCodeCount(gamma.url)).toBe(before);
 
-    // Another browser still needs the code.
     const other = await elsewhere.newPage();
     await other.goto(`${gamma.url}/login`);
     await other.getByLabel("Cid or email", { exact: true }).fill("jhalpert");

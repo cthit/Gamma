@@ -2,8 +2,10 @@ package it.chalmers.gamma.adapter.primary.rpc.session;
 
 import it.chalmers.gamma.adapter.primary.rpc.RpcContext;
 import it.chalmers.gamma.app.datadeletion.DataDeletionFacade;
-import it.chalmers.gamma.app.image.ImageFacade;
-import it.chalmers.gamma.app.user.MeFacade;
+import it.chalmers.gamma.app.image.domain.ImageUri;
+import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.PublicProfiles;
+import it.chalmers.gamma.app.user.UserPasswords;
 import it.chalmers.gamma.rpc.v1.DataDeletionActionRequired;
 import it.chalmers.gamma.rpc.v1.GetSessionRequest;
 import it.chalmers.gamma.rpc.v1.GetSessionResponse;
@@ -19,18 +21,18 @@ import org.springframework.util.unit.DataSize;
 @Component
 public class SessionRpc implements SessionServiceRpc {
 
-  private final MeFacade meFacade;
-  private final ImageFacade imageFacade;
+  private final UserPasswords passwords;
+  private final PublicProfiles profiles;
   private final DataDeletionFacade dataDeletionFacade;
   private final DataSize maxImageSize;
 
   public SessionRpc(
-      MeFacade meFacade,
-      ImageFacade imageFacade,
+      UserPasswords passwords,
+      PublicProfiles profiles,
       DataDeletionFacade dataDeletionFacade,
       @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
-    this.meFacade = meFacade;
-    this.imageFacade = imageFacade;
+    this.passwords = passwords;
+    this.profiles = profiles;
     this.dataDeletionFacade = dataDeletionFacade;
     this.maxImageSize = maxImageSize;
   }
@@ -39,25 +41,27 @@ public class SessionRpc implements SessionServiceRpc {
   public GetSessionResponse getSession(GetSessionRequest request) {
     GetSessionResponse.Builder session =
         GetSessionResponse.newBuilder()
+            .setDefaultUserAvatarVersion(ImageUri.userAvatarVersion(null))
+            .setDefaultGroupBannerVersion(ImageUri.defaultGroupBanner().version())
+            .setDefaultGroupAvatarVersion(ImageUri.defaultGroupAvatar().version())
             .setImageUploadLimitBytes(this.maxImageSize.toBytes())
             .setImageUploadLimitText(this.maxImageSize.toMegabytes() + "MB");
 
-    // Set by Spring Security's CsrfFilter for every request. The token is masked differently each
-    // time, so that it can't be guessed from compressed responses (BREACH).
     if (RpcContext.request().getAttribute(CsrfToken.class.getName()) instanceof CsrfToken csrf) {
       session.setCsrfToken(csrf.getToken());
     }
 
-    if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn) {
-      var user = signedIn.gammaUser();
+    if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn
+        && this.profiles.publicProfile(signedIn.userId()).orElse(null)
+            instanceof PublicProfile user) {
       session.setUser(
           SessionUser.newBuilder()
-              .setId(user.id().value().toString())
-              .setNick(user.nick().value())
-              .setCid(user.cid().value())
+              .setId(user.id().toString())
+              .setNick(user.nick())
+              .setCid(user.cid())
               .setAdmin(signedIn.isAdmin())
-              .setHasPassword(this.meFacade.hasPassword())
-              .setAvatarVersion(this.imageFacade.getAvatarVersion(user.id().value())));
+              .setHasPassword(this.passwords.hasPassword())
+              .setAvatarVersion(user.avatarVersion()));
 
       if (signedIn.isAdmin()) {
         this.dataDeletionFacade

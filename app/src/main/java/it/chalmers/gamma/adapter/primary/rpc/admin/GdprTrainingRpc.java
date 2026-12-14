@@ -2,8 +2,10 @@ package it.chalmers.gamma.adapter.primary.rpc.admin;
 
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
-import it.chalmers.gamma.app.user.UserFacade;
+import it.chalmers.gamma.app.directory.Yearbook;
 import it.chalmers.gamma.app.user.UserGdprTrainingFacade;
+import it.chalmers.gamma.rpc.v1.ChangeGdprTrainedRequest;
+import it.chalmers.gamma.rpc.v1.ChangeGdprTrainedResponse;
 import it.chalmers.gamma.rpc.v1.GdprTrainingServiceRpc;
 import it.chalmers.gamma.rpc.v1.ListGdprTrainedRequest;
 import it.chalmers.gamma.rpc.v1.ListGdprTrainedResponse;
@@ -17,18 +19,19 @@ import org.springframework.stereotype.Component;
 public class GdprTrainingRpc implements GdprTrainingServiceRpc {
 
   private final UserGdprTrainingFacade gdprTrainingFacade;
-  private final UserFacade userFacade;
+  private final Yearbook yearbook;
 
-  public GdprTrainingRpc(UserGdprTrainingFacade gdprTrainingFacade, UserFacade userFacade) {
+  public GdprTrainingRpc(UserGdprTrainingFacade gdprTrainingFacade, Yearbook yearbook) {
     this.gdprTrainingFacade = gdprTrainingFacade;
-    this.userFacade = userFacade;
+    this.yearbook = yearbook;
   }
 
   @Override
   public ListGdprTrainedResponse listGdprTrained(ListGdprTrainedRequest request) {
-    List<UUID> trained = this.gdprTrainingFacade.getGdprTrained();
+    UserGdprTrainingFacade.GdprTrained trained = this.gdprTrainingFacade.getGdprTrained();
     return ListGdprTrainedResponse.newBuilder()
-        .addAllUsers(AdminPageUsers.of(this.userFacade.getAll(), trained))
+        .addAllUsers(AdminPageUsers.of(this.yearbook.profiles(), trained.users()))
+        .setRevision(trained.revision())
         .build();
   }
 
@@ -43,6 +46,22 @@ public class GdprTrainingRpc implements GdprTrainingServiceRpc {
       throw RpcException.aborted(CHANGED_MEANWHILE);
     }
     return SetGdprTrainedResponse.getDefaultInstance();
+  }
+
+  @Override
+  public ChangeGdprTrainedResponse changeGdprTrained(ChangeGdprTrainedRequest request) {
+    List<UUID> added = AdminPageUsers.ids("addedUserIds", request.getAddedUserIdsList());
+    List<UUID> removed = AdminPageUsers.ids("removedUserIds", request.getRemovedUserIdsList());
+
+    try {
+      return ChangeGdprTrainedResponse.newBuilder()
+          .setRevision(
+              this.gdprTrainingFacade.changeGdprTrained(
+                  request.getLoadedRevision(), added, removed))
+          .build();
+    } catch (StaleDomainObjectException e) {
+      throw RpcException.aborted(CHANGED_MEANWHILE);
+    }
   }
 
   static final String CHANGED_MEANWHILE =

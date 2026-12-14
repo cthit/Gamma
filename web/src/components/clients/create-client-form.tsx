@@ -28,10 +28,6 @@ const textFields = ["prettyName", "svDescription", "enDescription", "redirectUrl
 type TextFieldName = (typeof textFields)[number];
 type FieldName = TextFieldName | "restrictions";
 
-/**
- * Creates an official client (admins) or a client of your own. Both open the new client's page,
- * which shows its credentials once.
- */
 export function CreateClientForm({
   title,
   intro,
@@ -39,31 +35,23 @@ export function CreateClientForm({
 }: {
   title: string;
   intro?: ReactNode;
-  /** The super groups an official client can be restricted to. Unset for your own clients. */
   superGroups?: ClientSuperGroup[];
 }) {
   const navigate = useNavigate();
   const router = useRouter();
   const queryClient = useQueryClient();
   const [restrictions, setRestrictions] = useState<Restriction[]>([]);
-  // Keys for restriction rows, so that removing one keeps the others' state.
   const nextKeyRef = useRef(0);
 
-  // The answer holds the client secret, which is shown once (see lib/secret-mutation.ts).
   const createOfficial = useSecretMutation(ClientsService.method.createOfficialClient, {
     meta: fieldFailuresShownInPlace,
   });
   const createMine = useSecretMutation(ClientsService.method.createMyClient, {
     meta: fieldFailuresShownInPlace,
   });
-  // The user stays on the page until the client is created, and its page shows the secret.
   const { keep } = useKeepOnPage();
   const errors = fieldErrors<FieldName>(superGroups ? createOfficial.error : createMine.error);
 
-  /**
-   * Creates the client and opens its page, which shows its credentials once. The user can't leave
-   * meanwhile, as they are never shown again.
-   */
   async function submit(form: HTMLFormElement, { leadTo }: ActionContext) {
     const values = formValues(form, [...textFields, "generateApiKey", "emailScope"]);
     const client = {
