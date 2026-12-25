@@ -51,7 +51,8 @@ public final class PageRedirects {
 
   static final Duration CONTINUATION_VALIDITY = Duration.ofMinutes(5);
 
-  private static final String CONTINUATIONS = PageRedirects.class.getName() + ".CONTINUATIONS";
+  private static final String CONTINUATIONS =
+      "it.chalmers.gamma.security.signin.PageRedirects.CONTINUATIONS";
 
   private static final SecureRandom RANDOM = new SecureRandom();
 

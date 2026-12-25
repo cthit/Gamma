@@ -1,6 +1,6 @@
 package it.chalmers.gamma.adapter.primary.api.allowlist;
 
-import it.chalmers.gamma.adapter.primary.api.SuccessResponse;
+import it.chalmers.gamma.adapter.primary.api.PublicApi;
 import it.chalmers.gamma.app.user.allowlist.AllowListFacade;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,7 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-@RestController
+@PublicApi
 @RequestMapping(AllowListV1ApiController.URI)
 public class AllowListV1ApiController {
 
@@ -47,10 +47,10 @@ public class AllowListV1ApiController {
       return new ResponseEntity<>(failedToAdd, HttpStatus.PARTIAL_CONTENT);
     }
 
-    return new AllowListAddedResponse();
+    return ResponseEntity.ok(new Added("ALLOW_LIST_ADDED_RESPONSE", 200));
   }
 
   private record AddListOfAllowListRequest(List<String> cids) {}
 
-  private static class AllowListAddedResponse extends SuccessResponse {}
+  private record Added(String name, int code) {}
 }

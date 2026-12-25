@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(basePackages = "it.chalmers.gamma.adapter.primary.api")
+@RestControllerAdvice(annotations = PublicApi.class)
 public class ApiExceptionAdvice {
 
   public record ApiErrorBody(int status, String error, String message) {}

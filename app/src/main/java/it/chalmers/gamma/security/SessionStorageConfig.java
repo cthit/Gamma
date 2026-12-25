@@ -2,12 +2,17 @@ package it.chalmers.gamma.security;
 
 import java.util.Map;
 import java.util.function.BiFunction;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.serializer.support.DeserializingConverter;
+import org.springframework.core.serializer.support.SerializingConverter;
 import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.serializer.JdkSerializationRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializer;
+import org.springframework.data.redis.serializer.SerializationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
@@ -20,6 +25,8 @@ import org.springframework.session.data.redis.RedisSessionMapper;
 
 @Configuration
 public class SessionStorageConfig {
+
+  private static final Logger LOGGER = LoggerFactory.getLogger(SessionStorageConfig.class);
 
   @Bean
   SessionRepositoryCustomizer<RedisIndexedSessionRepository> incompleteSessionsAreNoSession(
@@ -44,7 +51,22 @@ public class SessionStorageConfig {
 
   @Bean
   RedisSerializer<Object> springSessionDefaultRedisSerializer() {
-    return new JdkSerializationRedisSerializer(SessionStorageConfig.class.getClassLoader()) {
+    return new JdkSerializationRedisSerializer(
+        new SerializingConverter(),
+        new DeserializingConverter(
+            new StoredClasses(SessionStorageConfig.class.getClassLoader()))) {
+
+      /** One attribute that can't be read must not lock its owner out until the session ends. */
+      @Override
+      public Object deserialize(byte[] stored) {
+        try {
+          return super.deserialize(stored);
+        } catch (SerializationException unreadable) {
+          LOGGER.warn("Ignoring a session attribute that can't be read", unreadable);
+          return null;
+        }
+      }
+
       @Override
       public byte[] serialize(Object value) {
         if (value instanceof SecurityContext context) {

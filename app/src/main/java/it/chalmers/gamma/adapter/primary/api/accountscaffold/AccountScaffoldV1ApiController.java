@@ -1,13 +1,13 @@
 package it.chalmers.gamma.adapter.primary.api.accountscaffold;
 
+import it.chalmers.gamma.adapter.primary.api.PublicApi;
 import it.chalmers.gamma.app.accountscaffold.AccountScaffoldFacade;
 import it.chalmers.gamma.app.accountscaffold.AccountScaffoldQueries;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
 
-@RestController
+@PublicApi
 @RequestMapping(AccountScaffoldV1ApiController.URI)
 public class AccountScaffoldV1ApiController {
 

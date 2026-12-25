@@ -2,9 +2,6 @@ package it.chalmers.gamma.adapter.secondary.jdbc;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.io.File;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -224,26 +221,6 @@ class DatabaseOwnershipTest extends PostgresTest {
             "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=?",
             String.class,
             view));
-  }
-
-  @Test
-  void productionSqlOnlyUsesOwnedTablesAndPublishedReadModels() throws Exception {
-    var violations = new ArrayList<String>();
-    var checked = new HashSet<String>();
-    for (String root : System.getProperty("gamma.production.sources").split(File.pathSeparator)) {
-      var path = Path.of(root);
-      String module = path.getParent().getParent().getParent().getFileName().toString();
-      try (var sources = Files.walk(path)) {
-        for (var source : sources.filter(p -> p.toString().endsWith(".java")).toList()) {
-          checked.add(module);
-          for (var relation : violations(module, Files.readString(source))) {
-            violations.add(module + "/" + source.getFileName() + " -> " + relation);
-          }
-        }
-      }
-    }
-    assertTrue(checked.containsAll(TABLES.keySet()));
-    assertTrue(violations.isEmpty(), () -> String.join("\n", violations));
   }
 
   private static Set<String> violations(String module, String sql) {

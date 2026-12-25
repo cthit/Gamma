@@ -9,7 +9,8 @@ import java.util.Optional;
 
 record PendingRecoveryKey(RecoveryKey key, Purpose purpose) implements Serializable {
 
-  private static final String ATTRIBUTE = PendingRecoveryKey.class.getName();
+  private static final String ATTRIBUTE =
+      "it.chalmers.gamma.adapter.primary.rpc.security.PendingRecoveryKey";
 
   enum Purpose {
     REPLACE,

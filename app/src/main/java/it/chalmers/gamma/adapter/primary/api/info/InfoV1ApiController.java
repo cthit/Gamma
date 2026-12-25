@@ -1,6 +1,6 @@
 package it.chalmers.gamma.adapter.primary.api.info;
 
-import it.chalmers.gamma.adapter.primary.api.NotFoundResponse;
+import it.chalmers.gamma.adapter.primary.api.PublicApi;
 import it.chalmers.gamma.app.directory.InfoDirectory;
 import it.chalmers.gamma.app.directory.InfoQueries;
 import it.chalmers.gamma.app.directory.PostSummary;
@@ -10,12 +10,13 @@ import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.UserProfiles;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@PublicApi
 @RequestMapping(InfoV1ApiController.URI)
 public class InfoV1ApiController {
 
@@ -31,7 +32,11 @@ public class InfoV1ApiController {
 
   @GetMapping("/users/{id}")
   public UserWithGroups getUser(@PathVariable("id") UUID id) {
-    var profile = this.profiles.withGroupsForApiKey(id).orElseThrow(UserNotFoundResponse::new);
+    var profile =
+        this.profiles
+            .withGroupsForApiKey(id)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND_RESPONSE"));
     return new UserWithGroups(new BlobUser(profile.user()), profile.groups());
   }
 
@@ -110,6 +115,4 @@ public class InfoV1ApiController {
                 item.superGroups().stream().map(BlobSuperGroupWithMembers::new).toList()))
         .toList();
   }
-
-  private static class UserNotFoundResponse extends NotFoundResponse {}
 }

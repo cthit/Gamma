@@ -58,7 +58,8 @@ public class RegistrationRpc implements RegistrationServiceRpc {
   static final String ACTIVATE_CID_URL = "/activate-cid";
   static final String SIGN_IN_WITH_PASSWORD = "password";
 
-  private static final String PENDING_REGISTRATION = RegistrationRpc.class.getName() + ".PENDING";
+  private static final String PENDING_REGISTRATION =
+      "it.chalmers.gamma.adapter.primary.rpc.signin.RegistrationRpc.PENDING";
 
   private static final String NOT_UNIQUE =
       "Please double check what you have entered. Contact IT support if the problem persists.";

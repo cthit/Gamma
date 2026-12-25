@@ -9,7 +9,7 @@ import java.util.Optional;
 
 public record PendingEmailCode(String owner, SentCode sent, String email) implements Serializable {
 
-  private static final String ATTRIBUTE = PendingEmailCode.class.getName();
+  private static final String ATTRIBUTE = "it.chalmers.gamma.security.signin.PendingEmailCode";
 
   public static void save(HttpSession session, String owner, MailedCode mailed) {
     session.setAttribute(ATTRIBUTE, new PendingEmailCode(owner, mailed.code(), mailed.email()));

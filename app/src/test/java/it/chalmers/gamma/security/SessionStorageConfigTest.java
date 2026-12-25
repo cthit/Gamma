@@ -6,17 +6,24 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
+import it.chalmers.gamma.app.signin.EmailSignInCodes.SentCode;
+import it.chalmers.gamma.security.authentication.SignInSetupAuthentication;
+import it.chalmers.gamma.security.signin.PendingEmailCode;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.serializer.RedisSerializer;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -125,12 +132,7 @@ class SessionStorageConfigTest {
     GammaClassesAgain() {
       super(
           new URL[] {
-            SessionStorageConfig.class.getProtectionDomain().getCodeSource().getLocation(),
-            it.chalmers.gamma.app.signin.EmailSignInCodes.class
-                .getProtectionDomain()
-                .getCodeSource()
-                .getLocation(),
-            it.chalmers.gamma.app.Tokens.class.getProtectionDomain().getCodeSource().getLocation()
+            SessionStorageConfig.class.getProtectionDomain().getCodeSource().getLocation()
           },
           SessionStorageConfigTest.class.getClassLoader());
     }
@@ -163,5 +165,61 @@ class SessionStorageConfigTest {
 
       assertSame(pendingCode, restored.getClass());
     }
+  }
+
+  @Test
+  void sessionsWrittenBeforeTheClassesMovedAreStillRead() throws Exception {
+    var at = Instant.parse("2026-01-02T03:04:05Z");
+    var alice = "11111111-1111-1111-1111-111111111111";
+    for (var reason : SignInSetupAuthentication.Reason.values()) {
+      var context = (SecurityContext) stored("SPRING_SECURITY_CONTEXT/" + reason);
+      assertEquals(alice, context.getAuthentication().getName());
+      assertEquals(
+          new SignInSetupAuthentication(UUID.fromString(alice), reason, at, 7),
+          context.getAuthentication().getPrincipal());
+    }
+    assertEquals(
+        new PendingEmailCode(alice, new SentCode("123456", at), "alice@example.com"),
+        stored("it.chalmers.gamma.security.signin.PendingEmailCode"));
+    assertEquals(
+        "{abc=Continuation[page=/groups, expiresAt=" + at + "]}",
+        stored("it.chalmers.gamma.security.signin.PageRedirects.CONTINUATIONS").toString());
+    var security = "it.chalmers.gamma.adapter.primary.rpc.security.";
+    assertEquals(
+        "SessionOwned[owner="
+            + alice
+            + ", value=PendingTotp[secret=<value redacted>, usedTimeStep=42]]",
+        stored(security + "PendingTotp").toString());
+    for (var purpose :
+        List.of("REPLACE", "DISABLE_EMAIL_RECOVERY", "ENABLE_TOTP", "SIGN_IN_SETUP")) {
+      assertEquals(
+          "SessionOwned[owner="
+              + alice
+              + ", value=PendingRecoveryKey[key=<value redacted>, purpose="
+              + purpose
+              + "]]",
+          stored(security + "PendingRecoveryKey/" + purpose).toString());
+    }
+    for (var step : List.of("totp", "email", "recovery")) {
+      assertInstanceOf(
+          BadCredentialsException.class, stored("SPRING_SECURITY_LAST_EXCEPTION/" + step));
+    }
+  }
+
+  private Object stored(String attribute) throws Exception {
+    try (var file = getClass().getResourceAsStream("/sessions-before-the-restructure.txt")) {
+      var line =
+          new String(file.readAllBytes(), StandardCharsets.UTF_8)
+              .lines()
+              .filter(candidate -> candidate.startsWith(attribute + " "))
+              .findFirst()
+              .orElseThrow();
+      return serializer.deserialize(Base64.getDecoder().decode(line.split(" ")[1]));
+    }
+  }
+
+  @Test
+  void anAttributeThatCannotBeReadIsAsIfItWasNeverStored() {
+    assertNull(serializer.deserialize(new byte[] {1, 2, 3}));
   }
 }

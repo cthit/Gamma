@@ -7,7 +7,8 @@ import java.util.Optional;
 
 record PendingTotp(TotpSecret secret, long usedTimeStep) implements Serializable {
 
-  private static final String ATTRIBUTE = PendingTotp.class.getName();
+  private static final String ATTRIBUTE =
+      "it.chalmers.gamma.adapter.primary.rpc.security.PendingTotp";
 
   static void save(HttpSession session, PendingTotp pending) {
     session.setAttribute(ATTRIBUTE, new SessionOwned<>(SessionOwned.currentOwner(), pending));

@@ -5,61 +5,53 @@ plugins {
     id "com.google.protobuf" version "0.10.1"
     id "io.spring.dependency-management"
     id "org.springframework.boot"
+    id "com.diffplug.spotless"
 }
 
 def protobufVersion = "4.35.0"
 def webDir = rootProject.file("web")
 
+group = "it.chalmers"
+
+repositories { mavenCentral() }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+tasks.withType(JavaCompile).configureEach { options.compilerArgs.add("-parameters") }
+
 dependencies {
-    testImplementation testFixtures(project(":directory"))
-    implementation project(":application")
-    implementation project(":jdbc")
-    implementation project(":identity")
-    implementation project(":directory")
-    implementation project(":oauth-clients")
-    implementation project(":consent")
-    implementation project(":data-deletion")
-    testImplementation "org.springframework:spring-test"
-    testImplementation "org.testcontainers:testcontainers-postgresql:2.0.5"
-    testImplementation "org.flywaydb:flyway-core"
-    testImplementation "org.postgresql:postgresql:42.7.15"
-    testImplementation "com.eatthepath:java-otp:1.0.0"
-    testImplementation "org.springframework.boot:spring-boot-test"
+    implementation "org.springframework.boot:spring-boot-starter-web"
+    implementation "org.springframework.boot:spring-boot-starter-jdbc"
+    implementation "org.postgresql:postgresql:42.7.15"
+    implementation "org.springframework.boot:spring-boot-starter-data-redis"
+    implementation "org.springframework.boot:spring-boot-starter-session-data-redis"
+    implementation "com.google.protobuf:protobuf-java:${protobufVersion}"
+    implementation "com.google.protobuf:protobuf-java-util:${protobufVersion}"
+
+    implementation "org.springframework.boot:spring-boot-starter-security"
+    implementation "org.springframework.boot:spring-boot-starter-oauth2-authorization-server"
+    implementation "org.springframework.security:spring-security-webauthn"
+    implementation "com.eatthepath:java-otp:1.0.0"
+    implementation "com.google.zxing:core:3.5.4"
+    implementation "commons-codec:commons-codec"
+
+    runtimeOnly "org.springframework.boot:spring-boot-starter-flyway"
+    runtimeOnly "org.flywaydb:flyway-database-postgresql"
+    runtimeOnly "org.springframework.boot:spring-boot-devtools"
+
+    compileOnly "org.testcontainers:testcontainers-postgresql:2.0.5"
+    developmentOnly "org.testcontainers:testcontainers-postgresql:2.0.5"
+
+    testImplementation "org.junit.jupiter:junit-jupiter"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
     testImplementation "org.assertj:assertj-core"
-
-    implementation(
-            "org.springframework.boot:spring-boot-starter-jdbc",
-            "org.springframework.boot:spring-boot-starter-data-redis",
-            "org.springframework.boot:spring-boot-starter-security",
-            "org.springframework.boot:spring-boot-starter-web",
-            "org.springframework.boot:spring-boot-starter-oauth2-authorization-server",
-
-            "org.springframework.security:spring-security-webauthn",
-            "com.google.zxing:core:3.5.4",
-
-            "org.springframework.boot:spring-boot-starter-session-data-redis",
-
-            "com.google.protobuf:protobuf-java:${protobufVersion}",
-            "com.google.protobuf:protobuf-java-util:${protobufVersion}",
-    )
-
-    compileOnly(
-            "org.testcontainers:testcontainers:2.0.5",
-            "org.testcontainers:testcontainers-postgresql:2.0.5",
-    )
-
-    developmentOnly(
-            "org.testcontainers:testcontainers:2.0.5",
-            "org.testcontainers:testcontainers-postgresql:2.0.5",
-    )
-
-    runtimeOnly(
-            "org.springframework.boot:spring-boot-starter-flyway",
-            "org.flywaydb:flyway-database-postgresql",
-
-            "org.springframework.boot:spring-boot-devtools",
-    )
+    testImplementation "org.springframework.boot:spring-boot-test"
+    testImplementation "org.springframework:spring-test"
+    testImplementation "org.flywaydb:flyway-core"
+    testImplementation "org.testcontainers:testcontainers-postgresql:2.0.5"
 }
+
+tasks.named("test", Test) { useJUnitPlatform() }
 
 sourceSets {
     main {
@@ -135,6 +127,14 @@ tasks.named("bootBuildImage") {
 }
 
 spotless {
+    java {
+        target "src/**/*.java"
+        importOrder()
+        removeUnusedImports()
+        googleJavaFormat()
+        formatAnnotations()
+    }
+
     yaml {
         target "src/**/*.yml"
         jackson()

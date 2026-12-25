@@ -1,5 +1,6 @@
 package it.chalmers.gamma.adapter.primary.api.client;
 
+import it.chalmers.gamma.adapter.primary.api.PublicApi;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.client.ClientApprovalFacade;
 import it.chalmers.gamma.app.client.ClientAuthorityFacade;
@@ -17,10 +18,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@PublicApi
 @RequestMapping(ClientApiV1Controller.URI)
 public class ClientApiV1Controller {
 
