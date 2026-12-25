@@ -89,6 +89,19 @@ public final class Given {
     return device;
   }
 
+  /** A mailed link that starts over with new ways to sign in. Returns the token in the link. */
+  public String adminRecoveryLink(Person person) {
+    String token = "recovery" + UUID.randomUUID().toString().replace("-", "");
+    this.db.update(
+        """
+        INSERT INTO g_password_reset(token,user_id,created_at,admin_recovery,session_generation)
+        SELECT encode(sha256(?::bytea),'hex'),user_id,now(),true,session_generation FROM g_user WHERE user_id=?
+        """,
+        token,
+        person.uuid());
+    return token;
+  }
+
   public void superGroupType(String name) {
     this.db.update(
         "INSERT INTO g_super_group_type(super_group_type_name,created_at) VALUES(?,now()) ON CONFLICT DO NOTHING",
