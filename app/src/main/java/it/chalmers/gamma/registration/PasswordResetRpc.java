@@ -1,4 +1,6 @@
 package it.chalmers.gamma.registration;
+import it.chalmers.gamma.signin.PasswordResetRepository;
+
 
 import it.chalmers.gamma.people.Cid.CidValidator;
 import it.chalmers.gamma.platform.Email.EmailValidator;

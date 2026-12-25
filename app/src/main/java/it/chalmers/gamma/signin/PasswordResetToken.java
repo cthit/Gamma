@@ -1,4 +1,5 @@
-package it.chalmers.gamma.registration;
+package it.chalmers.gamma.signin;
+
 
 import static it.chalmers.gamma.platform.Tokens.CharacterTypes.*;
 

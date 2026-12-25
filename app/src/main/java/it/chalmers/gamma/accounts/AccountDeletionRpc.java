@@ -1,7 +1,7 @@
 package it.chalmers.gamma.accounts;
 
 import it.chalmers.gamma.deletion.DeletionOverview;
-import it.chalmers.gamma.oauth.ClientOwnerContacts;
+import it.chalmers.gamma.deletion.ClientOwnerContacts;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.RpcContext;
 import it.chalmers.gamma.platform.rpc.RpcException;

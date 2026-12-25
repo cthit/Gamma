@@ -1,4 +1,7 @@
 package it.chalmers.gamma.registration;
+import it.chalmers.gamma.signin.PasswordResetToken;
+import it.chalmers.gamma.signin.PasswordResetRepository;
+
 
 import static it.chalmers.gamma.access.AccessGuard.isNotSignedIn;
 
@@ -14,7 +17,7 @@ import it.chalmers.gamma.signin.RecoverySettings;
 import it.chalmers.gamma.signin.SignInChanged;
 import it.chalmers.gamma.signin.SignInState;
 import it.chalmers.gamma.signin.TotpRepository;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import java.util.Optional;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;

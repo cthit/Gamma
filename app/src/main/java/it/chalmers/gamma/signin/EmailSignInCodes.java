@@ -1,7 +1,6 @@
 package it.chalmers.gamma.signin;
 
-import it.chalmers.gamma.access.Actor;
-import it.chalmers.gamma.access.CurrentActor;
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.mail.MailPurpose.Challenge;
 import it.chalmers.gamma.mail.MailPurpose.Flow;
@@ -35,20 +34,17 @@ public class EmailSignInCodes extends WrongCodeLimit {
   public static final Duration RESEND_AFTER = Duration.ofSeconds(30);
 
   private final ThrottlingService throttling;
-  private final CurrentActor actors;
   private final MailService mailService;
   private final IssuedCodes issuedCodes;
   private final Accounts accounts;
 
   public EmailSignInCodes(
       ThrottlingService throttling,
-      CurrentActor actors,
       MailService mailService,
       IssuedCodes issuedCodes,
       Accounts accounts) {
     super(throttling, "sign-in-email-code", MAX_WRONG_CODES_PER_DAY);
     this.throttling = throttling;
-    this.actors = actors;
     this.mailService = mailService;
     this.issuedCodes = issuedCodes;
     this.accounts = accounts;
@@ -103,9 +99,9 @@ public class EmailSignInCodes extends WrongCodeLimit {
 
   private Optional<GammaUser> account(UserId expected) {
     UserId current =
-        switch (actors.current()) {
-          case Actor.SigningIn actor -> actor.userId();
-          case Actor.SignedIn actor -> actor.userId();
+        switch (Caller.current()) {
+          case Caller.SigningIn actor -> actor.userId();
+          case Caller.Member actor -> actor.userId();
           case null, default -> null;
         };
     return Optional.ofNullable(current)

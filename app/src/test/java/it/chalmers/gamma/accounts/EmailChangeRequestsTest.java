@@ -1,4 +1,7 @@
 package it.chalmers.gamma.accounts;
+import it.chalmers.gamma.signin.UserEmailChangeRepositoryAdapter;
+import it.chalmers.gamma.signin.EmailChangeRepository;
+
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -19,7 +22,7 @@ import it.chalmers.gamma.signin.CredentialRepository;
 import it.chalmers.gamma.signin.JdbcAccountSecurity;
 import it.chalmers.gamma.signin.RecentSignIn;
 import it.chalmers.gamma.signin.RecoverySettings;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import it.chalmers.gamma.testing.PostgresTest;
 import it.chalmers.gamma.testing.TestActor;
 import java.time.Duration;

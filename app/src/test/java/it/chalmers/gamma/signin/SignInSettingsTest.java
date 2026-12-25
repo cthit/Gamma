@@ -1,4 +1,6 @@
 package it.chalmers.gamma.signin;
+import it.chalmers.gamma.people.UnencryptedPassword;
+
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -6,8 +8,8 @@ import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.mail.MailPurpose.Flow;
 import it.chalmers.gamma.people.JdbcProfileQueries;
 import it.chalmers.gamma.people.SessionState;
-import it.chalmers.gamma.registration.PasswordResetRepository;
-import it.chalmers.gamma.registration.PasswordResetToken;
+import it.chalmers.gamma.signin.PasswordResetRepository;
+import it.chalmers.gamma.signin.PasswordResetToken;
 import it.chalmers.gamma.signin.SignInConfirmation.Verification;
 import it.chalmers.gamma.signin.methods.SignInMethodsFacade;
 import it.chalmers.gamma.testing.IdentityFixture;

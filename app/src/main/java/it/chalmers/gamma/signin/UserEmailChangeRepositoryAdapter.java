@@ -1,4 +1,5 @@
-package it.chalmers.gamma.accounts;
+package it.chalmers.gamma.signin;
+
 
 import static it.chalmers.gamma.platform.db.JdbcRows.*;
 

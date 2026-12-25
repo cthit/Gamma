@@ -11,7 +11,7 @@ import it.chalmers.gamma.people.Nick;
 import it.chalmers.gamma.people.UserExtended;
 import it.chalmers.gamma.people.UserRepository;
 import it.chalmers.gamma.platform.Email;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

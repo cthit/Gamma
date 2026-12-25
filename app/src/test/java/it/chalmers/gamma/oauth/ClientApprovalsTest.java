@@ -1,4 +1,7 @@
 package it.chalmers.gamma.oauth;
+import it.chalmers.gamma.clients.ClientApprovalsRepository;
+import it.chalmers.gamma.clients.ClientApprovalsRepositoryAdapter;
+
 
 import static org.junit.jupiter.api.Assertions.*;
 

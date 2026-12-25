@@ -1,4 +1,6 @@
 package it.chalmers.gamma.signin;
+import it.chalmers.gamma.people.UnencryptedPassword;
+
 
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.UserId;

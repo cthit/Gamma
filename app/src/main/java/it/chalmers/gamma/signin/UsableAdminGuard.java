@@ -1,8 +1,7 @@
 package it.chalmers.gamma.signin;
 
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.access.Actor;
-import it.chalmers.gamma.access.CurrentActor;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.people.AdminRepository;
 import it.chalmers.gamma.platform.Refusal;
@@ -13,10 +12,8 @@ public class UsableAdminGuard {
 
   private final AdminRepository adminRepository;
 
-  private final CurrentActor actors;
 
-  public UsableAdminGuard(AdminRepository adminRepository, CurrentActor actors) {
-    this.actors = actors;
+  public UsableAdminGuard(AdminRepository adminRepository) {
     this.adminRepository = adminRepository;
   }
 
@@ -31,7 +28,7 @@ public class UsableAdminGuard {
   }
 
   public UserId lockAdminActor() {
-    if (!(actors.current() instanceof Actor.SignedIn actor) || !actor.isAdmin()) {
+    if (!(Caller.current() instanceof Caller.Member actor) || !actor.isAdmin()) {
       throw new AccessGuard.AccessDeniedException();
     }
     adminRepository.lockAdminChanges();

@@ -1,7 +1,7 @@
 package it.chalmers.gamma.accounts;
 
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.access.Actor;
 import it.chalmers.gamma.directory.PersonalProfile;
 import it.chalmers.gamma.groups.MembershipQueries;
 import it.chalmers.gamma.images.Image;
@@ -46,7 +46,7 @@ public class MeFacade {
   }
 
   public PersonalProfile getMe() {
-    if (!(accessGuard.actor() instanceof Actor.SignedIn signedIn)) {
+    if (!(Caller.current() instanceof Caller.Member signedIn)) {
       throw new IllegalCallerException("Can only be called by signed in sessions");
     }
     GammaUser user =
@@ -76,7 +76,7 @@ public class MeFacade {
   }
 
   private Optional<GammaUser> lockMe() {
-    return accessGuard.actor() instanceof Actor.SignedIn signedIn
+    return Caller.current() instanceof Caller.Member signedIn
         ? userRepository.lockForChange(signedIn.userId())
         : Optional.empty();
   }

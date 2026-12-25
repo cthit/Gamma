@@ -11,7 +11,6 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -41,7 +40,6 @@ public class ArchitectureTest {
 
   private static final Pattern USE = Pattern.compile("it\\.chalmers\\.gamma\\.([a-z]+)\\.");
 
-  @Disabled("22 uses are left to turn around")
   @Test
   void aPackageOnlyUsesPackagesBeforeIt() throws IOException {
     var wrong = new TreeSet<String>();

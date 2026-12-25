@@ -1,7 +1,6 @@
 package it.chalmers.gamma.accounts;
 
-import it.chalmers.gamma.access.AuthenticationExtractor;
-import it.chalmers.gamma.access.UserAuthentication;
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.directory.PersonalProfile;
 import it.chalmers.gamma.groups.GroupSummary;
 import it.chalmers.gamma.groups.GroupYears;
@@ -46,7 +45,7 @@ import it.chalmers.gamma.rpc.v1.UpdateMeRequest;
 import it.chalmers.gamma.rpc.v1.UpdateMeResponse;
 import it.chalmers.gamma.signin.CurrentSignIn;
 import it.chalmers.gamma.signin.PageRedirects;
-import it.chalmers.gamma.signin.UnencryptedPassword.UnencryptedPasswordValidator;
+import it.chalmers.gamma.people.UnencryptedPassword.UnencryptedPasswordValidator;
 import java.util.Comparator;
 import java.util.Optional;
 import java.util.UUID;
@@ -298,7 +297,7 @@ public class MeRpc implements MeServiceRpc {
   }
 
   static UUID signedInUserId() {
-    if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn) {
+    if (Caller.current() instanceof Caller.Member signedIn) {
       return signedIn.userId().value();
     }
     throw new IllegalCallerException("Can only be called by signed in users");

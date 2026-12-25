@@ -1,5 +1,6 @@
 package it.chalmers.gamma.deletion;
 
+import it.chalmers.gamma.mail.MailService;
 import it.chalmers.gamma.platform.Email;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -17,28 +18,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DataDeletionDigestService {
 
-  @FunctionalInterface
-  public interface Delivery {
-    boolean enqueueDigest(Email recipient, String subject, String body);
-  }
-
   private static final Logger LOGGER = LoggerFactory.getLogger(DataDeletionDigestService.class);
 
   private static final long CLEARED_RETENTION_DAYS = 365;
 
   private final DataDeletionRequestRepository dataDeletionRequestRepository;
   private final DataDeletionRecipientRepository dataDeletionRecipientRepository;
-  private final Delivery delivery;
+  private final MailService mail;
   private final String baseUrl;
 
   public DataDeletionDigestService(
       DataDeletionRequestRepository dataDeletionRequestRepository,
       DataDeletionRecipientRepository dataDeletionRecipientRepository,
-      Delivery delivery,
+      MailService mail,
       @Value("${application.base-url}") String baseUrl) {
     this.dataDeletionRequestRepository = dataDeletionRequestRepository;
     this.dataDeletionRecipientRepository = dataDeletionRecipientRepository;
-    this.delivery = delivery;
+    this.mail = mail;
     this.baseUrl = baseUrl;
   }
 
@@ -65,7 +61,7 @@ public class DataDeletionDigestService {
 
     int sent = 0;
     for (Email recipient : recipients) {
-      if (delivery.enqueueDigest(recipient, subject, body)) {
+      if (mail.enqueueDigest(recipient, subject, body)) {
         sent++;
       }
     }

@@ -3,9 +3,9 @@ package it.chalmers.gamma.people;
 import static org.junit.jupiter.api.Assertions.*;
 
 import it.chalmers.gamma.oauth.ApprovedClients;
-import it.chalmers.gamma.oauth.ClientApprovalsRepositoryAdapter;
+import it.chalmers.gamma.clients.ClientApprovalsRepositoryAdapter;
 import it.chalmers.gamma.oauth.JdbcApprovedClients;
-import it.chalmers.gamma.oauth.JdbcApprovedPeople;
+import it.chalmers.gamma.clients.JdbcApprovedPeople;
 import it.chalmers.gamma.testing.PostgresTest;
 import java.util.*;
 import org.junit.jupiter.api.*;

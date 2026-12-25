@@ -1,14 +1,13 @@
 package it.chalmers.gamma.clients;
 
-import it.chalmers.gamma.access.AuthenticationExtractor;
-import it.chalmers.gamma.access.UserAuthentication;
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.clients.AuthorityName.AuthorityNameValidator;
 import it.chalmers.gamma.clients.ClientRedirectUrl.ClientRedirectUrlValidator;
 import it.chalmers.gamma.groups.PostFacade;
 import it.chalmers.gamma.groups.PostSummary;
 import it.chalmers.gamma.groups.SuperGroupFacade;
 import it.chalmers.gamma.groups.SuperGroupSummary;
-import it.chalmers.gamma.oauth.ClientApprovalFacade;
+import it.chalmers.gamma.clients.ClientApprovalFacade;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.StaleDomainObjectException;
 import it.chalmers.gamma.platform.SuccessfulValidation;
@@ -417,7 +416,7 @@ public class ClientsRpc implements ClientsServiceRpc {
   }
 
   private static UUID currentUserId() {
-    if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication user) {
+    if (Caller.current() instanceof Caller.Member user) {
       return user.userId().value();
     }
     return null;

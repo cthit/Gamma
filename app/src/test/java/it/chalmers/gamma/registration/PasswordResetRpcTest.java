@@ -1,4 +1,6 @@
 package it.chalmers.gamma.registration;
+import it.chalmers.gamma.signin.PasswordResetRepository;
+
 
 import static it.chalmers.gamma.testing.RpcTestSupport.invalidFields;
 import static org.junit.jupiter.api.Assertions.assertEquals;

@@ -1,8 +1,11 @@
 package it.chalmers.gamma.accounts;
+import it.chalmers.gamma.signin.EmailChangeRepository;
+import it.chalmers.gamma.signin.EmailChangeToken;
+
 
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.accounts.EmailChangeRepository.EmailChange;
+import it.chalmers.gamma.signin.EmailChangeRepository.EmailChange;
 import it.chalmers.gamma.mail.LinkDeliveryLimit;
 import it.chalmers.gamma.mail.MailPurpose.Challenge;
 import it.chalmers.gamma.mail.MailPurpose.Flow;

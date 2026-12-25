@@ -21,7 +21,7 @@ import it.chalmers.gamma.registration.PendingRegistrationRepository;
 import it.chalmers.gamma.registration.RegistrationFacade;
 import it.chalmers.gamma.registration.UserActivationRepository;
 import it.chalmers.gamma.signin.EmailSignInCodes.SentCode;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import it.chalmers.gamma.testing.TestActor;
 import java.lang.reflect.Proxy;
 import java.time.Duration;

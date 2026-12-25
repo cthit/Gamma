@@ -1,8 +1,9 @@
-package it.chalmers.gamma.oauth;
+package it.chalmers.gamma.clients;
+
 
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.directory.ClientGrants;
+import it.chalmers.gamma.people.ClientGrants;
 
 public interface ClientApprovalsRepository extends ClientGrants {
 

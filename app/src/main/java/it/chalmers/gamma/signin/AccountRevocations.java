@@ -2,11 +2,11 @@ package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.accounts.EmailChangeRepository;
+import it.chalmers.gamma.signin.EmailChangeRepository;
 import it.chalmers.gamma.mail.MailPurpose.Challenge;
 import it.chalmers.gamma.mail.MailPurpose.Flow;
 import it.chalmers.gamma.mail.MailService;
-import it.chalmers.gamma.registration.PasswordResetRepository;
+import it.chalmers.gamma.signin.PasswordResetRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

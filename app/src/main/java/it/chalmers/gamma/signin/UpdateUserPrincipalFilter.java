@@ -1,7 +1,6 @@
 package it.chalmers.gamma.signin;
 
-import it.chalmers.gamma.access.SigningInAuthentication;
-import it.chalmers.gamma.access.UserAuthentication;
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.platform.rpc.RpcDispatcher;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,8 +36,8 @@ public class UpdateUserPrincipalFilter implements Filter {
         SecurityContextHolder.getContext().setAuthentication(token);
         token.setDetails(
             isSignedIn(token, request)
-                ? new UserAuthentication(user.userId(), user.admin())
-                : new SigningInAuthentication(user.userId()));
+                ? new Caller.Member(user.userId(), user.admin())
+                : new Caller.SigningIn(user.userId()));
       }
     } else if (authentication instanceof SignInSetupAuthenticationToken setup
         && !this.signInAuthorizationManagers.isSetupStillAllowed(setup)

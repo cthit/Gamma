@@ -1,8 +1,7 @@
 package it.chalmers.gamma.signin.methods;
 
-import it.chalmers.gamma.access.AuthenticationExtractor;
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.SessionStart;
-import it.chalmers.gamma.access.UserAuthentication;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.people.PublicProfiles;
 import it.chalmers.gamma.platform.rpc.Allow;
@@ -443,8 +442,8 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
     return RpcContext.request().getSession();
   }
 
-  private static Optional<UserAuthentication> signedInUser() {
-    return AuthenticationExtractor.getAuthentication() instanceof UserAuthentication user
+  private static Optional<Caller.Member> signedInUser() {
+    return Caller.current() instanceof Caller.Member user
         ? Optional.of(user)
         : Optional.empty();
   }

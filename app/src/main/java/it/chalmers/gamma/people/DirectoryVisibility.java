@@ -1,12 +1,13 @@
 package it.chalmers.gamma.people;
 
-import it.chalmers.gamma.access.Actor;
+import it.chalmers.gamma.access.Caller;
+
 
 public enum DirectoryVisibility {
   PUBLIC,
   ADMINISTRATOR;
 
-  public static DirectoryVisibility forUser(Actor.SignedIn caller) {
+  public static DirectoryVisibility forUser(Caller.Member caller) {
     return caller.isAdmin() ? ADMINISTRATOR : PUBLIC;
   }
 

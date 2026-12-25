@@ -1,27 +1,15 @@
 package it.chalmers.gamma.bootstrap;
 
-import static org.springframework.security.core.authority.AuthorityUtils.NO_AUTHORITIES;
-
-import it.chalmers.gamma.access.LocalRunnerAuthentication;
-import java.time.Instant;
+import it.chalmers.gamma.access.Caller;
+import java.util.List;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 
-public class BootstrapAuthenticated extends AbstractAuthenticationToken {
+/** Lets Gamma create what is missing when it starts. */
+final class BootstrapAuthenticated extends AbstractAuthenticationToken {
 
-  private final LocalRunnerAuthentication localRunnerPrincipal;
-
-  public BootstrapAuthenticated() {
-    super(NO_AUTHORITIES);
+  BootstrapAuthenticated() {
+    super(List.of());
     setAuthenticated(true);
-
-    final String instantiatedAt = "Local runner instantiated at " + Instant.now();
-    localRunnerPrincipal =
-        new LocalRunnerAuthentication() {
-          @Override
-          public String toString() {
-            return instantiatedAt;
-          }
-        };
   }
 
   @Override
@@ -30,7 +18,7 @@ public class BootstrapAuthenticated extends AbstractAuthenticationToken {
   }
 
   @Override
-  public Object getPrincipal() {
-    return localRunnerPrincipal;
+  public Caller getPrincipal() {
+    return new Caller.Gamma();
   }
 }

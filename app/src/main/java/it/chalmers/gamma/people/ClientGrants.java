@@ -1,4 +1,5 @@
-package it.chalmers.gamma.directory;
+package it.chalmers.gamma.people;
+
 
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;

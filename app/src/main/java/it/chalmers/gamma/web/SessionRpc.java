@@ -1,7 +1,7 @@
-package it.chalmers.gamma.signin;
+package it.chalmers.gamma.web;
 
-import it.chalmers.gamma.access.AuthenticationExtractor;
-import it.chalmers.gamma.access.UserAuthentication;
+
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.accounts.UserPasswords;
 import it.chalmers.gamma.deletion.DataDeletionFacade;
 import it.chalmers.gamma.images.ImageUri;
@@ -54,7 +54,7 @@ public class SessionRpc implements SessionServiceRpc {
       session.setCsrfToken(csrf.getToken());
     }
 
-    if (AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn
+    if (Caller.current() instanceof Caller.Member signedIn
         && this.profiles.publicProfile(signedIn.userId()).orElse(null)
             instanceof PublicProfile user) {
       session.setUser(

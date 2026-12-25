@@ -1,4 +1,7 @@
 package it.chalmers.gamma.accounts;
+import it.chalmers.gamma.signin.EmailChangeRepository;
+import it.chalmers.gamma.signin.EmailChangeToken;
+
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -17,13 +20,13 @@ import it.chalmers.gamma.people.Cid;
 import it.chalmers.gamma.people.UserRepository;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.StaleDomainObjectException;
-import it.chalmers.gamma.registration.PasswordResetRepository;
-import it.chalmers.gamma.registration.PasswordResetToken;
+import it.chalmers.gamma.signin.PasswordResetRepository;
+import it.chalmers.gamma.signin.PasswordResetToken;
 import it.chalmers.gamma.signin.CredentialRepository;
 import it.chalmers.gamma.signin.EmailChangedByAdmin;
 import it.chalmers.gamma.signin.JdbcSessionCleanupQueue;
 import it.chalmers.gamma.signin.RecoverySettings;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import it.chalmers.gamma.testing.IdentityFixture;
 import java.util.List;
 import java.util.Optional;

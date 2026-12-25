@@ -1,4 +1,5 @@
-package it.chalmers.gamma.accounts;
+package it.chalmers.gamma.signin;
+
 
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.platform.Email;

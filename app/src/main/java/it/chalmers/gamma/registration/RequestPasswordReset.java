@@ -1,4 +1,7 @@
 package it.chalmers.gamma.registration;
+import it.chalmers.gamma.signin.PasswordResetToken;
+import it.chalmers.gamma.signin.PasswordResetRepository;
+
 
 import static it.chalmers.gamma.access.AccessGuard.isNotSignedIn;
 

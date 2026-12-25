@@ -1,4 +1,6 @@
 package it.chalmers.gamma.oauth;
+import it.chalmers.gamma.clients.ClientApprovalsRepository;
+
 
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.ClientUid;

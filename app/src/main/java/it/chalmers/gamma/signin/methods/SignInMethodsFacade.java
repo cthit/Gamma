@@ -17,7 +17,7 @@ import it.chalmers.gamma.signin.SignInState;
 import it.chalmers.gamma.signin.TotpCodes;
 import it.chalmers.gamma.signin.TotpRepository;
 import it.chalmers.gamma.signin.TotpSecret;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import it.chalmers.gamma.signin.UsableAdminGuard;
 import java.time.Instant;
 import java.util.List;

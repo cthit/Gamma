@@ -38,7 +38,7 @@ import it.chalmers.gamma.rpc.v1.StartRegistrationRequest;
 import it.chalmers.gamma.rpc.v1.StartRegistrationResponse;
 import it.chalmers.gamma.signin.SignInSetupSessions;
 import it.chalmers.gamma.signin.TrustedBrowsers;
-import it.chalmers.gamma.signin.UnencryptedPassword.UnencryptedPasswordValidator;
+import it.chalmers.gamma.people.UnencryptedPassword.UnencryptedPasswordValidator;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.time.Year;

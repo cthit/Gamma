@@ -14,7 +14,7 @@ import it.chalmers.gamma.people.UserExtended;
 import it.chalmers.gamma.people.UserRepository;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.Tokens;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

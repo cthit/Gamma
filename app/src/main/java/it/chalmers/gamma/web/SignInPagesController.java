@@ -1,10 +1,10 @@
 package it.chalmers.gamma.web;
 
-import it.chalmers.gamma.access.AuthenticationExtractor;
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.SignInSetupAuthentication;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.registration.PasswordResetRepository;
+import it.chalmers.gamma.signin.PasswordResetRepository;
 import it.chalmers.gamma.registration.UserResetPasswordFacade;
 import it.chalmers.gamma.signin.ConfirmStep;
 import it.chalmers.gamma.signin.CurrentSignIn;
@@ -67,7 +67,7 @@ public class SignInPagesController {
 
   @GetMapping("/login")
   public Object getLogin() {
-    if (AuthenticationExtractor.getAuthentication() != null) {
+    if (!(Caller.current() instanceof Caller.Nobody)) {
       return new ModelAndView("redirect:/");
     }
     return this.shell.page();

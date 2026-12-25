@@ -8,7 +8,7 @@ import it.chalmers.gamma.platform.Validator;
 import java.io.Serializable;
 import java.util.regex.Pattern;
 
-public record Cid(String value) implements Id<String>, UserIdentifier, Serializable {
+public record Cid(String value) implements Id<String>, Serializable {
 
   public Cid {
     throwIfFailed(new CidValidator().validate(value));

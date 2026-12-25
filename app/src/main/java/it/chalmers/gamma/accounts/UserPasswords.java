@@ -1,14 +1,14 @@
 package it.chalmers.gamma.accounts;
 
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.access.Actor;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.signin.AccountRevocations;
 import it.chalmers.gamma.signin.CredentialRepository;
 import it.chalmers.gamma.signin.CurrentPassword;
 import it.chalmers.gamma.signin.RecentSignIn;
 import it.chalmers.gamma.signin.SignInChanged;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,7 +38,7 @@ public class UserPasswords {
   @Transactional
   public void updatePassword(UpdatePassword updatePassword)
       throws NewPasswordNotConfirmedException, PasswordIncorrectException {
-    if (!(accessGuard.actor() instanceof Actor.SignedIn signedIn)) {
+    if (!(Caller.current() instanceof Caller.Member signedIn)) {
       return;
     }
     if (!updatePassword.newPassword.equals(updatePassword.confirmNewPassword)) {

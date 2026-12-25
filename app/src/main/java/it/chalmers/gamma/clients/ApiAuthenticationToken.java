@@ -1,8 +1,9 @@
 package it.chalmers.gamma.clients;
 
+import it.chalmers.gamma.access.Caller;
+
 import static org.springframework.security.core.authority.AuthorityUtils.NO_AUTHORITIES;
 
-import it.chalmers.gamma.access.ApiAuthentication;
 import java.util.UUID;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.Transient;
@@ -12,11 +13,11 @@ public class ApiAuthenticationToken extends AbstractAuthenticationToken {
 
   private final UUID apiKeyId;
   private final String apiKeyToken;
-  private final ApiAuthentication apiPrincipal;
+  private final Caller.Service apiPrincipal;
 
-  private ApiAuthenticationToken(ApiAuthentication apiPrincipal) {
+  private ApiAuthenticationToken(Caller.Service apiPrincipal) {
     super(NO_AUTHORITIES);
-    this.apiKeyId = apiPrincipal.get().id().value();
+    this.apiKeyId = apiPrincipal.keyId().value();
     this.apiKeyToken = null;
     this.apiPrincipal = apiPrincipal;
     super.setAuthenticated(true);
@@ -40,7 +41,7 @@ public class ApiAuthenticationToken extends AbstractAuthenticationToken {
     }
   }
 
-  public static ApiAuthenticationToken fromAuthenticatedApiKey(ApiAuthentication apiPrincipal) {
+  public static ApiAuthenticationToken fromAuthenticatedApiKey(Caller.Service apiPrincipal) {
     return new ApiAuthenticationToken(apiPrincipal);
   }
 
@@ -58,7 +59,7 @@ public class ApiAuthenticationToken extends AbstractAuthenticationToken {
   }
 
   @Override
-  public ApiAuthentication getPrincipal() {
+  public Caller.Service getPrincipal() {
     return this.apiPrincipal;
   }
 }

@@ -1,6 +1,5 @@
 package it.chalmers.gamma.mail;
 
-import it.chalmers.gamma.deletion.DataDeletionDigestService;
 import it.chalmers.gamma.mail.MailPurpose.Challenge;
 import it.chalmers.gamma.mail.MailPurpose.Notice;
 import it.chalmers.gamma.platform.Email;
@@ -23,7 +22,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
-class NotificationDelivery implements MailService, DataDeletionDigestService.Delivery {
+class NotificationDelivery implements MailService {
   private static final Logger LOGGER = LoggerFactory.getLogger(NotificationDelivery.class);
   private static final Duration LONGEST_CHALLENGE_DELIVERY = Duration.ofMinutes(10);
   private final NotificationOutbox outbox;

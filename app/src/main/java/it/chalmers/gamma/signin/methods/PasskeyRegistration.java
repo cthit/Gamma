@@ -1,6 +1,6 @@
 package it.chalmers.gamma.signin.methods;
 
-import it.chalmers.gamma.access.Actor;
+import it.chalmers.gamma.access.SignInSetupAuthentication;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.people.AccountStatus;
 import java.util.Optional;
@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PasskeyRegistration {
   @FunctionalInterface
   public interface Session {
-    Optional<Actor.Setup> requirePermission(UserId owner);
+    Optional<SignInSetupAuthentication> requirePermission(UserId owner);
   }
 
   private final AccountStatus accounts;

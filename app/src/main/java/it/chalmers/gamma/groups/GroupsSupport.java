@@ -1,7 +1,6 @@
 package it.chalmers.gamma.groups;
 
-import it.chalmers.gamma.access.AuthenticationExtractor;
-import it.chalmers.gamma.access.UserAuthentication;
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.rpc.v1.GroupMember;
 import it.chalmers.gamma.rpc.v1.SuperGroupRef;
@@ -22,7 +21,7 @@ final class GroupsSupport {
   }
 
   static boolean isAdmin() {
-    return AuthenticationExtractor.getAuthentication() instanceof UserAuthentication user
+    return Caller.current() instanceof Caller.Member user
         && user.isAdmin();
   }
 
@@ -33,7 +32,7 @@ final class GroupsSupport {
   }
 
   static UUID signedInUserId() {
-    return AuthenticationExtractor.getAuthentication() instanceof UserAuthentication user
+    return Caller.current() instanceof Caller.Member user
         ? user.userId().value()
         : null;
   }

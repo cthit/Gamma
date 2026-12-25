@@ -1,7 +1,6 @@
 package it.chalmers.gamma.accounts;
 
-import it.chalmers.gamma.access.AuthenticationExtractor;
-import it.chalmers.gamma.access.UserAuthentication;
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.directory.UserProfiles;
 import it.chalmers.gamma.groups.SuperGroupTypes;
 import it.chalmers.gamma.groups.Yearbook;
@@ -49,7 +48,7 @@ import it.chalmers.gamma.rpc.v1.SetUserLockedResponse;
 import it.chalmers.gamma.rpc.v1.UpdateUserRequest;
 import it.chalmers.gamma.rpc.v1.UpdateUserResponse;
 import it.chalmers.gamma.signin.SignInSettings;
-import it.chalmers.gamma.signin.UnencryptedPassword.UnencryptedPasswordValidator;
+import it.chalmers.gamma.people.UnencryptedPassword.UnencryptedPasswordValidator;
 import it.chalmers.gamma.signin.methods.AdminRecovery;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
@@ -336,7 +335,7 @@ public class PeopleRpc implements PeopleServiceRpc {
   }
 
   private static boolean isSignedInUser(UUID userId) {
-    return AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn
+    return Caller.current() instanceof Caller.Member signedIn
         && signedIn.userId().value().equals(userId);
   }
 

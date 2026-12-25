@@ -1,6 +1,7 @@
 package it.chalmers.gamma.clients;
 
-import it.chalmers.gamma.access.ApiAuthentication;
+import it.chalmers.gamma.access.Caller;
+
 import it.chalmers.gamma.access.ApiKeyId;
 import it.chalmers.gamma.access.ApiKeyType;
 import java.util.Optional;
@@ -40,17 +41,7 @@ public class ApiAuthenticationProvider implements AuthenticationProvider {
     final Optional<Client> maybeClient = clientFor(apiKey);
 
     return ApiAuthenticationToken.fromAuthenticatedApiKey(
-        new ApiAuthentication() {
-          @Override
-          public ApiKey get() {
-            return apiKey;
-          }
-
-          @Override
-          public Optional<Client> getClient() {
-            return maybeClient;
-          }
-        });
+        new Caller.Service(apiKey.id(), apiKey.keyType(), maybeClient.map(Client::clientUid)));
   }
 
   private Optional<Client> clientFor(ApiKey key) {

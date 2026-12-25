@@ -2,7 +2,7 @@ package it.chalmers.gamma.people;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import it.chalmers.gamma.accounts.EmailChangeRepository;
+import it.chalmers.gamma.signin.EmailChangeRepository;
 import it.chalmers.gamma.mail.MailPurpose.Challenge;
 import it.chalmers.gamma.mail.MailPurpose.Flow;
 import it.chalmers.gamma.mail.MailService;
@@ -10,8 +10,8 @@ import it.chalmers.gamma.mail.NotificationOutbox;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.registration.AccountLinkExpiry;
 import it.chalmers.gamma.registration.ActivationCodeFacade;
-import it.chalmers.gamma.registration.PasswordResetRepository;
-import it.chalmers.gamma.registration.PasswordResetToken;
+import it.chalmers.gamma.signin.PasswordResetRepository;
+import it.chalmers.gamma.signin.PasswordResetToken;
 import it.chalmers.gamma.registration.UserActivationRepository;
 import it.chalmers.gamma.registration.UserActivationRepositoryAdapter;
 import it.chalmers.gamma.signin.AccountRevocations;

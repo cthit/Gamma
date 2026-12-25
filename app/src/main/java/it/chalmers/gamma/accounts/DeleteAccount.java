@@ -1,7 +1,7 @@
 package it.chalmers.gamma.accounts;
 
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.access.Actor;
 import it.chalmers.gamma.access.ClientOwnership;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.signin.CredentialRepository;
@@ -39,7 +39,7 @@ public class DeleteAccount {
   @Transactional
   public void deleteMe(String password, boolean clientDataDeleted)
       throws ConfirmationExpiredException {
-    if (!(accessGuard.actor() instanceof Actor.SignedIn signedIn)) {
+    if (!(Caller.current() instanceof Caller.Member signedIn)) {
       return;
     }
     UserId me = signedIn.userId();

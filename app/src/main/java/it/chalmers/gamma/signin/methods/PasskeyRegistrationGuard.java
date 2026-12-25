@@ -1,6 +1,6 @@
 package it.chalmers.gamma.signin.methods;
 
-import it.chalmers.gamma.access.Actor;
+import it.chalmers.gamma.access.SignInSetupAuthentication;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.signin.SignInAuthorizationManagers;
 import it.chalmers.gamma.signin.SignInSetupAuthenticationToken;
@@ -17,7 +17,7 @@ public final class PasskeyRegistrationGuard implements PasskeyRegistration.Sessi
   }
 
   @Override
-  public Optional<Actor.Setup> requirePermission(UserId owner) {
+  public Optional<SignInSetupAuthentication> requirePermission(UserId owner) {
     var authentication = SecurityContextHolder.getContext().getAuthentication();
     if (authentication == null
         || !authentication.isAuthenticated()

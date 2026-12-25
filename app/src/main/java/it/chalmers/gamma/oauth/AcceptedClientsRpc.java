@@ -1,4 +1,6 @@
 package it.chalmers.gamma.oauth;
+import it.chalmers.gamma.deletion.ClientOwnerContacts;
+
 
 import it.chalmers.gamma.accounts.MeRpc;
 import it.chalmers.gamma.deletion.DeletionOverview;

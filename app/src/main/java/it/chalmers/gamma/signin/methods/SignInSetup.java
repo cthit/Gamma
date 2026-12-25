@@ -1,7 +1,7 @@
 package it.chalmers.gamma.signin.methods;
 
-import it.chalmers.gamma.access.Actor;
-import it.chalmers.gamma.access.Actor.Setup.Reason;
+import it.chalmers.gamma.access.SignInSetupAuthentication;
+import it.chalmers.gamma.access.SignInSetupAuthentication.Reason;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.signin.RecoveryKeyRepository;
 import it.chalmers.gamma.signin.SignInRequirements;
@@ -27,20 +27,20 @@ public class SignInSetup {
     }
   }
 
-  private Optional<UserSignInMethods> eligible(Actor.Setup setup) {
+  private Optional<UserSignInMethods> eligible(SignInSetupAuthentication setup) {
     if (setup.isExpired()) return Optional.empty();
     return requirements
         .find(new UserId(setup.userId()))
         .filter(user -> !user.admin() && !user.locked())
         .filter(user -> user.sessions().accepts(setup.generation(), setup.startedAt()))
-        .filter(user -> setup.setupReason() != Reason.EMAIL || user.emailRecovery());
+        .filter(user -> setup.reason() != Reason.EMAIL || user.emailRecovery());
   }
 
-  public boolean isAllowed(Actor.Setup setup) {
+  public boolean isAllowed(SignInSetupAuthentication setup) {
     return eligible(setup).isPresent();
   }
 
-  public Optional<Progress> progress(Actor.Setup setup) {
+  public Optional<Progress> progress(SignInSetupAuthentication setup) {
     return eligible(setup)
         .map(user -> {
           boolean needsKey =
@@ -49,19 +49,19 @@ public class SignInSetup {
           return new Progress(
               user.hasPassword(),
               user.hasPassword() || user.hasPasskey(),
-              setup.setupReason() != Reason.EMAIL || !user.hasTotp(),
+              setup.reason() != Reason.EMAIL || !user.hasTotp(),
               needsKey);
         });
   }
 
-  public void retireUsedKey(Actor.Setup setup) {
-    if (setup.setupReason() != Reason.RECOVERY_KEY) return;
+  public void retireUsedKey(SignInSetupAuthentication setup) {
+    if (setup.reason() != Reason.RECOVERY_KEY) return;
     var id = new UserId(setup.userId());
     if (keys.issued(id).filter(key -> usedForSetup(setup, key)).isPresent()) keys.delete(id);
   }
 
-  private static boolean usedForSetup(Actor.Setup setup, RecoveryKeyRepository.Issued key) {
-    if (setup.setupReason() != Reason.RECOVERY_KEY) return false;
+  private static boolean usedForSetup(SignInSetupAuthentication setup, RecoveryKeyRepository.Issued key) {
+    if (setup.reason() != Reason.RECOVERY_KEY) return false;
     return setup.generation() == 0
         ? key.createdAt().isBefore(setup.startedAt())
         : key.generation() != setup.generation();

@@ -19,7 +19,7 @@ import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.signin.CredentialRepository;
 import it.chalmers.gamma.signin.CurrentPassword;
 import it.chalmers.gamma.signin.RecentSignIn;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import it.chalmers.gamma.testing.TestActor;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;

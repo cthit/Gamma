@@ -4,7 +4,7 @@ import it.chalmers.gamma.platform.FailedValidation;
 import it.chalmers.gamma.platform.rpc.FieldErrors;
 import it.chalmers.gamma.rpc.v1.RecoveryKeyPurpose;
 import it.chalmers.gamma.signin.Passkey;
-import it.chalmers.gamma.signin.UnencryptedPassword.UnencryptedPasswordValidator;
+import it.chalmers.gamma.people.UnencryptedPassword.UnencryptedPasswordValidator;
 import it.chalmers.gamma.signin.methods.PendingRecoveryKey.Purpose;
 import java.time.Instant;
 import java.time.ZoneId;

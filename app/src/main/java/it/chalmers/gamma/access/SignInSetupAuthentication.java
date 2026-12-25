@@ -8,7 +8,7 @@ import java.util.UUID;
 
 public record SignInSetupAuthentication(
     UUID userId, Reason reason, Instant startedAt, long generation)
-    implements GammaAuthentication, Actor.Setup, Serializable {
+    implements Caller.SettingUp, Serializable {
 
   public static final Duration VALIDITY = Duration.ofMinutes(15);
 
@@ -24,16 +24,6 @@ public record SignInSetupAuthentication(
 
   public boolean isExpired() {
     return Instant.now().isAfter(this.startedAt.plus(VALIDITY));
-  }
-
-  @Override
-  public Actor.Setup.Reason setupReason() {
-    return switch (reason) {
-      case NEW_ACCOUNT -> Actor.Setup.Reason.NEW_ACCOUNT;
-      case ADMIN_RECOVERY -> Actor.Setup.Reason.ADMIN_RECOVERY;
-      case EMAIL -> Actor.Setup.Reason.EMAIL;
-      case RECOVERY_KEY -> Actor.Setup.Reason.RECOVERY_KEY;
-    };
   }
 
   public enum Reason {

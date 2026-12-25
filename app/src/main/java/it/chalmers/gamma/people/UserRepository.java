@@ -4,7 +4,7 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.images.ImageUri;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.Refusal;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import java.util.Optional;
 
 public interface UserRepository extends AccountLookup, Accounts {

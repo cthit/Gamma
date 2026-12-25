@@ -2,11 +2,10 @@ package it.chalmers.gamma.platform;
 
 import static it.chalmers.gamma.platform.ValidationHelper.*;
 
-import it.chalmers.gamma.people.UserIdentifier;
 import java.io.Serializable;
 import java.util.regex.Pattern;
 
-public record Email(String value) implements UserIdentifier, Serializable {
+public record Email(String value) implements Id<String> {
 
   public Email {
     throwIfFailed(new EmailValidator().validate(value));

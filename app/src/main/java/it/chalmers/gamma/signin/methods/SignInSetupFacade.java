@@ -1,8 +1,8 @@
 package it.chalmers.gamma.signin.methods;
 
+import it.chalmers.gamma.access.SignInSetupAuthentication;
 import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.access.Actor;
-import it.chalmers.gamma.access.Actor.Setup.Reason;
+import it.chalmers.gamma.access.SignInSetupAuthentication.Reason;
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.signin.CredentialRepository;
@@ -10,7 +10,7 @@ import it.chalmers.gamma.signin.RecoveryKey;
 import it.chalmers.gamma.signin.RecoveryKeyRepository;
 import it.chalmers.gamma.signin.SignInChanged;
 import it.chalmers.gamma.signin.SignInState;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import java.time.Instant;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -56,7 +56,7 @@ public class SignInSetupFacade {
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public SignInSetupDTO getSetup() {
-    Actor.Setup setup = accessGuard.requireSetup();
+    SignInSetupAuthentication setup = accessGuard.requireSetup();
 
     var current = requireProgress(setup);
     var user =
@@ -66,21 +66,21 @@ public class SignInSetupFacade {
     return new SignInSetupDTO(
         user.cid(),
         user.nick(),
-        setup.setupReason(),
+        setup.reason(),
         current.hasPassword(),
         current.done(),
         current.canAddPasskey(),
         current.needsRecoveryKey());
   }
 
-  private SignInSetup.Progress requireProgress(Actor.Setup setup) {
+  private SignInSetup.Progress requireProgress(SignInSetupAuthentication setup) {
     return signInSetup.progress(setup).orElseThrow(AccessGuard.AccessDeniedException::new);
   }
 
   @Transactional
   public Optional<SessionStart> setPassword(String newPassword, String confirmPassword)
       throws PasswordsDontMatchException, SetupDoneException, RecoveryKeyFirstException {
-    Actor.Setup setup = accessGuard.requireSetup();
+    SignInSetupAuthentication setup = accessGuard.requireSetup();
 
     if (!newPassword.equals(confirmPassword)) {
       throw new PasswordsDontMatchException();
@@ -99,7 +99,7 @@ public class SignInSetupFacade {
     this.signInSetup.retireUsedKey(setup);
     this.events.publishEvent(new SignInChanged(userId, "A password was set for your account."));
     LOGGER.info("User {} set a password while setting up how they sign in", userId.value());
-    return switch (setup.setupReason()) {
+    return switch (setup.reason()) {
       case ADMIN_RECOVERY, RECOVERY_KEY ->
           Optional.of(new SessionStart(userId, Instant.now(), setup.generation()));
       case NEW_ACCOUNT, EMAIL -> Optional.empty();
@@ -108,12 +108,12 @@ public class SignInSetupFacade {
 
   @Transactional
   public void saveRecoveryKey(RecoveryKey key) throws RecoveryKeyNotNeededException {
-    Actor.Setup setup = accessGuard.requireSetup();
+    SignInSetupAuthentication setup = accessGuard.requireSetup();
 
     UserId userId = new UserId(setup.userId());
     this.credentials.lockSignInMethods(userId);
     var current = requireProgress(setup);
-    if (setup.setupReason() == Reason.EMAIL || current.step().saveKey().isEmpty()) {
+    if (setup.reason() == Reason.EMAIL || current.step().saveKey().isEmpty()) {
       throw new RecoveryKeyNotNeededException();
     }
 

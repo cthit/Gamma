@@ -17,7 +17,7 @@ import it.chalmers.gamma.signin.AccountRevocations;
 import it.chalmers.gamma.signin.EmailChangedByAdmin;
 import it.chalmers.gamma.signin.RecentSignIn;
 import it.chalmers.gamma.signin.RecoverySettings;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import it.chalmers.gamma.signin.UsableAdminGuard;
 import java.util.Optional;
 import java.util.UUID;

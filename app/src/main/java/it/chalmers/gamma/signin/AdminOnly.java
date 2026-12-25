@@ -1,6 +1,6 @@
 package it.chalmers.gamma.signin;
 
-import it.chalmers.gamma.access.UserAuthentication;
+import it.chalmers.gamma.access.Caller;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationDeniedException;
@@ -26,10 +26,10 @@ public final class AdminOnly {
     if (authentication == null) {
       return false;
     }
-    if (authentication.getPrincipal() instanceof UserAuthentication user) {
+    if (authentication.getPrincipal() instanceof Caller.Member user) {
       return user.isAdmin();
     }
-    return authentication.getDetails() instanceof UserAuthentication user && user.isAdmin();
+    return authentication.getDetails() instanceof Caller.Member user && user.isAdmin();
   }
 
   public static boolean deniedForNotBeingAnAdmin(Exception exception) {

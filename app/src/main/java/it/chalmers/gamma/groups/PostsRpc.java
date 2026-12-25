@@ -1,12 +1,11 @@
 package it.chalmers.gamma.groups;
 
+import it.chalmers.gamma.access.Caller;
 import static it.chalmers.gamma.platform.ValidationHelper.IS_NOT_EMPTY;
 import static it.chalmers.gamma.platform.ValidationHelper.MAX_LENGTH;
 import static it.chalmers.gamma.platform.ValidationHelper.SANITIZED_HTML;
 import static it.chalmers.gamma.platform.ValidationHelper.withValidators;
 
-import it.chalmers.gamma.access.AuthenticationExtractor;
-import it.chalmers.gamma.access.UserAuthentication;
 import it.chalmers.gamma.groups.EmailPrefix.EmailPrefixValidator;
 import it.chalmers.gamma.platform.UUIDValidator;
 import it.chalmers.gamma.platform.Validator;
@@ -185,7 +184,7 @@ public class PostsRpc implements PostServiceRpc {
   }
 
   private static boolean isAdmin() {
-    return AuthenticationExtractor.getAuthentication() instanceof UserAuthentication signedIn
+    return Caller.current() instanceof Caller.Member signedIn
         && signedIn.isAdmin();
   }
 

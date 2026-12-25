@@ -1,4 +1,5 @@
-package it.chalmers.gamma.oauth;
+package it.chalmers.gamma.clients;
+
 
 import static it.chalmers.gamma.access.AccessGuard.isAdmin;
 import static it.chalmers.gamma.access.AccessGuard.ownerOfClient;

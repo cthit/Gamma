@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import it.chalmers.gamma.platform.FailedValidation;
-import it.chalmers.gamma.signin.UnencryptedPassword;
-import it.chalmers.gamma.signin.UnencryptedPassword.UnencryptedPasswordValidator;
+import it.chalmers.gamma.people.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword.UnencryptedPasswordValidator;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 

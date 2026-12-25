@@ -1,4 +1,5 @@
-package it.chalmers.gamma.oauth;
+package it.chalmers.gamma.deletion;
+
 
 import it.chalmers.gamma.deletion.DeletionOverview;
 import it.chalmers.gamma.platform.rpc.MailtoLink;

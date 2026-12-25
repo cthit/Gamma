@@ -1,4 +1,5 @@
-package it.chalmers.gamma.signin;
+package it.chalmers.gamma.people;
+
 
 import static it.chalmers.gamma.platform.ValidationHelper.*;
 

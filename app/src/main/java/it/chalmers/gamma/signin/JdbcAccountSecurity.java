@@ -1,4 +1,6 @@
 package it.chalmers.gamma.signin;
+import it.chalmers.gamma.people.UnencryptedPassword;
+
 
 import static it.chalmers.gamma.platform.db.JdbcRows.*;
 

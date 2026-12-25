@@ -14,7 +14,7 @@ import it.chalmers.gamma.people.Nick;
 import it.chalmers.gamma.people.UserExtended;
 import it.chalmers.gamma.people.UserRepository;
 import it.chalmers.gamma.platform.Email;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;

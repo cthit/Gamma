@@ -1,9 +1,11 @@
 package it.chalmers.gamma.directory;
+import it.chalmers.gamma.people.ClientGrants;
 
+
+import it.chalmers.gamma.access.Caller;
 import static it.chalmers.gamma.access.AccessGuard.*;
 
 import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.access.Actor;
 import it.chalmers.gamma.access.ApiKeyType;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.groups.GroupSummary;
@@ -40,7 +42,18 @@ public class UserProfiles {
 
   public Optional<PublicProfile> forApiKey(UUID id) {
     var user = new UserId(id);
-    access.requireEither(isApi(ApiKeyType.INFO), userHasAcceptedClient(user, approvals));
+    boolean allowed =
+        Caller.current() instanceof Caller.Service service
+            && switch (service.keyType()) {
+              case INFO -> true;
+              case CLIENT ->
+                  service
+                      .client()
+                      .filter(client -> approvals.isApprovedByUser(user, client))
+                      .isPresent();
+              case ALLOW_LIST, ACCOUNT_SCAFFOLD -> false;
+            };
+    if (!allowed) throw new AccessGuard.AccessDeniedException();
     return profiles.publicProfile(user);
   }
 
@@ -50,7 +63,7 @@ public class UserProfiles {
   }
 
   private List<MembershipQueries.Membership> groupsShownToCaller(UserId user) {
-    return access.actor() instanceof Actor.Api key && key.keyType() == ApiKeyType.INFO
+    return Caller.current() instanceof Caller.Service key && key.keyType() == ApiKeyType.INFO
         ? memberships.membershipsForInfoKey(user, key.keyId())
         : memberships.memberships(user);
   }

@@ -1,7 +1,6 @@
 package it.chalmers.gamma.web;
 
-import it.chalmers.gamma.access.AuthenticationExtractor;
-import it.chalmers.gamma.access.UserAuthentication;
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.oauth.ClientGrantIssuing;
 import it.chalmers.gamma.platform.rest.ApiExceptionAdvice;
 import jakarta.servlet.RequestDispatcher;
@@ -112,7 +111,7 @@ public class GammaErrorController implements ErrorController {
   }
 
   private static boolean isAdmin() {
-    return AuthenticationExtractor.getAuthentication() instanceof UserAuthentication userAuth
+    return Caller.current() instanceof Caller.Member userAuth
         && userAuth.isAdmin();
   }
 }

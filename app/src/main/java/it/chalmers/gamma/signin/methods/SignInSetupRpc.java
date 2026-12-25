@@ -1,6 +1,6 @@
 package it.chalmers.gamma.signin.methods;
 
-import it.chalmers.gamma.access.Actor.Setup.Reason;
+import it.chalmers.gamma.access.SignInSetupAuthentication.Reason;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.RpcContext;
 import it.chalmers.gamma.platform.rpc.RpcException;

@@ -1,4 +1,6 @@
 package it.chalmers.gamma.oauth;
+import it.chalmers.gamma.clients.ClientApprovalsRepositoryAdapter;
+
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -13,7 +15,7 @@ import it.chalmers.gamma.deletion.DataDeletionRecorder;
 import it.chalmers.gamma.deletion.DataDeletionRequestRepository;
 import it.chalmers.gamma.deletion.DataDeletionRequestRepositoryAdapter;
 import it.chalmers.gamma.deletion.JdbcDeletionClients;
-import it.chalmers.gamma.directory.ClientGrants;
+import it.chalmers.gamma.people.ClientGrants;
 import it.chalmers.gamma.groups.JdbcDirectoryQueries;
 import it.chalmers.gamma.people.ProfilePolicy;
 import it.chalmers.gamma.platform.MasterSecret;

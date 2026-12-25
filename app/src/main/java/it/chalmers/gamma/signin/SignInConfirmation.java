@@ -1,7 +1,7 @@
 package it.chalmers.gamma.signin;
 
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.access.Actor;
 import it.chalmers.gamma.people.PublicProfiles;
 import it.chalmers.gamma.signin.SignInRequirements.UserSignInMethods;
 import it.chalmers.gamma.signin.SignInState.Requirement;
@@ -45,9 +45,9 @@ public class SignInConfirmation {
 
   public Step next(Factors factors) {
     var user =
-        switch (access.actor()) {
-          case Actor.SignedIn signedIn -> signedIn.userId();
-          case Actor.SigningIn signingIn -> signingIn.userId();
+        switch (Caller.current()) {
+          case Caller.Member signedIn -> signedIn.userId();
+          case Caller.SigningIn signingIn -> signingIn.userId();
           case null, default -> throw new AccessGuard.AccessDeniedException();
         };
     var methods =

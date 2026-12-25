@@ -1,4 +1,6 @@
 package it.chalmers.gamma.accounts;
+import it.chalmers.gamma.signin.UserEmailChangeRepositoryAdapter;
+
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -14,7 +16,7 @@ import it.chalmers.gamma.people.AccountQueries;
 import it.chalmers.gamma.people.ProfileVisibility;
 import it.chalmers.gamma.people.UserRepositoryAdapter;
 import it.chalmers.gamma.platform.ThrottlingService;
-import it.chalmers.gamma.registration.UserPasswordResetRepositoryAdapter;
+import it.chalmers.gamma.signin.UserPasswordResetRepositoryAdapter;
 import it.chalmers.gamma.signin.AccountRevocations;
 import it.chalmers.gamma.signin.AuthorizationRevocations;
 import it.chalmers.gamma.signin.EmailSignInCodes;

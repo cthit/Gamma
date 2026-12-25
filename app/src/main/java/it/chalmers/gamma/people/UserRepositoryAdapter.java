@@ -5,7 +5,7 @@ import static it.chalmers.gamma.platform.db.JdbcRows.*;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.images.ImageUri;
 import it.chalmers.gamma.platform.Email;
-import it.chalmers.gamma.signin.UnencryptedPassword;
+import it.chalmers.gamma.people.UnencryptedPassword;
 import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
