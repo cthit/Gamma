@@ -2,11 +2,11 @@ package it.chalmers.gamma.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import it.chalmers.gamma.adapter.secondary.jdbc.PostgresTest;
-import it.chalmers.gamma.adapter.secondary.jdbc.user.AccountQueries;
-import it.chalmers.gamma.adapter.secondary.jdbc.user.JdbcAccountSecurity;
-import it.chalmers.gamma.adapter.secondary.jdbc.user.UserRepositoryAdapter;
-import it.chalmers.gamma.adapter.secondary.jdbc.user.admin.AdminRepositoryAdapter;
+import it.chalmers.gamma.people.AccountQueries;
+import it.chalmers.gamma.people.AdminRepositoryAdapter;
+import it.chalmers.gamma.people.UserRepositoryAdapter;
+import it.chalmers.gamma.signin.JdbcAccountSecurity;
+import it.chalmers.gamma.testing.PostgresTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 

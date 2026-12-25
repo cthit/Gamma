@@ -1,0 +1,77 @@
+package it.chalmers.gamma.oauth;
+
+import it.chalmers.gamma.clients.Scope;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.core.oidc.IdTokenClaimNames;
+import org.springframework.security.oauth2.core.oidc.OidcScopes;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationServerMetadata;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationServerMetadataClaimNames;
+import org.springframework.security.oauth2.server.authorization.oidc.OidcProviderConfiguration;
+import org.springframework.security.oauth2.server.authorization.oidc.OidcProviderMetadataClaimNames;
+
+public final class AuthorizationServerMetadataCustomizer {
+
+  private static final List<String> ID_TOKEN_CLAIMS =
+      List.of(
+          IdTokenClaimNames.SUB,
+          IdTokenClaimNames.ISS,
+          IdTokenClaimNames.AUD,
+          IdTokenClaimNames.EXP,
+          IdTokenClaimNames.IAT,
+          JwtClaimNames.JTI,
+          IdTokenClaimNames.AUTH_TIME,
+          IdTokenClaimNames.NONCE,
+          IdTokenClaimNames.AZP,
+          "sid");
+
+  private AuthorizationServerMetadataCustomizer() {}
+
+  public static void customize(OAuth2AuthorizationServerMetadata.Builder builder) {
+    builder.claims(AuthorizationServerMetadataCustomizer::customizeCommon);
+  }
+
+  public static void customize(OidcProviderConfiguration.Builder builder) {
+    builder.claims(claims -> {
+      customizeCommon(claims);
+      claims.remove(OidcProviderMetadataClaimNames.END_SESSION_ENDPOINT);
+      claims.put(
+          "claims_supported",
+          Stream.concat(ID_TOKEN_CLAIMS.stream(), ClaimsMapper.USER_CLAIMS.stream()).toList());
+    });
+  }
+
+  private static void customizeCommon(Map<String, Object> claims) {
+    claims.put(
+        OAuth2AuthorizationServerMetadataClaimNames.GRANT_TYPES_SUPPORTED,
+        GammaRegisteredClientRepository.GRANT_TYPES.stream()
+            .map(AuthorizationGrantType::getValue)
+            .toList());
+    claims.put(
+        OAuth2AuthorizationServerMetadataClaimNames.TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED,
+        GammaRegisteredClientRepository.CLIENT_AUTHENTICATION_METHODS.stream()
+            .map(ClientAuthenticationMethod::getValue)
+            .toList());
+    claims.put(
+        OAuth2AuthorizationServerMetadataClaimNames.SCOPES_SUPPORTED,
+        Stream.concat(
+                Stream.of(OidcScopes.OPENID),
+                Arrays.stream(Scope.values()).map(scope -> scope.name().toLowerCase()))
+            .toList());
+
+    claims.remove(OAuth2AuthorizationServerMetadataClaimNames.REVOCATION_ENDPOINT);
+    claims.remove(
+        OAuth2AuthorizationServerMetadataClaimNames.REVOCATION_ENDPOINT_AUTH_METHODS_SUPPORTED);
+    claims.remove(OAuth2AuthorizationServerMetadataClaimNames.INTROSPECTION_ENDPOINT);
+    claims.remove(
+        OAuth2AuthorizationServerMetadataClaimNames.INTROSPECTION_ENDPOINT_AUTH_METHODS_SUPPORTED);
+    claims.remove(
+        OAuth2AuthorizationServerMetadataClaimNames.TLS_CLIENT_CERTIFICATE_BOUND_ACCESS_TOKENS);
+    claims.remove(OAuth2AuthorizationServerMetadataClaimNames.DPOP_SIGNING_ALG_VALUES_SUPPORTED);
+  }
+}

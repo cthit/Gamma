@@ -1,11 +1,16 @@
 package it.chalmers.gamma.bootstrap;
 
-import it.chalmers.gamma.app.common.PrettyName;
-import it.chalmers.gamma.app.group.domain.*;
-import it.chalmers.gamma.app.post.domain.PostId;
-import it.chalmers.gamma.app.supergroup.domain.SuperGroupId;
-import it.chalmers.gamma.app.user.domain.Name;
-import it.chalmers.gamma.app.user.domain.UserId;
+import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.groups.Group;
+import it.chalmers.gamma.groups.GroupId;
+import it.chalmers.gamma.groups.GroupMember;
+import it.chalmers.gamma.groups.GroupRepository;
+import it.chalmers.gamma.groups.GroupYears;
+import it.chalmers.gamma.groups.PostId;
+import it.chalmers.gamma.groups.SuperGroupId;
+import it.chalmers.gamma.groups.UnofficialPostName;
+import it.chalmers.gamma.people.Name;
+import it.chalmers.gamma.platform.PrettyName;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;

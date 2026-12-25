@@ -1,7 +1,7 @@
 package it.chalmers.gamma.testing;
 
 import com.google.protobuf.Message;
-import it.chalmers.gamma.adapter.primary.rpc.RpcService;
+import it.chalmers.gamma.platform.rpc.RpcService;
 import it.chalmers.gamma.rpc.v1.GetSessionRequest;
 import it.chalmers.gamma.rpc.v1.GetSessionResponse;
 import it.chalmers.gamma.rpc.v1.SessionServiceRpc;

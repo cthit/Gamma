@@ -1,0 +1,83 @@
+package it.chalmers.gamma.signin;
+
+import it.chalmers.gamma.access.SigningInAuthentication;
+import it.chalmers.gamma.access.UserAuthentication;
+import it.chalmers.gamma.platform.rpc.RpcDispatcher;
+import jakarta.servlet.*;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import java.io.IOException;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.authorization.AuthorizationResult;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+public class UpdateUserPrincipalFilter implements Filter {
+
+  private static final String SETUP_RPC = RpcDispatcher.PATH + "gamma.web.v1.SignInSetupService/";
+
+  private final SignInAuthorizationManagers signInAuthorizationManagers;
+
+  public UpdateUserPrincipalFilter(SignInAuthorizationManagers signInAuthorizationManagers) {
+    this.signInAuthorizationManagers = signInAuthorizationManagers;
+  }
+
+  @Override
+  public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
+      throws IOException, ServletException {
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (SignInAuthorizationManagers.isUserSession(authentication)
+        && request instanceof HttpServletRequest call) {
+      var session = this.signInAuthorizationManagers.open(authentication, call);
+      if (session.isEmpty()) {
+        clearSession(request);
+      } else {
+        var token = (AbstractAuthenticationToken) session.get().authentication();
+        var user = session.get().account();
+        SecurityContextHolder.getContext().setAuthentication(token);
+        token.setDetails(
+            isSignedIn(token, request)
+                ? new UserAuthentication(user.userId(), user.admin())
+                : new SigningInAuthentication(user.userId()));
+      }
+    } else if (authentication instanceof SignInSetupAuthenticationToken setup
+        && !this.signInAuthorizationManagers.isSetupStillAllowed(setup)
+        && !isSetupRequest(request)) {
+      clearSession(request);
+    }
+
+    chain.doFilter(request, response);
+  }
+
+  private boolean isSignedIn(Authentication authentication, ServletRequest request) {
+    AuthorizationResult result =
+        this.signInAuthorizationManagers.signedIn().authorize(() -> authentication, request);
+    return result != null && result.isGranted();
+  }
+
+  private static boolean isSetupRequest(ServletRequest request) {
+    if (!(request instanceof HttpServletRequest httpServletRequest)) {
+      return false;
+    }
+    String path = httpServletRequest.getServletPath();
+    return path.equals(SignInSetupSessions.SETUP_URL)
+        || path.startsWith(SignInSetupSessions.SETUP_URL + "/")
+        || path.startsWith(SETUP_RPC)
+        || path.equals("/webauthn/register")
+        || path.startsWith("/webauthn/register/");
+  }
+
+  private static void clearSession(ServletRequest request) {
+    SecurityContextHolder.getContext().setAuthentication(null);
+
+    if (request instanceof HttpServletRequest httpServletRequest) {
+      HttpSession session = httpServletRequest.getSession(false);
+      if (session != null) {
+        try {
+          session.invalidate();
+        } catch (IllegalStateException alreadyInvalidated) {
+        }
+      }
+    }
+  }
+}

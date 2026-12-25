@@ -1,0 +1,127 @@
+package it.chalmers.gamma.oauth;
+
+import static it.chalmers.gamma.oauth.GammaRegisteredClientRepository.IS_OFFICIAL;
+
+import it.chalmers.gamma.clients.ClientFacade;
+import it.chalmers.gamma.people.PublicProfile;
+import it.chalmers.gamma.platform.rpc.Allow;
+import it.chalmers.gamma.platform.rpc.MailtoLink;
+import it.chalmers.gamma.platform.rpc.Who;
+import it.chalmers.gamma.rpc.v1.Consent;
+import it.chalmers.gamma.rpc.v1.ConsentClientOwner;
+import it.chalmers.gamma.rpc.v1.ConsentIssue;
+import it.chalmers.gamma.rpc.v1.ConsentServiceRpc;
+import it.chalmers.gamma.rpc.v1.GetConsentRequest;
+import it.chalmers.gamma.rpc.v1.GetConsentResponse;
+import java.util.Arrays;
+import java.util.List;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
+import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationCode;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
+import org.springframework.stereotype.Component;
+
+@Component
+@Allow(Who.MEMBER)
+public class ConsentRpc implements ConsentServiceRpc {
+
+  private static final OAuth2TokenType STATE = new OAuth2TokenType(OAuth2ParameterNames.STATE);
+
+  private final RegisteredClientRepository registeredClientRepository;
+  private final OAuth2AuthorizationService authorizationService;
+  private final ClientFacade clientFacade;
+
+  public ConsentRpc(
+      RegisteredClientRepository registeredClientRepository,
+      OAuth2AuthorizationService authorizationService,
+      ClientFacade clientFacade) {
+    this.registeredClientRepository = registeredClientRepository;
+    this.authorizationService = authorizationService;
+    this.clientFacade = clientFacade;
+  }
+
+  @Override
+  public GetConsentResponse getConsent(GetConsentRequest request) {
+    if (!request.hasClientId()) {
+      return issue("Client id missing", "A client_id must be provided to authorize");
+    }
+    if (!request.hasScope()) {
+      return issue("Client scopes missing", "A scope must be specified to authorize.");
+    }
+    if (!request.hasState()) {
+      return issue("Client state missing", "A state must be specified to authorize.");
+    }
+
+    RegisteredClient client = this.registeredClientRepository.findByClientId(request.getClientId());
+    if (client == null) {
+      return issue("Client not found", "A client with the given client id was not found.");
+    }
+
+    String scope = request.getScope();
+    List<String> scopes = Arrays.asList(scope.split(" "));
+    if (!scopes.stream().sorted().toList().equals(client.getScopes().stream().sorted().toList())) {
+      return issue(
+          "Mismatch scopes for client",
+          "There is a mismatch between registered client scopes, and the scopes specified for this authorization.");
+    }
+
+    boolean isOfficial = client.getClientSettings().getSetting(IS_OFFICIAL);
+    if (!isOfficial && this.clientFacade.isClientOwnerLocked(client.getClientId())) {
+      return issue(
+          "Client can't be approved",
+          "This client can't be approved right now, because the account of its owner is locked.");
+    }
+
+    Consent.Builder consent =
+        Consent.newBuilder()
+            .setClientName(client.getClientName())
+            .setEmailScope(scope.contains("email"))
+            .addAllScopes(scopes);
+
+    if (!isOfficial) {
+      PublicProfile owner = this.clientFacade.getClientOwner(client.getClientId()).orElseThrow();
+      ConsentClientOwner.Builder clientOwner =
+          ConsentClientOwner.newBuilder()
+              .setName("%s '%s' %s".formatted(owner.firstName(), owner.nick(), owner.lastName()));
+      if (isPendingConsent(request.getState(), client)) {
+        this.clientFacade
+            .getClientOwnerEmail(client.getClientId())
+            .ifPresent(email -> clientOwner.setEmail(email).setMailto(MailtoLink.href(email)));
+      }
+      consent.setOwner(clientOwner);
+    }
+
+    return GetConsentResponse.newBuilder().setConsent(consent).build();
+  }
+
+  private boolean isPendingConsent(String state, RegisteredClient client) {
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return false;
+    }
+
+    OAuth2Authorization authorization = this.authorizationService.findByToken(state, STATE);
+    return authorization != null
+        && client.getId().equals(authorization.getRegisteredClientId())
+        && authentication.getName().equals(authorization.getPrincipalName())
+        && AuthorizationGrantType.AUTHORIZATION_CODE.equals(
+            authorization.getAuthorizationGrantType())
+        && authorization.getAttribute(OAuth2AuthorizationRequest.class.getName()) != null
+        && state.equals(authorization.getAttribute(OAuth2ParameterNames.STATE))
+        && authorization.getToken(OAuth2AuthorizationCode.class) == null
+        && authorization.getAccessToken() == null;
+  }
+
+  private static GetConsentResponse issue(String title, String description) {
+    return GetConsentResponse.newBuilder()
+        .setIssue(ConsentIssue.newBuilder().setTitle(title).setDescription(description))
+        .build();
+  }
+}

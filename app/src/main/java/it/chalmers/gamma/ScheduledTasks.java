@@ -1,9 +1,9 @@
 package it.chalmers.gamma;
 
-import it.chalmers.gamma.app.datadeletion.DataDeletionDigestService;
-import it.chalmers.gamma.app.oauth2.AuthorizationExpiry;
-import it.chalmers.gamma.app.user.AccountLinkExpiry;
-import it.chalmers.gamma.app.user.SessionCleanup;
+import it.chalmers.gamma.deletion.DataDeletionDigestService;
+import it.chalmers.gamma.oauth.AuthorizationExpiry;
+import it.chalmers.gamma.registration.AccountLinkExpiry;
+import it.chalmers.gamma.signin.SessionCleanup;
 import java.util.concurrent.TimeUnit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;

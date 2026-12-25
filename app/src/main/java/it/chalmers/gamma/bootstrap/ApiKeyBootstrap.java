@@ -1,7 +1,7 @@
 package it.chalmers.gamma.bootstrap;
 
-import it.chalmers.gamma.app.apikey.ApiKeyFacade;
-import it.chalmers.gamma.app.apikey.domain.*;
+import it.chalmers.gamma.access.ApiKeyType;
+import it.chalmers.gamma.clients.ApiKeyFacade;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;

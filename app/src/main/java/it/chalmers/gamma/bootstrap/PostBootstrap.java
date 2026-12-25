@@ -1,9 +1,9 @@
 package it.chalmers.gamma.bootstrap;
 
-import it.chalmers.gamma.app.common.Text;
-import it.chalmers.gamma.app.post.domain.EmailPrefix;
-import it.chalmers.gamma.app.post.domain.PostId;
-import it.chalmers.gamma.app.post.domain.PostRepository;
+import it.chalmers.gamma.groups.EmailPrefix;
+import it.chalmers.gamma.groups.PostId;
+import it.chalmers.gamma.groups.PostRepository;
+import it.chalmers.gamma.platform.Text;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;

@@ -2,7 +2,7 @@ package it.chalmers.gamma.bootstrap;
 
 import static org.springframework.security.core.authority.AuthorityUtils.NO_AUTHORITIES;
 
-import it.chalmers.gamma.security.authentication.LocalRunnerAuthentication;
+import it.chalmers.gamma.access.LocalRunnerAuthentication;
 import java.time.Instant;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 

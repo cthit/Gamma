@@ -1,7 +1,7 @@
 package it.chalmers.gamma.testing;
 
 import it.chalmers.gamma.ScheduledTasks;
-import it.chalmers.gamma.adapter.secondary.image.ImageRemovalJob;
+import it.chalmers.gamma.images.ImageRemovalJob;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.util.ReflectionTestUtils;
 

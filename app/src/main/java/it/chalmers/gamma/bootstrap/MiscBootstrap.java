@@ -1,6 +1,6 @@
 package it.chalmers.gamma.bootstrap;
 
-import it.chalmers.gamma.adapter.secondary.image.ImagePaths;
+import it.chalmers.gamma.images.ImagePaths;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;

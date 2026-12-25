@@ -1,7 +1,17 @@
 package it.chalmers.gamma.bootstrap;
 
-import it.chalmers.gamma.app.common.Email;
-import it.chalmers.gamma.app.user.domain.*;
+import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.people.AcceptanceYear;
+import it.chalmers.gamma.people.Cid;
+import it.chalmers.gamma.people.FirstName;
+import it.chalmers.gamma.people.GammaUser;
+import it.chalmers.gamma.people.Language;
+import it.chalmers.gamma.people.LastName;
+import it.chalmers.gamma.people.Nick;
+import it.chalmers.gamma.people.UserExtended;
+import it.chalmers.gamma.people.UserRepository;
+import it.chalmers.gamma.platform.Email;
+import it.chalmers.gamma.signin.UnencryptedPassword;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

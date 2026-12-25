@@ -1,0 +1,38 @@
+package it.chalmers.gamma.platform.rpc;
+
+import it.chalmers.gamma.platform.FailedValidation;
+import it.chalmers.gamma.platform.Validator;
+import it.chalmers.gamma.rpc.v1.FieldViolation;
+import it.chalmers.gamma.rpc.v1.FieldViolations;
+
+public final class FieldErrors {
+
+  private final FieldViolations.Builder violations = FieldViolations.newBuilder();
+
+  public <T> FieldErrors check(String field, Validator<T> validator, T value) {
+    if (validator.validate(value) instanceof FailedValidation failed) {
+      add(field, failed.message());
+    }
+    return this;
+  }
+
+  public FieldErrors add(String field, String message) {
+    this.violations.addViolations(
+        FieldViolation.newBuilder().setField(field).setMessage(message).build());
+    return this;
+  }
+
+  public boolean isEmpty() {
+    return this.violations.getViolationsCount() == 0;
+  }
+
+  public void throwIfAny() {
+    if (!isEmpty()) {
+      throw failure();
+    }
+  }
+
+  public RpcException failure() {
+    return RpcException.invalidFields(this.violations.build());
+  }
+}
