@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.rpc.v1.GetPasswordResetRequest;
 import it.chalmers.gamma.rpc.v1.PasswordResetServiceRpc;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
@@ -47,6 +48,67 @@ class ChangingPasswordTest extends GammaTest {
     assertThat(browser.session().hasUser()).isFalse();
     assertThat(other.session().hasUser()).isFalse();
     assertThat(alice.session().hasUser()).isTrue();
+  }
+
+  @Test
+  void aPasswordChangeCanRevokeGrantsWhileTheOwnerOfBothClientsIsDeleted() {
+    var users = Users.of(signIn(given.admin("admin")));
+    var owner = given.member("alice");
+    var first = given.clientOf(owner, "Calendar");
+    var second = given.clientOf(owner, "Wiki");
+    given.grant(bob, second);
+    given.grant(bob, first);
+
+    var changes =
+        hold("SELECT 1 FROM g_oauth_authorization WHERE client_uid=? FOR UPDATE", second.uuid())
+            .inOrder(() -> own.changePassword(Given.PASSWORD, NEXT), () -> users.delete(owner));
+
+    assertThat(changes).extracting(Background::outcome).containsExactly("done", "done");
+    assertThat(passwordWorks("bobby", NEXT)).isTrue();
+    assertThat(count("g_client")).isZero();
+    assertThat(count("g_oauth_authorization")).isZero();
+  }
+
+  @Test
+  void aPasswordChangeWaitsForItsClientsBeforeRemovingAnyGrant() {
+    var calendar = given.officialClient("Calendar");
+    var wiki = given.officialClient("Wiki");
+    given.grant(bob, calendar);
+    given.grant(bob, wiki);
+
+    hold("SELECT 1 FROM g_client WHERE client_uid=? FOR UPDATE", wiki.uuid())
+        .during(
+            () -> own.changePassword(Given.PASSWORD, NEXT),
+            other -> {
+              assertThat(
+                      other.queryForList("SELECT 1 FROM g_oauth_authorization FOR UPDATE NOWAIT"))
+                  .hasSize(2);
+              other.update("DELETE FROM g_client WHERE client_uid=?", wiki.uuid());
+            });
+
+    assertThat(count("g_oauth_authorization")).isZero();
+    assertThat(count("g_client")).isOne();
+  }
+
+  @Test
+  void twoPeopleUsingTheSameClientsCanChangeTheirPasswordsIndependently() {
+    var alice = given.member("alice");
+    var other = new OwnAccount(signIn(alice));
+    for (var client : List.of(given.officialClient("Calendar"), given.officialClient("Wiki"))) {
+      given.grant(bob, client);
+      given.grant(alice, client);
+    }
+
+    try (var grants =
+        hold("SELECT 1 FROM g_oauth_authorization WHERE user_id=? FOR UPDATE", bob.uuid())) {
+      var waiting = grants.next(() -> own.changePassword(Given.PASSWORD, NEXT));
+      inBackground(() -> other.changePassword(Given.PASSWORD, NEXT)).answer();
+      assertThat(count("g_oauth_authorization WHERE user_id=?", alice.uuid())).isZero();
+      grants.commit();
+      waiting.answer();
+    }
+
+    assertThat(count("g_oauth_authorization")).isZero();
   }
 
   @Test

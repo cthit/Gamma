@@ -102,6 +102,13 @@ public class Clients {
     return this.db.find(SELECT + "WHERE c.client_uid=? FOR SHARE OF c", Client::read, uid);
   }
 
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void lockForGrantRevocation(List<ClientUid> clients) {
+    this.db.lockShared(Lock.CLIENT_CASCADES);
+    this.db.lockReferences(
+        "SELECT 1 FROM g_client WHERE client_uid = ANY (?) ORDER BY client_uid", clients);
+  }
+
   List<Client> official() {
     return this.db.list(SELECT + "WHERE c.official", Client::read);
   }

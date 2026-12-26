@@ -5,6 +5,7 @@ import static it.chalmers.gamma.oauth.GrantPolicy.person;
 
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.clients.Clients;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.platform.db.Db;
 import it.chalmers.gamma.platform.db.Row;
@@ -45,12 +46,14 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
 
   private final Db db;
   private final People people;
+  private final Clients clients;
   private final GrantPolicy policy;
   private final GrantFormat format;
 
-  Grants(Db db, People people, GrantPolicy policy, GrantFormat format) {
+  Grants(Db db, People people, Clients clients, GrantPolicy policy, GrantFormat format) {
     this.db = db;
     this.people = people;
+    this.clients = clients;
     this.policy = policy;
     this.format = format;
   }
@@ -201,7 +204,15 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
   }
 
   @Override
+  @Transactional(propagation = Propagation.MANDATORY)
   public void revokeAll(UserId user) {
+    var affected =
+        this.db.list(
+            "SELECT DISTINCT client_uid FROM g_oauth_authorization WHERE user_id=?",
+            row -> new ClientUid(row.uuid("client_uid")),
+            user);
+    if (affected.isEmpty()) return;
+    this.clients.lockForGrantRevocation(affected);
     this.db.update("DELETE FROM g_oauth_authorization WHERE user_id=?", user);
   }
 
