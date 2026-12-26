@@ -12,6 +12,8 @@ import java.time.ZoneId;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class SuggestedGroupsTest extends GammaTest {
 
@@ -40,12 +42,38 @@ class SuggestedGroupsTest extends GammaTest {
   }
 
   @Test
-  void theNextGroupIsNextYearsWhenThisYearHasOne() {
+  void aTwoDigitYearStaysShortAndThePrettyNameIsKept() {
+    given.group("digit20", "digIT", digit, 2020, null);
+    given.group("other10", "other", digit, 2010, null);
+
+    assertThat(suggestion(digit.toString()))
+        .isEqualTo(
+            SuggestNextGroupResponse.newBuilder()
+                .setName("digit" + thisYear % 100)
+                .setPrettyName("digIT")
+                .setYearKind(YearKind.YEAR_KIND_ONE)
+                .setYearStart(thisYear)
+                .build());
+  }
+
+  @Test
+  void bothYearsInTheNameAdvanceTogether() {
+    given.group("digit" + thisYear + (thisYear + 1), digit, thisYear, thisYear + 1);
+
+    var suggested = suggestion(digit.toString());
+
+    assertThat(suggested.getName()).isEqualTo("digit" + (thisYear + 1) + (thisYear + 2));
+    assertThat(suggested.getYearKind()).isEqualTo(YearKind.YEAR_KIND_TWO);
+    assertThat(suggested.getYearStart()).isEqualTo(thisYear + 1);
+  }
+
+  @Test
+  void aNameWithoutYearsHasNoNextName() {
     given.group("digit", digit, thisYear, thisYear + 1);
 
     var suggested = suggestion(digit.toString());
 
-    assertThat(suggested.getName()).as("a name without its years has no next one").isEmpty();
+    assertThat(suggested.getName()).isEmpty();
     assertThat(suggested.getPrettyName()).isEqualTo("digit");
     assertThat(suggested.getYearKind()).isEqualTo(YearKind.YEAR_KIND_TWO);
     assertThat(suggested.getYearStart()).isEqualTo(thisYear + 1);
@@ -53,6 +81,7 @@ class SuggestedGroupsTest extends GammaTest {
 
   @Test
   void onlyTheNameFollowsAfterAGroupWithoutYears() {
+    given.group("digit20", digit, 2020, null);
     given.group("kandidatmiddagen", digit);
 
     var suggested = suggestion(digit.toString());
@@ -66,19 +95,18 @@ class SuggestedGroupsTest extends GammaTest {
   }
 
   @Test
-  void nothingIsSuggestedForTheFirstGroup() {
+  void nothingIsSuggestedForAnEmptyOrUnknownSuperGroup() {
     given.group("styrit25", given.board("styrit"), 2025, null);
 
-    var suggested = suggestion(digit.toString());
-
-    assertThat(suggested)
-        .isEqualTo(
-            SuggestNextGroupResponse.newBuilder().setYearKind(YearKind.YEAR_KIND_NONE).build());
+    var empty = SuggestNextGroupResponse.newBuilder().setYearKind(YearKind.YEAR_KIND_NONE).build();
+    assertThat(suggestion(digit.toString())).isEqualTo(empty);
+    assertThat(suggestion(UUID.randomUUID().toString())).isEqualTo(empty);
   }
 
-  @Test
-  void aMalformedSuperGroupIsNotFound() {
-    var refused = refused(() -> suggestion("digit"));
+  @ParameterizedTest
+  @ValueSource(strings = {"digit", "../admins"})
+  void aMalformedSuperGroupIsNotFound(String id) {
+    var refused = refused(() -> suggestion(id));
 
     assertThat(refused.code()).isEqualTo("not_found");
     assertThat(refused.text()).isEqualTo("Super group not found");
