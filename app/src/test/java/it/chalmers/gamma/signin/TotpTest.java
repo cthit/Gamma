@@ -80,6 +80,20 @@ class TotpTest extends SignInTest {
   }
 
   @Test
+  void aCodeThatCouldNotBeCheckedIsNotAWrongOne() {
+    var alice = memberWithTotp("alice");
+    var browser = withPassword(alice);
+    String code = totp(Given.TOTP_SECRET);
+
+    try (var _ = failing("UPDATE ON g_user_totp")) {
+      assertThat(enterTotp(browser, code).status()).isEqualTo(500);
+    }
+
+    assertThat(throttle("totp:" + alice.id())).isNull();
+    assertThat(enterTotp(browser, code).path()).isEqualTo("/");
+  }
+
+  @Test
   void twoSignInsAtOnceCanNotShareACode() {
     var alice = memberWithTotp("alice");
     var one = withPassword(alice);

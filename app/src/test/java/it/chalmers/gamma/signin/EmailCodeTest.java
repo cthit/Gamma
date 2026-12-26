@@ -68,6 +68,14 @@ class EmailCodeTest extends SignInTest {
   }
 
   @Test
+  void anAddressOfTwoLettersIsNotShownWhole() {
+    var alice = given.member("alice");
+    db.update("UPDATE g_user SET email='ab@example.org' WHERE user_id=?", alice.uuid());
+
+    assertThat(step(withPassword(alice)).getMaskedEmail()).isEqualTo("a***@example.org");
+  }
+
+  @Test
   void openingThePageAgainKeepsTheCode() {
     var alice = given.member("alice");
     var browser = withPassword(alice);
@@ -92,6 +100,9 @@ class EmailCodeTest extends SignInTest {
             .inOrder(() -> browser.get("/login/email"), () -> sameSession.get("/login/email"));
 
     assertThat(calls).extracting(call -> call.answer().status()).containsExactly(200, 200);
+    assertThat(redis.getExpire(redis.keys("issued-code:*").iterator().next()))
+        .as("Seconds until another request gets another code")
+        .isBetween(1L, 25L);
     assertThat(mailTo(alice.email())).hasSize(1);
     assertThat(throttle("sign-in-email-mail:" + alice.id())).isEqualTo("1");
     enterEmailCode(browser, lastMailTo(alice.email()).code());

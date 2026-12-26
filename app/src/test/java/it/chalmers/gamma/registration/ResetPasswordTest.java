@@ -252,6 +252,18 @@ class ResetPasswordTest extends RegistrationSteps {
   }
 
   @Test
+  void someoneWhoIsSignedInSetsUpNoPasskeyAndKeepsTheLink() {
+    var alice = given.member("alice");
+    String token = given.passwordResetLink(alice);
+    var browser = signIn(alice);
+
+    assertThat(setUpPasskey(browser, token).location()).endsWith("/");
+
+    assertThat(browser.isSignedIn()).isTrue();
+    assertThat(resetWorks(token)).isTrue();
+  }
+
+  @Test
   void aLinkSentTwiceIsUsedOnce() {
     var alice = given.member("alice");
     String token = given.passwordResetLink(alice);

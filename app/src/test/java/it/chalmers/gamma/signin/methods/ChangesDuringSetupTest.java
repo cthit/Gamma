@@ -71,6 +71,35 @@ class ChangesDuringSetupTest extends SignInMethodsFixture {
   }
 
   @Test
+  void aMailedLinkDoesNotReplaceAnAppThatWasTurnedOnMeanwhile() {
+    var alice = given.member("alice");
+    var setup = setUpWithEmail(alice);
+    given.authenticatorApp(alice);
+    given.recoveryKey(alice);
+    var before = stored(alice);
+
+    assertThat(setup.show().getCanAddPasskey()).isFalse();
+    assertThat(new PasskeyDevice().register(setup.browser(), "Phone").location())
+        .endsWith("/sign-in-setup");
+
+    assertThat(stored(alice)).isEqualTo(before);
+  }
+
+  @Test
+  void aMailedLinkDoesNotMakeARecoveryKeyForAnAppThatWasTurnedOnMeanwhile() {
+    var alice = given.member("alice");
+    var setup = setUpWithEmail(alice);
+    given.authenticatorApp(alice);
+    var before = stored(alice);
+
+    var refused = refused(setup::setPassword);
+    setup.saveRecoveryKey();
+
+    assertThat(refused.text()).isEqualTo("Save a new recovery key first.");
+    assertThat(stored(alice)).isEqualTo(before);
+  }
+
+  @Test
   void ofAPasskeyAndAPasswordSentAtOnceTheFirstWins() {
     var alice = given.member("alice");
     var setup = setUpWithEmail(alice);

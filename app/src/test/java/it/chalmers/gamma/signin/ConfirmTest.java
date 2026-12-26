@@ -181,6 +181,29 @@ class ConfirmTest extends SignInTest {
   }
 
   @Test
+  void anAdminWithAnAppConfirmsThePasswordAndThenTheCodeToAddAPasskey() {
+    var alice = memberWithTotp("alice");
+    given.adminRights(alice);
+    var browser = signIn(alice, TOO_LONG_AGO, Factor.PASSWORD, Factor.TOTP);
+
+    assertThat(step(browser).getAdminConfirmsPassword()).isTrue();
+    confirm(browser, alice);
+
+    assertThat(browser.get("/login/confirm").path()).isEqualTo("/login/totp");
+  }
+
+  @Test
+  void someoneWithAPasskeyMayUseItInsteadOfTheCode() {
+    var alice = given.member("alice");
+    given.passkey(alice);
+
+    var step = step(withPassword(alice));
+
+    assertThat(step.getHasPassword()).isTrue();
+    assertThat(step.getHasPasskeys()).isTrue();
+  }
+
+  @Test
   void someoneBetweenPasswordAndCodeIsSentToTheCodeAndToldNothing() {
     var byEmail = withPassword(given.member("alice"));
     var byApp = withPassword(memberWithTotp("bruno"));

@@ -92,6 +92,7 @@ class ReturnToPageTest extends SignInTest {
         "/me/%2e%2e//evil.example/",
         "/rpc/gamma.web.v1.MeService/GetMe",
         "/%72pc/x",
+        "/me/../rpc/x",
         ""
       })
   void onlyAPageOfGammaIsReturnedTo(String page) {
@@ -187,11 +188,13 @@ class ReturnToPageTest extends SignInTest {
   }
 
   @Test
-  void onlyAStepFollowsAWayBack() {
+  void onlyOpeningAStepFollowsAWayBack() {
     var browser = signIn(this.alice);
 
     assertThat(browser.get("/users?return-to=x").status()).isEqualTo(200);
     assertThat(browser().get("/users?return-to=x").path()).isEqualTo("/login");
+    this.browser.post("/login/totp?return-to=x", "code", totp(Given.TOTP_SECRET));
+    assertThat(this.browser.isSignedIn()).isTrue();
   }
 
   @Test
@@ -214,7 +217,7 @@ class ReturnToPageTest extends SignInTest {
         this.browser.request("/groups").header("Sec-Fetch-Dest", "document").GET().build());
 
     assertThat(finish(this.browser)).isEqualTo("/groups");
-    assertThat(stored(this.browser).text()).doesNotContain("Sec-Fetch-Dest");
+    assertThat(stored(this.browser).text()).doesNotContainIgnoringCase("Sec-Fetch-Dest");
   }
 
   @Test
