@@ -6,9 +6,8 @@ import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.signin.Credentials;
-import it.chalmers.gamma.signin.PasswordResetRepository;
-import it.chalmers.gamma.signin.PasswordResetRepository.Purpose;
-import it.chalmers.gamma.signin.PasswordResetToken;
+import it.chalmers.gamma.signin.PasswordResets;
+import it.chalmers.gamma.signin.PasswordResets.Purpose;
 import it.chalmers.gamma.signin.RecentSignIn;
 import it.chalmers.gamma.signin.SignInMethods;
 import it.chalmers.gamma.signin.SignInNotices;
@@ -36,7 +35,7 @@ public class AdminRecovery {
   private final RecentSignIn recentSignIn;
   private final People people;
   private final Credentials credentials;
-  private final PasswordResetRepository links;
+  private final PasswordResets links;
   private final SignInReset reset;
   private final SignInNotices notices;
   private final String baseUrl;
@@ -46,7 +45,7 @@ public class AdminRecovery {
       RecentSignIn recentSignIn,
       People people,
       Credentials credentials,
-      PasswordResetRepository links,
+      PasswordResets links,
       SignInReset reset,
       SignInNotices notices,
       @Value("${application.base-url}") String baseUrl) {
@@ -79,8 +78,7 @@ public class AdminRecovery {
       throw Refusal.notPossible("Unlock this user before resetting how they sign in.");
     }
     this.reset.byAdmin(user);
-    var token = PasswordResetToken.generate();
-    this.links.issue(user, token, Purpose.ADMIN_RECOVERY);
+    String token = this.links.issue(user, Purpose.ADMIN_RECOVERY);
     this.notices.changed(
         user,
         "An admin reset how you sign in. Your old credentials and sessions were revoked. Email"
@@ -89,27 +87,23 @@ public class AdminRecovery {
         "Admin {} reset how the user {} signs in and issued a recovery link",
         admin.value(),
         user.value());
-    return this.baseUrl + "/admin-recovery?token=" + token.value();
+    return this.baseUrl + "/admin-recovery?token=" + token;
   }
 
   public boolean isValid(String token) {
-    return this.links
-        .getUserOfValidAdminRecoveryToken(new PasswordResetToken(token))
-        .filter(this::allowsRecovery)
-        .isPresent();
+    return this.links.owner(token, Purpose.ADMIN_RECOVERY).filter(this::allowsRecovery).isPresent();
   }
 
   /** Empty if the link is not valid, or no longer. It works once. */
   @Transactional
-  public Optional<SessionStart> redeem(String text) {
-    var token = new PasswordResetToken(text);
-    var owner = this.links.getUserOfValidAdminRecoveryToken(token);
+  public Optional<SessionStart> redeem(String token) {
+    var owner = this.links.owner(token, Purpose.ADMIN_RECOVERY);
     if (owner.isEmpty()) return Optional.empty();
     var user = owner.get();
     this.people.lock(user);
-    boolean isUnused = this.links.getUserOfValidAdminRecoveryToken(token).isPresent();
-    if (!isUnused || !allowsRecovery(user)) return Optional.empty();
-    this.links.useAdminRecoveryToken(token);
+    if (!allowsRecovery(user) || !this.links.use(token, Purpose.ADMIN_RECOVERY)) {
+      return Optional.empty();
+    }
     var start = this.reset.byAdmin(user);
     this.notices.changed(
         user,

@@ -1,20 +1,30 @@
 package it.chalmers.gamma.registration;
 
+import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.signin.SentCode;
 import java.time.Instant;
 
-public record PendingRegistration(
-    String token, String email, SentCode code, boolean emailConfirmed, Instant expiresAt) {
+/**
+ * What is known about someone who is registering and has typed an address.
+ *
+ * @param id a secret that only the session of their browser has
+ * @param token of the link they followed
+ * @param code the last one that was mailed to the address
+ */
+record PendingRegistration(
+    String id,
+    String token,
+    Email email,
+    SentCode code,
+    boolean emailConfirmed,
+    Instant expiresAt) {
 
-  public PendingRegistration withCode(SentCode code) {
+  PendingRegistration withCode(SentCode code) {
     return new PendingRegistration(
-        this.token, this.email, code, this.emailConfirmed, this.expiresAt);
+        this.id, this.token, this.email, code, this.emailConfirmed, this.expiresAt);
   }
 
-  public PendingRegistration withEmailConfirmed() {
-    return new PendingRegistration(this.token, this.email, this.code, true, this.expiresAt);
-  }
-
+  /** Without the secrets and the address. */
   @Override
   public String toString() {
     return "PendingRegistration[emailConfirmed="

@@ -78,6 +78,11 @@ public record SignInMethods(
     return !this.admin && !this.locked;
   }
 
+  /** Whether a mailed link can. */
+  public boolean allowsRecoveryByEmail() {
+    return allowsRecovery() && this.emailRecovery;
+  }
+
   /**
    * Whether a mailed link is not enough to get back in. With an authenticator app it never is,
    * since the link does not replace the app.

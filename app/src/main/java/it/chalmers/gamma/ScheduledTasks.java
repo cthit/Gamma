@@ -2,7 +2,7 @@ package it.chalmers.gamma;
 
 import it.chalmers.gamma.deletion.DataDeletionDigestService;
 import it.chalmers.gamma.oauth.AuthorizationExpiry;
-import it.chalmers.gamma.registration.AccountLinkExpiry;
+import it.chalmers.gamma.registration.ExpiredLinks;
 import it.chalmers.gamma.signin.SessionCleanup;
 import java.util.concurrent.TimeUnit;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -12,13 +12,13 @@ import org.springframework.stereotype.Component;
 public class ScheduledTasks {
 
   private final SessionCleanup sessions;
-  private final AccountLinkExpiry links;
+  private final ExpiredLinks links;
   private final AuthorizationExpiry authorizations;
   private final DataDeletionDigestService dataDeletionDigestService;
 
   public ScheduledTasks(
       SessionCleanup sessions,
-      AccountLinkExpiry links,
+      ExpiredLinks links,
       AuthorizationExpiry authorizations,
       DataDeletionDigestService dataDeletionDigestService) {
     this.sessions = sessions;
@@ -39,7 +39,7 @@ public class ScheduledTasks {
 
   @Scheduled(timeUnit = TimeUnit.MINUTES, fixedRate = 15)
   public void clearExpiredAccountLinks() {
-    links.expire();
+    links.remove();
   }
 
   @Scheduled(

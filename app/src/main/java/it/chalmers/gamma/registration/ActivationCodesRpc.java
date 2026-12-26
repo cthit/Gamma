@@ -1,7 +1,8 @@
 package it.chalmers.gamma.registration;
 
+import it.chalmers.gamma.people.Cid;
+import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.rpc.Allow;
-import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.rpc.v1.ActivationCode;
 import it.chalmers.gamma.rpc.v1.ActivationCodeServiceRpc;
@@ -13,23 +14,23 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Allow(Who.ADMIN)
-public class ActivationCodeRpc implements ActivationCodeServiceRpc {
+public class ActivationCodesRpc implements ActivationCodeServiceRpc {
 
-  private final ActivationCodeFacade activationCodeFacade;
+  private final ActivationCodes codes;
 
-  public ActivationCodeRpc(ActivationCodeFacade activationCodeFacade) {
-    this.activationCodeFacade = activationCodeFacade;
+  ActivationCodesRpc(ActivationCodes codes) {
+    this.codes = codes;
   }
 
   @Override
   public ListActivationCodesResponse listActivationCodes(ListActivationCodesRequest request) {
     return ListActivationCodesResponse.newBuilder()
         .addAllActivationCodes(
-            this.activationCodeFacade.getAllUserActivations().stream()
-                .map(code ->
+            this.codes.list().stream()
+                .map(issued ->
                     ActivationCode.newBuilder()
-                        .setCid(code.cid())
-                        .setCreatedAt(code.createdAt().toString())
+                        .setCid(issued.cid())
+                        .setCreatedAt(issued.at().toString())
                         .build())
                 .toList())
         .build();
@@ -37,11 +38,10 @@ public class ActivationCodeRpc implements ActivationCodeServiceRpc {
 
   @Override
   public DeleteActivationCodeResponse deleteActivationCode(DeleteActivationCodeRequest request) {
-    try {
-      this.activationCodeFacade.removeUserActivation(request.getCid());
-    } catch (IllegalArgumentException | UserActivationRepository.CidNotActivatedException e) {
-      throw RpcException.notFound("There is no activation code for this cid.");
+    if (Cid.RULE.problemWith(request.getCid()) != null) {
+      throw Refusal.notFound("There is no activation code for this cid.");
     }
+    this.codes.delete(new Cid(request.getCid()));
     return DeleteActivationCodeResponse.getDefaultInstance();
   }
 }

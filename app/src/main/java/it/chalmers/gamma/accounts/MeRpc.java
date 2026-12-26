@@ -38,7 +38,6 @@ import it.chalmers.gamma.rpc.v1.SetAvatarResponse;
 import it.chalmers.gamma.rpc.v1.UpdateMeRequest;
 import it.chalmers.gamma.rpc.v1.UpdateMeResponse;
 import it.chalmers.gamma.signin.Credentials;
-import it.chalmers.gamma.signin.EmailChangeToken;
 import it.chalmers.gamma.signin.SignInSessions;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
@@ -210,7 +209,7 @@ public class MeRpc implements MeServiceRpc {
   @Allow(Who.MEMBER)
   public GetEmailChangeResponse getEmailChange(GetEmailChangeRequest request) {
     return this.emailChange
-        .requested(new EmailChangeToken(request.getToken()))
+        .requested(request.getToken())
         .map(email -> GetEmailChangeResponse.newBuilder().setValid(true).setNewEmail(email.value()))
         .orElseGet(GetEmailChangeResponse::newBuilder)
         .build();
@@ -219,7 +218,7 @@ public class MeRpc implements MeServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public ConfirmEmailChangeResponse confirmEmailChange(ConfirmEmailChangeRequest request) {
-    var newEmail = this.emailChange.confirm(new EmailChangeToken(request.getToken()));
+    var newEmail = this.emailChange.confirm(request.getToken());
     return ConfirmEmailChangeResponse.newBuilder().setNewEmail(newEmail.value()).build();
   }
 }

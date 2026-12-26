@@ -36,7 +36,7 @@ public class SignInReset {
   }
 
   /** The recovery key stays until the setup is done, so that a failed one can start over. */
-  SessionStart byOwner(UserId user) {
+  public SessionStart byOwner(UserId user) {
     this.passkeys.removeAll(user);
     this.apps.remove(user);
     this.credentials.removePassword(user);

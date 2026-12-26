@@ -12,16 +12,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class AccountRevocations {
   private final Credentials credentials;
-  private final EmailChangeRepository emailChanges;
-  private final PasswordResetRepository resets;
+  private final EmailChanges emailChanges;
+  private final PasswordResets resets;
   private final AuthorizationRevocations authorizations;
   private final Mail mail;
   private final SignInLimits limits;
 
   public AccountRevocations(
       Credentials credentials,
-      EmailChangeRepository emailChanges,
-      PasswordResetRepository resets,
+      EmailChanges emailChanges,
+      PasswordResets resets,
       AuthorizationRevocations authorizations,
       Mail mail,
       SignInLimits limits) {
