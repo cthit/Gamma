@@ -133,6 +133,7 @@ public class Posts {
 
   @Transactional
   public void delete(PostId id) {
+    this.db.lock(Lock.CLIENT_CASCADES);
     this.db.lock(Lock.POSTS);
     get(id);
     if (this.db.exists("SELECT 1 FROM g_membership WHERE post_id=?", id)) throw stillUsed();

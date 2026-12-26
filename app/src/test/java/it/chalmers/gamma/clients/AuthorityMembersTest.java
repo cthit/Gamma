@@ -12,6 +12,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.rpc.v1.ClientAuthorityMembers;
 import it.chalmers.gamma.rpc.v1.ClientUser;
+import it.chalmers.gamma.rpc.v1.DeleteUserRequest;
+import it.chalmers.gamma.rpc.v1.PeopleServiceRpc;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
@@ -255,6 +258,25 @@ class AuthorityMembersTest extends GammaTest {
     assertThat(refused.text()).isEqualTo("This authority was not found.");
     assertThat(count("g_client")).isZero();
     assertThat(count("g_client_authority")).isZero();
+  }
+
+  @Test
+  void anAccountBeingDeletedCannotBeAddedToAnAuthority() {
+    given.authority(this.client, "staff");
+    var admin = signIn(given.admin("admin"));
+    admin.csrf();
+    var users = admin.rpc(PeopleServiceRpc.class);
+    var remove = DeleteUserRequest.newBuilder().setId(this.bruno.id()).build();
+
+    var calls =
+        holdTable("g_data_deletion_request")
+            .inOrder(
+                () -> users.deleteUser(remove),
+                () -> save(this.owner, nobody(), people(this.bruno)));
+
+    assertThat(calls).extracting(Background::outcome).containsExactly("done", "invalid_argument");
+    assertThat(count("g_user WHERE user_id=?", this.bruno.uuid())).isZero();
+    assertThat(this.authorities.people("staff")).isEmpty();
   }
 
   @Test

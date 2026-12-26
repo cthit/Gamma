@@ -19,6 +19,7 @@ import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Rule;
 import it.chalmers.gamma.platform.db.Db;
+import it.chalmers.gamma.platform.db.Lock;
 import it.chalmers.gamma.platform.db.Row;
 import it.chalmers.gamma.platform.db.Snapshot;
 import java.util.Collection;
@@ -199,7 +200,7 @@ public class Authorities {
 
   @Transactional
   void setMembers(Client client, String name, AuthorityMembers loaded, AuthorityMembers members) {
-    lockOwnerAndMembers(client, members.people());
+    lockPeopleThenClientCascades(client, members.people());
     lockExistingAuthority(client.uid(), name);
     var before = stored(client.uid(), name).orElseThrow(Authorities::notFound).members();
     var visible = this.profiles.find(before.people()).keySet();
@@ -213,10 +214,11 @@ public class Authorities {
     save(client.uid(), name, visible, members);
   }
 
-  private void lockOwnerAndMembers(Client client, Set<UserId> members) {
+  private void lockPeopleThenClientCascades(Client client, Set<UserId> members) {
     var users = new HashSet<>(members);
     if (client.owner() != null) users.add(client.owner());
     this.people.lockReferences(users);
+    this.db.lockShared(Lock.CLIENT_CASCADES);
   }
 
   private void lockExistingAuthority(ClientUid client, String name) {
@@ -305,7 +307,7 @@ public class Authorities {
 
   @Transactional
   void delete(Client client, String name) {
-    lockOwnerAndMembers(client, Set.of());
+    lockPeopleThenClientCascades(client, Set.of());
     int deleted =
         this.db.update(
             "DELETE FROM g_client_authority WHERE client_uid=? AND authority_name=?",
