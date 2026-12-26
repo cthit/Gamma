@@ -64,6 +64,13 @@ public class ArchitectureTest {
         .containsExactlyInAnyOrderElementsOf(PACKAGES);
   }
 
+  @Test
+  void everyPackageSaysWhatItIsFor() throws IOException {
+    var files = sources().keySet();
+    assertThat(files.stream().map(Path::getParent).distinct())
+        .allMatch(directory -> files.contains(directory.resolve("package-info.java")));
+  }
+
   static String packageOf(Path source) {
     return source.getName(0).toString();
   }

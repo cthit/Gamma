@@ -2,19 +2,17 @@
 
 Gamma is the student directory and identity service for the [IT student division at Chalmers](https://chalmers.it).
 
-## Modular monolith
+## How it is built
 
-One Spring Boot process serves the UI, API and background jobs. The five business modules share PostgreSQL and Redis. Each module owns its writes and publishes focused read models for other modules.
+One Spring Boot process serves the web interface, the public API, OAuth and the background jobs. It keeps its data in PostgreSQL, and sessions and daily limits in Redis. Gamma runs as one instance.
 
-| Module | Responsibility |
+| Directory | What is there |
 | --- | --- |
-| `identity` | Accounts, sign-in, credentials and recovery |
-| `directory` | Groups, posts, memberships and yearbooks |
-| `oauth-clients` | Clients, API keys and OAuth grants |
-| `consent` | Approvals, withdrawals and contact reminders |
-| `data-deletion` | Deletion requests and recipient notifications |
-
-`app` wires the modules to Spring and the external protocols. `core` holds shared domain types, `application` holds shared policies and contracts, and `jdbc` provides database utilities. The build checks module dependencies and the [database ownership test](app/src/test/java/it/chalmers/gamma/adapter/secondary/jdbc/DatabaseOwnershipTest.java) checks table access, cross-module foreign keys and trigger writes against the migrated schema. The [module boundary test](app/src/test/java/it/chalmers/gamma/ModuleBoundaryTest.java) keeps each module's adapters to itself, lets only `app` use another module's repository and lets a module use only what another one publishes: `directory` publishes the package `it.chalmers.gamma.app.directory`, `data-deletion` publishes `it.chalmers.gamma.app.datadeletion`, and the other three publish nothing to their siblings. Revoking sessions advances the account generation and withdraws outstanding reset links in `identity`, which asks `oauth-clients` to delete the account's OAuth grants in the same PostgreSQL transaction. Redis session cleanup can retry independently. INFO keys can only read memberships for their configured group types. Whether a caller sees locked accounts is one decision, [DirectoryVisibility](application/src/main/java/it/chalmers/gamma/app/user/DirectoryVisibility.java), which every profile rule and every query that lists people applies. Each web call is declared a query or a command when its service is [generated](buildSrc/src/main/java/it/chalmers/gamma/codegen/GenerateRpcServices.java), from the verb its name starts with, and the build fails on a verb that is on neither list. Every query and every read-only transaction answers from one PostgreSQL snapshot, so the rows it returns and the visibility rules applied to them are read at the same moment. Who is calling, and whether they are an administrator, is settled once when the request arrives, before that snapshot is taken. The [application boundary test](application/src/test/java/it/chalmers/gamma/app/ApplicationBoundaryTest.java) rejects a read-only transaction without it anywhere in the production code.
+| [app](app/README.md) | the Java, with one package per feature. Read its guide before you change it. |
+| [web](web) | the web interface, in React |
+| [proto](proto) | the calls between the two |
+| [e2e](e2e) | tests in a real browser, against the image that is deployed |
+| [operations](operations) | SQL scripts for those who run Gamma |
 
 ## Run locally
 
@@ -51,7 +49,7 @@ make build-image
 GAMMA_UPGRADE_IMAGE=gamma-app:v18 make test-upgrade
 ```
 
-The integration tests count SQL statements with `pg_stat_statements` in disposable PostgreSQL containers. Directory tests use 10,000 generated students, 2,000 group terms and 24,000 memberships across 20 years. The OAuth tests use 10,000 encrypted OIDC grants for 9,800 accounts across nine clients. Query counts gate the build, and so does use of the lookup indexes at the tested scale.
+The Java tests start Gamma with disposable PostgreSQL and Redis containers. Some of them count the queries of a page with `pg_stat_statements` and fail if there are too many, for example in a directory with 10,000 students, 2,000 groups and 24,000 memberships over 20 years, or with 10,000 OAuth grants.
 
 ## Operate
 
@@ -72,7 +70,7 @@ Run the two read-only checks against the existing database before the maintenanc
 
 The upgrade also removes an account-scaffold key's managed-account requirement for a group type the key does not read, which v18 never applied. The service API does not promise an order for the lists it returns: v18 built several of them from hash sets, so their order differs after the upgrade and the cross-version suite compares lists regardless of order. OAuth grants are stored in the serialized form of the Spring Authorization Server version that issued them. A grant that a later version cannot read is ignored, and the client asks the person to authorize again.
 
-The mail service must honor `Idempotency-Key` to prevent duplicate delivery when a response is lost. Queued mail is sent one message at a time. A send that gets no connection within 5 seconds or no answer within 15 is retried later, so a slow mail service delays the queue without losing mail. For the [service API](app/src/main/java/it/chalmers/gamma/adapter/primary/api), use a scoped key with `Authorization: pre-shared <id>:<token>`.
+The mail service must honor `Idempotency-Key` to prevent duplicate delivery when a response is lost. Queued mail is sent one message at a time. A send that gets no connection within 5 seconds or no answer within 15 is retried later, so a slow mail service delays the queue without losing mail. For the public API under `/api`, use a scoped key with `Authorization: pre-shared <id>:<token>`.
 
 ### Yearbooks
 
@@ -80,7 +78,7 @@ Administrators can review suggestions under **Groups → Alumni links**. A match
 
 ### Signing keys
 
-Use a persistent [RSA private key](app/src/main/java/it/chalmers/gamma/security/SigningKeys.java) for `OAUTH2_SIGNING_KEY`. Without one, Gamma generates a temporary key at startup. To rotate it without interrupting clients, publish the next public key through `OAUTH2_VERIFICATION_KEYS` first. Wait for clients to refresh `/oauth2/jwks`. Switch signing keys and keep the previous public key in the verification list until its tokens expire. Never put the current signing key in both settings.
+Use a persistent [RSA private key](app/src/main/java/it/chalmers/gamma/oauth/SigningKeys.java) for `OAUTH2_SIGNING_KEY`. Without one, Gamma generates a temporary key at startup. To rotate it without interrupting clients, publish the next public key through `OAUTH2_VERIFICATION_KEYS` first. Wait for clients to refresh `/oauth2/jwks`. Switch signing keys and keep the previous public key in the verification list until its tokens expire. Never put the current signing key in both settings.
 
 ### Recovery
 
