@@ -2,7 +2,7 @@ package it.chalmers.gamma.platform;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import it.chalmers.gamma.platform.ThrottleCounters.Counter;
+import it.chalmers.gamma.platform.DailyCounters.Counter;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -11,7 +11,7 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
 
-class RedisThrottleCountersTest {
+class DailyCountersTest {
   @Test
   void countersHaveFixedWindowsAndTheAdminListReadsOnlyLiveCountersAcrossBatches() {
     try (var redis = new GenericContainer<>("redis:5.0").withExposedPorts(6379)) {
@@ -20,9 +20,9 @@ class RedisThrottleCountersTest {
       factory.afterPropertiesSet();
       try {
         var data = new StringRedisTemplate(factory);
-        var counters = new RedisThrottleCounters(data);
+        var counters = new DailyCounters(data);
         var key = "throttle:first";
-        assertTrue(counters.getAll().isEmpty());
+        assertTrue(counters.list().isEmpty());
         assertEquals(1, counters.count("first"));
         assertTrue(data.getExpire(key) > 86300);
         data.expire(key, Duration.ofMinutes(5));
@@ -44,7 +44,7 @@ class RedisThrottleCountersTest {
           expected.add(new Counter("key-" + i, Integer.toString(i)));
         }
         data.opsForValue().multiSet(entries);
-        var result = counters.getAll();
+        var result = counters.list();
         assertEquals(expected.size(), result.size());
         assertEquals(expected, new HashSet<>(result));
       } finally {

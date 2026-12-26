@@ -1,9 +1,9 @@
 package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.mail.MailPurpose.Challenge;
-import it.chalmers.gamma.mail.MailPurpose.Flow;
-import it.chalmers.gamma.mail.MailService;
+import it.chalmers.gamma.mail.Challenge;
+import it.chalmers.gamma.mail.Challenge.Flow;
+import it.chalmers.gamma.mail.Mail;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.platform.Email;
 import org.springframework.stereotype.Component;
@@ -17,9 +17,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class SignInNotices {
   private final People people;
-  private final MailService mail;
+  private final Mail mail;
 
-  SignInNotices(People people, MailService mail) {
+  SignInNotices(People people, Mail mail) {
     this.people = people;
     this.mail = mail;
   }
@@ -29,8 +29,8 @@ public class SignInNotices {
     this.people
         .find(user)
         .ifPresent(person ->
-            this.mail.sendSecurityNotification(
-                person.email().value(),
+            this.mail.sendNotice(
+                person.email(),
                 "Your sign-in security at the IT division of Chalmers changed",
                 "The sign-in security of account "
                     + person.cid().value()
@@ -43,8 +43,8 @@ public class SignInNotices {
     this.people
         .find(user)
         .ifPresent(person ->
-            this.mail.sendSecurityNotification(
-                person.email().value(),
+            this.mail.sendNotice(
+                person.email(),
                 "Someone may know your password at the IT division of Chalmers",
                 """
                 Too many wrong authenticator app codes were entered after signing in to the account %s with its password.
@@ -58,7 +58,7 @@ public class SignInNotices {
 
   /** Both the old and the new address are told. */
   public void emailChangedByAdmin(UserId user, Email previous) {
-    this.mail.cancelChallenge(new Challenge(Flow.PASSWORD_RESET, user.value().toString()));
+    this.mail.withdraw(new Challenge(Flow.PASSWORD_RESET, user.value().toString()));
     this.people
         .find(user)
         .ifPresent(person -> {
@@ -77,9 +77,7 @@ public class SignInNotices {
   }
 
   private void notifyEmailChange(Email to, String message) {
-    this.mail.sendSecurityNotification(
-        to.value(),
-        "The email of your account at the IT division of Chalmers was changed",
-        message);
+    this.mail.sendNotice(
+        to, "The email of your account at the IT division of Chalmers was changed", message);
   }
 }

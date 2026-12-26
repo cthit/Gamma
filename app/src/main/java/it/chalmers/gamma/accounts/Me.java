@@ -1,9 +1,7 @@
 package it.chalmers.gamma.accounts;
 
 import it.chalmers.gamma.access.Caller;
-import it.chalmers.gamma.images.ImageFile;
-import it.chalmers.gamma.images.ImageService;
-import it.chalmers.gamma.images.ImageService.ImageCouldNotBeSavedException;
+import it.chalmers.gamma.images.ImageStore;
 import it.chalmers.gamma.images.ImageUri;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.people.Person;
@@ -16,9 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class Me {
   private final People people;
-  private final ImageService images;
+  private final ImageStore images;
 
-  Me(People people, ImageService images) {
+  Me(People people, ImageStore images) {
     this.people = people;
     this.images = images;
   }
@@ -36,9 +34,9 @@ public class Me {
   }
 
   @Transactional
-  public ImageUri setAvatar(ImageFile image) throws ImageCouldNotBeSavedException {
+  public ImageUri setAvatar(byte[] image) {
     var me = this.people.lockExisting(Caller.me());
-    var avatar = this.images.saveImage(image);
+    var avatar = this.images.save(image);
     this.people.setAvatar(me.id(), avatar);
     return avatar;
   }

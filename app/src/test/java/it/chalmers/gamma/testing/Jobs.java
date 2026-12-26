@@ -2,8 +2,8 @@ package it.chalmers.gamma.testing;
 
 import it.chalmers.gamma.ScheduledTasks;
 import it.chalmers.gamma.images.ImageRemovalJob;
+import it.chalmers.gamma.mail.Mail;
 import org.springframework.context.ApplicationContext;
-import org.springframework.test.util.ReflectionTestUtils;
 
 /** The scheduled jobs. In tests they run only when a test says so. */
 public final class Jobs {
@@ -15,11 +15,11 @@ public final class Jobs {
   }
 
   public void deliverMail() {
-    ReflectionTestUtils.invokeMethod(this.gamma.getBean("notificationDelivery"), "drain");
+    this.gamma.getBean(Mail.class).deliverWaiting();
   }
 
   public void forgetExpiredMail() {
-    ReflectionTestUtils.invokeMethod(this.gamma.getBean("notificationDelivery"), "expire");
+    this.gamma.getBean(Mail.class).removeExpired();
   }
 
   public void removeSessionsOfDeletedAccounts() {
@@ -43,10 +43,10 @@ public final class Jobs {
   }
 
   public void removeQueuedImages() {
-    this.gamma.getBean(ImageRemovalJob.class).removeQueuedImages();
+    this.gamma.getBean(ImageRemovalJob.class).removeQueued();
   }
 
   public void queueOrphanedImages() {
-    this.gamma.getBean(ImageRemovalJob.class).queueLegacyOrphanImages();
+    this.gamma.getBean(ImageRemovalJob.class).queueOrphans();
   }
 }

@@ -2,9 +2,9 @@ package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.mail.MailPurpose.Challenge;
-import it.chalmers.gamma.mail.MailPurpose.Flow;
-import it.chalmers.gamma.mail.MailService;
+import it.chalmers.gamma.mail.Challenge;
+import it.chalmers.gamma.mail.Challenge.Flow;
+import it.chalmers.gamma.mail.Mail;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,7 +16,7 @@ public class AccountRevocations {
   private final EmailChangeRepository emailChanges;
   private final PasswordResetRepository resets;
   private final AuthorizationRevocations authorizations;
-  private final MailService mail;
+  private final Mail mail;
   private final ApplicationEventPublisher events;
 
   public AccountRevocations(
@@ -24,7 +24,7 @@ public class AccountRevocations {
       EmailChangeRepository emailChanges,
       PasswordResetRepository resets,
       AuthorizationRevocations authorizations,
-      MailService mail,
+      Mail mail,
       ApplicationEventPublisher events) {
     this.credentials = credentials;
     this.emailChanges = emailChanges;
@@ -77,10 +77,10 @@ public class AccountRevocations {
   }
 
   private void cancelResetMail(UserId user) {
-    mail.cancelChallenge(new Challenge(Flow.PASSWORD_RESET, user.value().toString()));
+    mail.withdraw(new Challenge(Flow.PASSWORD_RESET, user.value().toString()));
   }
 
   private void withdrawEmailChange(UserId user) {
-    mail.cancelChallenge(new Challenge(Flow.EMAIL_CHANGE, user.value().toString()));
+    mail.withdraw(new Challenge(Flow.EMAIL_CHANGE, user.value().toString()));
   }
 }

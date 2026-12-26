@@ -2,15 +2,15 @@ package it.chalmers.gamma.accounts;
 
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.mail.LinkDeliveryLimit;
-import it.chalmers.gamma.mail.MailPurpose.Challenge;
-import it.chalmers.gamma.mail.MailPurpose.Flow;
-import it.chalmers.gamma.mail.MailService;
+import it.chalmers.gamma.mail.Challenge;
+import it.chalmers.gamma.mail.Challenge.Flow;
+import it.chalmers.gamma.mail.LinkMailLimit;
+import it.chalmers.gamma.mail.Mail;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.people.Person;
+import it.chalmers.gamma.platform.DailyCounters;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.Refusal;
-import it.chalmers.gamma.platform.ThrottlingService;
 import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.EmailChangeRepository;
 import it.chalmers.gamma.signin.EmailChangeToken;
@@ -41,9 +41,9 @@ public class EmailChange {
   private final Credentials credentials;
   private final RecentSignIn recentSignIn;
   private final EmailChangeRepository pending;
-  private final MailService mail;
-  private final ThrottlingService limits;
-  private final LinkDeliveryLimit deliveryLimit;
+  private final Mail mail;
+  private final DailyCounters limits;
+  private final LinkMailLimit deliveryLimit;
   private final TransactionOperations transactions;
   private final String baseUrl;
 
@@ -52,9 +52,9 @@ public class EmailChange {
       Credentials credentials,
       RecentSignIn recentSignIn,
       EmailChangeRepository pending,
-      MailService mail,
-      ThrottlingService limits,
-      LinkDeliveryLimit deliveryLimit,
+      Mail mail,
+      DailyCounters limits,
+      LinkMailLimit deliveryLimit,
       TransactionOperations transactions,
       @Value("${application.base-url}") String baseUrl) {
     this.people = people;
@@ -89,7 +89,7 @@ public class EmailChange {
       throw Refusal.field("newEmail", "Another account already uses this email");
     }
     limit(me.id().value() + "-email-change", MAX_REQUESTS_PER_DAY);
-    if (!this.deliveryLimit.reserve()) throw tooManyRequests();
+    if (!this.deliveryLimit.countLink()) throw tooManyRequests();
     this.transactions.executeWithoutResult(transaction -> {
       if (lockMe().version() != me.version()) throw Refusal.denied();
       mailLink(me.id(), newEmail, this.pending.create(me.id(), newEmail));
@@ -97,7 +97,7 @@ public class EmailChange {
   }
 
   private void limit(String key, int perDay) {
-    if (this.limits.canProceed(key, perDay)) return;
+    if (this.limits.countUpTo(perDay, key)) return;
     LOGGER.info("Throttling {}", key);
     throw tooManyRequests();
   }
@@ -123,7 +123,7 @@ public class EmailChange {
                     "The confirmation link is invalid, has expired or has already been used."
                         + " Make sure you are signed in to the account that asked for the"
                         + " change, or ask for a new link from your account page."));
-    this.mail.cancelChallenge(new Challenge(Flow.EMAIL_CHANGE, me.id().value().toString()));
+    this.mail.withdraw(new Challenge(Flow.EMAIL_CHANGE, me.id().value().toString()));
     if (this.people.isUsedByAnother(newEmail, me.id())) throw takenMeanwhile();
     try {
       this.people.change(me, me.profile(), me.acceptanceYear(), newEmail);
@@ -131,7 +131,7 @@ public class EmailChange {
       throw takenMeanwhile();
     }
     this.credentials.confirmRecoveryEmail(me.id());
-    this.mail.cancelChallenge(new Challenge(Flow.PASSWORD_RESET, me.id().value().toString()));
+    this.mail.withdraw(new Challenge(Flow.PASSWORD_RESET, me.id().value().toString()));
     LOGGER.info("User {} confirmed a change of their email", me.id().value());
     tellPreviousAddress(me, newEmail);
     return newEmail;
@@ -152,7 +152,7 @@ public class EmailChange {
     String link = this.baseUrl + "/me/confirm-email?token=" + token.value();
     this.mail.sendChallenge(
         new Challenge(Flow.EMAIL_CHANGE, owner.value().toString()),
-        newEmail.value(),
+        newEmail,
         "Confirm your new email at the IT division of Chalmers",
         """
         Someone asked to use this email for an account at the IT division of Chalmers.
@@ -166,8 +166,8 @@ public class EmailChange {
   }
 
   private void tellPreviousAddress(Person me, Email newEmail) {
-    this.mail.sendSecurityNotification(
-        me.email().value(),
+    this.mail.sendNotice(
+        me.email(),
         "Your email at the IT division of Chalmers was changed",
         """
         The email for the account %s at the IT division of Chalmers was changed from this address to %s.

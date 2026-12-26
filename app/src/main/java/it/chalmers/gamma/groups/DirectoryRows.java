@@ -75,11 +75,11 @@ public final class DirectoryRows {
         instant(r, "created_at"),
         Optional.ofNullable(r.getString("avatar_uri"))
             .map(ImageUri::new)
-            .orElseGet(ImageUri::defaultGroupAvatar)
+            .orElse(ImageUri.DEFAULT_GROUP_AVATAR)
             .version(),
         Optional.ofNullable(r.getString("banner_uri"))
             .map(ImageUri::new)
-            .orElseGet(ImageUri::defaultGroupBanner)
+            .orElse(ImageUri.DEFAULT_GROUP_BANNER)
             .version());
   }
 }

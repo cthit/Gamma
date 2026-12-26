@@ -1,7 +1,7 @@
 package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.platform.ThrottlingService;
+import it.chalmers.gamma.platform.DailyCounters;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -15,7 +15,7 @@ public class TotpCodeLimit extends WrongCodeLimit {
 
   private final SignInNotices notices;
 
-  public TotpCodeLimit(ThrottlingService throttling, SignInNotices notices) {
+  public TotpCodeLimit(DailyCounters throttling, SignInNotices notices) {
     super(throttling, "totp", MAX_WRONG_CODES_PER_DAY);
     this.notices = notices;
   }

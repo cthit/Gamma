@@ -2,12 +2,12 @@ package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.mail.MailPurpose.Challenge;
-import it.chalmers.gamma.mail.MailPurpose.Flow;
-import it.chalmers.gamma.mail.MailService;
+import it.chalmers.gamma.mail.Challenge;
+import it.chalmers.gamma.mail.Challenge.Flow;
+import it.chalmers.gamma.mail.Mail;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.people.Person;
-import it.chalmers.gamma.platform.ThrottlingService;
+import it.chalmers.gamma.platform.DailyCounters;
 import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -33,16 +33,13 @@ public class EmailSignInCodes extends WrongCodeLimit {
 
   public static final Duration RESEND_AFTER = Duration.ofSeconds(30);
 
-  private final ThrottlingService throttling;
-  private final MailService mailService;
+  private final DailyCounters throttling;
+  private final Mail mailService;
   private final IssuedCodes issuedCodes;
   private final People accounts;
 
   public EmailSignInCodes(
-      ThrottlingService throttling,
-      MailService mailService,
-      IssuedCodes issuedCodes,
-      People accounts) {
+      DailyCounters throttling, Mail mailService, IssuedCodes issuedCodes, People accounts) {
     super(throttling, "sign-in-email-code", MAX_WRONG_CODES_PER_DAY);
     this.throttling = throttling;
     this.mailService = mailService;
@@ -54,7 +51,7 @@ public class EmailSignInCodes extends WrongCodeLimit {
     var user = account(userId);
     if (user.isEmpty()) return Optional.empty();
 
-    if (!this.throttling.canProceed(mailKey(userId), MAX_CODES_PER_DAY)) {
+    if (!this.throttling.countUpTo(MAX_CODES_PER_DAY, mailKey(userId))) {
       LOGGER.info("Throttled the sign-in codes mailed to user {}", userId.value());
       return Optional.empty();
     }
@@ -67,7 +64,7 @@ public class EmailSignInCodes extends WrongCodeLimit {
     if (!sent.equals(candidate)) this.throttling.uncount(mailKey(userId));
     this.mailService.sendChallenge(
         new Challenge(Flow.SIGN_IN, sessionId, sent.sentAt().toEpochMilli() + "|" + email),
-        email,
+        user.get().email(),
         "Your sign-in code for the IT division of Chalmers",
         """
         Use this code to finish signing in to the account %s:

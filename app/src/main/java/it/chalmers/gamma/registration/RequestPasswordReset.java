@@ -4,15 +4,15 @@ import static it.chalmers.gamma.access.AccessGuard.isNotSignedIn;
 
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.mail.LinkDeliveryLimit;
-import it.chalmers.gamma.mail.MailPurpose.Challenge;
-import it.chalmers.gamma.mail.MailPurpose.Flow;
-import it.chalmers.gamma.mail.MailService;
+import it.chalmers.gamma.mail.Challenge;
+import it.chalmers.gamma.mail.Challenge.Flow;
+import it.chalmers.gamma.mail.LinkMailLimit;
+import it.chalmers.gamma.mail.Mail;
 import it.chalmers.gamma.people.Cid;
 import it.chalmers.gamma.people.People;
+import it.chalmers.gamma.platform.DailyCounters;
 import it.chalmers.gamma.platform.Email;
-import it.chalmers.gamma.platform.ThrottlingService;
-import it.chalmers.gamma.platform.TimerBlock;
+import it.chalmers.gamma.platform.EvenTiming;
 import it.chalmers.gamma.signin.PasswordResetRepository;
 import it.chalmers.gamma.signin.PasswordResetToken;
 import java.util.Locale;
@@ -27,10 +27,11 @@ public class RequestPasswordReset {
   private final People users;
   private final People locks;
   private final PasswordResetRepository tokens;
-  private final ThrottlingService limits;
-  private final MailService mailService;
+  private final DailyCounters limits;
+  private final Mail mailService;
   private final TransactionOperations transactions;
-  private final LinkDeliveryLimit deliveryLimit;
+  private final LinkMailLimit deliveryLimit;
+  private final EvenTiming timing;
   private final String baseUrl;
 
   public RequestPasswordReset(
@@ -38,12 +39,14 @@ public class RequestPasswordReset {
       People users,
       People locks,
       PasswordResetRepository tokens,
-      ThrottlingService limits,
-      MailService mailService,
+      DailyCounters limits,
+      Mail mailService,
       TransactionOperations transactions,
-      LinkDeliveryLimit deliveryLimit,
+      LinkMailLimit deliveryLimit,
+      EvenTiming timing,
       @Value("${application.base-url}") String baseUrl) {
     this.deliveryLimit = deliveryLimit;
+    this.timing = timing;
     this.access = access;
     this.users = users;
     this.locks = locks;
@@ -56,7 +59,7 @@ public class RequestPasswordReset {
 
   public void request(String cidOrEmail) {
     access.require(isNotSignedIn());
-    TimerBlock.minimum(3000).execute(() -> findRecipient(cidOrEmail.toLowerCase(Locale.ROOT)));
+    this.timing.run(() -> findRecipient(cidOrEmail.toLowerCase(Locale.ROOT)));
   }
 
   private void findRecipient(String identifier) {
@@ -69,8 +72,8 @@ public class RequestPasswordReset {
   }
 
   private void request(UserId user, Optional<Email> expected) {
-    if (!limits.canProceed(user.value() + "-password-reset", 3)) return;
-    if (eligibleRecipient(user, expected).isEmpty() || !deliveryLimit.reserve()) return;
+    if (!limits.countUpTo(3, user.value() + "-password-reset")) return;
+    if (eligibleRecipient(user, expected).isEmpty() || !deliveryLimit.countLink()) return;
     transactions.executeWithoutResult(status -> {
       locks.lock(user);
       eligibleRecipient(user, expected)
@@ -106,7 +109,7 @@ public class RequestPasswordReset {
 
     this.mailService.sendChallenge(
         new Challenge(Flow.PASSWORD_RESET, owner.value().toString()),
-        email.value(),
+        email,
         subject,
         message,
         PasswordResetToken.LIFETIME);

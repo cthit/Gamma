@@ -1,9 +1,9 @@
 package it.chalmers.gamma.registration;
 
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.mail.MailPurpose.Challenge;
-import it.chalmers.gamma.mail.MailPurpose.Flow;
-import it.chalmers.gamma.mail.MailService;
+import it.chalmers.gamma.mail.Challenge;
+import it.chalmers.gamma.mail.Challenge.Flow;
+import it.chalmers.gamma.mail.Mail;
 import it.chalmers.gamma.people.Cid;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.NewPerson;
@@ -23,14 +23,14 @@ public class AccountRegistration {
   private final UserActivationRepository userActivationRepository;
   private final AllowListRepository allowListRepository;
   private final People userRepository;
-  private final MailService mailService;
+  private final Mail mailService;
   private final String baseUrl;
 
   public AccountRegistration(
       UserActivationRepository activations,
       AllowListRepository allowList,
       People users,
-      MailService mail,
+      Mail mail,
       @Value("${application.base-url}") String baseUrl) {
     this.userActivationRepository = activations;
     this.allowListRepository = allowList;
@@ -48,7 +48,7 @@ public class AccountRegistration {
     userActivationRepository
         .createActivationToken(cid)
         .ifPresent(token -> {
-          mailService.cancelChallenge(new Challenge(Flow.REGISTRATION, cid.value()));
+          mailService.withdraw(new Challenge(Flow.REGISTRATION, cid.value()));
           sendEmail(cid, token);
         });
   }
@@ -64,7 +64,7 @@ public class AccountRegistration {
     long minutes = Math.max(1, usableFor.plusSeconds(59).toMinutes());
     mailService.sendChallenge(
         new Challenge(Flow.REGISTRATION, cid.get().value()),
-        pending.email(),
+        new Email(pending.email()),
         "Confirm your email for the IT division of Chalmers",
         """
         Use this code to confirm your email and finish creating your account:
@@ -84,8 +84,7 @@ public class AccountRegistration {
   public void withdrawCode(PendingRegistration pending) {
     userActivationRepository
         .hold(new UserActivationToken(pending.token()))
-        .ifPresent(
-            cid -> mailService.cancelChallenge(new Challenge(Flow.REGISTRATION, cid.value())));
+        .ifPresent(cid -> mailService.withdraw(new Challenge(Flow.REGISTRATION, cid.value())));
   }
 
   @Transactional
@@ -94,8 +93,8 @@ public class AccountRegistration {
   }
 
   private void withdrawMail(Cid cid) {
-    mailService.cancelChallenge(new Challenge(Flow.ACTIVATION, cid.value()));
-    mailService.cancelChallenge(new Challenge(Flow.REGISTRATION, cid.value()));
+    mailService.withdraw(new Challenge(Flow.ACTIVATION, cid.value()));
+    mailService.withdraw(new Challenge(Flow.REGISTRATION, cid.value()));
   }
 
   @Transactional
@@ -128,7 +127,7 @@ public class AccountRegistration {
   }
 
   private void sendEmail(Cid cid, UserActivationToken userActivationToken) {
-    String to = cid.value() + "@" + MAIL_POSTFIX;
+    var to = new Email(cid.value() + "@" + MAIL_POSTFIX);
     String resetUrl = baseUrl + "/register?token=" + userActivationToken.value();
     String message =
         """

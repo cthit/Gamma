@@ -1,7 +1,7 @@
 package it.chalmers.gamma.groups;
 
-import it.chalmers.gamma.images.ImageFile;
-import it.chalmers.gamma.images.ImageService;
+import it.chalmers.gamma.images.ImageStore;
+import it.chalmers.gamma.images.ImageType;
 import it.chalmers.gamma.images.ImageUri;
 import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.StaleDomainObjectException;
@@ -193,8 +193,8 @@ public class GroupsRpc implements GroupsServiceRpc {
         .addAllMembers(roster.members().stream().map(GroupsSupport::member).toList())
         .setAvatarVersion(group.avatarVersion())
         .setBannerVersion(group.bannerVersion())
-        .setHasAvatar(!group.avatarVersion().equals(ImageUri.defaultGroupAvatar().version()))
-        .setHasBanner(!group.bannerVersion().equals(ImageUri.defaultGroupBanner().version()))
+        .setHasAvatar(!group.avatarVersion().equals(ImageUri.DEFAULT_GROUP_AVATAR.version()))
+        .setHasBanner(!group.bannerVersion().equals(ImageUri.DEFAULT_GROUP_BANNER.version()))
         .setVersion(group.version())
         .build();
   }
@@ -402,8 +402,8 @@ public class GroupsRpc implements GroupsServiceRpc {
               + GroupsSupport.sizeText(this.maxImageSize)
               + ".");
     }
-    ImageFile image = new ImageFile(request.getImage().toByteArray());
-    if (image.type().isEmpty()) {
+    byte[] image = request.getImage().toByteArray();
+    if (ImageType.of(image).isEmpty()) {
       throw new RpcException(RpcCode.INVALID_ARGUMENT, failed);
     }
 
@@ -413,7 +413,7 @@ public class GroupsRpc implements GroupsServiceRpc {
           avatar
               ? this.imageFacade.setGroupAvatar(groupId, image)
               : this.imageFacade.setGroupBanner(groupId, image);
-    } catch (ImageService.ImageCouldNotBeSavedException e) {
+    } catch (ImageStore.NotSaved e) {
       throw new RpcException(RpcCode.INVALID_ARGUMENT, failed);
     } catch (ImageFacade.GroupNotFoundRuntimeException e) {
       throw RpcException.notFound("Group not found");

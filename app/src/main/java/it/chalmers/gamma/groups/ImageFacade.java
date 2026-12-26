@@ -6,10 +6,11 @@ import static it.chalmers.gamma.access.AccessGuard.isSignedInUser;
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.groups.GroupImageQueries.Images;
-import it.chalmers.gamma.images.Image;
-import it.chalmers.gamma.images.ImageService;
+import it.chalmers.gamma.images.ImageStore;
 import it.chalmers.gamma.images.ImageUri;
+import it.chalmers.gamma.images.StoredImage;
 import it.chalmers.gamma.people.People;
+import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -26,14 +27,14 @@ public class ImageFacade {
   private static final Logger LOGGER = LoggerFactory.getLogger(ImageFacade.class);
 
   private final AccessGuard accessGuard;
-  private final ImageService imageService;
+  private final ImageStore imageService;
   private final GroupRepository groupRepository;
   private final GroupImageQueries groupImages;
   private final People userAvatars;
 
   public ImageFacade(
       AccessGuard accessGuard,
-      ImageService imageService,
+      ImageStore imageService,
       GroupRepository groupRepository,
       People userAvatars,
       GroupImageQueries groupImages) {
@@ -44,43 +45,40 @@ public class ImageFacade {
     this.userAvatars = userAvatars;
   }
 
-  public GroupImageChange setGroupBanner(UUID groupId, Image image)
-      throws ImageService.ImageCouldNotBeSavedException {
+  public GroupImageChange setGroupBanner(UUID groupId, byte[] image) {
     return setGroupImage(groupId, false, image);
   }
 
-  public ImageDetails getGroupBanner(UUID groupId) {
+  public StoredImage getGroupBanner(UUID groupId) {
     Images images = groupImages.imagesOf(new GroupId(groupId)).orElseThrow();
-    return getImageDetails(images.banner().orElse(ImageUri.defaultGroupBanner()));
+    return this.imageService.read(images.banner().orElse(ImageUri.DEFAULT_GROUP_BANNER));
   }
 
   public GroupImageChange removeGroupBanner(UUID groupId) {
     return removeGroupImage(groupId, false);
   }
 
-  public GroupImageChange setGroupAvatar(UUID groupId, Image image)
-      throws ImageService.ImageCouldNotBeSavedException {
+  public GroupImageChange setGroupAvatar(UUID groupId, byte[] image) {
     return setGroupImage(groupId, true, image);
   }
 
-  public ImageDetails getGroupAvatar(UUID groupId) {
+  public StoredImage getGroupAvatar(UUID groupId) {
     Images images = groupImages.imagesOf(new GroupId(groupId)).orElseThrow();
-    return getImageDetails(images.avatar().orElse(ImageUri.defaultGroupAvatar()));
+    return this.imageService.read(images.avatar().orElse(ImageUri.DEFAULT_GROUP_AVATAR));
   }
 
-  public ImageDetails getDefaultGroupAvatar() {
-    return getImageDetails(ImageUri.defaultGroupAvatar());
+  public StoredImage getDefaultGroupAvatar() {
+    return this.imageService.read(ImageUri.DEFAULT_GROUP_AVATAR);
   }
 
   public GroupImageChange removeGroupAvatar(UUID groupId) {
     return removeGroupImage(groupId, true);
   }
 
-  private GroupImageChange setGroupImage(UUID groupId, boolean avatar, Image image)
-      throws ImageService.ImageCouldNotBeSavedException {
+  private GroupImageChange setGroupImage(UUID groupId, boolean avatar, byte[] image) {
     requireGroupImageAccess(groupId);
 
-    ImageUri imageUri = this.imageService.saveImage(image);
+    ImageUri imageUri = this.imageService.save(image);
     GroupRepository.ImageChange change;
     try {
       change = writeGroupImage(groupId, avatar, Optional.of(imageUri));
@@ -101,7 +99,7 @@ public class ImageFacade {
   }
 
   private static ImageUri defaultGroupImage(boolean avatar) {
-    return avatar ? ImageUri.defaultGroupAvatar() : ImageUri.defaultGroupBanner();
+    return avatar ? ImageUri.DEFAULT_GROUP_AVATAR : ImageUri.DEFAULT_GROUP_BANNER;
   }
 
   public record GroupImageChange(String imageVersion, OptionalInt groupVersion) {
@@ -141,15 +139,15 @@ public class ImageFacade {
 
   private void removeImage(ImageUri imageUri) {
     try {
-      this.imageService.removeImage(imageUri);
-    } catch (ImageService.ImageCouldNotBeRemovedException e) {
+      this.imageService.remove(imageUri);
+    } catch (IOException e) {
       LOGGER.warn(
           "The image {} could not be deleted; it is left for the cleanup", imageUri.value());
     }
   }
 
-  public ImageDetails getAvatar(UUID userId) {
-    return getImageDetails(userAvatarUri(userId));
+  public StoredImage getAvatar(UUID userId) {
+    return this.imageService.read(userAvatarUri(userId));
   }
 
   public String getAvatarVersion(UUID userId) {
@@ -157,35 +155,28 @@ public class ImageFacade {
   }
 
   private ImageUri userAvatarUri(UUID userId) {
-    return this.userAvatars.avatar(new UserId(userId)).orElse(ImageUri.defaultUserAvatar());
+    return this.userAvatars.avatar(new UserId(userId)).orElse(ImageUri.DEFAULT_USER_AVATAR);
   }
 
-  public ImageDetails getSuperGroupAvatar(UUID superGroupId) {
-    return superGroupImage(superGroupId, Images::avatar, ImageUri.defaultGroupAvatar());
+  public StoredImage getSuperGroupAvatar(UUID superGroupId) {
+    return superGroupImage(superGroupId, Images::avatar, ImageUri.DEFAULT_GROUP_AVATAR);
   }
 
-  public ImageDetails getSuperGroupBanner(UUID superGroupId) {
-    return superGroupImage(superGroupId, Images::banner, ImageUri.defaultGroupBanner());
+  public StoredImage getSuperGroupBanner(UUID superGroupId) {
+    return superGroupImage(superGroupId, Images::banner, ImageUri.DEFAULT_GROUP_BANNER);
   }
 
-  private ImageDetails superGroupImage(
+  private StoredImage superGroupImage(
       UUID id, Function<Images, Optional<ImageUri>> select, ImageUri fallback) {
     List<ImageUri> images =
         groupImages.uploadsOf(new SuperGroupId(id)).stream()
             .flatMap(pair -> select.apply(pair).stream())
             .toList();
-    return getImageDetails(
+    return this.imageService.read(
         images.isEmpty()
             ? fallback
             : images.get(ThreadLocalRandom.current().nextInt(images.size())));
   }
-
-  private ImageDetails getImageDetails(ImageUri imageUri) {
-    ImageService.ImageDetails image = this.imageService.getImage(imageUri);
-    return new ImageDetails(image.data(), image.type(), imageUri.version());
-  }
-
-  public record ImageDetails(byte[] data, String imageType, String version) {}
 
   public static class GroupNotFoundRuntimeException extends RuntimeException {}
 }

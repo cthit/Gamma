@@ -1,6 +1,6 @@
 package it.chalmers.gamma.signin;
 
-import it.chalmers.gamma.platform.ThrottlingService;
+import it.chalmers.gamma.platform.DailyCounters;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -57,9 +57,9 @@ public class LoginThrottlingFilter extends OncePerRequestFilter {
         SecurityContextHolder.getContext().getAuthentication());
   }
 
-  private final ThrottlingService throttlingService;
+  private final DailyCounters throttlingService;
 
-  public LoginThrottlingFilter(ThrottlingService throttlingService) {
+  public LoginThrottlingFilter(DailyCounters throttlingService) {
     this.throttlingService = throttlingService;
   }
 
@@ -81,7 +81,7 @@ public class LoginThrottlingFilter extends OncePerRequestFilter {
     }
 
     String key = "login:" + request.getRemoteAddr();
-    if (!throttlingService.canProceed(key, MAX_PER_DAY)) {
+    if (!throttlingService.countUpTo(MAX_PER_DAY, key)) {
       response.sendRedirect(throttledPage);
       return;
     }

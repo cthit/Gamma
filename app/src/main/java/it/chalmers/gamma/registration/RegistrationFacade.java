@@ -6,12 +6,12 @@ import static it.chalmers.gamma.platform.Tokens.CharacterTypes.NUMBERS;
 import static it.chalmers.gamma.platform.Tokens.CharacterTypes.UPPERCASE;
 
 import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.mail.LinkDeliveryLimit;
+import it.chalmers.gamma.mail.LinkMailLimit;
 import it.chalmers.gamma.people.Cid;
 import it.chalmers.gamma.people.People;
+import it.chalmers.gamma.platform.DailyCounters;
 import it.chalmers.gamma.platform.Email;
-import it.chalmers.gamma.platform.ThrottlingService;
-import it.chalmers.gamma.platform.TimerBlock;
+import it.chalmers.gamma.platform.EvenTiming;
 import it.chalmers.gamma.platform.Tokens;
 import it.chalmers.gamma.registration.AccountRegistration.NewUserByCode;
 import it.chalmers.gamma.registration.AccountRegistration.Registered;
@@ -38,20 +38,23 @@ public class RegistrationFacade {
   private final AccessGuard accessGuard;
   private final UserActivationRepository userActivationRepository;
   private final People accounts;
-  private final ThrottlingService throttlingService;
+  private final DailyCounters throttlingService;
   private final AccountRegistration registration;
-  private final LinkDeliveryLimit deliveryLimit;
+  private final LinkMailLimit deliveryLimit;
+  private final EvenTiming timing;
   private final PendingRegistrationRepository pendingRegistrations;
 
   public RegistrationFacade(
       AccessGuard accessGuard,
       UserActivationRepository userActivationRepository,
       People accounts,
-      ThrottlingService throttlingService,
+      DailyCounters throttlingService,
       AccountRegistration registration,
       PendingRegistrationRepository pendingRegistrations,
-      LinkDeliveryLimit deliveryLimit) {
+      LinkMailLimit deliveryLimit,
+      EvenTiming timing) {
     this.deliveryLimit = deliveryLimit;
+    this.timing = timing;
     this.registration = registration;
     this.accessGuard = accessGuard;
     this.userActivationRepository = userActivationRepository;
@@ -63,16 +66,16 @@ public class RegistrationFacade {
   public void tryToActivateUser(String cidRaw) {
     accessGuard.require(isNotSignedIn());
 
-    TimerBlock.minimum(3000).execute(() -> activate(cidRaw));
+    this.timing.run(() -> activate(cidRaw));
   }
 
   private void activate(String cidRaw) {
     Cid cid = new Cid(cidRaw);
-    if (!throttlingService.canProceed(cidRaw + "-activation", 3)) {
+    if (!throttlingService.countUpTo(3, cidRaw + "-activation")) {
       LOGGER.info("Throttling an activation and its email...");
       return;
     }
-    if (registration.canActivate(cid) && deliveryLimit.reserve()) registration.activate(cid);
+    if (registration.canActivate(cid) && deliveryLimit.countLink()) registration.activate(cid);
   }
 
   public String startRegistration(String token, String emailRaw, Optional<String> replaced)
@@ -245,7 +248,7 @@ public class RegistrationFacade {
 
   private String reserveCode(String token) throws TooManyRegistrationCodesException {
     String key = "register-email-mail:" + new UserActivationToken(token).hashed();
-    if (!this.throttlingService.canProceed(key, MAX_REGISTRATION_CODES)) {
+    if (!this.throttlingService.countUpTo(MAX_REGISTRATION_CODES, key)) {
       LOGGER.info("Throttled the codes mailed for a registration");
       throw new TooManyRegistrationCodesException();
     }

@@ -11,7 +11,7 @@ import it.chalmers.gamma.oauth.ClaimsMapper;
 import it.chalmers.gamma.oauth.TransactionalConsentProvider;
 import it.chalmers.gamma.oauth.UserInfoMapper;
 import it.chalmers.gamma.people.People;
-import it.chalmers.gamma.platform.ThrottlingService;
+import it.chalmers.gamma.platform.DailyCounters;
 import it.chalmers.gamma.platform.rpc.RpcDispatcher;
 import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.EmailCodeAuthenticationFilter;
@@ -218,7 +218,7 @@ public class SecurityFiltersConfig {
       People accountLookup,
       TotpRepository totpRepository,
       RecoveryKeyUse recoveryKeyUse,
-      ThrottlingService throttlingService,
+      DailyCounters throttlingService,
       TotpCodeLimit totpCodeLimit,
       EmailSignInCodes emailSignInCodes,
       TrustedBrowsers trustedBrowsers,

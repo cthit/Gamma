@@ -1,5 +1,6 @@
 package it.chalmers.gamma.bootstrap;
 
+import it.chalmers.gamma.images.DefaultImages;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -14,7 +15,7 @@ public class BootstrapRunner {
       ClientBootstrap clientBootstrap,
       EnsureAnAdminUserBootstrap ensureAnAdminUserBootstrap,
       GroupBootstrap groupBootstrap,
-      MiscBootstrap miscBootstrap,
+      DefaultImages defaultImages,
       PostBootstrap postBootstrap,
       SuperGroupBootstrap superGroupBootstrap,
       UserBootstrap userBootstrap) {
@@ -23,7 +24,7 @@ public class BootstrapRunner {
         SecurityContextHolder.createEmptyContext();
         SecurityContextHolder.getContext().setAuthentication(new BootstrapAuthenticated());
 
-        miscBootstrap.runImageBootstrap();
+        defaultImages.addMissing();
 
         ensureAnAdminUserBootstrap.ensureAnAdminUser();
 

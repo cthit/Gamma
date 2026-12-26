@@ -1,6 +1,7 @@
 package it.chalmers.gamma.directory;
 
 import it.chalmers.gamma.groups.ImageFacade;
+import it.chalmers.gamma.images.StoredImage;
 import java.time.Duration;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -61,8 +62,7 @@ public class ImagesController {
     return uncachedImage(this.imageFacade.getSuperGroupBanner(id));
   }
 
-  private static ResponseEntity<byte[]> versionedImage(
-      ImageFacade.ImageDetails image, String requestedVersion) {
+  private static ResponseEntity<byte[]> versionedImage(StoredImage image, String requestedVersion) {
     CacheControl cacheControl =
         image.version().equals(requestedVersion)
             ? VERSIONED_CACHE_CONTROL
@@ -72,18 +72,18 @@ public class ImagesController {
         .contentType(mediaType(image))
         .cacheControl(cacheControl)
         .eTag(image.version())
-        .body(image.data());
+        .body(image.bytes());
   }
 
-  private static ResponseEntity<byte[]> uncachedImage(ImageFacade.ImageDetails image) {
+  private static ResponseEntity<byte[]> uncachedImage(StoredImage image) {
     return ResponseEntity.ok()
         .contentType(mediaType(image))
         .cacheControl(CacheControl.noStore())
-        .body(image.data());
+        .body(image.bytes());
   }
 
-  private static MediaType mediaType(ImageFacade.ImageDetails image) {
-    return switch (image.imageType()) {
+  private static MediaType mediaType(StoredImage image) {
+    return switch (image.extension()) {
       case "jpg", "jpeg" -> MediaType.IMAGE_JPEG;
       case "png" -> MediaType.IMAGE_PNG;
       default -> MediaType.IMAGE_GIF;

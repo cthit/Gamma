@@ -1,21 +1,18 @@
 package it.chalmers.gamma.images;
 
+import it.chalmers.gamma.platform.Tokens;
 import java.io.Serializable;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import org.jspecify.annotations.Nullable;
 
+/** Where the file of an image is, within the {@link ImageStore}. */
 public record ImageUri(String value) implements Serializable {
 
+  public static final ImageUri DEFAULT_USER_AVATAR = new ImageUri("default_user_avatar.jpg");
+  public static final ImageUri DEFAULT_GROUP_AVATAR = new ImageUri("default_group_avatar.jpg");
+  public static final ImageUri DEFAULT_GROUP_BANNER = new ImageUri("default_group_banner.jpg");
+
   public ImageUri {
-    if (value == null) {
-      throw new NullPointerException("Image Uri cannot be null");
-    } else if (!(value.endsWith(".png")
-        || value.endsWith(".jpg")
-        || value.endsWith(".gif")
-        || value.endsWith(".jpeg"))) {
+    if (!value.matches("(?s).*\\.(png|jpg|jpeg|gif)")) {
       throw new IllegalArgumentException("Image uri must end with .png, .jpg, .jpeg or .gif");
     }
   }
@@ -24,31 +21,16 @@ public record ImageUri(String value) implements Serializable {
     return value == null ? null : new ImageUri(value);
   }
 
+  String extension() {
+    return this.value.substring(this.value.lastIndexOf('.') + 1);
+  }
+
+  /** Is part of the address of an image, so that browsers can keep it until it is replaced. */
   public String version() {
-    try {
-      byte[] hash =
-          MessageDigest.getInstance("SHA-256").digest(this.value.getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(hash, 0, 8);
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 is always available", e);
-    }
+    return Tokens.hash(this.value).substring(0, 16);
   }
 
-  public static ImageUri defaultGroupBanner() {
-    return new ImageUri("default_group_banner.jpg");
-  }
-
-  public static ImageUri defaultGroupAvatar() {
-    return new ImageUri("default_group_avatar.jpg");
-  }
-
-  private static final String DEFAULT_USER_VERSION = defaultUserAvatar().version();
-
-  public static String userAvatarVersion(ImageUri avatar) {
-    return avatar == null ? DEFAULT_USER_VERSION : avatar.version();
-  }
-
-  public static ImageUri defaultUserAvatar() {
-    return new ImageUri("default_user_avatar.jpg");
+  public static String userAvatarVersion(@Nullable ImageUri avatar) {
+    return (avatar == null ? DEFAULT_USER_AVATAR : avatar).version();
   }
 }

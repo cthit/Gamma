@@ -3,9 +3,9 @@ package it.chalmers.gamma.registration;
 import static it.chalmers.gamma.access.AccessGuard.isAdmin;
 
 import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.mail.MailPurpose.Challenge;
-import it.chalmers.gamma.mail.MailPurpose.Flow;
-import it.chalmers.gamma.mail.MailService;
+import it.chalmers.gamma.mail.Challenge;
+import it.chalmers.gamma.mail.Challenge.Flow;
+import it.chalmers.gamma.mail.Mail;
 import it.chalmers.gamma.people.Cid;
 import java.time.Instant;
 import java.util.List;
@@ -15,14 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ActivationCodeFacade {
 
-  private final MailService mail;
+  private final Mail mail;
   private final AccessGuard accessGuard;
   private final UserActivationRepository userActivationRepository;
 
   public ActivationCodeFacade(
-      AccessGuard accessGuard,
-      UserActivationRepository userActivationRepository,
-      MailService mail) {
+      AccessGuard accessGuard, UserActivationRepository userActivationRepository, Mail mail) {
     this.mail = mail;
     this.accessGuard = accessGuard;
     this.userActivationRepository = userActivationRepository;
@@ -40,8 +38,8 @@ public class ActivationCodeFacade {
 
     var account = new Cid(cid);
     userActivationRepository.removeActivation(account);
-    mail.cancelChallenge(new Challenge(Flow.ACTIVATION, account.value()));
-    mail.cancelChallenge(new Challenge(Flow.REGISTRATION, account.value()));
+    mail.withdraw(new Challenge(Flow.ACTIVATION, account.value()));
+    mail.withdraw(new Challenge(Flow.REGISTRATION, account.value()));
   }
 
   public record UserActivationDTO(String cid, Instant createdAt) {

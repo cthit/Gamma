@@ -1,7 +1,7 @@
 package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.platform.ThrottlingService;
+import it.chalmers.gamma.platform.DailyCounters;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,11 +10,11 @@ public abstract class WrongCodeLimit {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(WrongCodeLimit.class);
 
-  private final ThrottlingService throttling;
+  private final DailyCounters throttling;
   private final String prefix;
   private final int maxWrongCodesPerDay;
 
-  protected WrongCodeLimit(ThrottlingService throttling, String prefix, int maxWrongCodesPerDay) {
+  protected WrongCodeLimit(DailyCounters throttling, String prefix, int maxWrongCodesPerDay) {
     this.throttling = throttling;
     this.prefix = prefix;
     this.maxWrongCodesPerDay = maxWrongCodesPerDay;

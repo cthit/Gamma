@@ -1,6 +1,6 @@
 package it.chalmers.gamma.deletion;
 
-import it.chalmers.gamma.mail.MailService;
+import it.chalmers.gamma.mail.Mail;
 import it.chalmers.gamma.platform.Email;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,13 +24,13 @@ public class DataDeletionDigestService {
 
   private final DataDeletionRequestRepository dataDeletionRequestRepository;
   private final DataDeletionRecipientRepository dataDeletionRecipientRepository;
-  private final MailService mail;
+  private final Mail mail;
   private final String baseUrl;
 
   public DataDeletionDigestService(
       DataDeletionRequestRepository dataDeletionRequestRepository,
       DataDeletionRecipientRepository dataDeletionRecipientRepository,
-      MailService mail,
+      Mail mail,
       @Value("${application.base-url}") String baseUrl) {
     this.dataDeletionRequestRepository = dataDeletionRequestRepository;
     this.dataDeletionRecipientRepository = dataDeletionRecipientRepository;
@@ -61,7 +61,7 @@ public class DataDeletionDigestService {
 
     int sent = 0;
     for (Email recipient : recipients) {
-      if (mail.enqueueDigest(recipient, subject, body)) {
+      if (mail.sendDigest(recipient, subject, body)) {
         sent++;
       }
     }

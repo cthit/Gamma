@@ -5,8 +5,7 @@ import it.chalmers.gamma.groups.GroupSummary;
 import it.chalmers.gamma.groups.GroupYears;
 import it.chalmers.gamma.groups.MembershipQueries;
 import it.chalmers.gamma.groups.MembershipQueries.Membership;
-import it.chalmers.gamma.images.ImageFile;
-import it.chalmers.gamma.images.ImageService;
+import it.chalmers.gamma.images.ImageStore;
 import it.chalmers.gamma.images.ImageUri;
 import it.chalmers.gamma.people.Language;
 import it.chalmers.gamma.people.NewPassword;
@@ -45,9 +44,7 @@ import it.chalmers.gamma.signin.CurrentSignIn;
 import it.chalmers.gamma.signin.EmailChangeToken;
 import java.util.Comparator;
 import java.util.Optional;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.util.unit.DataSize;
 
 @Component
 public class MeRpc implements MeServiceRpc {
@@ -65,7 +62,7 @@ public class MeRpc implements MeServiceRpc {
   private final GdprTraining gdprTraining;
   private final Credentials credentials;
   private final CurrentSignIn currentSignIn;
-  private final DataSize maxImageSize;
+  private final ImageStore images;
 
   MeRpc(
       Me me,
@@ -75,7 +72,7 @@ public class MeRpc implements MeServiceRpc {
       GdprTraining gdprTraining,
       Credentials credentials,
       CurrentSignIn currentSignIn,
-      @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
+      ImageStore images) {
     this.me = me;
     this.passwordChange = passwordChange;
     this.emailChange = emailChange;
@@ -83,7 +80,7 @@ public class MeRpc implements MeServiceRpc {
     this.gdprTraining = gdprTraining;
     this.credentials = credentials;
     this.currentSignIn = currentSignIn;
-    this.maxImageSize = maxImageSize;
+    this.images = images;
   }
 
   @Override
@@ -157,15 +154,10 @@ public class MeRpc implements MeServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public SetAvatarResponse setAvatar(SetAvatarRequest request) {
-    var image = new ImageFile(request.getImage().toByteArray());
-    if (image.bytes().length > this.maxImageSize.toBytes() || image.type().isEmpty()) {
-      throw avatarFailed();
-    }
     try {
-      return SetAvatarResponse.newBuilder()
-          .setAvatarVersion(this.me.setAvatar(image).version())
-          .build();
-    } catch (ImageService.ImageCouldNotBeSavedException e) {
+      var avatar = this.me.setAvatar(request.getImage().toByteArray());
+      return SetAvatarResponse.newBuilder().setAvatarVersion(avatar.version()).build();
+    } catch (ImageStore.NotSaved e) {
       throw avatarFailed();
     }
   }
@@ -174,7 +166,7 @@ public class MeRpc implements MeServiceRpc {
     return Refusal.field(
         "avatar",
         "Failed to upload avatar. Is it a JPG, GIF or PNG of at most "
-            + this.maxImageSize.toMegabytes()
+            + this.images.maxSize().toMegabytes()
             + "MB?");
   }
 

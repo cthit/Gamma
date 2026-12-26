@@ -66,7 +66,12 @@ public class Db {
 
   /** Waits for others who hold the lock, and holds it until the transaction ends. */
   public void lock(Lock lock) {
-    this.jdbc.query("SELECT pg_advisory_xact_lock(?)", row -> {}, lock.number());
+    this.jdbc.query("SELECT pg_advisory_xact_lock(?)", row -> {}, (long) lock.number());
+  }
+
+  /** Like {@link #lock(Lock)}, but only waits for others with the same key. */
+  public void lock(Lock lock, String key) {
+    this.jdbc.query("SELECT pg_advisory_xact_lock(?, hashtext(?))", row -> {}, lock.number(), key);
   }
 
   /** Whether a statement failed on the constraint with this name in the database. */
