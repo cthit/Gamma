@@ -103,6 +103,7 @@ class RemovingPasskeysTest extends SignInMethodsFixture {
   @Test
   void anAdminMayRemoveTheirLastPasskeyWhileAnotherAdminCanSignIn() {
     var alice = given.admin("alice");
+    given.noPassword(alice);
     given.admin("bruno");
     var browser = signIn(alice);
 

@@ -60,6 +60,17 @@ class UserAccountTest extends GammaTest {
   }
 
   @Test
+  void anAdminSeesThatSomeoneHasNoWayToSignIn() {
+    var bruno = given.member("bruno");
+    given.noPassword(bruno);
+
+    var account = Users.of(signIn(given.admin("alice"))).account(bruno);
+
+    assertThat(account.getSignInMethods())
+        .isEqualTo(AccountSignInMethods.newBuilder().setEmailRecovery(true).build());
+  }
+
+  @Test
   void anAdminRecognizesTheirOwnAccount() {
     var alice = given.admin("alice");
 

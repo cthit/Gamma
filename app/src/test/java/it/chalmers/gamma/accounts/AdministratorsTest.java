@@ -38,21 +38,21 @@ class AdministratorsTest extends GammaTest {
   void adminsAreListedFirstAndEveryoneIsSortedByNick() {
     given.admin("zelda");
     given.lockedMember("carol");
-    db.update("UPDATE g_user SET nick='Adam' WHERE cid='carol'");
+    db.update("UPDATE g_user SET nick='Carl' WHERE cid='carol'");
 
     var listed = admins.list();
 
     assertThat(listed)
         .extracting(AdminPageUser::getNick)
-        .containsExactly("alice", "zelda", "Adam", "bobby");
+        .containsExactly("alice", "zelda", "bobby", "Carl");
     assertThat(listed)
         .extracting(AdminPageUser::getChecked)
         .containsExactly(true, true, false, false);
-    var last = listed.getLast();
-    assertThat(last.getId()).isEqualTo(bob.id());
-    assertThat(last.getCid()).isEqualTo("bobby");
-    assertThat(last.getFirstName()).isEqualTo("Test");
-    assertThat(last.getLastName()).isEqualTo("Person");
+    var listedBob = listed.get(2);
+    assertThat(listedBob.getId()).isEqualTo(bob.id());
+    assertThat(listedBob.getCid()).isEqualTo("bobby");
+    assertThat(listedBob.getFirstName()).isEqualTo("Test");
+    assertThat(listedBob.getLastName()).isEqualTo("Person");
   }
 
   @Test

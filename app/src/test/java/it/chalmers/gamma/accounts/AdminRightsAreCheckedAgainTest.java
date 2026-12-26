@@ -22,6 +22,10 @@ class AdminRightsAreCheckedAgainTest extends GammaTest {
       var users = Users.of(admin);
       users.save(users.open(target).setNick("Changed").setEmail("changed@example.org"));
     }),
+    RENAME((admin, target) -> {
+      var users = Users.of(admin);
+      users.save(users.open(target).setNick("Changed"));
+    }),
     LOCK((admin, target) -> Users.of(admin).lock(target)),
     DELETE((admin, target) -> Users.of(admin).delete(target)),
     RESET_SIGN_IN((admin, target) -> Users.of(admin).resetSignIn(target)),

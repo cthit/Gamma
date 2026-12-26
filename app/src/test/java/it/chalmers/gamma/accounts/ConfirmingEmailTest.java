@@ -91,6 +91,8 @@ class ConfirmingEmailTest extends GammaTest {
 
     refusesTheLink(own);
     assertThat(own.show().getEmail()).isEqualTo("bobby@example.org");
+    own.changeEmail(NEW, Given.PASSWORD);
+    assertThat(own.confirmEmail(lastMailTo(NEW).find("token=(\\S+)"))).isEqualTo(NEW);
   }
 
   @Test
