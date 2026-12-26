@@ -64,7 +64,13 @@ public class EmailChanges {
 
   public int removeExpired() {
     return this.db.update(
-        "DELETE FROM g_email_change WHERE created_at<=statement_timestamp()-? * INTERVAL '1 second'",
+        """
+        DELETE FROM g_email_change WHERE user_id IN (
+          SELECT user_id FROM g_email_change
+          WHERE created_at<=statement_timestamp()-? * INTERVAL '1 second'
+          FOR UPDATE SKIP LOCKED
+        )
+        """,
         VALIDITY.toSeconds());
   }
 }

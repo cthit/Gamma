@@ -29,6 +29,35 @@ class ExpiredLinksTest extends GammaTest {
   }
 
   @Test
+  void busyLinksAreLeftForTheNextRunWithoutHoldingUpOtherExpiredLinks() {
+    given.activationLink("pending");
+    given.activationLink("another");
+    var alice = given.member("alice");
+    for (var person : List.of(alice, given.member("bruno"))) {
+      given.passwordResetLink(person);
+      given.emailChangeLink(person, person.cid() + "-new@example.org");
+    }
+    age(61, "g_user_activation", "g_password_reset", "g_email_change");
+
+    try (var _ = hold("SELECT 1 FROM g_user_activation WHERE cid='pending' FOR UPDATE");
+        var _ = hold("SELECT 1 FROM g_password_reset WHERE user_id=? FOR UPDATE", alice.uuid());
+        var _ = hold("SELECT 1 FROM g_email_change WHERE user_id=? FOR UPDATE", alice.uuid())) {
+      inBackground(jobs::removeExpiredLinks).answer();
+
+      assertThat(db.queryForList("SELECT cid FROM g_user_activation", String.class))
+          .containsExactly("pending");
+      assertThat(cidsIn("g_password_reset")).containsExactly("alice");
+      assertThat(cidsIn("g_email_change")).containsExactly("alice");
+    }
+
+    jobs.removeExpiredLinks();
+
+    assertThat(count("g_user_activation")).isZero();
+    assertThat(count("g_password_reset")).isZero();
+    assertThat(count("g_email_change")).isZero();
+  }
+
+  @Test
   void aResetLinkThatNoLongerWorksForAnotherReasonIsForgottenToo() {
     given.passwordResetLink(given.member("revoked"));
     db.update("UPDATE g_password_reset SET session_generation=session_generation+1");

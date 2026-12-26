@@ -238,6 +238,22 @@ class DeliveryTest extends GammaTest {
   }
 
   @Test
+  void busyMailIsLeftForTheNextRunWithoutHoldingUpOtherExpiredMail() {
+    queue.add(ALICE, BRUNO);
+    queue.expireAll();
+    var busy = id("ASC");
+
+    try (var _ = hold("SELECT 1 FROM g_notification_outbox WHERE delivery_id=? FOR UPDATE", busy)) {
+      inBackground(jobs::forgetExpiredMail).answer();
+      assertThat(queue.rows()).extracting(row -> row.get("delivery_id")).containsExactly(busy);
+    }
+
+    jobs.forgetExpiredMail();
+
+    assertThat(queue.rows()).isEmpty();
+  }
+
+  @Test
   void onlyExpiredMailIsRemoved() {
     queue.add(ALICE, BRUNO);
     String expired = idOfMailTo(ALICE);

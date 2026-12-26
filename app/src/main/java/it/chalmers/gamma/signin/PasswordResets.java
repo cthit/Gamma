@@ -76,6 +76,14 @@ public class PasswordResets {
 
   public int removeExpired() {
     return this.db.update(
-        "DELETE FROM g_password_reset WHERE NOT (" + VALID + ")", VALIDITY.toSeconds());
+        """
+        DELETE FROM g_password_reset WHERE user_id IN (
+          SELECT user_id FROM g_password_reset
+          WHERE NOT (%s)
+          FOR UPDATE SKIP LOCKED
+        )
+        """
+            .formatted(VALID),
+        VALIDITY.toSeconds());
   }
 }

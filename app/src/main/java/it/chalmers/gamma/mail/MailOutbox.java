@@ -145,6 +145,13 @@ class MailOutbox {
   }
 
   void removeExpired() {
-    this.db.update("DELETE FROM g_notification_outbox WHERE expires_at <= now()");
+    this.db.update(
+        """
+        DELETE FROM g_notification_outbox WHERE delivery_id IN (
+          SELECT delivery_id FROM g_notification_outbox
+          WHERE expires_at <= now()
+          FOR UPDATE SKIP LOCKED
+        )
+        """);
   }
 }

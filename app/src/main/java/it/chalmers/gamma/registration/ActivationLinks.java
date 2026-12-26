@@ -172,7 +172,13 @@ class ActivationLinks {
 
   int removeExpired() {
     return this.db.update(
-        "DELETE FROM g_user_activation WHERE created_at<=statement_timestamp()-? * INTERVAL '1 second'",
+        """
+        DELETE FROM g_user_activation WHERE cid IN (
+          SELECT cid FROM g_user_activation
+          WHERE created_at<=statement_timestamp()-? * INTERVAL '1 second'
+          FOR UPDATE SKIP LOCKED
+        )
+        """,
         VALIDITY.toSeconds());
   }
 }
