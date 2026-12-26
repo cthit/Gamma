@@ -7,7 +7,7 @@ import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Text;
 import it.chalmers.gamma.platform.db.Row;
 
-public record ApiKey(ApiKeyId id, String prettyName, Text description, ApiKeyType type) {
+record ApiKey(ApiKeyId id, String prettyName, Text description, ApiKeyType type) {
 
   static final String COLUMNS =
       "k.api_key_id,k.pretty_name AS key_name,k.key_type,kt.sv AS key_sv,kt.en AS key_en";

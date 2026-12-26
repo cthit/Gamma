@@ -15,6 +15,16 @@ class MockClientsTest extends GammaTest {
   @Autowired private MockClients mocks;
 
   @Test
+  void aSingleExistingKeyPreventsCreationOfAllMockKeys() {
+    var existing = given.apiKey("INFO");
+
+    mocks.createKeys();
+
+    assertThat(db.queryForList("SELECT api_key_id FROM g_api_key", UUID.class))
+        .containsExactly(existing.uuid());
+  }
+
+  @Test
   void retryingAfterAKeyConflictCreatesAllClientsWithTheirKeys() {
     var existing = given.apiKey("INFO");
     var first = client("Wiki", UUID.randomUUID());

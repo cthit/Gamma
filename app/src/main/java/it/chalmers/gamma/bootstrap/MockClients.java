@@ -47,7 +47,7 @@ class MockClients {
   }
 
   void createKeys() {
-    if (!this.apiKeys.list().isEmpty()) return;
+    if (this.apiKeys.hasAny()) return;
     LOGGER.info("========== API BOOTSTRAP ==========");
     LOGGER.info("Generating mock api keys...");
     for (var type : ApiKeys.TYPES) {

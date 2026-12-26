@@ -44,7 +44,11 @@ public class ApiKeys {
     this.passwords = passwords;
   }
 
-  public List<ApiKey> list() {
+  public boolean hasAny() {
+    return this.db.exists(SELECT);
+  }
+
+  List<ApiKey> list() {
     return this.db.list(SELECT, ApiKey::read);
   }
 
