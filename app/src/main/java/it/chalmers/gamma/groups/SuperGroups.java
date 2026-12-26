@@ -80,7 +80,23 @@ public class SuperGroups {
 
   @Transactional
   public void create(SuperGroupId id, Details superGroup) {
-    save(id, 0, superGroup, alumniOf(superGroup, Optional.empty()));
+    this.db.lock(Lock.SUPER_GROUPS);
+    try {
+      this.db.update(
+          """
+          INSERT INTO g_super_group(super_group_id,e_name,pretty_name,super_group_type_name,
+                                    alumni_of,description,version,created_at,updated_at)
+          VALUES(?,?,?,?,?,?,1,now(),now())
+          """,
+          id,
+          superGroup.name(),
+          superGroup.prettyName(),
+          superGroup.type(),
+          alumniOf(superGroup, Optional.empty()),
+          this.texts.add(superGroup.description()));
+    } catch (DataIntegrityViolationException e) {
+      throw refusalOf(e);
+    }
   }
 
   @Transactional
@@ -92,7 +108,34 @@ public class SuperGroups {
                 row -> Optional.ofNullable(row.uuid("alumni_of")).map(SuperGroupId::new),
                 id)
             .orElseThrow(SuperGroups::notFound);
-    save(id, version, superGroup, alumniOf(superGroup, linkedTo));
+    var alumniOf = alumniOf(superGroup, linkedTo);
+    boolean unlinked = SuperGroupTypes.isAlumni(superGroup.type()) && alumniOf.isEmpty();
+    this.db.lock(Lock.SUPER_GROUPS);
+    try {
+      var description =
+          this.db
+              .find(
+                  """
+                  UPDATE g_super_group
+                  SET e_name=?,pretty_name=?,super_group_type_name=?,alumni_of=?,
+                      dismissed_alumni_of=
+                        CASE WHEN ? THEN coalesce(alumni_of,dismissed_alumni_of) END,
+                      version=coalesce(version,0)+1,updated_at=clock_timestamp()
+                  WHERE super_group_id=? AND coalesce(version,0)=? RETURNING description
+                  """,
+                  row -> row.uuid("description"),
+                  superGroup.name(),
+                  superGroup.prettyName(),
+                  superGroup.type(),
+                  alumniOf,
+                  unlinked,
+                  id,
+                  version)
+              .orElseThrow(Refusal::changed);
+      this.texts.change(description, superGroup.description());
+    } catch (DataIntegrityViolationException e) {
+      throw refusalOf(e);
+    }
   }
 
   private static Optional<SuperGroupId> alumniOf(
@@ -102,55 +145,6 @@ public class SuperGroups {
       case Link.Remove() -> Optional.empty();
       case Link.To(var current) -> Optional.of(current);
     };
-  }
-
-  private void save(
-      SuperGroupId id, int version, Details superGroup, Optional<SuperGroupId> alumniOf) {
-    this.db.lock(Lock.SUPER_GROUPS);
-    var stored =
-        this.db.find(
-            "SELECT version FROM g_super_group WHERE super_group_id=? FOR NO KEY UPDATE",
-            row -> row.number("version"),
-            id);
-    if (stored.orElse(0) != version) throw Refusal.changed();
-    try {
-      if (stored.isEmpty()) {
-        this.db.update(
-            """
-            INSERT INTO g_super_group(super_group_id,e_name,pretty_name,super_group_type_name,
-                                      alumni_of,description,version,created_at,updated_at)
-            VALUES(?,?,?,?,?,?,1,now(),now())
-            """,
-            id,
-            superGroup.name(),
-            superGroup.prettyName(),
-            superGroup.type(),
-            alumniOf,
-            this.texts.add(superGroup.description()));
-      } else {
-        boolean unlinked = SuperGroupTypes.isAlumni(superGroup.type()) && alumniOf.isEmpty();
-        var description =
-            this.db.get(
-                """
-                UPDATE g_super_group
-                SET e_name=?,pretty_name=?,super_group_type_name=?,alumni_of=?,
-                    dismissed_alumni_of=
-                      CASE WHEN ? THEN coalesce(alumni_of,dismissed_alumni_of) END,
-                    version=coalesce(version,0)+1,updated_at=clock_timestamp()
-                WHERE super_group_id=? RETURNING description
-                """,
-                row -> row.uuid("description"),
-                superGroup.name(),
-                superGroup.prettyName(),
-                superGroup.type(),
-                alumniOf,
-                unlinked,
-                id);
-        this.texts.change(description, superGroup.description());
-      }
-    } catch (DataIntegrityViolationException e) {
-      throw refusalOf(e);
-    }
   }
 
   private static RuntimeException refusalOf(DataIntegrityViolationException e) {

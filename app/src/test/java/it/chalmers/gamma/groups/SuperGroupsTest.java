@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class SuperGroupsTest extends GammaTest {
 
@@ -197,15 +199,18 @@ class SuperGroupsTest extends GammaTest {
     assertThat(shown().getAdmin().getVersion()).isEqualTo(2);
   }
 
-  @Test
-  void aSuperGroupDeletedDuringTheSaveDoesNotComeBack() {
+  @ParameterizedTest
+  @ValueSource(ints = {0, 1})
+  void aSuperGroupDeletedDuringTheSaveDoesNotComeBack(int version) {
+    if (version == 0) db.update("UPDATE g_super_group SET version=NULL");
+
     var refused =
         refused(() ->
             hold("SELECT 1 FROM g_super_group WHERE super_group_id=? FOR UPDATE", digit)
                 .during(
                     () ->
                         superGroups.updateSuperGroup(
-                            update(digit, 1, superGroupFields("digit", "board"))),
+                            update(digit, version, superGroupFields("digit", "board"))),
                     other ->
                         other.update("DELETE FROM g_super_group WHERE super_group_id=?", digit)));
 

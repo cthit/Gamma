@@ -25,6 +25,8 @@ import it.chalmers.gamma.testing.Refused;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class EditingGroupsTest extends GammaTest {
 
@@ -217,29 +219,20 @@ class EditingGroupsTest extends GammaTest {
     assertThat(shown().getGroup().getMembersList()).isEmpty();
   }
 
-  @Test
-  void aGroupDeletedDuringTheSaveDoesNotComeBack() {
+  @ParameterizedTest
+  @ValueSource(ints = {0, 1})
+  void aGroupDeletedDuringTheSaveDoesNotComeBack(int version) {
+    if (version == 0) db.update("UPDATE g_group SET version=NULL");
+
     var refused =
         refused(() ->
             hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", digit25)
                 .during(
-                    () -> groups.updateGroup(update(digit25, 1, groupFields("digit-26", digit))),
+                    () -> groups.updateGroup(update(digit25, version, groupFields("digit-26", digit))),
                     other -> other.update("DELETE FROM g_group WHERE group_id=?", digit25)));
 
     assertThat(refused.code()).isEqualTo("aborted");
     assertThat(count("g_group")).isZero();
-  }
-
-  @Test
-  void anOldGroupWithoutAVersionThatIsDeletedDuringTheSaveComesBack() {
-    db.update("UPDATE g_group SET version=NULL");
-
-    hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", digit25)
-        .during(
-            () -> groups.updateGroup(update(digit25, 0, groupFields("digit-26", digit))),
-            other -> other.update("DELETE FROM g_group WHERE group_id=?", digit25));
-
-    assertThat(shown().getAdmin().getName()).isEqualTo("digit-26");
   }
 
   @Test

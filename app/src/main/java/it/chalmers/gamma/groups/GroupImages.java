@@ -95,7 +95,7 @@ public class GroupImages {
 
   Changed remove(GroupId group, Kind kind) {
     return this.transactions.execute(transaction -> {
-      this.groups.lockVersion(group).orElseThrow(Groups::notFound);
+      this.groups.lockExisting(group);
       boolean hasImage =
           this.db.exists(
               "SELECT 1 FROM g_group_images_uri WHERE group_id=? AND "

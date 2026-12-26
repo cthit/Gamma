@@ -81,12 +81,34 @@ public class Groups {
 
   @Transactional
   public void create(GroupId id, Details group) {
-    save(id, 0, group, DETAILS_AND_ROSTER_VERSION_INCREMENT);
+    insert(id, group, DETAILS_AND_ROSTER_VERSION_INCREMENT);
   }
 
   @Transactional
   public void addMock(GroupId id, Details group) {
-    save(id, 0, group, 1);
+    insert(id, group, 1);
+  }
+
+  private void insert(GroupId id, Details group, int firstVersion) {
+    var users = lockMembers(group);
+    try {
+      this.db.update(
+          """
+          INSERT INTO g_group(group_id,e_name,pretty_name,year_start,year_end,super_group_id,
+                              version,created_at,updated_at)
+          VALUES(?,?,?,?,?,?,?,clock_timestamp(),clock_timestamp())
+          """,
+          id,
+          group.name(),
+          group.prettyName(),
+          group.years().map(GroupYears::start),
+          group.years().map(GroupYears::end),
+          group.superGroup(),
+          firstVersion);
+      applyRosterChanges(id, users, group.members());
+    } catch (DataIntegrityViolationException e) {
+      throw refusalOf(e);
+    }
   }
 
   @Transactional
@@ -95,57 +117,39 @@ public class Groups {
       throw nameTaken();
     }
     if (!exists(id)) throw notFound();
-    save(id, version, group, DETAILS_AND_ROSTER_VERSION_INCREMENT);
-  }
-
-  private void save(GroupId id, int expectedVersion, Details group, int versionIncrement) {
-    var users = group.members().stream().map(Member::user).toList();
-    this.people.lockReferences(users);
-    var stored = lockVersion(id);
-    if (stored.orElse(0) != expectedVersion) throw Refusal.changed();
-    var firstYear = group.years().map(GroupYears::start);
-    var secondYear = group.years().map(GroupYears::end);
+    var users = lockMembers(group);
     try {
-      if (stored.isEmpty()) {
-        this.db.update(
-            """
-            INSERT INTO g_group(group_id,e_name,pretty_name,year_start,year_end,super_group_id,
-                                version,created_at,updated_at)
-            VALUES(?,?,?,?,?,?,?,clock_timestamp(),clock_timestamp())
-            """,
-            id,
-            group.name(),
-            group.prettyName(),
-            firstYear,
-            secondYear,
-            group.superGroup(),
-            versionIncrement);
-      } else {
-        this.db.update(
-            """
-            UPDATE g_group SET e_name=?,pretty_name=?,year_start=?,year_end=?,super_group_id=?,
-                   version=coalesce(version,0)+?,updated_at=clock_timestamp()
-            WHERE group_id=?
-            """,
-            group.name(),
-            group.prettyName(),
-            firstYear,
-            secondYear,
-            group.superGroup(),
-            versionIncrement,
-            id);
-      }
+      this.db.updateOne(
+          """
+          UPDATE g_group SET e_name=?,pretty_name=?,year_start=?,year_end=?,super_group_id=?,
+                 version=coalesce(version,0)+?,updated_at=clock_timestamp()
+          WHERE group_id=? AND coalesce(version,0)=?
+          """,
+          group.name(),
+          group.prettyName(),
+          group.years().map(GroupYears::start),
+          group.years().map(GroupYears::end),
+          group.superGroup(),
+          DETAILS_AND_ROSTER_VERSION_INCREMENT,
+          id,
+          version);
       applyRosterChanges(id, users, group.members());
     } catch (DataIntegrityViolationException e) {
       throw refusalOf(e);
     }
   }
 
-  Optional<Integer> lockVersion(GroupId id) {
-    return this.db.find(
-        "SELECT version FROM g_group WHERE group_id=? FOR NO KEY UPDATE",
-        row -> row.number("version"),
-        id);
+  @Transactional(propagation = Propagation.MANDATORY)
+  void lockExisting(GroupId id) {
+    this.db
+        .find("SELECT 1 FROM g_group WHERE group_id=? FOR NO KEY UPDATE", row -> true, id)
+        .orElseThrow(Groups::notFound);
+  }
+
+  private List<UserId> lockMembers(Details group) {
+    var users = group.members().stream().map(Member::user).toList();
+    this.people.lockReferences(users);
+    return users;
   }
 
   private void applyRosterChanges(GroupId group, List<UserId> users, List<Member> members) {
