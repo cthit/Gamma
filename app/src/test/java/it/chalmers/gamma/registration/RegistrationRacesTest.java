@@ -272,7 +272,7 @@ class RegistrationRacesTest extends RegistrationSteps {
                   .execute("LOCK TABLE g_user_activation IN ACCESS EXCLUSIVE MODE"));
       initialLinkCheck.commit();
       locked.answer();
-      linkCheckAfterReadingCode.awaitWaiter();
+      linkCheckAfterReadingCode.awaitWaiter(answer);
       change.run();
       linkCheckAfterReadingCode.commit();
       return answer.answer();

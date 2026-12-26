@@ -53,6 +53,20 @@ class MyPostNamesTest extends GammaTest {
   }
 
   @Test
+  void deletingMyAccountWhileNamingBothPostsLeavesTheGroupVersionAlone() {
+    var refused =
+        refused(() ->
+            hold(bruno)
+                .during(
+                    () -> rename(name(chairman, "Boss", "King"), name(cashier, "", "Banker")),
+                    other -> other.update("DELETE FROM g_user WHERE user_id=?", bruno.uuid())));
+
+    assertThat(refused.code()).isEqualTo("not_found");
+    assertThat(count("g_membership")).isZero();
+    assertThat(storedVersion()).isOne();
+  }
+
+  @Test
   void aBlankNameRemovesTheName() {
     var saved = rename(name(chairman, "Boss", "   "));
 

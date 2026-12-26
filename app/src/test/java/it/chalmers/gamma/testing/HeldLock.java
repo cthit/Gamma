@@ -92,14 +92,14 @@ public final class HeldLock implements AutoCloseable {
     return this.db;
   }
 
-  public void awaitWaiter() {
-    awaitWaiters(1, null);
+  public void awaitWaiter(Background<?> call) {
+    awaitWaiters(1, call);
   }
 
   private void awaitWaiters(int count, Background<?> last) {
     var deadline = Instant.now().plus(Duration.ofSeconds(20));
     while (waitingForThisTransaction() < count) {
-      if (last != null && last.isDone()) {
+      if (last.isDone()) {
         throw new AssertionError("The call did not wait for the lock, but answered " + last);
       }
       if (Instant.now().isAfter(deadline)) {

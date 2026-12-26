@@ -14,6 +14,7 @@ import it.chalmers.gamma.platform.Id;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Rule;
 import it.chalmers.gamma.platform.db.Db;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -40,7 +41,11 @@ public class Groups {
       String prettyName,
       Optional<GroupYears> years,
       SuperGroupId superGroup,
-      List<Member> members) {}
+      List<Member> members) {
+    private List<UserId> usersInRosterOrder() {
+      return this.members.stream().map(Member::user).toList();
+    }
+  }
 
   public record Member(UserId user, PostId post, String unofficialPostName) {}
 
@@ -90,7 +95,8 @@ public class Groups {
   }
 
   private void insert(GroupId id, Details group, int firstVersion) {
-    var users = lockMembers(group);
+    var users = group.usersInRosterOrder();
+    this.people.lockReferences(users);
     try {
       this.db.update(
           """
@@ -117,7 +123,9 @@ public class Groups {
       throw nameTaken();
     }
     if (!exists(id)) throw notFound();
-    var users = lockMembers(group);
+    if (!lockGroup(id)) throw Refusal.changed();
+    var users = group.usersInRosterOrder();
+    lockCurrentAndNewMembers(id, users);
     try {
       this.db.updateOne(
           """
@@ -141,15 +149,24 @@ public class Groups {
 
   @Transactional(propagation = Propagation.MANDATORY)
   void lockExisting(GroupId id) {
-    this.db
-        .find("SELECT 1 FROM g_group WHERE group_id=? FOR NO KEY UPDATE", row -> true, id)
-        .orElseThrow(Groups::notFound);
+    if (!lockGroup(id)) throw notFound();
   }
 
-  private List<UserId> lockMembers(Details group) {
-    var users = group.members().stream().map(Member::user).toList();
-    this.people.lockReferences(users);
-    return users;
+  private boolean lockGroup(GroupId id) {
+    return this.db
+        .find("SELECT 1 FROM g_group WHERE group_id=? FOR NO KEY UPDATE", row -> true, id)
+        .isPresent();
+  }
+
+  private void lockCurrentAndNewMembers(GroupId group, List<UserId> incoming) {
+    var current =
+        this.db.list(
+            "SELECT user_id FROM g_membership WHERE group_id=?",
+            row -> new UserId(row.uuid("user_id")),
+            group);
+    var affected = new HashSet<>(current);
+    affected.addAll(incoming);
+    this.people.lockReferences(affected);
   }
 
   private void applyRosterChanges(GroupId group, List<UserId> users, List<Member> members) {
@@ -200,7 +217,9 @@ public class Groups {
 
   @Transactional
   public void delete(GroupId id) {
-    if (this.db.update("DELETE FROM g_group WHERE group_id=?", id) == 0) throw notFound();
+    lockExisting(id);
+    lockCurrentAndNewMembers(id, List.of());
+    this.db.update("DELETE FROM g_group WHERE group_id=?", id);
   }
 
   record PostName(PostId post, String loaded, String wanted) {}
@@ -209,6 +228,8 @@ public class Groups {
   public OptionalInt nameMyPosts(GroupId group, List<PostName> names) {
     if (names.isEmpty()) return OptionalInt.empty();
     int version = lockAndIncrementVersion(group);
+    var me = Caller.me();
+    this.people.lockReferences(List.of(me));
     var posts = names.stream().map(PostName::post).toList();
     int changed =
         this.db.update(
@@ -222,7 +243,7 @@ public class Groups {
             names.stream().map(PostName::loaded).toList(),
             names.stream().map(PostName::wanted).toList(),
             group,
-            Caller.me());
+            me);
     if (changed == names.size()) return OptionalInt.of(version);
 
     int mine =
@@ -233,7 +254,7 @@ public class Groups {
             """,
             row -> row.number("mine"),
             group,
-            Caller.me(),
+            me,
             posts);
     if (mine < names.size()) throw notYourPost();
     throw Refusal.changed(

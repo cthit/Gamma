@@ -183,6 +183,21 @@ class EditingGroupsTest extends GammaTest {
   }
 
   @Test
+  void removingAMemberWithTwoPostsWaitsForTheirAccountDeletion() {
+    given.membership(bruno, digit25, chairman);
+    var withoutBruno = groupFields("digit-26", digit, holds(alice, chairman));
+
+    hold(bruno)
+        .during(
+            () -> groups.updateGroup(update(digit25, 1, withoutBruno)),
+            other -> other.update("DELETE FROM g_user WHERE user_id=?", bruno.uuid()));
+
+    var saved = shown();
+    assertThat(saved.getAdmin().getVersion()).isEqualTo(3);
+    assertThat(roster(saved.getGroup().getMembersList())).containsExactly("alice: Chairman");
+  }
+
+  @Test
   void aMissingSuperGroupLeavesTheGroupAsItWas() {
     var fields = groupFields("digit-26", UUID.randomUUID(), holds(bruno, chairman));
 
@@ -282,6 +297,58 @@ class EditingGroupsTest extends GammaTest {
     assertThat(db.queryForList("SELECT group_id FROM g_membership", UUID.class))
         .containsExactly(other);
     assertThat(count("g_user")).isEqualTo(2);
+  }
+
+  @Test
+  void deletingAGroupWaitsForAccountDeletionBeforeRemovingBothPosts() {
+    given.membership(bruno, digit25, chairman);
+
+    hold(bruno)
+        .during(
+            () -> delete(digit25.toString()),
+            other -> other.update("DELETE FROM g_user WHERE user_id=?", bruno.uuid()));
+
+    assertThat(count("g_group")).isZero();
+    assertThat(count("g_membership")).isZero();
+  }
+
+  @Test
+  void waitingForOneMemberDoesNotBlockEditsToGroupsTheyDoNotBelongTo() {
+    var digit24 = given.group("digit-24", digit);
+    given.membership(alice, digit24, chairman);
+    var editor = signIn(alice).rpc(GroupsServiceRpc.class);
+    var edit = update(digit24, 1, groupFields("digit-24", digit, holds(alice, cashier)));
+
+    try (var account = hold(bruno)) {
+      var deleting = account.next(() -> delete(digit25.toString()));
+      inBackground(() -> editor.updateGroup(edit)).answer();
+      account.commit();
+      deleting.answer();
+    }
+
+    assertThat(roster(editor.getGroup(group(digit24)).getGroup().getMembersList()))
+        .containsExactly("alice: Cashier");
+    assertThat(count("g_group")).isOne();
+  }
+
+  @Test
+  void groupDeletionUsesTheRosterCommittedByTheLastEdit() {
+    var carl = given.member("carl");
+    try (var editing = hold("SELECT 1 FROM g_group WHERE group_id=? FOR NO KEY UPDATE", digit25)) {
+      var deletingGroup = editing.next(() -> delete(digit25.toString()));
+      given.membership(carl, digit25, chairman);
+      given.membership(carl, digit25, cashier);
+      try (var deletingAccount = hold(carl)) {
+        editing.commit();
+        deletingAccount.awaitWaiter(deletingGroup);
+        deletingAccount.db().update("DELETE FROM g_user WHERE user_id=?", carl.uuid());
+        deletingAccount.commit();
+      }
+      deletingGroup.answer();
+    }
+
+    assertThat(count("g_group")).isZero();
+    assertThat(count("g_membership")).isZero();
   }
 
   @Test
