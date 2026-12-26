@@ -66,6 +66,14 @@ class AlumniSuggestionsTest extends GammaTest {
   }
 
   @Test
+  void aTypeFromBeforeTypesHadOnlySmallLettersCountsAsAlumniToo() {
+    var old = superGroup("Old digIT", "Alumni");
+    term(old, "digIT", 2003, null);
+
+    assertThat(link(old).getSuggestion().getCurrent().getId()).isEqualTo(digit.toString());
+  }
+
+  @Test
   void everyTermMustPointToOneAndTheSameGroup() {
     superGroup("styrIT", "board");
     superGroup("P.R.I.T.", "committee");
@@ -139,6 +147,17 @@ class AlumniSuggestionsTest extends GammaTest {
   }
 
   @Test
+  void keepingThemApartIsRememberedWhenTheAlumniGroupIsEdited() {
+    term(didit, "digIT", 2023, null);
+    review(1, 1, AlumniDecision.ALUMNI_DECISION_KEEP_SEPARATE);
+
+    superGroups.updateSuperGroup(
+        update(didit, 2, superGroupFields("didit", "alumni").setPrettyName("Old didIT")));
+
+    assertThat(link(didit).getSuggestion().getDismissed()).isTrue();
+  }
+
+  @Test
   void aLinkThatWasRemovedIsNotSuggestedAsNew() {
     term(didit, "digIT", 2023, null);
     review(1, 1, AlumniDecision.ALUMNI_DECISION_CONNECT);
@@ -163,6 +182,19 @@ class AlumniSuggestionsTest extends GammaTest {
 
     assertThat(link(didit).hasSuggestion()).isTrue();
     assertThat(link(didit).getAlumni().getVersion()).isEqualTo(1);
+  }
+
+  @Test
+  void aDecisionIsOnlyAboutOneAlumniGroup() {
+    var old = superGroup("Old digIT", "alumni");
+    term(didit, "digIT", 2023, null);
+    term(old, "digIT", 2003, null);
+
+    review(1, 1, AlumniDecision.ALUMNI_DECISION_CONNECT);
+
+    assertThat(link(didit).hasLinked()).isTrue();
+    assertThat(link(old).hasSuggestion()).isTrue();
+    assertThat(link(old).getAlumni().getVersion()).isEqualTo(1);
   }
 
   @Test

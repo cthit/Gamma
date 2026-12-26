@@ -99,6 +99,19 @@ class CreatingUsersTest extends GammaTest {
   }
 
   @Test
+  void aCidHasFourToTwelveLetters() {
+    var shortest = users.create(Users.form("nina"));
+    var longest = users.create(Users.form("ninaninanina"));
+
+    for (String cid : new String[] {"nin", "ninaninaninan"}) {
+      assertThat(refused(() -> users.create(Users.form(cid))).fields()).containsOnlyKeys("cid");
+    }
+
+    assertThat(users.account(shortest).getCid()).isEqualTo("nina");
+    assertThat(users.account(longest).getCid()).isEqualTo("ninaninanina");
+  }
+
+  @Test
   void aTakenCidIsReportedAtTheCid() {
     given.lockedMember("bobby");
 

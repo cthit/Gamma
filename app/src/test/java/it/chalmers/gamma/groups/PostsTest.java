@@ -12,10 +12,12 @@ import it.chalmers.gamma.rpc.v1.GetPostResponse;
 import it.chalmers.gamma.rpc.v1.ListPostsRequest;
 import it.chalmers.gamma.rpc.v1.PostServiceRpc;
 import it.chalmers.gamma.rpc.v1.UpdatePostRequest;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
 import it.chalmers.gamma.testing.Refused;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -93,14 +95,29 @@ class PostsTest extends GammaTest {
 
   @Test
   void anEmailPrefixIsWordsWithDotsBetween() {
-    var refused = refused(() -> posts.updatePost(edit(1).setEmailPrefix("ordf@digit").build()));
+    for (String prefix : List.of("ordf@digit", ".ordf", "ordf.", "ordf..digit", " ordf")) {
+      var refused = refused(() -> posts.updatePost(edit(1).setEmailPrefix(prefix).build()));
 
-    assertThat(refused.fields())
-        .containsExactly(
-            entry(
-                "emailPrefix",
-                "Email prefix most be letters of a - z, and each word must be seperated by a dot"));
+      assertThat(refused.fields())
+          .containsExactly(
+              entry(
+                  "emailPrefix",
+                  "Email prefix most be letters of a - z, and each word must be seperated by a dot"));
+    }
     assertUnchanged();
+  }
+
+  @Test
+  void anEmailPrefixMayHaveTwentyCharactersAndANameTwoThousandAndFortyEight() {
+    String prefix = "x".repeat(20);
+    String name = "x".repeat(2048);
+
+    posts.updatePost(edit(1).setEmailPrefix(prefix).setEnName(name).build());
+    var longer = refused(() -> posts.updatePost(edit(2).setEnName(name + "x").build()));
+
+    assertThat(shown(chairman.toString()).getEmailPrefix()).isEqualTo(prefix);
+    assertThat(shown(chairman.toString()).getEnName()).isEqualTo(name);
+    assertThat(longer.fields()).containsOnlyKeys("enName");
   }
 
   @Test
@@ -134,6 +151,20 @@ class PostsTest extends GammaTest {
     assertThat(refused.code()).isEqualTo("aborted");
     assertThat(refused.text()).isEqualTo(STALE);
     assertThat(shown(chairman.toString()).getEnName()).isEqualTo("Chairman");
+  }
+
+  @Test
+  void onlyOneOfTwoSavesAtTheSameTimeIsAccepted() {
+    var other = signIn(alice).rpc(PostServiceRpc.class);
+
+    var calls =
+        hold("SELECT 1 FROM g_post WHERE post_id=? FOR UPDATE", chairman)
+            .inOrder(
+                () -> posts.updatePost(edit(1).setEnName("King").build()),
+                () -> other.updatePost(edit(1).setEnName("Queen").build()));
+
+    assertThat(calls).extracting(Background::outcome).containsExactlyInAnyOrder("done", "aborted");
+    assertThat(shown(chairman.toString()).getVersion()).isEqualTo(2);
   }
 
   @Test

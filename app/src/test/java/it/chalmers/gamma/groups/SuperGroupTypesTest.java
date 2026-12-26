@@ -61,6 +61,16 @@ class SuperGroupTypesTest extends GammaTest {
   }
 
   @Test
+  void aTypeHasThreeToThirtyLetters() {
+    create("a".repeat(3));
+    create("a".repeat(30));
+
+    for (int length : List.of(2, 31)) {
+      assertThat(refused(() -> create("a".repeat(length))).fields()).containsOnlyKeys("type");
+    }
+  }
+
+  @Test
   void aTypeShowsItsSuperGroups() {
     var styrit = given.superGroup("styrit", "board");
     given.superGroup("drawit", "society");

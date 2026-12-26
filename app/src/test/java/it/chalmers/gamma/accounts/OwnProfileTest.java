@@ -90,6 +90,19 @@ class OwnProfileTest extends GammaTest {
   }
 
   @Test
+  void severalPostsInAGroupComeInTheOrderOfThePosts() {
+    var digit = given.group("digit-24", given.superGroup("digit", "committee"));
+    for (String post : new String[] {"Member", "Auditor", "Cashier", "Chairman"}) {
+      given.membership(bob, digit, given.post(post));
+    }
+    db.update("UPDATE g_post SET post_order=3-post_order");
+
+    assertThat(own.show().getMembershipsList())
+        .extracting(MyMembership::getPostName)
+        .containsExactly("Chairman", "Cashier", "Auditor", "Member");
+  }
+
+  @Test
   void peopleChangeTheirNamesAndLanguage() {
     own.save(own.open().setNick("Bobban").setFirstName("Bo").setLastName("Berg").setLanguage("SV"));
 

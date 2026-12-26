@@ -44,8 +44,8 @@ class AccountScaffoldApiTest extends GammaTest {
     var chairman = given.post("Chairman");
     db.update("UPDATE g_post SET post_order=1-post_order");
     var styrit = given.superGroup("styrIT", "board");
-    var styrit24 = given.group("styrIT24", styrit, 2024, null);
-    given.group("styrIT23", styrit, 2023, null);
+    var styrit24 = given.group("styrit24", "A newer name", styrit, 2024, null);
+    given.group("styrit23", "Before that", styrit, 2023, null);
     given.group("armIT24", given.superGroup("armIT", "committee"));
     var bella = given.member("bella");
     given.membership(bella, styrit24, treasurer);
