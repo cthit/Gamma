@@ -2,10 +2,8 @@ package it.chalmers.gamma.web;
 
 import static org.springframework.security.web.header.writers.ClearSiteDataHeaderWriter.Directive.CACHE;
 
-import it.chalmers.gamma.clients.ApiAuthenticationFilter;
-import it.chalmers.gamma.clients.ApiAuthenticationProvider;
-import it.chalmers.gamma.clients.ApiKeyRepository;
-import it.chalmers.gamma.clients.ClientRepository;
+import it.chalmers.gamma.clients.ApiKeyFilter;
+import it.chalmers.gamma.clients.ApiKeys;
 import it.chalmers.gamma.oauth.AuthorizationServerMetadataCustomizer;
 import it.chalmers.gamma.oauth.ClaimsMapper;
 import it.chalmers.gamma.oauth.TransactionalConsentProvider;
@@ -172,21 +170,10 @@ public class SecurityFiltersConfig {
 
   @Order(2)
   @Bean
-  SecurityFilterChain externalSecurityFilterChain(
-      HttpSecurity http,
-      ApiKeyRepository apiKeyRepository,
-      ClientRepository clientRepository,
-      PasswordEncoder passwordEncoder)
+  SecurityFilterChain externalSecurityFilterChain(HttpSecurity http, ApiKeys apiKeys)
       throws Exception {
-
-    ApiAuthenticationProvider apiAuthenticationProvider =
-        new ApiAuthenticationProvider(apiKeyRepository, clientRepository, passwordEncoder);
-
-    RegexRequestMatcher regexRequestMatcher = new RegexRequestMatcher("\\/api/.+", null);
-    http.securityMatcher(regexRequestMatcher)
-        .addFilterBefore(
-            new ApiAuthenticationFilter(new ProviderManager(apiAuthenticationProvider)),
-            BasicAuthenticationFilter.class)
+    http.securityMatcher(new RegexRequestMatcher("\\/api/.+", null))
+        .addFilterBefore(new ApiKeyFilter(apiKeys), BasicAuthenticationFilter.class)
         .authorizeHttpRequests(authorization -> authorization.anyRequest().authenticated())
         .sessionManagement(sessionManagement ->
             sessionManagement.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

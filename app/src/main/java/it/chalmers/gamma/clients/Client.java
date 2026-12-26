@@ -38,7 +38,7 @@ public final class Client {
     Objects.requireNonNull(scopes);
     Objects.requireNonNull(owner);
 
-    if (clientApiKey != null && clientApiKey.keyType() != ApiKeyType.CLIENT) {
+    if (clientApiKey != null && clientApiKey.type() != ApiKeyType.CLIENT) {
       throw new IllegalArgumentException(
           "If a client has a ApiKey, then the type must be ApiKeyType.CLIENT");
     }

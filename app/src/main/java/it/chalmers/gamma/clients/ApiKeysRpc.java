@@ -1,14 +1,20 @@
 package it.chalmers.gamma.clients;
 
+import it.chalmers.gamma.access.ApiKeyId;
+import it.chalmers.gamma.access.ApiKeyType;
+import it.chalmers.gamma.clients.ApiKeySettings.ReadableType;
+import it.chalmers.gamma.clients.ApiKeySettings.Settings;
 import it.chalmers.gamma.groups.SuperGroupFacade;
 import it.chalmers.gamma.platform.FieldErrors;
+import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Rule;
+import it.chalmers.gamma.platform.Text;
 import it.chalmers.gamma.platform.rpc.Allow;
-import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.rpc.v1.ApiKeyAccountScaffoldSettings;
 import it.chalmers.gamma.rpc.v1.ApiKeyAccountScaffoldType;
 import it.chalmers.gamma.rpc.v1.ApiKeyCredentials;
+import it.chalmers.gamma.rpc.v1.ApiKeyDetails;
 import it.chalmers.gamma.rpc.v1.ApiKeyInfoSettings;
 import it.chalmers.gamma.rpc.v1.ApiKeysServiceRpc;
 import it.chalmers.gamma.rpc.v1.CreateApiKeyRequest;
@@ -27,42 +33,40 @@ import it.chalmers.gamma.rpc.v1.SetApiKeyAccountScaffoldSettingsRequest;
 import it.chalmers.gamma.rpc.v1.SetApiKeyAccountScaffoldSettingsResponse;
 import it.chalmers.gamma.rpc.v1.SetApiKeyInfoSettingsRequest;
 import it.chalmers.gamma.rpc.v1.SetApiKeyInfoSettingsResponse;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
 public class ApiKeysRpc implements ApiKeysServiceRpc {
 
-  static final String API_KEY_NOT_FOUND = "This api key was not found.";
-  static final String NO_SUCH_TYPE = "A chosen super group type does not exist.";
+  private final ApiKeys keys;
+  private final ApiKeySettings settings;
+  private final SuperGroupFacade superGroups;
 
-  private static final String INFO = "INFO";
-  private static final String ACCOUNT_SCAFFOLD = "ACCOUNT_SCAFFOLD";
-
-  private final ApiKeyFacade apiKeyFacade;
-  private final ApiKeySettingsFacade apiKeySettingsFacade;
-  private final SuperGroupFacade superGroupFacade;
-
-  public ApiKeysRpc(
-      ApiKeyFacade apiKeyFacade,
-      ApiKeySettingsFacade apiKeySettingsFacade,
-      SuperGroupFacade superGroupFacade) {
-    this.apiKeyFacade = apiKeyFacade;
-    this.apiKeySettingsFacade = apiKeySettingsFacade;
-    this.superGroupFacade = superGroupFacade;
+  ApiKeysRpc(ApiKeys keys, ApiKeySettings settings, SuperGroupFacade superGroups) {
+    this.keys = keys;
+    this.settings = settings;
+    this.superGroups = superGroups;
   }
 
   @Override
   @Allow(Who.ADMIN)
   public ListApiKeysResponse listApiKeys(ListApiKeysRequest request) {
     return ListApiKeysResponse.newBuilder()
-        .addAllApiKeys(this.apiKeyFacade.getAll().stream().map(ClientsRpc::apiKeyDetails).toList())
+        .addAllApiKeys(this.keys.list().stream().map(ApiKeysRpc::details).toList())
+        .build();
+  }
+
+  static ApiKeyDetails details(ApiKey key) {
+    return ApiKeyDetails.newBuilder()
+        .setId(key.id().value().toString())
+        .setPrettyName(key.prettyName())
+        .setKeyType(key.type().name())
+        .setSvDescription(key.description().sv())
+        .setEnDescription(key.description().en())
         .build();
   }
 
@@ -70,174 +74,128 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
   @Allow(Who.ADMIN)
   public ListApiKeyTypesResponse listApiKeyTypes(ListApiKeyTypesRequest request) {
     return ListApiKeyTypesResponse.newBuilder()
-        .addAllKeyTypes(Arrays.asList(this.apiKeyFacade.getApiKeyTypes()))
+        .addAllKeyTypes(ApiKeys.TYPES.stream().map(ApiKeyType::name).toList())
         .build();
   }
 
   @Override
   @Allow(Who.MEMBER)
   public GetApiKeyResponse getApiKey(GetApiKeyRequest request) {
-    ApiKeyFacade.ApiKeyDTO apiKey = requireApiKey(request.getId());
-    GetApiKeyResponse.Builder response =
-        GetApiKeyResponse.newBuilder().setApiKey(ClientsRpc.apiKeyDetails(apiKey));
-
-    if (apiKey.keyType().equals(INFO)) {
-      ApiKeySettingsFacade.ApiKeySettingsInfoDTO settings =
-          this.apiKeySettingsFacade.getInfoSettings(apiKey.id());
-      response
-          .setInfoSettings(
-              ApiKeyInfoSettings.newBuilder()
-                  .setVersion(settings.version())
-                  .addAllSuperGroupTypes(settings.superGroupTypes()))
-          .addAllSuperGroupTypes(superGroupTypes());
-    } else if (apiKey.keyType().equals(ACCOUNT_SCAFFOLD)) {
-      ApiKeySettingsFacade.ApiKeySettingsAccountScaffoldDTO settings =
-          this.apiKeySettingsFacade.getAccountScaffoldSettings(apiKey.id());
-      response
-          .setAccountScaffoldSettings(
-              ApiKeyAccountScaffoldSettings.newBuilder()
-                  .setVersion(settings.version())
-                  .addAllSuperGroupTypes(
-                      settings.superGroupTypes().stream()
-                          .map(type ->
-                              ApiKeyAccountScaffoldType.newBuilder()
-                                  .setType(type.type())
-                                  .setRequiresManaged(type.requiresManaged())
-                                  .build())
-                          .toList()))
-          .addAllSuperGroupTypes(superGroupTypes());
+    var key = this.keys.get(ApiKey.id(request.getId()));
+    var response = GetApiKeyResponse.newBuilder().setApiKey(details(key));
+    if (ApiKeySettings.has(key.type())) {
+      var settings = this.settings.get(key.id());
+      if (key.type() == ApiKeyType.INFO) {
+        response.setInfoSettings(infoSettings(settings));
+      } else {
+        response.setAccountScaffoldSettings(scaffoldSettings(settings));
+      }
+      response.addAllSuperGroupTypes(
+          this.superGroups.getAllTypes().stream()
+              .sorted(Comparator.comparing(type -> type.toLowerCase(Locale.ROOT)))
+              .toList());
     }
-
     return response.build();
   }
 
   @Override
   @Allow(Who.ADMIN)
   public CreateApiKeyResponse createApiKey(CreateApiKeyRequest request) {
-    FieldErrors errors =
+    var type =
+        ApiKeys.TYPES.stream()
+            .filter(known -> known.name().equals(request.getKeyType()))
+            .findFirst();
+    var errors =
         new FieldErrors()
             .check("prettyName", CredentialNames.RULE, request.getPrettyName())
             .check("svDescription", Rule.TEXT, request.getSvDescription())
             .check("enDescription", Rule.TEXT, request.getEnDescription());
-    if (!Arrays.asList(this.apiKeyFacade.getApiKeyTypes()).contains(request.getKeyType())) {
-      errors.add("keyType", "Choose a key type");
-    }
+    if (type.isEmpty()) errors.add("keyType", "Choose a key type");
     errors.throwIfAny();
 
-    ApiKeyFacade.CreatedApiKey created =
-        this.apiKeyFacade.create(
-            new ApiKeyFacade.NewApiKey(
-                request.getPrettyName(),
-                request.getSvDescription(),
-                request.getEnDescription(),
-                request.getKeyType()));
+    var key =
+        this.keys.create(
+            request.getPrettyName(),
+            new Text(request.getSvDescription(), request.getEnDescription()),
+            type.get());
+    return CreateApiKeyResponse.newBuilder().setCredentials(credentials(key)).build();
+  }
 
-    return CreateApiKeyResponse.newBuilder()
-        .setCredentials(credentials(created.apiKey().id(), created.token()))
+  static ApiKeyCredentials credentials(ApiKeys.Credentials key) {
+    return ApiKeyCredentials.newBuilder()
+        .setApiKeyId(key.id().value().toString())
+        .setToken(key.token())
         .build();
   }
 
   @Override
   @Allow(Who.MEMBER)
   public ResetApiKeyTokenResponse resetApiKeyToken(ResetApiKeyTokenRequest request) {
-    UUID id = requireApiKey(request.getId()).id();
-    return ResetApiKeyTokenResponse.newBuilder()
-        .setCredentials(credentials(id, this.apiKeyFacade.resetApiKey(id)))
-        .build();
+    var key = this.keys.reset(ApiKey.id(request.getId()));
+    return ResetApiKeyTokenResponse.newBuilder().setCredentials(credentials(key)).build();
   }
 
   @Override
   @Allow(Who.ADMIN)
   public DeleteApiKeyResponse deleteApiKey(DeleteApiKeyRequest request) {
-    UUID id =
-        Ids.parse(request.getId()).orElseThrow(() -> RpcException.notFound(API_KEY_NOT_FOUND));
-    try {
-      this.apiKeyFacade.delete(id);
-    } catch (ApiKeyFacade.ApiKeyNotFoundException e) {
-      throw RpcException.notFound(API_KEY_NOT_FOUND);
-    }
+    this.keys.delete(ApiKey.id(request.getId()));
     return DeleteApiKeyResponse.getDefaultInstance();
   }
 
   @Override
   @Allow(Who.ADMIN)
   public SetApiKeyInfoSettingsResponse setApiKeyInfoSettings(SetApiKeyInfoSettingsRequest request) {
-    UUID id = requireApiKeyOfType(request.getId(), INFO);
-    List<String> types = request.getSuperGroupTypesList().stream().distinct().toList();
-
-    int version;
-    try {
-      version =
-          this.apiKeySettingsFacade.setInfoSettings(
-              id, new ApiKeySettingsFacade.ApiKeySettingsInfoDTO(request.getVersion(), types));
-    } catch (ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException e) {
-      throw RpcException.invalidField("superGroupTypes", NO_SUCH_TYPE);
-    }
-
-    return SetApiKeyInfoSettingsResponse.newBuilder()
-        .setSettings(
-            ApiKeyInfoSettings.newBuilder().setVersion(version).addAllSuperGroupTypes(types))
-        .build();
+    var types =
+        request.getSuperGroupTypesList().stream()
+            .distinct()
+            .map(name -> new ReadableType(name, false))
+            .toList();
+    var edited = new Settings(request.getVersion(), types);
+    var saved = this.settings.replace(idOf(ApiKeyType.INFO, request.getId()), edited);
+    return SetApiKeyInfoSettingsResponse.newBuilder().setSettings(infoSettings(saved)).build();
   }
 
   @Override
   @Allow(Who.ADMIN)
   public SetApiKeyAccountScaffoldSettingsResponse setApiKeyAccountScaffoldSettings(
       SetApiKeyAccountScaffoldSettingsRequest request) {
-    UUID id = requireApiKeyOfType(request.getId(), ACCOUNT_SCAFFOLD);
-    Map<String, Boolean> types = new LinkedHashMap<>();
-    for (ApiKeyAccountScaffoldType type : request.getSuperGroupTypesList()) {
-      types.putIfAbsent(type.getType(), type.getRequiresManaged());
+    // Of a type that is there twice the first counts.
+    var types = new LinkedHashMap<String, ReadableType>();
+    for (var type : request.getSuperGroupTypesList()) {
+      types.putIfAbsent(
+          type.getType(), new ReadableType(type.getType(), type.getRequiresManaged()));
     }
-
-    int version;
-    try {
-      version =
-          this.apiKeySettingsFacade.setAccountScaffoldSettings(
-              id,
-              new ApiKeySettingsFacade.ApiKeySettingsAccountScaffoldDTO(
-                  request.getVersion(),
-                  types.entrySet().stream()
-                      .map(type ->
-                          new ApiKeySettingsFacade.AccountScaffoldTypeDTO(
-                              type.getKey(), type.getValue()))
-                      .toList()));
-    } catch (ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException e) {
-      throw RpcException.invalidField("superGroupTypes", NO_SUCH_TYPE);
-    }
-
-    ApiKeyAccountScaffoldSettings.Builder saved =
-        ApiKeyAccountScaffoldSettings.newBuilder().setVersion(version);
-    types.forEach((type, requiresManaged) ->
-        saved.addSuperGroupTypes(
-            ApiKeyAccountScaffoldType.newBuilder()
-                .setType(type)
-                .setRequiresManaged(requiresManaged)));
-    return SetApiKeyAccountScaffoldSettingsResponse.newBuilder().setSettings(saved).build();
+    var edited = new Settings(request.getVersion(), List.copyOf(types.values()));
+    var saved = this.settings.replace(idOf(ApiKeyType.ACCOUNT_SCAFFOLD, request.getId()), edited);
+    return SetApiKeyAccountScaffoldSettingsResponse.newBuilder()
+        .setSettings(scaffoldSettings(saved))
+        .build();
   }
 
-  private ApiKeyFacade.ApiKeyDTO requireApiKey(String id) {
-    UUID uuid = Ids.parse(id).orElseThrow(() -> RpcException.notFound(API_KEY_NOT_FOUND));
-    return this.apiKeyFacade
-        .getById(uuid)
-        .orElseThrow(() -> RpcException.notFound(API_KEY_NOT_FOUND));
+  private ApiKeyId idOf(ApiKeyType type, String id) {
+    var key = this.keys.get(ApiKey.id(id));
+    if (key.type() != type) throw Refusal.notPossible("This api key has no such settings.");
+    return key.id();
   }
 
-  private UUID requireApiKeyOfType(String id, String type) {
-    ApiKeyFacade.ApiKeyDTO apiKey = requireApiKey(id);
-    if (!apiKey.keyType().equals(type)) {
-      throw RpcException.failedPrecondition("This api key has no such settings.");
-    }
-    return apiKey.id();
+  private static ApiKeyInfoSettings infoSettings(Settings settings) {
+    return ApiKeyInfoSettings.newBuilder()
+        .setVersion(settings.version())
+        .addAllSuperGroupTypes(settings.superGroupTypes().stream().map(ReadableType::name).toList())
+        .build();
   }
 
-  private List<String> superGroupTypes() {
-    return this.superGroupFacade.getAllTypes().stream()
-        .sorted(Comparator.comparing(type -> type.toLowerCase(Locale.ROOT)))
-        .toList();
-  }
-
-  private static ApiKeyCredentials credentials(UUID id, String token) {
-    return ApiKeyCredentials.newBuilder().setApiKeyId(id.toString()).setToken(token).build();
+  private static ApiKeyAccountScaffoldSettings scaffoldSettings(Settings settings) {
+    return ApiKeyAccountScaffoldSettings.newBuilder()
+        .setVersion(settings.version())
+        .addAllSuperGroupTypes(
+            settings.superGroupTypes().stream()
+                .map(type ->
+                    ApiKeyAccountScaffoldType.newBuilder()
+                        .setType(type.name())
+                        .setRequiresManaged(type.requiresManaged())
+                        .build())
+                .toList())
+        .build();
   }
 }

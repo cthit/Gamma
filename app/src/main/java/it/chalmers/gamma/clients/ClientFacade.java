@@ -3,8 +3,6 @@ package it.chalmers.gamma.clients;
 import static it.chalmers.gamma.access.AccessGuard.*;
 
 import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.access.ApiKeyId;
-import it.chalmers.gamma.access.ApiKeyType;
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.groups.DirectoryReferences;
@@ -22,6 +20,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -32,6 +31,7 @@ public class ClientFacade {
 
   private final AccessGuard accessGuard;
   private final ClientRepository clientRepository;
+  private final ApiKeys apiKeys;
   private final DirectoryReferences directory;
   private final Profiles profiles;
   private final PasswordEncoder passwordEncoder;
@@ -39,11 +39,13 @@ public class ClientFacade {
   public ClientFacade(
       AccessGuard accessGuard,
       ClientRepository clientRepository,
+      ApiKeys apiKeys,
       DirectoryReferences directory,
       Profiles profiles,
       PasswordEncoder passwordEncoder) {
     this.accessGuard = accessGuard;
     this.clientRepository = clientRepository;
+    this.apiKeys = apiKeys;
     this.directory = directory;
     this.profiles = profiles;
     this.passwordEncoder = passwordEncoder;
@@ -70,22 +72,6 @@ public class ClientFacade {
   private CreatedClientDTO create(NewClient newClient, ClientOwner clientOwner) {
     ClientSecret.GeneratedClientSecret generatedClientSecret =
         ClientSecret.generate(passwordEncoder::encode);
-    ApiKey apiKey = null;
-    ApiKeyToken.GeneratedApiKeyToken generatedApiKeyToken = null;
-
-    if (newClient.generateApiKey) {
-      generatedApiKeyToken = ApiKeyToken.generate(passwordEncoder::encode);
-
-      apiKey =
-          new ApiKey(
-              ApiKeyId.generate(),
-              new PrettyName(newClient.prettyName),
-              new Text(
-                  "Api nyckel för klienten: " + newClient.prettyName,
-                  "Api key for client: " + newClient.prettyName),
-              ApiKeyType.CLIENT,
-              generatedApiKeyToken.apiKeyToken());
-    }
 
     List<Scope> scopes = new ArrayList<>();
     scopes.add(Scope.PROFILE);
@@ -113,7 +99,7 @@ public class ClientFacade {
             new PrettyName(newClient.prettyName),
             new Text(newClient.svDescription, newClient.enDescription),
             scopes,
-            apiKey,
+            null,
             clientOwner,
             restrictions);
 
@@ -123,7 +109,7 @@ public class ClientFacade {
     return new CreatedClientDTO(
         created,
         generatedClientSecret.rawSecret(),
-        generatedApiKeyToken == null ? null : generatedApiKeyToken.rawToken());
+        newClient.generateApiKey ? apiKeys.createFor(clientUid, newClient.prettyName) : null);
   }
 
   @Transactional
@@ -243,7 +229,8 @@ public class ClientFacade {
 
   public record UserClient(ClientDTO client, PublicProfile owner, String ownerEmail) {}
 
-  public record CreatedClientDTO(ClientDTO client, String clientSecret, String apiKeyToken) {}
+  public record CreatedClientDTO(
+      ClientDTO client, String clientSecret, ApiKeys.@Nullable Credentials apiKey) {}
 
   private List<ClientDTO> describe(List<Client> clients) {
     var groupIds = new HashSet<SuperGroupId>();
@@ -274,7 +261,7 @@ public class ClientFacade {
         client.prettyName().value(),
         client.description().sv(),
         client.description().en(),
-        client.clientApiKey().map(ApiKeyFacade.ApiKeyDTO::new),
+        client.clientApiKey(),
         client
             .restrictions()
             .map(clientRestriction ->
@@ -299,7 +286,7 @@ public class ClientFacade {
       String prettyName,
       String svDescription,
       String enDescription,
-      Optional<ApiKeyFacade.ApiKeyDTO> apiKey,
+      Optional<ApiKey> apiKey,
       ClientRestrictionDTO restriction,
       Owner owner) {
 

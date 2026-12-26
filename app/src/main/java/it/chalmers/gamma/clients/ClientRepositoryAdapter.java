@@ -8,6 +8,7 @@ import it.chalmers.gamma.groups.SuperGroupId;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.PrettyName;
 import it.chalmers.gamma.platform.Text;
+import it.chalmers.gamma.platform.db.Row;
 import it.chalmers.gamma.platform.db.Texts;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -26,11 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class ClientRepositoryAdapter implements ClientRepository {
   private final JdbcTemplate db;
-  private final ApiKeyRepository keys;
 
-  public ClientRepositoryAdapter(JdbcTemplate db, ApiKeyRepository keys) {
+  public ClientRepositoryAdapter(JdbcTemplate db) {
     this.db = db;
-    this.keys = keys;
   }
 
   private static final String SELECT =
@@ -44,10 +43,11 @@ public class ClientRepositoryAdapter implements ClientRepository {
         FROM g_client c
         JOIN g_text t ON t.text_id = c.description
         LEFT JOIN g_client_api_key ck ON ck.client_uid = c.client_uid
-        LEFT JOIN (%s) ON k.api_key_id = ck.api_key_id
+        LEFT JOIN (g_api_key k JOIN g_text kt ON kt.text_id=k.description)
+               ON k.api_key_id = ck.api_key_id
         LEFT JOIN g_client_restriction cr ON cr.client_uid = c.client_uid
       """
-          .formatted(ApiKeyRepositoryAdapter.COLUMNS, ApiKeyRepositoryAdapter.FROM);
+          .formatted(ApiKey.COLUMNS);
 
   private Client read(ResultSet r, int n) throws SQLException {
     UUID id = uuid(r, "client_uid");
@@ -62,7 +62,7 @@ public class ClientRepositoryAdapter implements ClientRepository {
         new PrettyName(r.getString("pretty_name")),
         new Text(r.getString("sv"), r.getString("en")),
         scopes,
-        uuid(r, "api_key_id") == null ? null : ApiKeyRepositoryAdapter.read(r, n),
+        uuid(r, "api_key_id") == null ? null : ApiKey.read(Row.of(r)),
         r.getBoolean("official")
             ? new ClientOwnerOfficial()
             : new ClientUserOwner(new UserId(uuid(r, "created_by"))),
@@ -99,15 +99,6 @@ public class ClientRepositoryAdapter implements ClientRepository {
             "INSERT INTO g_client_scope(client_uid,scope,created_at) VALUES(?,?,now())",
             id,
             scope.name());
-      client
-          .clientApiKey()
-          .ifPresent(key -> {
-            keys.create(key);
-            db.update(
-                "INSERT INTO g_client_api_key(client_uid,api_key_id,created_at) VALUES(?,?,now())",
-                id,
-                key.id().value());
-          });
       client
           .restrictions()
           .ifPresent(restriction -> {
@@ -166,16 +157,6 @@ public class ClientRepositoryAdapter implements ClientRepository {
   @Override
   public Optional<Client> get(ClientId id) {
     return one(db, SELECT + " WHERE c.client_id=?", this::read, id.value());
-  }
-
-  @Override
-  public Optional<Client> getByApiKey(ApiKey key) {
-    return one(
-        db,
-        SELECT + " WHERE k.api_key_id=? AND k.token=?",
-        this::read,
-        key.id().value(),
-        key.apiKeyToken().value());
   }
 
   @Override

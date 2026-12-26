@@ -36,8 +36,6 @@ public interface ClientRepository {
 
   Optional<Client> lockForAuthorization(ClientUid clientUid);
 
-  Optional<Client> getByApiKey(ApiKey key);
-
   class ClientNotFoundException extends Exception {}
 
   class ClientIdAlreadyExistsRuntimeException extends RuntimeException {}

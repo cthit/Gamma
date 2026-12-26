@@ -16,8 +16,6 @@ import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.MailtoLink;
 import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
-import it.chalmers.gamma.rpc.v1.ApiKeyCredentials;
-import it.chalmers.gamma.rpc.v1.ApiKeyDetails;
 import it.chalmers.gamma.rpc.v1.ClientAuthority;
 import it.chalmers.gamma.rpc.v1.ClientAuthorityMembers;
 import it.chalmers.gamma.rpc.v1.ClientCredentials;
@@ -163,7 +161,7 @@ public class ClientsRpc implements ClientsServiceRpc {
       }
     }
 
-    client.apiKey().ifPresent(apiKey -> details.setApiKey(apiKeyDetails(apiKey)));
+    client.apiKey().ifPresent(apiKey -> details.setApiKey(ApiKeysRpc.details(apiKey)));
 
     for (ClientAuthorityFacade.ClientAuthorityDTO authority :
         this.clientAuthorityFacade.getAll(uid)) {
@@ -422,15 +420,8 @@ public class ClientsRpc implements ClientsServiceRpc {
   private static ClientCredentials credentials(ClientFacade.CreatedClientDTO created) {
     ClientCredentials.Builder credentials =
         ClientCredentials.newBuilder().setClientSecret(created.clientSecret());
-    if (created.apiKeyToken() != null) {
-      created
-          .client()
-          .apiKey()
-          .ifPresent(apiKey ->
-              credentials.setApiKey(
-                  ApiKeyCredentials.newBuilder()
-                      .setApiKeyId(apiKey.id().toString())
-                      .setToken(created.apiKeyToken())));
+    if (created.apiKey() != null) {
+      credentials.setApiKey(ApiKeysRpc.credentials(created.apiKey()));
     }
     return credentials.build();
   }
@@ -440,16 +431,6 @@ public class ClientsRpc implements ClientsServiceRpc {
         .setId(client.clientUid().toString())
         .setClientId(client.clientId())
         .setPrettyName(client.prettyName())
-        .build();
-  }
-
-  static ApiKeyDetails apiKeyDetails(ApiKeyFacade.ApiKeyDTO apiKey) {
-    return ApiKeyDetails.newBuilder()
-        .setId(apiKey.id().toString())
-        .setPrettyName(apiKey.prettyName())
-        .setKeyType(apiKey.keyType())
-        .setSvDescription(nullToEmpty(apiKey.svDescription()))
-        .setEnDescription(nullToEmpty(apiKey.enDescription()))
         .build();
   }
 
