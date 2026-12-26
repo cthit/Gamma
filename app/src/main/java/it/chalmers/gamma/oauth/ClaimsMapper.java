@@ -2,7 +2,7 @@ package it.chalmers.gamma.oauth;
 
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.clients.ClientApprovalsRepository;
+import it.chalmers.gamma.clients.Approvals;
 import it.chalmers.gamma.people.People;
 import java.util.HashMap;
 import java.util.List;
@@ -32,13 +32,11 @@ public class ClaimsMapper {
           StandardClaimNames.EMAIL);
 
   private final People people;
-  private final ClientApprovalsRepository approvals;
+  private final Approvals approvals;
   private final String baseUrl;
 
   ClaimsMapper(
-      People people,
-      ClientApprovalsRepository approvals,
-      @Value("${application.base-url}") String baseUrl) {
+      People people, Approvals approvals, @Value("${application.base-url}") String baseUrl) {
     this.people = people;
     this.approvals = approvals;
     this.baseUrl = baseUrl;
@@ -52,7 +50,7 @@ public class ClaimsMapper {
     var person =
         this.people
             .find(UserId.valueOf(authorization.getPrincipalName()))
-            .filter(user -> !user.locked() && this.approvals.isApprovedByUser(user.id(), client))
+            .filter(user -> !user.locked() && this.approvals.has(user.id(), client))
             .orElseThrow(ClaimsMapper::invalidToken);
 
     var claims = new HashMap<String, Object>();

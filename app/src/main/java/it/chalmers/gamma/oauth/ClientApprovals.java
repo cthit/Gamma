@@ -3,7 +3,7 @@ package it.chalmers.gamma.oauth;
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.clients.ClientApprovalsRepository;
+import it.chalmers.gamma.clients.Approvals;
 import it.chalmers.gamma.deletion.DataDeletionRecorder;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.signin.AuthorizationRevocations;
@@ -23,7 +23,7 @@ public class ClientApprovals {
   private final People users;
   private final AccessGuard accessGuard;
   private final ApprovedClients clients;
-  private final ClientApprovalsRepository approvals;
+  private final Approvals approvals;
   private final DataDeletionRecorder dataDeletionRecorder;
   private final AuthorizationRevocations authorizations;
 
@@ -31,7 +31,7 @@ public class ClientApprovals {
       People users,
       AccessGuard accessGuard,
       ApprovedClients clients,
-      ClientApprovalsRepository approvals,
+      Approvals approvals,
       DataDeletionRecorder dataDeletionRecorder,
       AuthorizationRevocations authorizations) {
     this.users = users;
@@ -52,14 +52,14 @@ public class ClientApprovals {
             .map(scope -> scope.toLowerCase(Locale.ROOT))
             .collect(Collectors.toSet());
     if (!terms.consentScopes().equals(requested)) throw new ConsentDeniedException();
-    approvals.addClientApproval(user, client);
-    approvals.dismissWithdrawnContact(user, client);
+    approvals.add(user, client);
+    approvals.forgetToContactOwner(user, client);
     dataDeletionRecorder.recordReApproval(user, client);
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Optional<Set<String>> approvedScopes(UserId user, ClientUid client) {
-    if (!approvals.isApprovedByUser(user, client)) return Optional.empty();
+    if (!approvals.has(user, client)) return Optional.empty();
     return clients.terms(client).map(ApprovedClients.Terms::consentScopes);
   }
 
@@ -76,8 +76,8 @@ public class ClientApprovals {
     ClientUid uid = new ClientUid(clientUid);
     users.lock(me);
     this.dataDeletionRecorder.recordApprovalRevoked(me, uid);
-    this.approvals.rememberWithdrawnContact(me, uid);
-    this.approvals.deleteUserApproval(uid, me);
+    this.approvals.rememberToContactOwner(me, uid);
+    this.approvals.remove(me, uid);
     this.authorizations.revokeApproval(me, uid);
   }
 
@@ -87,7 +87,7 @@ public class ClientApprovals {
   }
 
   public void dismissWithdrawnContact(UUID clientUid) {
-    this.approvals.dismissWithdrawnContact(
+    this.approvals.forgetToContactOwner(
         accessGuard.requireUser().userId(), new ClientUid(clientUid));
   }
 }

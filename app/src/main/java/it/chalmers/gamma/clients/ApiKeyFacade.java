@@ -80,6 +80,30 @@ public class ApiKeyFacade {
     return new CreatedApiKey(new ApiKeyDTO(apiKey), generated.rawToken());
   }
 
+  /** A key for a new client. The caller connects the two. */
+  CreatedApiKey createForClient(String clientName) {
+    ApiKeyToken.GeneratedApiKeyToken generated = ApiKeyToken.generate(passwordEncoder::encode);
+    ApiKey apiKey = addForClient(ApiKeyId.generate(), generated.apiKeyToken(), clientName);
+    return new CreatedApiKey(new ApiKeyDTO(apiKey), generated.rawToken());
+  }
+
+  /** As {@link #createForClient(String)}, with an id and a token that are already chosen. */
+  public void createForClient(ApiKeyId id, String token, String clientName) {
+    addForClient(id, new ApiKeyToken(this.passwordEncoder.encode(token)), clientName);
+  }
+
+  private ApiKey addForClient(ApiKeyId id, ApiKeyToken token, String clientName) {
+    ApiKey apiKey =
+        new ApiKey(
+            id,
+            new PrettyName(clientName),
+            new Text("Api nyckel för klienten: " + clientName, "Api key for client: " + clientName),
+            ApiKeyType.CLIENT,
+            token);
+    this.apiKeyRepository.create(apiKey);
+    return apiKey;
+  }
+
   public void delete(UUID apiKeyId) throws ApiKeyNotFoundException {
     this.accessGuard.require(isAdmin());
 
@@ -93,7 +117,8 @@ public class ApiKeyFacade {
   public Optional<ApiKeyDTO> getById(UUID apiKeyId) {
     ApiKeyId id = new ApiKeyId(apiKeyId);
 
-    this.accessGuard.requireEither(isAdmin(), ownerOfClientApi(id));
+    this.accessGuard.requireEither(
+        isAdmin(), isSignedInUser(user -> this.apiKeyRepository.isOwnedBy(id, user)));
 
     return this.apiKeyRepository.getById(id).map(ApiKeyDTO::new);
   }
@@ -107,7 +132,8 @@ public class ApiKeyFacade {
   public String resetApiKey(UUID apiKeyId) {
     ApiKeyId id = new ApiKeyId(apiKeyId);
 
-    this.accessGuard.requireEither(isAdmin(), ownerOfClientApi(id));
+    this.accessGuard.requireEither(
+        isAdmin(), isSignedInUser(user -> this.apiKeyRepository.isOwnedBy(id, user)));
 
     ApiKeyToken.GeneratedApiKeyToken generated = ApiKeyToken.generate(passwordEncoder::encode);
     this.apiKeyRepository.setNewGeneratedToken(id, generated.apiKeyToken());

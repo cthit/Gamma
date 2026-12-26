@@ -1,28 +1,16 @@
 package it.chalmers.gamma.clients;
 
-import it.chalmers.gamma.access.ClientUid;
-import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.groups.SuperGroupId;
+import it.chalmers.gamma.groups.Post;
+import it.chalmers.gamma.groups.SuperGroupSummary;
+import it.chalmers.gamma.people.PublicProfile;
 import java.util.List;
-import java.util.Objects;
 
-public record Authority(
-    ClientUid client,
-    AuthorityName name,
-    List<SuperGroupId> superGroups,
-    List<AuthoritySuperGroupPost> superGroupPosts,
-    List<UserId> users) {
+/** An authority and who has it, in the order they are shown. */
+record Authority(
+    String name,
+    List<SuperGroupSummary> superGroups,
+    List<PostIn> posts,
+    List<PublicProfile> people) {
 
-  public Authority {
-    Objects.requireNonNull(client);
-    Objects.requireNonNull(name);
-    superGroups = List.copyOf(superGroups);
-    superGroupPosts = List.copyOf(superGroupPosts);
-    users = List.copyOf(users);
-  }
-
-  public Authority reassign(
-      List<SuperGroupId> groups, List<AuthoritySuperGroupPost> posts, List<UserId> members) {
-    return new Authority(client, name, groups, posts, members);
-  }
+  record PostIn(SuperGroupSummary superGroup, Post post) {}
 }

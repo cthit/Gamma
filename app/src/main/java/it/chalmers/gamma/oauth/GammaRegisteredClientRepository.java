@@ -2,9 +2,7 @@ package it.chalmers.gamma.oauth;
 
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.clients.Client;
-import it.chalmers.gamma.clients.ClientId;
-import it.chalmers.gamma.clients.ClientOwnerOfficial;
-import it.chalmers.gamma.clients.ClientRepository;
+import it.chalmers.gamma.clients.Clients;
 import it.chalmers.gamma.clients.Scope;
 import java.util.List;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
@@ -27,24 +25,21 @@ public class GammaRegisteredClientRepository implements RegisteredClientReposito
           ClientAuthenticationMethod.CLIENT_SECRET_BASIC,
           ClientAuthenticationMethod.CLIENT_SECRET_POST);
 
-  private final ClientRepository clientRepository;
+  private final Clients clients;
 
-  public GammaRegisteredClientRepository(ClientRepository clientRepository) {
-    this.clientRepository = clientRepository;
+  public GammaRegisteredClientRepository(Clients clients) {
+    this.clients = clients;
   }
 
   @Override
   public void save(RegisteredClient registeredClient) {
-    throw new UnsupportedOperationException("Use ClientFacade instead.");
+    throw new UnsupportedOperationException("Use Clients instead.");
   }
 
   @Override
   public RegisteredClient findById(String id) {
     try {
-      return this.clientRepository
-          .get(ClientUid.valueOf(id))
-          .map(this::toRegisteredClient)
-          .orElse(null);
+      return this.clients.find(ClientUid.valueOf(id)).map(this::toRegisteredClient).orElse(null);
     } catch (IllegalArgumentException e) {
       return null;
     }
@@ -52,30 +47,23 @@ public class GammaRegisteredClientRepository implements RegisteredClientReposito
 
   @Override
   public RegisteredClient findByClientId(String clientId) {
-    try {
-      return this.clientRepository
-          .get(new ClientId(clientId))
-          .map(this::toRegisteredClient)
-          .orElse(null);
-    } catch (IllegalArgumentException e) {
-      return null;
-    }
+    return this.clients.find(clientId).map(this::toRegisteredClient).orElse(null);
   }
 
   private RegisteredClient toRegisteredClient(Client client) {
     RegisteredClient.Builder builder =
-        RegisteredClient.withId(client.clientUid().value().toString())
-            .clientId(client.clientId().value())
-            .clientSecret(client.clientSecret().value())
-            .redirectUri(client.clientRedirectUrl().value())
+        RegisteredClient.withId(client.uid().value().toString())
+            .clientId(client.clientId())
+            .clientSecret(client.secretHash())
+            .redirectUri(client.redirectUrl())
             .authorizationGrantTypes(grantTypes -> grantTypes.addAll(GRANT_TYPES))
             .clientAuthenticationMethods(methods -> methods.addAll(CLIENT_AUTHENTICATION_METHODS))
-            .clientName(client.prettyName().value())
+            .clientName(client.name())
             .clientSettings(
                 ClientSettings.builder()
                     .requireProofKey(false)
                     .requireAuthorizationConsent(true)
-                    .setting(IS_OFFICIAL, client.owner() instanceof ClientOwnerOfficial)
+                    .setting(IS_OFFICIAL, client.isOfficial())
                     .build());
 
     builder.scope("openid");

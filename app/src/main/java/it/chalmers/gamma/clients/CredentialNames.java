@@ -7,7 +7,7 @@ import static it.chalmers.gamma.platform.Rule.between;
 
 import it.chalmers.gamma.platform.Rule;
 
-/** What a client or an API key may be called. */
+/** What a client or an API key may be called. A client gives its name to its API key. */
 final class CredentialNames {
   static final Rule RULE = all(NOT_EMPTY, NO_HTML, between(2, 30));
 
