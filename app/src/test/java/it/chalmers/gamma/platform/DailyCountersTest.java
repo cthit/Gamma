@@ -3,18 +3,18 @@ package it.chalmers.gamma.platform;
 import static org.junit.jupiter.api.Assertions.*;
 
 import it.chalmers.gamma.platform.DailyCounters.Counter;
+import it.chalmers.gamma.testing.Containers;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.testcontainers.containers.GenericContainer;
 
 class DailyCountersTest {
   @Test
   void countersHaveFixedWindowsAndTheAdminListReadsOnlyLiveCountersAcrossBatches() {
-    try (var redis = new GenericContainer<>("redis:5.0").withExposedPorts(6379)) {
+    try (var redis = Containers.redis()) {
       redis.start();
       var factory = new LettuceConnectionFactory(redis.getHost(), redis.getMappedPort(6379));
       factory.afterPropertiesSet();

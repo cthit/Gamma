@@ -17,23 +17,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 public final class Servers {
 
-  static final PostgreSQLContainer POSTGRES =
-      new PostgreSQLContainer("postgres:16")
-          .withCommand(
-              "postgres",
-              "-c",
-              "shared_preload_libraries=pg_stat_statements",
-              "-c",
-              "fsync=off",
-              "-c",
-              "full_page_writes=off",
-              "-c",
-              "synchronous_commit=off",
-              "-c",
-              "max_connections=200");
-
-  static final GenericContainer<?> REDIS =
-      new GenericContainer<>("redis:5.0").withExposedPorts(6379);
+  static final PostgreSQLContainer POSTGRES = Containers.postgres();
+  static final GenericContainer<?> REDIS = Containers.redis();
 
   static final Mailbox MAIL = new Mailbox();
 

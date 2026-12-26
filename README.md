@@ -20,6 +20,8 @@ Open [localhost:8081](http://localhost:8081). Sign in as `dschrute` with `passwo
 ./gradlew check
 ```
 
+Java and browser tests use `postgres:16` and `redis:5.0` by default. Set `GAMMA_TEST_POSTGRES_IMAGE` and `GAMMA_TEST_REDIS_IMAGE` to try other versions.
+
 For browser tests, install Chromium and the test dependencies first.
 
 ```sh

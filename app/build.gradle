@@ -83,6 +83,9 @@ sourceSets.main.java.srcDir(generateRpcServices)
 
 tasks.named("test", Test) {
     useJUnitPlatform()
+    ["GAMMA_TEST_POSTGRES_IMAGE", "GAMMA_TEST_REDIS_IMAGE"].each { image ->
+        inputs.property(image, providers.environmentVariable(image)).optional(true)
+    }
     inputs.files(fileTree("src/main/java"), fileTree("src/test/java"), generateRpcServices)
             .withPropertyName("javaSources")
             .withPathSensitivity(PathSensitivity.RELATIVE)

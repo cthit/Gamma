@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import it.chalmers.gamma.testing.Browser;
+import it.chalmers.gamma.testing.Containers;
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Page;
 import java.net.http.HttpRequest.BodyPublishers;
@@ -41,8 +42,7 @@ class OldGrantsTest {
 
   private static final String SECRET = "secret-of-the-app";
 
-  private static final GenericContainer<?> REDIS =
-      new GenericContainer<>("redis:5.0").withExposedPorts(6379);
+  private static final GenericContainer<?> REDIS = Containers.redis();
 
   private static LettuceConnectionFactory connections;
 
