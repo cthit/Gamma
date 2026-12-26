@@ -2,9 +2,11 @@ package it.chalmers.gamma.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import it.chalmers.gamma.testing.Browser;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /** What Gamma tells programs about itself, so that they find their way. */
@@ -64,6 +66,29 @@ class MetadataTest extends OAuthTest {
                 .containsOnlyKeys("kty", "e", "use", "kid", "alg", "n")
                 .containsEntry("use", "sig")
                 .containsEntry("alg", "RS256"));
+  }
+
+  /** Programs refuse tokens from another issuer than the address that they are set up with. */
+  @Test
+  void behindAProxyTheIssuerIsTheAddressThatTheProxyIsReachedAt() {
+    Supplier<Browser> proxied =
+        () ->
+            browser()
+                .with("X-Forwarded-Proto", "https")
+                .with("X-Forwarded-Host", "gamma.example.org");
+    var alice = given.member("alice");
+    var client = given.officialClient("Wiki");
+    given.approval(alice, client);
+    var app = new OAuthApp(client, proxied, "openid profile");
+
+    var metadata = OAuthApp.json(proxied.get().getJson("/.well-known/openid-configuration"));
+    var tokens = app.tokensFor(signIn(alice));
+
+    assertThat(metadata)
+        .containsEntry("issuer", "https://gamma.example.org")
+        .containsEntry("token_endpoint", "https://gamma.example.org/oauth2/token");
+    assertThat(OAuthApp.claims(tokens.id())).containsEntry("iss", "https://gamma.example.org");
+    assertThat(OAuthApp.claims(tokens.access())).containsEntry("iss", "https://gamma.example.org");
   }
 
   private Map<String, Object> shared() {
