@@ -11,7 +11,7 @@ import { execFile } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { StartedRedisContainer } from "@testcontainers/redis";
-import { registerMailbox } from "./helpers/mail";
+import { registerMailbox, unregisterMailboxes } from "./helpers/mail";
 import { waitForLoginReady } from "./helpers/readiness";
 import { getDefaultSigningKey } from "./helpers/signing-keys";
 
@@ -402,6 +402,7 @@ export async function stopGammaInstance(
 }
 
 export async function stopDependencies(env: GammaEnvironment): Promise<void> {
+  unregisterMailboxes(env.gotify);
   await stopServices(env.network, [env.gotify, env.redis, env.postgres]);
 }
 

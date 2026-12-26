@@ -91,6 +91,10 @@ type Credentials = Awaited<ReturnType<typeof credentialsOf>>;
 
 const savedPasskeys = new Map<string, Credentials>();
 
+export function forgetSavedPasskeys(): void {
+  savedPasskeys.clear();
+}
+
 function passkeyKey(baseUrl: string, username: string): string {
   return `${new URL(baseUrl).origin}|${username.toLowerCase()}`;
 }

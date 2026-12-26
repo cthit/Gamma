@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import type { StartedTestContainer } from "testcontainers";
 
 const execFileAsync = promisify(execFile);
+type GotifyContainer = Pick<StartedTestContainer, "getId">;
 type MailPath = "/register" | "/forgot-password/finalize" | "/me/confirm-email";
 
 function unquoteGoString(quoted: string): string {
@@ -95,16 +96,22 @@ function mailRecords(logs: string): MailRecord[] | undefined {
   return records;
 }
 
-const mailboxes = new Map<string, Pick<StartedTestContainer, "getId">>();
+const mailboxes = new Map<string, GotifyContainer>();
 
 export function registerMailbox(
   baseUrl: string,
-  gotify: Pick<StartedTestContainer, "getId">,
+  gotify: GotifyContainer,
 ): void {
   mailboxes.set(new URL(baseUrl).origin, gotify);
 }
 
-function mailboxOf(baseUrl: string): Pick<StartedTestContainer, "getId"> {
+export function unregisterMailboxes(gotify: GotifyContainer): void {
+  for (const [origin, registered] of mailboxes) {
+    if (registered === gotify) mailboxes.delete(origin);
+  }
+}
+
+function mailboxOf(baseUrl: string): GotifyContainer {
   const gotify = mailboxes.get(new URL(baseUrl).origin);
   if (!gotify) throw new Error(`No Gotify registered for ${baseUrl}`);
   return gotify;
@@ -224,7 +231,7 @@ export function latestMailLink(
 }
 
 async function gotifyLogs(
-  gotify: Pick<StartedTestContainer, "getId">,
+  gotify: GotifyContainer,
   deadline: number,
 ): Promise<string> {
   const { stdout } = await execFileAsync("docker", ["logs", gotify.getId()], {
@@ -237,7 +244,7 @@ async function gotifyLogs(
 }
 
 export async function waitForMail(
-  gotify: Pick<StartedTestContainer, "getId">,
+  gotify: GotifyContainer,
   recipient: string,
   subject: RegExp,
   timeoutMs = 15000,
@@ -257,7 +264,7 @@ export async function waitForMail(
 }
 
 export async function waitForMailLink(
-  gotify: Pick<StartedTestContainer, "getId">,
+  gotify: GotifyContainer,
   baseUrl: string,
   recipient: string,
   pathname: MailPath,

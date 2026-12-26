@@ -1,5 +1,6 @@
 import { expect, test as base } from "@playwright/test";
 import { startDefaultGamma, startMockGamma } from "./gamma";
+import { forgetSavedPasskeys } from "./passkeys";
 import {
   startDependencies,
   stopDependencies,
@@ -20,6 +21,7 @@ async function withEnvironment(
   try {
     await use(env);
   } finally {
+    forgetSavedPasskeys();
     await stopDependencies(env);
   }
 }
