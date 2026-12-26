@@ -3,9 +3,8 @@ package it.chalmers.gamma.web;
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.deletion.DeletionMail;
 import it.chalmers.gamma.images.ImageUri;
-import it.chalmers.gamma.people.Credentials;
 import it.chalmers.gamma.people.Profiles;
-import it.chalmers.gamma.people.PublicProfile;
+import it.chalmers.gamma.people.Profiles.SessionProfile;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.RpcContext;
 import it.chalmers.gamma.platform.rpc.Who;
@@ -23,17 +22,14 @@ import org.springframework.util.unit.DataSize;
 @Allow(Who.ANYONE)
 class SessionRpc implements SessionServiceRpc {
 
-  private final Credentials credentials;
   private final Profiles profiles;
   private final DeletionMail deletionMail;
   private final DataSize maxImageSize;
 
   SessionRpc(
-      Credentials credentials,
       Profiles profiles,
       DeletionMail deletionMail,
       @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
-    this.credentials = credentials;
     this.profiles = profiles;
     this.deletionMail = deletionMail;
     this.maxImageSize = maxImageSize;
@@ -54,14 +50,14 @@ class SessionRpc implements SessionServiceRpc {
     }
 
     if (Caller.current() instanceof Caller.Member signedIn
-        && this.profiles.find(signedIn.userId()).orElse(null) instanceof PublicProfile user) {
+        && this.profiles.forSession().orElse(null) instanceof SessionProfile user) {
       session.setUser(
           SessionUser.newBuilder()
-              .setId(user.id().toString())
+              .setId(signedIn.userId().value().toString())
               .setNick(user.nick())
               .setCid(user.cid())
               .setAdmin(signedIn.isAdmin())
-              .setHasPassword(this.credentials.hasPassword(signedIn.userId()))
+              .setHasPassword(user.hasPassword())
               .setAvatarVersion(user.avatarVersion()));
 
       if (signedIn.isAdmin()) {

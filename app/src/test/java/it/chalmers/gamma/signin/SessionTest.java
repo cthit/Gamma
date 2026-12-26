@@ -63,11 +63,11 @@ class SessionTest extends SignInTest {
   }
 
   @Test
-  void aRequestAsksForTheAccountOnce() {
+  void aSessionReadsSignInMethodsAndTheMembersProfile() {
     var browser = signIn(given.member("alice"));
     browser.session();
 
-    withinQueries(3, browser::session);
+    withinQueries(2, browser::session);
   }
 
   @Test

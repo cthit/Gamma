@@ -7,6 +7,7 @@ import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.SignInSetupAuthentication;
 import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.images.ImageUri;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.db.Db;
 import it.chalmers.gamma.platform.db.Row;
@@ -20,6 +21,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 @Snapshot
 public class Profiles {
+  public record SessionProfile(
+      String cid, String nick, String avatarVersion, boolean hasPassword) {}
+
   private record Candidate(PublicProfile profile, boolean locked) {
     static Candidate read(Row row) {
       return new Candidate(PublicProfile.read(row), row.is("locked"));
@@ -41,6 +45,22 @@ public class Profiles {
 
   Profiles(Db db) {
     this.db = db;
+  }
+
+  public Optional<SessionProfile> forSession() {
+    return this.db.find(
+        """
+        SELECT u.cid,u.nick,p.avatar_uri,u.password IS NOT NULL AS has_password
+        FROM g_user u JOIN g_public_profile p USING (user_id)
+        WHERE u.user_id=?
+        """,
+        row ->
+            new SessionProfile(
+                row.text("cid"),
+                row.text("nick"),
+                ImageUri.userAvatarVersion(ImageUri.orNull(row.text("avatar_uri"))),
+                row.is("has_password")),
+        Caller.me());
   }
 
   public Optional<PublicProfile> find(UserId id) {

@@ -19,7 +19,7 @@ public class Credentials {
   }
 
   public boolean hasPassword(UserId id) {
-    return password(id).isPresent();
+    return is(id, "password IS NOT NULL");
   }
 
   public boolean isPassword(UserId id, @Nullable String candidate) {
@@ -29,12 +29,10 @@ public class Credentials {
 
   private Optional<String> password(UserId id) {
     return this.db
-        .list(
+        .find(
             "SELECT password FROM g_user WHERE user_id=?",
             row -> Optional.ofNullable(row.text("password")),
             id)
-        .stream()
-        .findFirst()
         .orElseThrow(Person::notFound);
   }
 
