@@ -26,7 +26,9 @@ const markup = /(?<comment><!--[\s\S]*?-->)/g;
 const batch = /^(?<comment>[ \t]*@?(?:rem\b|::)[^\r\n]*)/gim;
 const properties = /^(?<comment>[ \t]*[#!][^\r\n]*)/gm;
 
-function syntax(file, extension) {
+function syntax(file, required = true) {
+  const extension = file === "flake.lock" ? ".json" : extname(file).toLowerCase();
+  if (/\.[cm]?[jt]sx?$/.test(extension)) return tseslint.parser;
   if (
     [".java", ".groovy", ".gradle", ".proto", ".json", ".jsonc", ".kt", ".kts"].includes(extension)
   )
@@ -44,17 +46,20 @@ function syntax(file, extension) {
   if (extension === ".nix") return nix;
   if (extension === ".properties") return properties;
   if (extension === ".bat") return batch;
-  throw new Error("Classify the comment syntax of " + file);
+  if (required) throw new Error("Classify the comment syntax of " + file);
+  return null;
 }
 
-export function codeFile(file) {
-  return (
-    !/^app\/src\/test\/resources\/[^/]+\.txt$/.test(file) &&
-    !/\.(?:jpg|jpeg|png|ico|webp|woff2|jar)$/.test(file) &&
-    file !== "LICENSE" &&
-    file !== "gradle/wrapper/NOTICE" &&
-    !/^web\/src\/assets\/fonts\/OFL-[^/]+\.txt$/.test(file)
-  );
+export function codeFile(file, { tracked = true } = {}) {
+  if (
+    /^app\/src\/test\/resources\/[^/]+\.txt$/.test(file) ||
+    /\.(?:jpg|jpeg|png|ico|webp|woff2|jar)$/.test(file) ||
+    file === "LICENSE" ||
+    file === "gradle/wrapper/NOTICE" ||
+    /^web\/src\/assets\/fonts\/OFL-[^/]+\.txt$/.test(file)
+  )
+    return false;
+  return syntax(file, tracked) !== null;
 }
 
 const migrations = "app/src/main/resources/db/migration/";
@@ -103,7 +108,8 @@ function translateJavaUnicodeEscapes(source) {
 
 export function commentRanges(file, source) {
   const extension = extname(file).toLowerCase();
-  if (/\.[cm]?[jt]sx?$/.test(extension)) {
+  const rule = syntax(file);
+  if (rule === tseslint.parser) {
     const tree = tseslint.parser.parseForESLint(source, {
       filePath: file,
       comment: true,
@@ -116,7 +122,6 @@ export function commentRanges(file, source) {
     const { translated, originalOffset } = translateJavaUnicodeEscapes(source);
     return rangesOutsideStrings(translated, cStyle).map((range) => range.map(originalOffset));
   }
-  const rule = syntax(file, file === "flake.lock" ? ".json" : extension);
   const ranges = rangesOutsideStrings(source, rule);
   const executableScript = rule === shell || extension === ".py";
   return executableScript && source.startsWith("#!/") ? ranges.slice(1) : ranges;

@@ -19,15 +19,37 @@ function assertNoComments(directory, files) {
 }
 
 test("source files contain no comments", () => {
-  const files = execFileSync(
+  const entries = execFileSync(
     "git",
-    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    ["ls-files", "-z", "-t", "--cached", "--others", "--exclude-standard"],
     { cwd: root, encoding: "utf8" },
   ).split("\0");
-  assertNoComments(
-    root,
-    files.filter((file) => file && codeFile(file) && existsSync(join(root, file))),
-  );
+  const files = [];
+  for (const entry of entries) {
+    const file = entry.slice(2);
+    if (!file || !existsSync(join(root, file))) continue;
+    if (codeFile(file, { tracked: entry[0] !== "?" })) files.push(file);
+  }
+  assertNoComments(root, files);
+});
+
+test("unknown local files stay private and tracked formats need a comment rule", () => {
+  for (const file of ["notes.csv", ".env.local", "new.example"]) {
+    assert.equal(codeFile(file, { tracked: false }), false);
+    assert.throws(() => codeFile(file), /Classify the comment syntax/);
+  }
+});
+
+test("new source files are checked even before staging", () => {
+  for (const file of [
+    "Example.java",
+    "V40__NEW.sql",
+    "web/src/Page.tsx",
+    "Makefile",
+    "flake.lock",
+  ]) {
+    assert.equal(codeFile(file, { tracked: false }), true);
+  }
 });
 
 const generatedRpc = env.GAMMA_RPC_SOURCES;
