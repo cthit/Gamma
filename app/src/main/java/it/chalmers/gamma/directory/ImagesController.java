@@ -1,7 +1,14 @@
 package it.chalmers.gamma.directory;
 
-import it.chalmers.gamma.groups.ImageFacade;
+import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.groups.GroupId;
+import it.chalmers.gamma.groups.GroupImages;
+import it.chalmers.gamma.groups.GroupImages.Kind;
+import it.chalmers.gamma.groups.SuperGroupId;
+import it.chalmers.gamma.images.ImageStore;
+import it.chalmers.gamma.images.ImageUri;
 import it.chalmers.gamma.images.StoredImage;
+import it.chalmers.gamma.people.People;
 import java.time.Duration;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -22,44 +29,49 @@ public class ImagesController {
   private static final CacheControl UNVERSIONED_CACHE_CONTROL =
       CacheControl.noCache().cachePublic();
 
-  private final ImageFacade imageFacade;
+  private final GroupImages groupImages;
+  private final People people;
+  private final ImageStore images;
 
-  public ImagesController(ImageFacade imageFacade) {
-    this.imageFacade = imageFacade;
+  public ImagesController(GroupImages groupImages, People people, ImageStore images) {
+    this.groupImages = groupImages;
+    this.people = people;
+    this.images = images;
   }
 
   @GetMapping("/user/avatar/{id}")
   public ResponseEntity<byte[]> getUserAvatar(
       @PathVariable("id") UUID id, @RequestParam(value = "v", required = false) String version) {
-    return versionedImage(this.imageFacade.getAvatar(id), version);
+    var avatar = this.people.avatar(new UserId(id)).orElse(ImageUri.DEFAULT_USER_AVATAR);
+    return versionedImage(this.images.read(avatar), version);
   }
 
   @GetMapping("/group/avatar/{id}")
   public ResponseEntity<byte[]> getGroupAvatar(
       @PathVariable("id") UUID id, @RequestParam(value = "v", required = false) String version) {
-    return versionedImage(this.imageFacade.getGroupAvatar(id), version);
+    return versionedImage(this.groupImages.ofGroup(new GroupId(id), Kind.AVATAR), version);
   }
 
   @GetMapping("/group/avatar/default")
   public ResponseEntity<byte[]> getDefaultGroupAvatar(
       @RequestParam(value = "v", required = false) String version) {
-    return versionedImage(this.imageFacade.getDefaultGroupAvatar(), version);
+    return versionedImage(this.images.read(ImageUri.DEFAULT_GROUP_AVATAR), version);
   }
 
   @GetMapping("/group/banner/{id}")
   public ResponseEntity<byte[]> getGroupBanner(
       @PathVariable("id") UUID id, @RequestParam(value = "v", required = false) String version) {
-    return versionedImage(this.imageFacade.getGroupBanner(id), version);
+    return versionedImage(this.groupImages.ofGroup(new GroupId(id), Kind.BANNER), version);
   }
 
   @GetMapping("/super-group/avatar/{id}")
   public ResponseEntity<byte[]> getSuperGroupAvatar(@PathVariable("id") UUID id) {
-    return uncachedImage(this.imageFacade.getSuperGroupAvatar(id));
+    return uncachedImage(this.groupImages.ofSuperGroup(new SuperGroupId(id), Kind.AVATAR));
   }
 
   @GetMapping("/super-group/banner/{id}")
   public ResponseEntity<byte[]> getSuperGroupBanner(@PathVariable("id") UUID id) {
-    return uncachedImage(this.imageFacade.getSuperGroupBanner(id));
+    return uncachedImage(this.groupImages.ofSuperGroup(new SuperGroupId(id), Kind.BANNER));
   }
 
   private static ResponseEntity<byte[]> versionedImage(StoredImage image, String requestedVersion) {

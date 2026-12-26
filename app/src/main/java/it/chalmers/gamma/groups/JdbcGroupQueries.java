@@ -3,9 +3,7 @@ package it.chalmers.gamma.groups;
 import static it.chalmers.gamma.groups.DirectoryRows.*;
 import static it.chalmers.gamma.platform.db.JdbcRows.*;
 
-import it.chalmers.gamma.platform.db.JdbcRows;
 import java.util.List;
-import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
@@ -18,20 +16,6 @@ public class JdbcGroupQueries implements GroupQueries {
 
   public JdbcGroupQueries(JdbcTemplate db) {
     this.db = db;
-  }
-
-  @Override
-  public boolean exists(GroupId id) {
-    return JdbcRows.exists(db, "SELECT 1 FROM g_group WHERE group_id=?", id.value());
-  }
-
-  @Override
-  public Optional<GroupId> named(Name name) {
-    return one(
-        db,
-        "SELECT group_id FROM g_group WHERE e_name=?",
-        (r, n) -> new GroupId(uuid(r, "group_id")),
-        name.value());
   }
 
   @Override

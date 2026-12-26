@@ -1,18 +1,14 @@
 package it.chalmers.gamma.bootstrap;
 
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.groups.Group;
 import it.chalmers.gamma.groups.GroupId;
-import it.chalmers.gamma.groups.GroupMember;
-import it.chalmers.gamma.groups.GroupRepository;
 import it.chalmers.gamma.groups.GroupYears;
-import it.chalmers.gamma.groups.Name;
+import it.chalmers.gamma.groups.Groups;
 import it.chalmers.gamma.groups.PostId;
 import it.chalmers.gamma.groups.SuperGroupId;
-import it.chalmers.gamma.groups.UnofficialPostName;
-import it.chalmers.gamma.platform.PrettyName;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,18 +20,17 @@ public class GroupBootstrap {
   private static final Logger LOGGER = LoggerFactory.getLogger(GroupBootstrap.class);
 
   private final MockData mockData;
-  private final GroupRepository groupRepository;
+  private final Groups groups;
   private final BootstrapSettings bootstrapSettings;
 
-  public GroupBootstrap(
-      MockData mockData, GroupRepository groupRepository, BootstrapSettings bootstrapSettings) {
+  public GroupBootstrap(MockData mockData, Groups groups, BootstrapSettings bootstrapSettings) {
     this.mockData = mockData;
-    this.groupRepository = groupRepository;
+    this.groups = groups;
     this.bootstrapSettings = bootstrapSettings;
   }
 
   public void createGroups() {
-    if (!this.bootstrapSettings.mocking() || !this.groupRepository.isEmpty()) {
+    if (!this.bootstrapSettings.mocking() || this.groups.areThereAny()) {
       return;
     }
 
@@ -57,29 +52,20 @@ public class GroupBootstrap {
 
           boolean active = !type.equalsIgnoreCase("alumni");
           int year = active ? activeYear : inactiveYear;
-          Name name = new Name(mockGroup.name() + year);
-          PrettyName prettyName = new PrettyName(mockGroup.prettyName());
-
-          Group group =
-              new Group(
-                  new GroupId(mockGroup.id()),
-                  0,
-                  name,
-                  prettyName,
+          this.groups.addMock(
+              new GroupId(mockGroup.id()),
+              new Groups.Details(
+                  mockGroup.name() + year,
+                  mockGroup.prettyName(),
                   Optional.of(GroupYears.single(year)),
                   new SuperGroupId(mockGroup.superGroupId()),
                   mockGroup.members().stream()
                       .map(member ->
-                          new GroupMember(
+                          new Groups.Member(
                               new UserId(member.userId()),
                               new PostId(member.postId()),
-                              new UnofficialPostName(member.unofficialPostName())))
-                      .toList(),
-                  Optional.empty(),
-                  Optional.empty(),
-                  Instant.now());
-
-          this.groupRepository.save(group);
+                              Objects.requireNonNullElse(member.unofficialPostName(), "")))
+                      .toList()));
         });
 
     LOGGER.info("==========                 ==========");

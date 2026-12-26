@@ -4,7 +4,6 @@ import static it.chalmers.gamma.platform.db.JdbcRows.*;
 
 import it.chalmers.gamma.access.ApiKeyId;
 import it.chalmers.gamma.access.ApiKeyType;
-import it.chalmers.gamma.groups.SuperGroupType;
 import it.chalmers.gamma.platform.StaleDomainObjectException;
 import java.util.ArrayList;
 import java.util.List;
@@ -61,9 +60,7 @@ public class ApiKeySettingsRepositoryAdapter implements ApiKeySettingsRepository
           do {
             var name = rs.getString("super_group_type_name");
             if (name != null)
-              rows.add(
-                  new ApiKeyAccountScaffoldSettings.Row(
-                      new SuperGroupType(name), rs.getBoolean("managed")));
+              rows.add(new ApiKeyAccountScaffoldSettings.Row(name, rs.getBoolean("managed")));
           } while (rs.next());
           return new ApiKeyAccountScaffoldSettings(version, List.copyOf(rows));
         },
@@ -84,7 +81,7 @@ public class ApiKeySettingsRepositoryAdapter implements ApiKeySettingsRepository
         settings.superGroupTypes().stream().map(ApiKeyAccountScaffoldSettings.Row::type).toList());
   }
 
-  private UUID replace(ApiKeyId key, ApiKeyType type, int version, List<SuperGroupType> types) {
+  private UUID replace(ApiKeyId key, ApiKeyType type, int version, List<String> types) {
     var id =
         one(
                 db,
@@ -106,7 +103,7 @@ public class ApiKeySettingsRepositoryAdapter implements ApiKeySettingsRepository
           SELECT ?,name,now() FROM unnest(?::text[]) AS chosen(name)
           """,
           id,
-          (Object) types.stream().map(SuperGroupType::value).toArray(String[]::new));
+          (Object) types.toArray(String[]::new));
     } catch (DataIntegrityViolationException e) {
       if (violates(e, "g_api_key_to_super_group_type_super_group_type_name_fkey"))
         throw new SuperGroupTypeNotFoundRuntimeException();
@@ -134,7 +131,7 @@ public class ApiKeySettingsRepositoryAdapter implements ApiKeySettingsRepository
         (Object)
             settings.superGroupTypes().stream()
                 .filter(ApiKeyAccountScaffoldSettings.Row::requiresManaged)
-                .map(row -> row.type().value())
+                .map(ApiKeyAccountScaffoldSettings.Row::type)
                 .toArray(String[]::new));
     return settings.version() + 1;
   }

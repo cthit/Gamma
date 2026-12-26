@@ -5,7 +5,7 @@ import static it.chalmers.gamma.access.AccessGuard.isSpecificApi;
 
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.ApiKeyId;
-import it.chalmers.gamma.groups.SuperGroupType;
+import it.chalmers.gamma.groups.SuperGroupTypeList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -31,9 +31,7 @@ public class ApiKeySettingsFacade {
 
     ApiKeyInfoSettings infoSettings = this.apiKeySettingsRepository.getInfoSettings(id);
 
-    return new ApiKeySettingsInfoDTO(
-        infoSettings.version(),
-        infoSettings.superGroupTypes().stream().map(SuperGroupType::value).toList());
+    return new ApiKeySettingsInfoDTO(infoSettings.version(), infoSettings.superGroupTypes());
   }
 
   public int setInfoSettings(UUID apiKeyId, ApiKeySettingsInfoDTO settings) {
@@ -46,12 +44,11 @@ public class ApiKeySettingsFacade {
             settings.superGroupTypes.stream().map(ApiKeySettingsFacade::type).toList()));
   }
 
-  private static SuperGroupType type(String name) {
-    try {
-      return new SuperGroupType(name);
-    } catch (IllegalArgumentException malformed) {
+  private static String type(String name) {
+    if (SuperGroupTypeList.NAME.problemWith(name) != null) {
       throw new ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException();
     }
+    return name;
   }
 
   public record AccountScaffoldTypeDTO(String type, boolean requiresManaged) {}
@@ -70,7 +67,7 @@ public class ApiKeySettingsFacade {
     return new ApiKeySettingsAccountScaffoldDTO(
         accountScaffoldSettings.version(),
         accountScaffoldSettings.superGroupTypes().stream()
-            .map(row -> new AccountScaffoldTypeDTO(row.type().value(), row.requiresManaged()))
+            .map(row -> new AccountScaffoldTypeDTO(row.type(), row.requiresManaged()))
             .toList());
   }
 

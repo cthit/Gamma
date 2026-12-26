@@ -7,6 +7,7 @@ import static it.chalmers.gamma.platform.Rule.all;
 import static it.chalmers.gamma.platform.Rule.atMost;
 import static it.chalmers.gamma.platform.Rule.matches;
 import static it.chalmers.gamma.platform.Rule.that;
+import static java.util.stream.Collectors.toUnmodifiableMap;
 
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Rule;
@@ -14,9 +15,12 @@ import it.chalmers.gamma.platform.Text;
 import it.chalmers.gamma.platform.db.Db;
 import it.chalmers.gamma.platform.db.Lock;
 import it.chalmers.gamma.platform.db.Texts;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,6 +62,13 @@ public class Posts {
 
   Post get(PostId id) {
     return this.db.find(SELECT + " WHERE p.post_id=?", Post::read, id).orElseThrow(Post::notFound);
+  }
+
+  /** Those that do not exist are left out. */
+  public Map<PostId, Post> find(Collection<PostId> ids) {
+    if (ids.isEmpty()) return Map.of();
+    return this.db.list(SELECT + " WHERE p.post_id = ANY (?)", Post::read, ids).stream()
+        .collect(toUnmodifiableMap(post -> new PostId(post.id()), Function.identity()));
   }
 
   /** Adds it last. */

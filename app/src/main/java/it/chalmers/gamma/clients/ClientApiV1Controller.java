@@ -1,12 +1,13 @@
 package it.chalmers.gamma.clients;
 
 import it.chalmers.gamma.access.AccessGuard;
+import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.directory.UserProfiles;
 import it.chalmers.gamma.groups.GroupCatalog;
 import it.chalmers.gamma.groups.GroupSummary;
 import it.chalmers.gamma.groups.Post;
-import it.chalmers.gamma.groups.SuperGroupFacade;
 import it.chalmers.gamma.groups.SuperGroupSummary;
+import it.chalmers.gamma.groups.SuperGroups;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.rest.PublicApi;
 import java.util.List;
@@ -27,19 +28,19 @@ public class ClientApiV1Controller {
   private final UserProfiles profiles;
   private final ClientApprovalFacade approvals;
   private final GroupCatalog catalog;
-  private final SuperGroupFacade superGroupFacade;
+  private final SuperGroups superGroups;
   private final ClientAuthorityFacade clientAuthorityFacade;
 
   public ClientApiV1Controller(
       UserProfiles profiles,
       ClientApprovalFacade approvals,
       GroupCatalog catalog,
-      SuperGroupFacade superGroupFacade,
+      SuperGroups superGroups,
       ClientAuthorityFacade clientAuthorityFacade) {
     this.profiles = profiles;
     this.approvals = approvals;
     this.catalog = catalog;
-    this.superGroupFacade = superGroupFacade;
+    this.superGroups = superGroups;
     this.clientAuthorityFacade = clientAuthorityFacade;
   }
 
@@ -128,7 +129,8 @@ public class ClientApiV1Controller {
 
   @GetMapping("/superGroups")
   List<ClientV1SuperGroup> getSuperGroups() {
-    return this.superGroupFacade.getAll().stream().map(ClientV1SuperGroup::new).toList();
+    Caller.client();
+    return this.superGroups.list().stream().map(ClientV1SuperGroup::new).toList();
   }
 
   @GetMapping("/users")

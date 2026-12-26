@@ -24,19 +24,6 @@ public class GroupCatalog {
     this.queries = queries;
   }
 
-  public boolean nameTaken(UUID id, String name) {
-    access.require(isSignedIn());
-    return queries
-        .named(new Name(name))
-        .filter(existing -> !existing.value().equals(id))
-        .isPresent();
-  }
-
-  public boolean exists(UUID id) {
-    access.require(isSignedIn());
-    return queries.exists(new GroupId(id));
-  }
-
   public List<GroupSummary> groups() {
     access.requireEither(isSignedIn(), isClientApi());
     return queries.groups();

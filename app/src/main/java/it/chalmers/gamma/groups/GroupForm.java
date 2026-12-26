@@ -1,87 +1,86 @@
 package it.chalmers.gamma.groups;
 
+import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.platform.FieldErrors;
-import it.chalmers.gamma.platform.PrettyName;
+import it.chalmers.gamma.platform.Rule;
 import it.chalmers.gamma.rpc.v1.GroupFields;
-import it.chalmers.gamma.rpc.v1.MemberFields;
 import it.chalmers.gamma.rpc.v1.YearKind;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
-record GroupForm(
-    String name,
-    String prettyName,
-    YearKind yearKind,
-    Integer yearStart,
-    UUID superGroupId,
-    List<GroupFacade.ShallowMember> members,
-    FieldErrors errors) {
+/** Reads the form of a group. If something is wrong, it is refused with every problem at once. */
+final class GroupForm {
 
-  static GroupForm of(GroupFields fields) {
-    FieldErrors errors = new FieldErrors();
+  private GroupForm() {}
 
+  static Groups.Details read(GroupFields fields) {
     String name = fields.getName().strip();
     String prettyName = fields.getPrettyName().strip();
-    errors.check("name", Name.RULE, name);
-    errors.check("prettyName", PrettyName.RULE, prettyName);
+    var errors =
+        new FieldErrors()
+            .check("name", Groups.NAME, name)
+            .check("prettyName", Rule.PRETTY_NAME, prettyName);
+    var years = years(fields, errors);
+    var superGroup = id(fields.getSuperGroupId()).map(SuperGroupId::new);
+    if (superGroup.isEmpty()) errors.add("superGroupId", "Choose a super group");
+    var members = members(fields, errors);
+    errors.throwIfAny();
+    return new Groups.Details(name, prettyName, years, superGroup.orElseThrow(), members);
+  }
 
-    YearKind kind =
-        switch (fields.getYearKind()) {
-          case YEAR_KIND_ONE, YEAR_KIND_TWO -> fields.getYearKind();
-          default -> YearKind.YEAR_KIND_NONE;
-        };
-    Integer yearStart = fields.hasYearStart() ? fields.getYearStart() : null;
-    if (kind != YearKind.YEAR_KIND_NONE
-        && (yearStart == null
-            || yearStart < GroupYears.MIN_YEAR
-            || yearStart >= GroupYears.MAX_YEAR)) {
+  private static Optional<GroupYears> years(GroupFields fields, FieldErrors errors) {
+    boolean one = fields.getYearKind() == YearKind.YEAR_KIND_ONE;
+    boolean two = fields.getYearKind() == YearKind.YEAR_KIND_TWO;
+    if (!one && !two) return Optional.empty();
+    int first = fields.getYearStart();
+    // The year after the first one must be allowed too.
+    if (first < GroupYears.MIN_YEAR || first >= GroupYears.MAX_YEAR) {
       errors.add(
           "yearStart",
           "Enter a year between " + GroupYears.MIN_YEAR + " and " + (GroupYears.MAX_YEAR - 1));
+      return Optional.empty();
     }
+    return Optional.of(two ? GroupYears.span(first) : GroupYears.single(first));
+  }
 
-    UUID superGroupId = GroupsSupport.parseId(fields.getSuperGroupId()).orElse(null);
-    if (superGroupId == null) {
-      errors.add("superGroupId", "Choose a super group");
-    }
-
-    List<GroupFacade.ShallowMember> members = new ArrayList<>();
-    Set<List<UUID>> seen = new HashSet<>();
+  private static List<Groups.Member> members(GroupFields fields, FieldErrors errors) {
+    var members = new ArrayList<Groups.Member>();
+    var seen = new HashSet<List<UUID>>();
     for (int i = 0; i < fields.getMembersCount(); i++) {
-      MemberFields member = fields.getMembers(i);
+      var member = fields.getMembers(i);
       String field = "members[" + i + "]";
-      UUID userId = GroupsSupport.parseId(member.getUserId()).orElse(null);
-      UUID postId = GroupsSupport.parseId(member.getPostId()).orElse(null);
-      String unofficialPostName = GroupsSupport.trimToNull(member.getUnofficialPostName());
-      if (userId == null) {
+      var user = id(member.getUserId());
+      var post = id(member.getPostId());
+      String unofficialPostName = member.getUnofficialPostName().strip();
+      if (user.isEmpty()) {
         errors.add(field, "Choose a user");
-      } else if (postId == null) {
+      } else if (post.isEmpty()) {
         errors.add(field, "Choose a post");
-      } else if (!seen.add(List.of(userId, postId))) {
+      } else if (!seen.add(List.of(user.get(), post.get()))) {
         errors.add(field, "Duplicate user/post entry");
+      } else {
+        members.add(
+            new Groups.Member(new UserId(user.get()), new PostId(post.get()), unofficialPostName));
       }
-      errors.check(field + ".unofficialPostName", UnofficialPostName.RULE, unofficialPostName);
-      members.add(new GroupFacade.ShallowMember(userId, postId, unofficialPostName));
+      errors.check(field + ".unofficialPostName", Groups.UNOFFICIAL_POST_NAME, unofficialPostName);
     }
-
-    return new GroupForm(name, prettyName, kind, yearStart, superGroupId, members, errors);
+    return members;
   }
 
-  Integer startYear() {
-    return this.yearKind == YearKind.YEAR_KIND_NONE ? null : this.yearStart;
-  }
-
-  Integer endYear() {
-    return this.yearKind == YearKind.YEAR_KIND_TWO ? this.yearStart + 1 : null;
-  }
-
-  static YearKind kindOf(Integer yearStart, Integer yearEnd) {
-    if (yearStart == null) {
-      return YearKind.YEAR_KIND_NONE;
+  private static Optional<UUID> id(String text) {
+    try {
+      return Optional.of(UUID.fromString(text));
+    } catch (IllegalArgumentException notChosen) {
+      return Optional.empty();
     }
-    return yearEnd == null ? YearKind.YEAR_KIND_ONE : YearKind.YEAR_KIND_TWO;
+  }
+
+  static YearKind yearKind(@Nullable Integer firstYear, @Nullable Integer secondYear) {
+    if (firstYear == null) return YearKind.YEAR_KIND_NONE;
+    return secondYear == null ? YearKind.YEAR_KIND_ONE : YearKind.YEAR_KIND_TWO;
   }
 }

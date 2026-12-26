@@ -6,8 +6,8 @@ import static it.chalmers.gamma.platform.Rule.that;
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.groups.Post;
 import it.chalmers.gamma.groups.Posts;
-import it.chalmers.gamma.groups.SuperGroupFacade;
 import it.chalmers.gamma.groups.SuperGroupSummary;
+import it.chalmers.gamma.groups.SuperGroups;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.Rule;
@@ -74,19 +74,19 @@ public class ClientsRpc implements ClientsServiceRpc {
   private final ClientFacade clientFacade;
   private final ClientAuthorityFacade clientAuthorityFacade;
   private final ClientApprovalFacade clientApprovalFacade;
-  private final SuperGroupFacade superGroupFacade;
+  private final SuperGroups superGroups;
   private final Posts posts;
 
   public ClientsRpc(
       ClientFacade clientFacade,
       ClientAuthorityFacade clientAuthorityFacade,
       ClientApprovalFacade clientApprovalFacade,
-      SuperGroupFacade superGroupFacade,
+      SuperGroups superGroups,
       Posts posts) {
     this.clientFacade = clientFacade;
     this.clientAuthorityFacade = clientAuthorityFacade;
     this.clientApprovalFacade = clientApprovalFacade;
-    this.superGroupFacade = superGroupFacade;
+    this.superGroups = superGroups;
     this.posts = posts;
   }
 
@@ -182,7 +182,7 @@ public class ClientsRpc implements ClientsServiceRpc {
   public GetClientFormOptionsResponse getClientFormOptions(GetClientFormOptionsRequest request) {
     return GetClientFormOptionsResponse.newBuilder()
         .addAllSuperGroups(
-            this.superGroupFacade.getAll().stream()
+            this.superGroups.list().stream()
                 .sorted(
                     Comparator.comparing(
                         superGroup -> superGroup.prettyName().toLowerCase(Locale.ROOT)))

@@ -94,7 +94,7 @@ public class Yearbook {
   }
 
   public static boolean isAlumni(String type) {
-    return SuperGroupType.isAlumni(type);
+    return SuperGroupTypes.isAlumni(type);
   }
 
   public record Person(PublicProfile user, List<SuperGroupSummary> currentSuperGroups) {}

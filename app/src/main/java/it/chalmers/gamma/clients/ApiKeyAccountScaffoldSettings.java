@@ -1,6 +1,5 @@
 package it.chalmers.gamma.clients;
 
-import it.chalmers.gamma.groups.SuperGroupType;
 import java.util.List;
 
 public record ApiKeyAccountScaffoldSettings(int version, List<Row> superGroupTypes) {
@@ -8,5 +7,5 @@ public record ApiKeyAccountScaffoldSettings(int version, List<Row> superGroupTyp
     superGroupTypes = List.copyOf(superGroupTypes);
   }
 
-  public record Row(SuperGroupType type, boolean requiresManaged) {}
+  public record Row(String type, boolean requiresManaged) {}
 }
