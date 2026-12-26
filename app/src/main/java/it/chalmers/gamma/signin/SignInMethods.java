@@ -61,8 +61,12 @@ public record SignInMethods(
     return !this.admin && !this.locked;
   }
 
-  public boolean allowsRecoveryByEmail() {
+  boolean allowsRecoveryByEmail() {
     return allowsRecovery() && this.emailRecovery;
+  }
+
+  public boolean canSetUpPasskeyByEmail() {
+    return allowsRecoveryByEmail() && !this.hasTotp;
   }
 
   boolean needsRecoveryKey() {

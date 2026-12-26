@@ -16,6 +16,7 @@ import it.chalmers.gamma.rpc.v1.GetPasswordResetResponse;
 import it.chalmers.gamma.rpc.v1.PasswordResetServiceRpc;
 import it.chalmers.gamma.rpc.v1.RequestPasswordResetRequest;
 import it.chalmers.gamma.rpc.v1.RequestPasswordResetResponse;
+import it.chalmers.gamma.signin.SignInMethods;
 import it.chalmers.gamma.signin.SignInSessions;
 import it.chalmers.gamma.signin.TrustedBrowsers;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,16 +33,19 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Allow(Who.SIGNED_OUT)
 class ForgottenPasswordRpc implements PasswordResetServiceRpc {
 
+  private final PasswordResetMail mail;
   private final ForgottenPassword forgottenPassword;
   private final TrustedBrowsers trustedBrowsers;
   private final SignInSessions sessions;
   private final SpaShell shell;
 
   ForgottenPasswordRpc(
+      PasswordResetMail mail,
       ForgottenPassword forgottenPassword,
       TrustedBrowsers trustedBrowsers,
       SignInSessions sessions,
       SpaShell shell) {
+    this.mail = mail;
     this.forgottenPassword = forgottenPassword;
     this.trustedBrowsers = trustedBrowsers;
     this.sessions = sessions;
@@ -52,9 +56,9 @@ class ForgottenPasswordRpc implements PasswordResetServiceRpc {
   public RequestPasswordResetResponse requestPasswordReset(RequestPasswordResetRequest request) {
     String cidOrEmail = request.getCidOrEmail().toLowerCase(Locale.ROOT);
     if (Email.RULE.problemWith(cidOrEmail) == null) {
-      this.forgottenPassword.requestLink(new Email(cidOrEmail));
+      this.mail.requestLink(new Email(cidOrEmail));
     } else if (Cid.RULE.problemWith(cidOrEmail) == null) {
-      this.forgottenPassword.requestLink(new Cid(cidOrEmail));
+      this.mail.requestLink(new Cid(cidOrEmail));
     } else {
       throw Refusal.field("cidOrEmail", "Neither a valid cid or email");
     }
@@ -63,10 +67,10 @@ class ForgottenPasswordRpc implements PasswordResetServiceRpc {
 
   @Override
   public GetPasswordResetResponse getPasswordReset(GetPasswordResetRequest request) {
-    var owner = this.forgottenPassword.owner(request.getToken());
+    var options = this.forgottenPassword.recoveryOptions(request.getToken());
     return GetPasswordResetResponse.newBuilder()
-        .setValid(owner.isPresent())
-        .setCanSetUpPasskey(owner.filter(this.forgottenPassword::canSetUpPasskey).isPresent())
+        .setValid(options.isPresent())
+        .setCanSetUpPasskey(options.filter(SignInMethods::canSetUpPasskeyByEmail).isPresent())
         .setTrustedDays((int) TrustedBrowsers.VALIDITY.toDays())
         .build();
   }

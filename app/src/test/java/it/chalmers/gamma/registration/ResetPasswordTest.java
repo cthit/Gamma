@@ -194,6 +194,27 @@ class ResetPasswordTest extends RegistrationSteps {
   }
 
   @Test
+  void addingAnAuthenticatorWhileRecoveryWaitsForTheAccountRulesOutPasskeySetup() {
+    var alice = given.member("alice");
+    String token = given.passwordResetLink(alice);
+    var browser = browser();
+    assertThat(openReset(token, browser).getCanSetUpPasskey()).isTrue();
+
+    var answer =
+        hold(alice)
+            .during(
+                () -> setUpPasskey(browser, token),
+                other -> new Given(other).authenticatorApp(alice));
+
+    assertThat(answer.location()).isNull();
+    var options = openReset(token, browser);
+    assertThat(options.getValid()).isTrue();
+    assertThat(options.getCanSetUpPasskey()).isFalse();
+    assertThat(count("g_user_totp")).isOne();
+    assertThat(passwordWorks("alice", Given.PASSWORD)).isTrue();
+  }
+
+  @Test
   void aLinkSetsUpAPasskeyInsteadOfThePasswordAndOldPasskeys() {
     var alice = given.member("alice");
     var old = given.passkey(alice);

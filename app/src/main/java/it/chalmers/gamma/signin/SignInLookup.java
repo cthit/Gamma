@@ -47,6 +47,10 @@ public class SignInLookup {
     }
   }
 
+  public Optional<SignInMethods> forEmailRecovery(UserId id) {
+    return methods(id).filter(SignInMethods::allowsRecoveryByEmail);
+  }
+
   public Optional<SignInMethods> methods(UserId id) {
     return this.db.find(
         """

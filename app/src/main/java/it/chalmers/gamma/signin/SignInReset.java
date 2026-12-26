@@ -3,6 +3,7 @@ package it.chalmers.gamma.signin;
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.people.Credentials;
+import it.chalmers.gamma.people.NewPassword;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +29,12 @@ public class SignInReset {
     this.apps = apps;
     this.recoveryKeys = recoveryKeys;
     this.revocations = revocations;
+  }
+
+  public SessionStart replacePasswordAndPasskeys(UserId user, NewPassword password) {
+    this.credentials.setPassword(user, password);
+    this.passkeys.removeAll(user);
+    return this.revocations.resetSignIn(user);
   }
 
   public SessionStart byOwner(UserId user) {
