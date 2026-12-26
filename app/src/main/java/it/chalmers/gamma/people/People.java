@@ -65,14 +65,25 @@ public class People {
   }
 
   @Transactional(propagation = Propagation.MANDATORY)
-  public Optional<Person> lock(UserId id) {
-    this.db.list("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", row -> 1, id);
-    return find(id);
+  public boolean lock(UserId id) {
+    return this.db
+        .find("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", row -> id, id)
+        .isPresent();
   }
 
   @Transactional(propagation = Propagation.MANDATORY)
-  public Person lockExisting(UserId id) {
-    return lock(id).orElseThrow(Person::notFound);
+  public void lockExisting(UserId id) {
+    if (!lock(id)) throw Person.notFound();
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public Optional<Person> findForUpdate(UserId id) {
+    return lock(id) ? find(id) : Optional.empty();
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public Person getForUpdate(UserId id) {
+    return findForUpdate(id).orElseThrow(Person::notFound);
   }
 
   public void create(NewPerson person, @Nullable NewPassword password) {

@@ -1,6 +1,5 @@
 package it.chalmers.gamma.accounts;
 
-import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.deletion.DataHolders;
 import it.chalmers.gamma.people.Credentials;
 import it.chalmers.gamma.platform.Refusal;
@@ -33,10 +32,8 @@ class DeleteAccount {
 
   @Transactional
   public void deleteMe(String password, boolean clientDataDeleted) {
-    var me = Caller.me();
     var usableAdmin = this.admins.lockForOwnChange();
-    this.credentials.lock(me);
-    if (!this.recentSignIn.isCurrent()) throw Refusal.denied();
+    var me = this.recentSignIn.lockAndRequireCurrent();
     if (this.credentials.hasPassword(me)) {
       if (!this.credentials.isPassword(me, password)) {
         throw Refusal.field("password", "Incorrect password");

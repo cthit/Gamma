@@ -1,6 +1,5 @@
 package it.chalmers.gamma.accounts;
 
-import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.people.Credentials;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.platform.Refusal;
@@ -30,9 +29,7 @@ class PasswordChange {
 
   @Transactional
   public void change(String current, NewPassword replacement) {
-    var me = Caller.me();
-    this.credentials.lock(me);
-    if (!this.recentSignIn.isRecent()) throw Refusal.denied();
+    var me = this.recentSignIn.lockAndRequireRecent();
     if (!this.credentials.isPassword(me, current)) {
       throw Refusal.field("currentPassword", "Passwords not correct");
     }

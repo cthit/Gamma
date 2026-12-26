@@ -155,6 +155,17 @@ class OwnProfileTest extends GammaTest {
   }
 
   @Test
+  void changingTheAvatarDoesNotRequireLoadingTheProfile() {
+    browser.csrf();
+
+    var changed = withinQueries(4, () -> own.setAvatar(Picture.png(2)));
+    var removed = withinQueries(3, own::removeAvatar);
+
+    assertThat(changed).isNotEqualTo(removed);
+    assertThat(own.show().getHasAvatar()).isFalse();
+  }
+
+  @Test
   void aFormStaysCurrentWhenWhatItDoesNotShowChanges() {
     var form = own.open().setNick("Bobban");
     var admin = Users.of(signIn(given.admin("alice")));

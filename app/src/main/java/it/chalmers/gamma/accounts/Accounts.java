@@ -71,7 +71,7 @@ class Accounts {
   @Transactional
   public void change(UserId id, Details changed, Optional<Details> loaded) {
     var admin = this.usableAdmins.lockAndVerifyAdmin();
-    var before = this.people.lockExisting(id);
+    var before = this.people.getForUpdate(id);
     if (loaded.isPresent() && !loaded.get().equals(Details.of(before))) throw Refusal.changed();
 
     var email = new Email(changed.email());

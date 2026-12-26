@@ -67,7 +67,7 @@ public class SignInSetup {
   public Optional<SessionStart> setPassword(NewPassword password) {
     var setup = Caller.setup();
     var user = new UserId(setup.userId());
-    this.credentials.lock(user);
+    this.people.lockExisting(user);
     var progress = progress(setup).orElseThrow(Refusal::denied);
     if (progress.isDone()) throw alreadyDone();
     if (!progress.mayChooseNow()) throw Refusal.notPossible("Save a new recovery key first.");
@@ -90,7 +90,7 @@ public class SignInSetup {
   public void saveRecoveryKey(RecoveryKey key) {
     var setup = Caller.setup();
     var user = new UserId(setup.userId());
-    this.credentials.lock(user);
+    this.people.lockExisting(user);
     var progress = progress(setup).orElseThrow(Refusal::denied);
     if (setup.reason() == Reason.EMAIL || progress.isDone() || !progress.needsRecoveryKey()) return;
     this.recoveryKeys.save(user, key);

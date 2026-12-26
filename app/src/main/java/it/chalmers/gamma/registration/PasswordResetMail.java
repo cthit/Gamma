@@ -71,7 +71,7 @@ class PasswordResetMail {
     if (!this.linkLimit.countLink()) return;
     this.transactions.executeWithoutResult(transaction ->
         this.people
-            .lock(owner)
+            .findForUpdate(owner)
             .filter(person -> mayGetLink(person, requestedAddress))
             .ifPresent(this::mailLink));
   }

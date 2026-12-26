@@ -142,6 +142,18 @@ class ChangingPasswordTest extends GammaTest {
   }
 
   @Test
+  void aPasswordChangeThatWaitedForAccountDeletionReportsTheMissingAccount() {
+    var answer =
+        hold(bob)
+            .during(
+                () -> refused(() -> own.changePassword(Given.PASSWORD, NEXT)),
+                other -> other.update("DELETE FROM g_user WHERE user_id=?", bob.uuid()));
+
+    assertThat(answer.code()).isEqualTo("not_found");
+    assertThat(mailTo(bob.email())).isEmpty();
+  }
+
+  @Test
   void aSessionThatIsRevokedMeanwhileDoesNotChangeThePassword() {
     var refused =
         refused(() ->

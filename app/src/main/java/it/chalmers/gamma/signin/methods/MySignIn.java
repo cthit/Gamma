@@ -6,7 +6,6 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.people.Credentials;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.Person;
-import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.signin.AccountRevocations;
 import it.chalmers.gamma.signin.AuthenticatorApps;
 import it.chalmers.gamma.signin.Passkeys;
@@ -193,8 +192,7 @@ class MySignIn {
   }
 
   private SignInMethods lockMine() {
-    this.credentials.lock(Caller.me());
-    if (!this.recentSignIn.isRecent()) throw Refusal.denied();
+    this.recentSignIn.lockAndRequireRecent();
     return mine();
   }
 

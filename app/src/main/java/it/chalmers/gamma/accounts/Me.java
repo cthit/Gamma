@@ -26,22 +26,24 @@ class Me {
 
   @Transactional
   public void change(Person.Profile profile, Optional<Person.Profile> loaded) {
-    var me = this.people.lockExisting(Caller.me());
+    var me = this.people.getForUpdate(Caller.me());
     if (loaded.isPresent() && !loaded.get().equals(me.profile())) throw Refusal.changed();
     this.people.change(me, profile, me.acceptanceYear(), me.email());
   }
 
   @Transactional
   public ImageUri setAvatar(byte[] image) {
-    var me = this.people.lockExisting(Caller.me());
+    var me = Caller.me();
+    this.people.lockExisting(me);
     var avatar = this.images.save(image);
-    this.people.setAvatar(me.id(), avatar);
+    this.people.setAvatar(me, avatar);
     return avatar;
   }
 
   @Transactional
   public void removeAvatar() {
-    var me = this.people.lockExisting(Caller.me());
-    this.people.removeAvatar(me.id());
+    var me = Caller.me();
+    this.people.lockExisting(me);
+    this.people.removeAvatar(me);
   }
 }

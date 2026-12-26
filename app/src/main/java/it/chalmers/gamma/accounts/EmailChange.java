@@ -132,7 +132,7 @@ class EmailChange {
   }
 
   private Person lockMe() {
-    var me = this.people.lock(Caller.me()).orElseThrow(Refusal::denied);
+    var me = this.people.findForUpdate(Caller.me()).orElseThrow(Refusal::denied);
     if (me.locked() || !this.recentSignIn.isCurrent()) throw Refusal.denied();
     return me;
   }

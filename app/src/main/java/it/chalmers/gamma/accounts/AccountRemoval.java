@@ -29,7 +29,7 @@ class AccountRemoval {
 
   @Transactional(propagation = Propagation.MANDATORY)
   void remove(UserId id) {
-    if (this.people.lock(id).isEmpty()) return;
+    if (!this.people.lock(id)) return;
     this.deletion.recordBeforeAccountDeletion(id);
     this.people.delete(id);
     this.sessions.queueDeletedAccount(id);

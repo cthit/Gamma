@@ -11,17 +11,11 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class Credentials {
   private final Db db;
-  private final People people;
   private final PasswordEncoder passwords;
 
-  Credentials(Db db, People people, PasswordEncoder passwords) {
+  Credentials(Db db, PasswordEncoder passwords) {
     this.db = db;
-    this.people = people;
     this.passwords = passwords;
-  }
-
-  public void lock(UserId id) {
-    this.people.lockExisting(id);
   }
 
   public boolean hasPassword(UserId id) {
