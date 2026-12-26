@@ -27,7 +27,7 @@ class GdprTrainingRpc implements GdprTrainingServiceRpc {
   public ListGdprTrainedResponse listGdprTrained(ListGdprTrainedRequest request) {
     var trained = this.training.list();
     return ListGdprTrainedResponse.newBuilder()
-        .addAllUsers(AdminPageUsers.of(this.profiles.namesForAdminList(), trained.users()))
+        .addAllUsers(AdminPageUsers.of(this.profiles.namesForAdmins(), trained.users()))
         .setRevision(trained.revision())
         .build();
   }

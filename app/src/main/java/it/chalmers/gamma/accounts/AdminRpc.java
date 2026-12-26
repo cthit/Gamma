@@ -24,7 +24,7 @@ class AdminRpc implements AdminServiceRpc {
   @Override
   public ListAdminsResponse listAdmins(ListAdminsRequest request) {
     return ListAdminsResponse.newBuilder()
-        .addAllUsers(AdminPageUsers.of(this.profiles.namesForAdminList(), this.admins.get()))
+        .addAllUsers(AdminPageUsers.of(this.profiles.namesForAdmins(), this.admins.get()))
         .build();
   }
 

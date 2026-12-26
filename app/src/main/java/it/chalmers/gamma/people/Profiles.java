@@ -50,7 +50,7 @@ public class Profiles {
     this.db = db;
   }
 
-  public List<Name> namesForAdminList() {
+  public List<Name> namesForAdmins() {
     if (!Caller.isAdmin()) throw Refusal.denied();
     return this.db.list(
         "SELECT user_id,cid,nick,first_name,last_name FROM g_user",
