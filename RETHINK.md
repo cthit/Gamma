@@ -5,8 +5,9 @@ Written for whoever reviews `private/rethink-java`. How the code is organised is
 [the guide to the tests](app/src/test/java/it/chalmers/gamma/testing/README.md). This file can be
 deleted when the branch is merged.
 
-`proto/`, `web/`, `e2e/` and the resources of `app/`, with the migrations, are unchanged. The Java
-and its tests, the Gradle modules and the READMEs are what changed.
+The protocols, web application, browser tests and production resources, including migrations,
+are unchanged. The repository lint check in `web/` now recognizes plain-text test fixtures
+and allows standalone Javadoc and explanatory lines in the Java source trees.
 
 ## What behaves differently
 
@@ -26,8 +27,13 @@ Small things that came with the new structure:
 - When several things are wrong at once, another one of them can be reported first: unknown super
   groups before unknown posts in an authority, and the same for the own names of posts.
 - Older records can be read even when they have a short name with capitals, an unusual email
-  prefix, or a cid or address that would fail validation today. These could cause a 500. Forms
-  still validate new values. An administrator can now correct the email of an older account.
+  prefix, or a cid, address or language code that would fail validation today. Forms still
+  validate new values. An administrator can correct an older email or language code. OAuth
+  reports a locale for English and Swedish regardless of case and omits unrecognized codes.
+- If a group has several image rows, the most recently updated row supplies both images and
+  their versions. The directory shows each membership once. No migration removes older rows.
+- Mock clients and their keys are created in one transaction so a key conflict leaves the
+  full list ready to retry on the next start.
 - A pending registration lives as long as its link. The separate cap of 15 minutes is gone.
 - A call with both an API key and a session cookie no longer changes the session id.
 - Resetting an API key that was deleted at the same moment gives "not found" instead of a 500.
@@ -97,13 +103,19 @@ also raced mail delivery. Both versions agreed in 37 runs with the mail already 
 
 ## Verification of the combined branch
 
-- `./gradlew check` and `./gradlew -PskipWeb :app:test` each passed all 1,751 tests.
-- 346 of 347 browser tests passed on the first run. Docker timed out starting PostgreSQL for
-  the remaining test, which passed on its own with the same application image.
+- `./gradlew check` and `./gradlew -PskipWeb :app:test` each passed all 1,763 tests.
+- Type checking, lint and formatting passed in both `web/` and `e2e/`, including 11 web lint tests.
+- 346 of 347 browser tests passed in the full run. Docker timed out binding the Redis port for
+  the remaining test. It passed on its own with one worker and the same application image.
 - All 11 upgrade and rollback tests from version 18 passed.
 - The protocol compatibility check passed against the starting commit `152f8008`.
 
 ## Test coverage
+
+The access test reads all 129 RPCs from the Protobuf descriptor set and tries nine callers
+per method. Its answers matched the previous table after sorting. In isolated copies, adding
+a new service, calling a missing method and forcing an HTTP 500 each failed the test. Removing
+a package guide also made Gradle rerun and fail the architecture test without a forced rebuild.
 
 About 1,350 deliberate changes helped identify missing assertions. The suite now checks the
 cache headers of scripts, pictures and `robots.txt`, the local hours of the two daily jobs in
