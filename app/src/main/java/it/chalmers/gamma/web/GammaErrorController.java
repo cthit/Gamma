@@ -1,7 +1,7 @@
 package it.chalmers.gamma.web;
 
 import it.chalmers.gamma.access.Caller;
-import it.chalmers.gamma.oauth.ClientGrantIssuing;
+import it.chalmers.gamma.oauth.GrantPolicy;
 import it.chalmers.gamma.platform.rest.ApiExceptionAdvice;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,7 +41,7 @@ public class GammaErrorController implements ErrorController {
     SpaShell.ErrorKind kind = SpaShell.ErrorKind.ERROR;
     if (status.value() == HttpStatus.NOT_FOUND.value()) {
       kind = SpaShell.ErrorKind.NOT_FOUND;
-    } else if (exception instanceof ClientGrantIssuing.MembershipRequiredException) {
+    } else if (exception instanceof GrantPolicy.MembershipRequired) {
       kind = SpaShell.ErrorKind.NO_ACCESS_TO_CLIENT;
     }
 

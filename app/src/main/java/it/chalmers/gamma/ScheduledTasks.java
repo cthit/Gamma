@@ -1,7 +1,7 @@
 package it.chalmers.gamma;
 
 import it.chalmers.gamma.deletion.DataDeletionDigestService;
-import it.chalmers.gamma.oauth.AuthorizationExpiry;
+import it.chalmers.gamma.oauth.Grants;
 import it.chalmers.gamma.registration.AccountLinkExpiry;
 import it.chalmers.gamma.signin.SessionCleanup;
 import java.util.concurrent.TimeUnit;
@@ -13,17 +13,17 @@ public class ScheduledTasks {
 
   private final SessionCleanup sessions;
   private final AccountLinkExpiry links;
-  private final AuthorizationExpiry authorizations;
+  private final Grants grants;
   private final DataDeletionDigestService dataDeletionDigestService;
 
   public ScheduledTasks(
       SessionCleanup sessions,
       AccountLinkExpiry links,
-      AuthorizationExpiry authorizations,
+      Grants grants,
       DataDeletionDigestService dataDeletionDigestService) {
     this.sessions = sessions;
     this.links = links;
-    this.authorizations = authorizations;
+    this.grants = grants;
     this.dataDeletionDigestService = dataDeletionDigestService;
   }
 
@@ -34,7 +34,7 @@ public class ScheduledTasks {
 
   @Scheduled(timeUnit = TimeUnit.MINUTES, fixedDelay = 1)
   public void clearExpiredAuthorizations() {
-    authorizations.expire();
+    grants.removeExpired();
   }
 
   @Scheduled(timeUnit = TimeUnit.MINUTES, fixedRate = 15)

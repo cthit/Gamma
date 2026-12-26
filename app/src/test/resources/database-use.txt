@@ -8,7 +8,7 @@ g_api_key_account_scaffold_requires_managed   clients
 g_api_key_settings                            clients
 g_api_key_to_super_group_type                 clients
 g_application_secret                          platform
-g_client                                      clients          accounts,oauth
+g_client                                      clients          accounts
 g_client_api_key                              clients
 g_client_authority                            clients
 g_client_authority_super_group                clients
@@ -16,11 +16,11 @@ g_client_authority_super_group_post           clients
 g_client_authority_user                       clients
 g_client_consent                                               oauth
 g_client_group_usage                                           groups
-g_client_owner_contact                                         clients,deletion
+g_client_owner_contact                                         clients,deletion,oauth
 g_client_restriction                          clients
 g_client_restriction_super_group              clients
 g_client_scope                                clients
-g_client_summary                                               clients,deletion,oauth
+g_client_summary                                               deletion,oauth
 g_consent_contact                                              deletion,oauth
 g_data_deletion_recipient                     deletion
 g_data_deletion_request                       deletion
@@ -47,10 +47,10 @@ g_super_group_type                            groups           directory
 g_text                                        platform         clients,directory,groups
 g_user                                        people,signin    accounts,directory
 g_user_activation                             registration
-g_user_approval                               clients          oauth,people
+g_user_approval                               oauth            clients,people
 g_user_avatar_uri                             people
 g_user_recovery_key                           signin
 g_user_totp                                   signin
-g_withdrawn_client_contact                    clients          oauth
+g_withdrawn_client_contact                    oauth
 user_credentials                              signin
 user_entities                                 signin

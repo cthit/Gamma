@@ -15,7 +15,7 @@ public class AccountRevocations {
   private final Credentials credentials;
   private final EmailChangeRepository emailChanges;
   private final PasswordResetRepository resets;
-  private final AuthorizationRevocations authorizations;
+  private final GrantRevocation grants;
   private final Mail mail;
   private final ApplicationEventPublisher events;
 
@@ -23,13 +23,13 @@ public class AccountRevocations {
       Credentials credentials,
       EmailChangeRepository emailChanges,
       PasswordResetRepository resets,
-      AuthorizationRevocations authorizations,
+      GrantRevocation grants,
       Mail mail,
       ApplicationEventPublisher events) {
     this.credentials = credentials;
     this.emailChanges = emailChanges;
     this.resets = resets;
-    this.authorizations = authorizations;
+    this.grants = grants;
     this.mail = mail;
     this.events = events;
   }
@@ -46,7 +46,7 @@ public class AccountRevocations {
   }
 
   private void revokeAccess(UserId user) {
-    authorizations.revokeUser(user);
+    grants.revokeAll(user);
     cancelResetMail(user);
   }
 
