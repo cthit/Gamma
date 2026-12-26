@@ -192,6 +192,26 @@ class ApiKeysTest extends GammaTest {
   }
 
   @Test
+  void deletingAClientWhileAnAdminDeletesItsKeyRemovesBothDescriptions() {
+    var client = given.officialClient("official");
+    var key = given.keyOf(client);
+
+    var refused =
+        refused(() ->
+            hold("SELECT 1 FROM g_client_api_key WHERE client_uid=? FOR UPDATE", client.uuid())
+                .during(
+                    () -> this.keys.deleteApiKey(delete(key.id())),
+                    other ->
+                        other.update("DELETE FROM g_client WHERE client_uid=?", client.uuid())));
+
+    assertThat(refused.code()).isEqualTo("not_found");
+    assertThat(refused.text()).isEqualTo("This api key was not found.");
+    assertThat(count("g_client")).isZero();
+    assertThat(count("g_api_key")).isZero();
+    assertThat(count("g_text")).isZero();
+  }
+
+  @Test
   void aKeyThatDoesNotExistIsNotFound() {
     String gone = given.apiKey("INFO").id();
     this.keys.deleteApiKey(delete(gone));

@@ -136,10 +136,19 @@ public class ApiKeys {
         32, CharacterTypes.LOWERCASE, CharacterTypes.UPPERCASE, CharacterTypes.NUMBERS);
   }
 
+  @Transactional
   void delete(ApiKeyId id) {
+    lockClientLinksBeforeCascade(id);
     if (this.db.update("DELETE FROM g_api_key WHERE api_key_id=?", id) == 0) {
       throw ApiKey.notFound();
     }
+  }
+
+  private void lockClientLinksBeforeCascade(ApiKeyId id) {
+    this.db.list(
+        "SELECT 1 FROM g_client_api_key WHERE api_key_id=? ORDER BY client_uid FOR UPDATE",
+        row -> 1,
+        id);
   }
 
   Optional<Caller.Service> check(Credentials key) {
