@@ -8,7 +8,7 @@ import {
 import path from "node:path";
 import { access, mkdir, rename, rm } from "node:fs/promises";
 import { execFile } from "node:child_process";
-import { createServer } from "node:net";
+import { randomInt } from "node:crypto";
 import { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { StartedRedisContainer } from "@testcontainers/redis";
 import { registerMailbox } from "./helpers/mail";
@@ -159,7 +159,7 @@ export async function startGammaInstance(
     return startGammaOnPort(env, options, options.restartOnPort);
   }
   for (let attempt = 1; ; attempt++) {
-    const port = await findFreePort();
+    const port = randomPortBelowEphemeralRange();
     try {
       return await startGammaOnPort(env, options, port);
     } catch (error) {
@@ -390,24 +390,8 @@ async function waitUntil(
   return condition();
 }
 
-async function findFreePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.unref();
-    server.on("error", reject);
-    server.listen(0, () => {
-      const address = server.address();
-      if (address === null || typeof address === "string") {
-        server.close();
-        reject(new Error("Could not find a free port"));
-        return;
-      }
-      const { port } = address;
-      server.close(() => {
-        resolve(port);
-      });
-    });
-  });
+function randomPortBelowEphemeralRange(): number {
+  return randomInt(16_384, 32_768);
 }
 
 export async function stopGammaInstance(
