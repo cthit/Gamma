@@ -152,6 +152,23 @@ class CodeExchangeTest extends OAuthTest {
   }
 
   @Test
+  void twoValidExchangesCanUpgradeTheSameOlderHash() {
+    var bruno = given.member("bruno");
+    given.approval(bruno, this.wiki);
+    String first = this.app.codeFor(this.browser);
+    String second = this.app.codeFor(signIn(bruno));
+    useOlderEncoding();
+
+    var calls =
+        hold("SELECT 1 FROM g_client WHERE client_uid=? FOR UPDATE", this.wiki.uuid())
+            .inOrder(() -> this.app.exchange(first), () -> this.app.exchange(second));
+
+    assertThat(calls).extracting(call -> call.answer().status()).containsExactly(200, 200);
+    assertThat(this.passwords.matches(Given.CLIENT_SECRET, storedSecret())).isTrue();
+    assertThat(this.passwords.upgradeEncoding(storedSecret())).isFalse();
+  }
+
+  @Test
   void upgradingAnOlderHashDoesNotUndoASecretReset() {
     useOlderEncoding();
     String code = this.app.codeFor(this.browser);
@@ -167,10 +184,13 @@ class CodeExchangeTest extends OAuthTest {
                         replacement,
                         this.wiki.uuid()));
 
+    assertThat(answer.status()).isEqualTo(200);
     assertThat(storedSecret()).isEqualTo(replacement);
-    assertThat(answer.status()).isEqualTo(401);
-    assertThat(OAuthApp.json(answer)).isEqualTo(Map.of("error", "invalid_client"));
-    assertThat(exchangeWithSecretInForm(code, "new client secret").status()).isEqualTo(200);
+    String next = this.app.codeFor(this.browser);
+    var oldSecret = this.app.exchange(next);
+    assertThat(oldSecret.status()).isEqualTo(401);
+    assertThat(OAuthApp.json(oldSecret)).isEqualTo(Map.of("error", "invalid_client"));
+    assertThat(exchangeWithSecretInForm(next, "new client secret").status()).isEqualTo(200);
   }
 
   private String useOlderEncoding() {

@@ -210,19 +210,18 @@ public class Clients {
     }
   }
 
-  public boolean upgradeSecretHash(
+  public void upgradeSecretHashIfUnchanged(
       ClientUid uid, String clientId, String expectedRevision, String upgradedHash) {
-    return this.db.update(
-            """
-            UPDATE g_client SET client_secret=?
-            WHERE client_uid=? AND client_id=?
-              AND encode(sha256(convert_to(client_secret, 'UTF8')), 'hex')=?
-            """,
-            upgradedHash,
-            uid,
-            clientId,
-            expectedRevision)
-        == 1;
+    this.db.update(
+        """
+        UPDATE g_client SET client_secret=?
+        WHERE client_uid=? AND client_id=?
+          AND encode(sha256(convert_to(client_secret, 'UTF8')), 'hex')=?
+        """,
+        upgradedHash,
+        uid,
+        clientId,
+        expectedRevision);
   }
 
   String resetSecret(ClientUid uid) {

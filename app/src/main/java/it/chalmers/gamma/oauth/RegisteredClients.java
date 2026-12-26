@@ -88,11 +88,10 @@ class RegisteredClients implements RegisteredClientRepository {
   public void save(RegisteredClient client) {
     String revision = client.getClientSettings().getSetting(SECRET_REVISION);
     String upgraded = client.getClientSecret();
-    if (revision == null
-        || upgraded == null
-        || !this.clients.upgradeSecretHash(
-            ClientUid.valueOf(client.getId()), client.getClientId(), revision, upgraded)) {
+    if (revision == null || upgraded == null) {
       throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_CLIENT);
     }
+    this.clients.upgradeSecretHashIfUnchanged(
+        ClientUid.valueOf(client.getId()), client.getClientId(), revision, upgraded);
   }
 }
