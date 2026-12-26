@@ -14,6 +14,7 @@ import it.chalmers.gamma.rpc.v1.RequestEmailChangeRequest;
 import it.chalmers.gamma.rpc.v1.SetAvatarRequest;
 import it.chalmers.gamma.rpc.v1.UpdateMeRequest;
 import it.chalmers.gamma.testing.Browser;
+import it.chalmers.gamma.testing.Picture;
 
 /** What people do with their own account. */
 record OwnAccount(MeServiceRpc rpc) {
@@ -47,9 +48,10 @@ record OwnAccount(MeServiceRpc rpc) {
   }
 
   /** Returns the version of the new avatar. */
-  String setAvatar(byte[] image) {
+  String setAvatar(Picture picture) {
     return this.rpc
-        .setAvatar(SetAvatarRequest.newBuilder().setImage(ByteString.copyFrom(image)).build())
+        .setAvatar(
+            SetAvatarRequest.newBuilder().setImage(ByteString.copyFrom(picture.bytes())).build())
         .getAvatarVersion();
   }
 

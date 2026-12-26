@@ -13,6 +13,7 @@ import it.chalmers.gamma.rpc.v1.ListPostsRequest;
 import it.chalmers.gamma.rpc.v1.PostServiceRpc;
 import it.chalmers.gamma.rpc.v1.UpdatePostRequest;
 import it.chalmers.gamma.testing.GammaTest;
+import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
 import it.chalmers.gamma.testing.Refused;
 import java.util.UUID;
@@ -87,7 +88,7 @@ class PostsTest extends GammaTest {
             entry("svName", "Cannot be empty"),
             entry("enName", "Cannot have illegal html characters"),
             entry("emailPrefix", "Must be at most 20 characters"));
-    assertThat(db.queryForObject("SELECT count(*) FROM g_post", Integer.class)).isOne();
+    assertThat(count("g_post")).isOne();
   }
 
   @Test
@@ -121,7 +122,7 @@ class PostsTest extends GammaTest {
     assertThat(shown.getEnName()).isEqualTo("Boss");
     assertThat(shown.getEmailPrefix()).isEmpty();
     assertThat(shown.getVersion()).isEqualTo(2);
-    assertThat(db.queryForObject("SELECT count(*) FROM g_text", Integer.class)).isOne();
+    assertThat(count("g_text")).isOne();
   }
 
   @Test
@@ -149,16 +150,16 @@ class PostsTest extends GammaTest {
   }
 
   @Test
-  void aPostDeletedDuringTheSaveDoesNotComeBack() throws Exception {
-    try (var lock = hold("SELECT 1 FROM g_post WHERE post_id=? FOR UPDATE", chairman)) {
-      var save = inBackground(() -> posts.updatePost(edit(1).build()));
-      lock.awaitWaiter();
-      lock.db().update("DELETE FROM g_post WHERE post_id=?", chairman);
-      lock.commit();
+  void aPostDeletedDuringTheSaveDoesNotComeBack() {
+    var refused =
+        refused(() ->
+            hold("SELECT 1 FROM g_post WHERE post_id=? FOR UPDATE", chairman)
+                .during(
+                    () -> posts.updatePost(edit(1).build()),
+                    other -> other.update("DELETE FROM g_post WHERE post_id=?", chairman)));
 
-      assertNotFound(refused(save::answer));
-    }
-    assertThat(db.queryForObject("SELECT count(*) FROM g_post", Integer.class)).isZero();
+    assertNotFound(refused);
+    assertThat(count("g_post")).isZero();
   }
 
   @Test
@@ -168,7 +169,7 @@ class PostsTest extends GammaTest {
       assertNotFound(refused(() -> posts.updatePost(edit(1).setId(id).build())));
       assertNotFound(refused(() -> delete(id)));
     }
-    assertThat(db.queryForObject("SELECT count(*) FROM g_post", Integer.class)).isOne();
+    assertThat(count("g_post")).isOne();
   }
 
   @Test
@@ -177,7 +178,7 @@ class PostsTest extends GammaTest {
 
     assertNotFound(refused(() -> shown(chairman.toString())));
     assertThat(posts.listPosts(ListPostsRequest.getDefaultInstance()).getPostsList()).isEmpty();
-    assertThat(db.queryForObject("SELECT count(*) FROM g_text", Integer.class)).isZero();
+    assertThat(count("g_text")).isZero();
   }
 
   @Test
@@ -191,22 +192,15 @@ class PostsTest extends GammaTest {
   }
 
   @Test
-  void aPostGivenToSomeoneWhileItIsDeletedIsKept() throws Exception {
+  void aPostGivenToSomeoneWhileItIsDeletedIsKept() {
     var digit25 = given.group("digit-25", given.superGroup("digit", "committee"));
-    try (var other = hold("SELECT 1")) {
-      other
-          .db()
-          .update(
-              "INSERT INTO g_membership(user_id,group_id,post_id,created_at) VALUES(?,?,?,now())",
-              alice.uuid(),
-              digit25,
-              chairman);
-      var delete = inBackground(() -> delete(chairman.toString()));
-      other.awaitWaiter();
-      other.commit();
 
-      assertStillHeld(refused(delete::answer));
-    }
+    var refused =
+        refused(() ->
+            hold(other -> new Given(other).membership(alice, digit25, chairman))
+                .during(() -> delete(chairman.toString())));
+
+    assertStillHeld(refused);
   }
 
   @Test
@@ -227,11 +221,8 @@ class PostsTest extends GammaTest {
 
     delete(chairman.toString());
 
-    assertThat(
-            db.queryForObject(
-                "SELECT count(*) FROM g_client_authority_super_group_post", Integer.class))
-        .isZero();
-    assertThat(db.queryForObject("SELECT count(*) FROM g_client_authority", Integer.class)).isOne();
+    assertThat(count("g_client_authority_super_group_post")).isZero();
+    assertThat(count("g_client_authority")).isOne();
   }
 
   private UpdatePostRequest.Builder edit(int version) {

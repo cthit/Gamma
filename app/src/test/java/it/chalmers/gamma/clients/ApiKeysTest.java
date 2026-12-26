@@ -163,9 +163,7 @@ class ApiKeysTest extends GammaTest {
             "g_api_key_to_super_group_type",
             "g_api_key_account_scaffold_requires_managed",
             "g_text")) {
-      assertThat(db.queryForObject("SELECT count(*) FROM " + table, Integer.class))
-          .as(table)
-          .isZero();
+      assertThat(count(table)).as(table).isZero();
     }
   }
 

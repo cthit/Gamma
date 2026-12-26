@@ -16,6 +16,7 @@ import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Page;
 import it.chalmers.gamma.testing.Person;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -113,10 +114,39 @@ class ClientCredentialsTest extends GammaTest {
           "g_user_approval",
           "g_text"
         }) {
-      assertThat(db.queryForObject("SELECT count(*) FROM " + table, Integer.class))
-          .as(table)
-          .isZero();
+      assertThat(count(table)).as(table).isZero();
     }
+  }
+
+  @Test
+  void aDeletedClientTakesEverythingAboutItWithItAndNothingAboutOthers() {
+    int texts = count("g_text");
+    var gone = given.officialClient("gone");
+    given.keyOf(gone);
+    given.authority(gone, "staff");
+    given.restriction(gone, given.superGroup("digit", "committee"));
+    var kept = given.officialClient("kept");
+    for (var client : List.of(gone, kept)) {
+      given.approval(this.alice, client);
+      given.contactReminder(this.alice, client);
+      given.grant(this.alice, client);
+    }
+
+    clients(signIn(given.admin("admin"))).deleteClient(delete(gone.id()));
+
+    assertThat(tablesWith(gone.id())).isEmpty();
+    assertThat(tablesWith(kept.id()))
+        .containsExactlyInAnyOrder(
+            "g_client",
+            "g_client_scope",
+            "g_user_approval",
+            "g_withdrawn_client_contact",
+            "g_oauth_authorization");
+    assertThat(count("g_client_restriction_super_group")).isZero();
+    assertThat(count("g_api_key")).isZero();
+    assertThat(count("g_text"))
+        .as("of the super group and the client that is left")
+        .isEqualTo(texts + 2);
   }
 
   @Test

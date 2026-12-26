@@ -8,7 +8,6 @@ import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Page;
 import it.chalmers.gamma.testing.Person;
 import java.net.http.HttpRequest.BodyPublishers;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** The page behind the link that an admin gives to someone who cannot sign in. */
@@ -50,7 +49,7 @@ class RecoveryLinkTest extends SignInMethodsFixture {
     assertThat(stored(alice).passkeys()).isEmpty();
     assertThat(stored(alice).emailRecovery()).isFalse();
     assertThat(stored(alice).emailUnverified()).isTrue();
-    assertThat(isSignedIn(elsewhere)).isFalse();
+    assertThat(elsewhere.isSignedIn()).isFalse();
     assertThat(hasGrant(alice)).isFalse();
     assertThat(notices(alice))
         .containsExactly(
@@ -71,21 +70,14 @@ class RecoveryLinkTest extends SignInMethodsFixture {
   }
 
   @Test
-  void twoBrowsersWithTheLinkGetOneSetup() throws Exception {
+  void twoBrowsersWithTheLinkGetOneSetup() {
     var alice = given.member("alice");
     String token = given.adminRecoveryLink(alice);
     var before = stored(alice);
 
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", alice.uuid())) {
-      var one = inBackground(() -> use(browser(), token));
-      var two = inBackground(() -> use(browser(), token));
-      lock.awaitWaiters(2);
-      lock.commit();
+    var calls = hold(alice).inOrder(() -> use(browser(), token), () -> use(browser(), token));
 
-      assertThat(Stream.of(one.answer(), two.answer()).map(Page::status))
-          .containsExactlyInAnyOrder(302, 200);
-    }
-
+    assertThat(calls).extracting(call -> call.answer().status()).containsExactly(302, 200);
     assertThat(stored(alice).generation()).isEqualTo(before.generation() + 1);
   }
 
@@ -130,19 +122,20 @@ class RecoveryLinkTest extends SignInMethodsFixture {
   }
 
   @Test
-  void theLinkIsDeadWhenTheAccountIsPromotedWhileItIsUsed() throws Exception {
+  void theLinkIsDeadWhenTheAccountIsPromotedWhileItIsUsed() {
     var alice = given.member("alice");
     String token = given.adminRecoveryLink(alice);
 
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", alice.uuid())) {
-      var call = inBackground(() -> use(browser(), token));
-      lock.awaitWaiter();
-      lock.db()
-          .update("INSERT INTO g_admin_user(user_id,created_at) VALUES(?,now())", alice.uuid());
-      lock.commit();
+    var call =
+        hold(alice)
+            .during(
+                () -> use(browser(), token),
+                other ->
+                    other.update(
+                        "INSERT INTO g_admin_user(user_id,created_at) VALUES(?,now())",
+                        alice.uuid()));
 
-      assertThat(call.answer().location()).isNull();
-    }
+    assertThat(call.location()).isNull();
 
     assertThat(stored(alice).password()).isNotNull();
   }
@@ -162,7 +155,7 @@ class RecoveryLinkTest extends SignInMethodsFixture {
     var alice = given.member("alice");
     var bruno = given.member("bruno");
     String fromAdmin = given.adminRecoveryLink(alice);
-    String mailed = givenEmailedResetLink(bruno);
+    String mailed = given.passwordResetLink(bruno);
 
     db.update("UPDATE g_user SET email=cid || '@new.example.org'");
 
@@ -175,7 +168,7 @@ class RecoveryLinkTest extends SignInMethodsFixture {
     var alice = given.member("alice");
     String fromAdmin = given.adminRecoveryLink(alice);
     var bruno = given.member("bruno");
-    String mailed = givenEmailedResetLink(bruno);
+    String mailed = given.passwordResetLink(bruno);
     var before = stored(bruno);
 
     assertThat(useMailed(fromAdmin).location()).isNull();
@@ -205,7 +198,9 @@ class RecoveryLinkTest extends SignInMethodsFixture {
     var before = stored(alice);
     var browser = browser();
 
-    whileMailCannotBeQueued(() -> assertThat(use(browser, token).status()).isEqualTo(500));
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
+      assertThat(use(browser, token).status()).isEqualTo(500);
+    }
 
     assertThat(stored(alice)).isEqualTo(before);
     assertThat(isValid(browser(), token)).isTrue();
@@ -222,7 +217,7 @@ class RecoveryLinkTest extends SignInMethodsFixture {
     assertThat(browser.get("/admin-recovery?token=" + token).location()).endsWith("/");
     assertThat(use(browser, token).location()).endsWith("/");
 
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
     assertThat(isValid(browser(), token)).isTrue();
   }
 
@@ -237,7 +232,7 @@ class RecoveryLinkTest extends SignInMethodsFixture {
 
     jobs.removeExpiredLinks();
 
-    assertThat(db.queryForObject("SELECT count(*) FROM g_password_reset", Integer.class)).isOne();
+    assertThat(count("g_password_reset")).isOne();
   }
 
   @Test

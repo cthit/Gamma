@@ -16,7 +16,6 @@ import it.chalmers.gamma.testing.Mailbox.Mail;
 import it.chalmers.gamma.testing.Person;
 import it.chalmers.gamma.testing.Refused;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -54,19 +53,19 @@ class ResettingAUsersSignInTest extends SignInMethodsFixture {
     assertThat(answer.header("Cache-Control")).contains("no-store");
     assertThat(answer.header("Referrer-Policy")).isEqualTo("no-referrer");
     assertThat(answer.body()).contains("/admin-recovery?token=");
-    String stored = db.queryForObject("SELECT token FROM g_password_reset", String.class);
-    assertThat(stored).matches("[0-9a-f]{64}");
-    assertThat(answer.body()).doesNotContain(stored);
+    String token = answer.body().split("token=")[1];
+    assertThat(token).hasSizeGreaterThan(20);
+    assertThat(tablesWith(token)).isEmpty();
   }
 
   @Test
   void everyOldWayInIsClosed() {
     var alice = given.member("alice");
     given.passkey(alice);
-    givenApp(alice);
-    givenRecoveryKey(alice);
+    given.authenticatorApp(alice);
+    given.recoveryKey(alice);
     givenGrant(alice);
-    String mailedLink = givenEmailedResetLink(alice);
+    String mailedLink = given.passwordResetLink(alice);
     var elsewhere = signIn(alice);
     var before = stored(alice);
 
@@ -74,7 +73,7 @@ class ResettingAUsersSignInTest extends SignInMethodsFixture {
 
     assertThat(stored(alice))
         .isEqualTo(new Stored(null, List.of(), null, null, false, true, before.generation() + 1));
-    assertThat(isSignedIn(elsewhere)).isFalse();
+    assertThat(elsewhere.isSignedIn()).isFalse();
     assertThat(hasGrant(alice)).isFalse();
     assertThat(browser().post("/forgot-password/finalize/passkey", "token", mailedLink).location())
         .isNull();
@@ -85,11 +84,33 @@ class ResettingAUsersSignInTest extends SignInMethodsFixture {
   }
 
   @Test
+  void thePersonIsToldButDoesNotGetTheLink() {
+    var alice = given.member("alice");
+
+    String link = reset(signIn(given.admin("bruno")), alice);
+
+    assertThat(mailTo(alice.email()))
+        .singleElement()
+        .extracting(Mail::body)
+        .asString()
+        .isEqualTo(
+            """
+            The sign-in security of account alice changed.
+
+            An admin reset how you sign in. Your old credentials and sessions were revoked. \
+            Email recovery is off until you verify a current email address.
+
+            If you did not do this, contact ita@chalmers.it immediately.\
+            """)
+        .doesNotContain(link);
+  }
+
+  @Test
   void nobodyElseIsAffected() {
     var carol = given.member("carol");
     given.passkey(carol);
-    givenApp(carol);
-    givenRecoveryKey(carol);
+    given.authenticatorApp(carol);
+    given.recoveryKey(carol);
     givenGrant(carol);
     var elsewhere = signIn(carol);
     var before = stored(carol);
@@ -97,7 +118,7 @@ class ResettingAUsersSignInTest extends SignInMethodsFixture {
     reset(signIn(given.admin("bruno")), given.member("alice"));
 
     assertThat(stored(carol)).isEqualTo(before);
-    assertThat(isSignedIn(elsewhere)).isTrue();
+    assertThat(elsewhere.isSignedIn()).isTrue();
     assertThat(hasGrant(carol)).isTrue();
     assertThat(mailTo(carol.email())).isEmpty();
   }
@@ -172,7 +193,7 @@ class ResettingAUsersSignInTest extends SignInMethodsFixture {
     var otherAdmin = given.admin("carol");
     var locked = given.lockedMember("alice");
     var browser = signIn(bruno);
-    var before = List.of(stored(bruno), stored(otherAdmin), stored(locked));
+    var before = everythingStored();
 
     assertRefused(browser, bruno, "Admins can't reset how they sign in themselves.");
     assertRefused(
@@ -182,10 +203,7 @@ class ResettingAUsersSignInTest extends SignInMethodsFixture {
             + " once they have set up a new passkey.");
     assertRefused(browser, locked, "Unlock this user before resetting how they sign in.");
 
-    assertThat(List.of(stored(bruno), stored(otherAdmin), stored(locked))).isEqualTo(before);
-    assertThat(db.queryForObject("SELECT count(*) FROM g_password_reset", Integer.class)).isZero();
-    assertThat(db.queryForObject("SELECT count(*) FROM g_notification_outbox", Integer.class))
-        .isZero();
+    assertThat(everythingStored()).isEqualTo(before);
   }
 
   @Test
@@ -205,7 +223,7 @@ class ResettingAUsersSignInTest extends SignInMethodsFixture {
   }
 
   @Test
-  void anAdminWhoIsDemotedLockedOrSignedOutMeanwhileGetsNoLink() throws Exception {
+  void anAdminWhoIsDemotedLockedOrSignedOutMeanwhileGetsNoLink() {
     var alice = given.member("alice");
     var before = stored(alice);
 
@@ -219,7 +237,7 @@ class ResettingAUsersSignInTest extends SignInMethodsFixture {
   }
 
   @Test
-  void aUserWhoIsPromotedOrLockedMeanwhileIsNotReset() throws Exception {
+  void aUserWhoIsPromotedOrLockedMeanwhileIsNotReset() {
     var admin = signIn(given.admin("bruno"));
     var alice = given.member("alice");
     var carol = given.member("carol");
@@ -239,24 +257,24 @@ class ResettingAUsersSignInTest extends SignInMethodsFixture {
   void aResetThatCannotBeNotifiedLeavesEverythingAsItWas() {
     var alice = given.member("alice");
     given.passkey(alice);
-    givenApp(alice);
-    givenRecoveryKey(alice);
+    given.authenticatorApp(alice);
+    given.recoveryKey(alice);
     givenGrant(alice);
     var admin = signIn(given.admin("bruno"));
     queueEmailChange(alice, "new@example.org");
-    String mailedLink = givenEmailedResetLink(alice);
+    String mailedLink = given.passwordResetLink(alice);
     redis.opsForValue().set("throttle:totp:" + alice.id(), "10");
     var elsewhere = signIn(alice, Duration.ZERO, Factor.PASSKEY);
-    var before = stored(alice);
+    var before = everythingStored();
 
-    whileMailCannotBeQueued(() -> {
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
       var refused = refused(() -> reset(admin, alice));
       assertThat(refused.code()).isEqualTo("internal");
       assertThat(refused.text()).isEqualTo("Something went wrong. Try again.");
-    });
+    }
 
-    assertThat(stored(alice)).isEqualTo(before);
-    assertThat(isSignedIn(elsewhere)).isTrue();
+    assertThat(everythingStored()).isEqualTo(before);
+    assertThat(elsewhere.isSignedIn()).isTrue();
     assertThat(hasGrant(alice)).isTrue();
     assertThat(redis.hasKey("throttle:totp:" + alice.id())).isTrue();
     assertThat(lastMailTo("new@example.org").link()).startsWith("/me/confirm-email?token=");
@@ -284,26 +302,22 @@ class ResettingAUsersSignInTest extends SignInMethodsFixture {
     assertThat(refused.text()).isEqualTo(text);
   }
 
-  private void assertDeniedAfter(String change, Person admin, Person person) throws Exception {
+  private void assertDeniedAfter(String change, Person admin, Person person) {
     var browser = signIn(admin);
-    try (var lock = hold("SELECT pg_advisory_xact_lock(7102463)")) {
-      var call = inBackground(() -> refused(() -> reset(browser, person)));
-      lock.awaitWaiter();
-      lock.db().update(change, admin.uuid());
-      lock.commit();
+    var call =
+        hold("SELECT pg_advisory_xact_lock(7102463)")
+            .during(
+                () -> refused(() -> reset(browser, person)),
+                other -> other.update(change, admin.uuid()));
 
-      assertThat(call.answer().code()).as(change).isEqualTo("permission_denied");
-    }
+    assertThat(call.code()).as(change).isEqualTo("permission_denied");
   }
 
-  private Refused resetAfter(String change, Browser admin, Person person) throws Exception {
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", person.uuid())) {
-      var call = inBackground(() -> refused(() -> reset(admin, person)));
-      lock.awaitWaiter();
-      lock.db().update(change, person.uuid());
-      lock.commit();
-      return call.answer();
-    }
+  private Refused resetAfter(String change, Browser admin, Person person) {
+    return hold(person)
+        .during(
+            () -> refused(() -> reset(admin, person)),
+            other -> other.update(change, person.uuid()));
   }
 
   private boolean isValidEmailChange(Person person, String token) {
@@ -329,22 +343,10 @@ class ResettingAUsersSignInTest extends SignInMethodsFixture {
         : new Factor[] {Factor.PASSKEY};
   }
 
-  /** Gamma answers such a request after some seconds, but queues the mail at once. */
   private void queuePasswordReset(Person person) {
-    int queued = queued();
-    inBackground(() ->
-        browser()
-            .rpc(PasswordResetServiceRpc.class)
-            .requestPasswordReset(
-                RequestPasswordResetRequest.newBuilder().setCidOrEmail(person.cid()).build()));
-    var deadline = Instant.now().plusSeconds(20);
-    while (queued() == queued) {
-      assertThat(Instant.now()).isBefore(deadline);
-      Thread.onSpinWait();
-    }
-  }
-
-  private int queued() {
-    return db.queryForObject("SELECT count(*) FROM g_notification_outbox", Integer.class);
+    browser()
+        .rpc(PasswordResetServiceRpc.class)
+        .requestPasswordReset(
+            RequestPasswordResetRequest.newBuilder().setCidOrEmail(person.cid()).build());
   }
 }

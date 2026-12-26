@@ -40,7 +40,7 @@ class SessionCleanupTest extends GammaTest {
     assertThat(isStored(laptop)).isFalse();
     assertThat(isStored(carol)).isTrue();
     assertThat(redis.keys(SESSIONS_OF + bob.id())).isEmpty();
-    assertThat(db.queryForList("SELECT 1 FROM g_session_cleanup")).isEmpty();
+    assertThat(count("g_session_cleanup")).isZero();
   }
 
   @Test
@@ -71,7 +71,7 @@ class SessionCleanupTest extends GammaTest {
     db.update("UPDATE g_session_cleanup SET retry_after=now()");
     jobs.removeSessionsOfDeletedAccounts();
     assertThat(isStored(phone)).isFalse();
-    assertThat(db.queryForList("SELECT 1 FROM g_session_cleanup")).isEmpty();
+    assertThat(count("g_session_cleanup")).isZero();
   }
 
   @Test
@@ -113,7 +113,7 @@ class SessionCleanupTest extends GammaTest {
     assertThat(secondsUntilRetry()).isBetween(110, 120);
     db.update("UPDATE g_session_cleanup SET retry_after=now()");
     jobs.removeSessionsOfDeletedAccounts();
-    assertThat(db.queryForList("SELECT 1 FROM g_session_cleanup")).isEmpty();
+    assertThat(count("g_session_cleanup")).isZero();
   }
 
   @Test

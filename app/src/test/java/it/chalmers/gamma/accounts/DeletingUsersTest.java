@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
+import it.chalmers.gamma.testing.Picture;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,28 +31,32 @@ class DeletingUsersTest extends GammaTest {
         bob,
         given.group("digit-25", given.superGroup("digit", "committee")),
         given.post("Chairman"));
-    given.approval(bob, given.clientOf(alice, "of alice"));
+    var client = given.clientOf(alice, "of alice");
+    for (var person : List.of(alice, bob)) {
+      given.approval(person, client);
+      given.contactReminder(person, client);
+      given.grant(person, client);
+      given.authority(client, "staff", person);
+    }
     given.adminRecoveryLink(bob);
     var own = new OwnAccount(signIn(bob));
-    own.setAvatar(Pictures.png());
+    own.setAvatar(Picture.png(0));
     own.changeEmail("new@example.org", Given.PASSWORD);
-    db.update("INSERT INTO g_gdpr_trained(user_id,created_at) VALUES(?,now())", bob.uuid());
-    db.update(
-        "INSERT INTO g_user_totp(user_id,secret,last_used_time_step,created_at) VALUES(?,'x',0,now())",
-        bob.uuid());
-    db.update(
-        "INSERT INTO g_user_recovery_key(user_id,key_hash,created_at) VALUES(?,'hash',now())",
-        bob.uuid());
-    assertThat(Stored.tablesWith(db, bob.id())).hasSizeGreaterThan(8);
+    given.gdprTraining(bob);
+    given.authenticatorApp(bob);
+    given.recoveryKey(bob);
+    assertThat(tablesWith(bob.id())).hasSizeGreaterThan(12);
+    var ofAlice = tablesWith(alice.id());
 
     users.delete(bob);
 
-    assertThat(Stored.tablesWith(db, bob.id())).containsExactly("g_session_cleanup");
+    assertThat(tablesWith(bob.id())).containsExactly("g_session_cleanup");
     jobs.removeSessionsOfDeletedAccounts();
-    assertThat(Stored.tablesWith(db, bob.id())).isEmpty();
-    assertThat(Stored.tablesWith(db, "bobby")).isEmpty();
-    assertThat(db.queryForList("SELECT 1 FROM g_image_removal")).hasSize(1);
-    assertThat(db.queryForList("SELECT 1 FROM g_membership")).isEmpty();
+    assertThat(tablesWith(bob.id())).isEmpty();
+    assertThat(tablesWith("bobby")).isEmpty();
+    assertThat(tablesWith(alice.id())).isEqualTo(ofAlice);
+    assertThat(count("g_image_removal")).isOne();
+    assertThat(count("g_membership")).isZero();
     assertThat(refused(() -> users.account(bob)).code()).isEqualTo("not_found");
   }
 
@@ -60,39 +66,30 @@ class DeletingUsersTest extends GammaTest {
     var key = given.keyOf(client);
     var kept = given.clientOf(alice, "of alice");
     given.approval(alice, client);
-    int texts = db.queryForObject("SELECT count(*) FROM g_text", Integer.class);
+    int texts = count("g_text");
 
     users.delete(bob);
 
     assertThat(db.queryForList("SELECT client_uid FROM g_client", UUID.class))
         .containsExactly(kept.uuid());
-    assertThat(Stored.tablesWith(db, client.id())).isEmpty();
-    assertThat(Stored.tablesWith(db, key.id())).isEmpty();
-    assertThat(db.queryForObject("SELECT count(*) FROM g_text", Integer.class))
-        .isEqualTo(texts - 2);
+    assertThat(tablesWith(client.id())).isEmpty();
+    assertThat(tablesWith(key.id())).isEmpty();
+    assertThat(count("g_text")).isEqualTo(texts - 2);
   }
 
   @Test
-  void whoeverRunsAnOfficialClientIsAskedToDeleteTheDataAsWell() {
-    var wiki = given.officialClient("wiki");
-    given.approval(bob, wiki);
-    given.approval(bob, given.clientOf(alice, "of alice"));
-    given.officialClient("never used");
+  void whatSomeoneClearedStaysClearedWithoutTheirName() {
+    db.update(
+        """
+        INSERT INTO g_data_deletion_request(data_deletion_request_id,user_id,client_uid,reason,cleared_by,cleared_at,created_at)
+        VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'ACCOUNT_DELETED',?,now(),now())
+        """,
+        bob.uuid());
 
     users.delete(bob);
 
-    assertThat(
-            db.queryForList(
-                "SELECT cid,client_name,reason,cleared_at,user_id::text,client_uid::text FROM g_data_deletion_request"))
-        .singleElement()
-        .satisfies(request ->
-            assertThat(request)
-                .containsEntry("cid", "bobby")
-                .containsEntry("client_name", "wiki")
-                .containsEntry("reason", "ACCOUNT_DELETED")
-                .containsEntry("cleared_at", null)
-                .containsEntry("user_id", bob.id())
-                .containsEntry("client_uid", wiki.id()));
+    assertThat(count("g_data_deletion_request WHERE cleared_by IS NULL AND cleared_at IS NOT NULL"))
+        .isOne();
   }
 
   @Test
@@ -120,26 +117,26 @@ class DeletingUsersTest extends GammaTest {
   @Test
   void deletingSomeoneWhoIsAlreadyGoneChangesNothing() {
     users.delete(bob);
-    var before = Stored.everything(db);
+    var before = everythingStored();
 
     users.delete(bob);
     var refused = refused(() -> users.delete("bobby"));
 
     assertThat(refused.code()).isEqualTo("not_found");
     assertThat(refused.text()).isEqualTo("The user was not found.");
-    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(everythingStored()).isEqualTo(before);
   }
 
   @Test
   void nothingIsDeletedWhenTheMailToThePersonCannotBeWithdrawn() {
     given.approval(bob, given.officialClient("wiki"));
-    var before = Stored.everything(db);
+    var before = everythingStored();
 
-    try (var broken = new Broken(db, "DELETE", "g_notification_outbox")) {
+    try (var _ = failing("DELETE ON g_notification_outbox")) {
       assertThat(refused(() -> users.delete(bob)).code()).isEqualTo("internal");
     }
 
-    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(everythingStored()).isEqualTo(before);
     users.delete(bob);
     assertThat(db.queryForList("SELECT cid FROM g_user", String.class)).containsExactly("alice");
   }

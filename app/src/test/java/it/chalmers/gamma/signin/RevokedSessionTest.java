@@ -23,7 +23,7 @@ class RevokedSessionTest extends SignInTest {
   /** Everything that ends a session at its next request. */
   enum End {
     REVOKED((test, person) -> test.revokeSessions(person)),
-    LOCKED((test, person) -> test.lock(person)),
+    LOCKED((test, person) -> test.given.locked(person)),
     DELETED((test, person) -> test.db.update("DELETE FROM g_user WHERE user_id=?", person.uuid()));
 
     private final BiConsumer<RevokedSessionTest, Person> happen;
@@ -47,8 +47,8 @@ class RevokedSessionTest extends SignInTest {
     var refused = refused(() -> me.getMe(GetMeRequest.getDefaultInstance()));
     assertThat(step(refused)).isEqualTo("/login");
     assertThat(stored.isOpen()).isFalse();
-    assertThat(path(browser.get("/"))).isEqualTo("/login");
-    assertThat(browser.session().hasUser()).isFalse();
+    assertThat(browser.get("/").path()).isEqualTo("/login");
+    assertThat(browser.isSignedIn()).isFalse();
   }
 
   @Test
@@ -57,13 +57,13 @@ class RevokedSessionTest extends SignInTest {
     var browser = signIn(alice);
     browser.csrf();
     var stored = stored(browser);
-    lock(alice);
+    given.locked(alice);
 
-    assertThat(path(enterPassword(browser, alice))).isEqualTo("/login?error");
+    assertThat(enterPassword(browser, alice).path()).isEqualTo("/login?error");
 
     assertThat(stored.isOpen()).isFalse();
     db.update("UPDATE g_user SET locked=false WHERE user_id=?", alice.uuid());
-    assertThat(isSignedIn(browser)).isFalse();
+    assertThat(browser.isSignedIn()).isFalse();
   }
 
   @Test
@@ -73,12 +73,12 @@ class RevokedSessionTest extends SignInTest {
     browser.csrf();
     revokeSessions(alice);
 
-    assertThat(path(enterPassword(browser, alice))).isEqualTo("/");
+    assertThat(enterPassword(browser, alice).path()).isEqualTo("/");
 
     assertThat(stored(browser).authorities())
         .contains("FACTOR_PASSWORD", "SESSION_GENERATION_1")
         .doesNotContain("FACTOR_TOTP", "SESSION_GENERATION_0");
-    assertThat(path(browser.get("/"))).isEqualTo("/login/totp");
+    assertThat(browser.get("/").path()).isEqualTo("/login/totp");
   }
 
   @Test
@@ -86,11 +86,11 @@ class RevokedSessionTest extends SignInTest {
     var alice = given.member("alice");
     revokeSessions(alice);
     var browser = signIn(alice);
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
 
     stored(browser).alsoOfGeneration(0);
 
-    assertThat(isSignedIn(browser)).isFalse();
+    assertThat(browser.isSignedIn()).isFalse();
   }
 
   @Test
@@ -100,8 +100,8 @@ class RevokedSessionTest extends SignInTest {
 
     revokeSessions(alice);
 
-    assertThat(isSignedIn(bruno)).isTrue();
-    assertThat(isSignedIn(signIn(alice))).isTrue();
+    assertThat(bruno.isSignedIn()).isTrue();
+    assertThat(signIn(alice).isSignedIn()).isTrue();
   }
 
   @Test
@@ -109,11 +109,11 @@ class RevokedSessionTest extends SignInTest {
     var alice = given.member("alice");
     var browser = signIn(alice);
     stored(browser).withoutGeneration();
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
 
     revokeSessions(alice);
 
-    assertThat(isSignedIn(browser)).isFalse();
+    assertThat(browser.isSignedIn()).isFalse();
   }
 
   @Test
@@ -131,10 +131,10 @@ class RevokedSessionTest extends SignInTest {
     var later = signIn(alice);
     stored(later).withoutGeneration();
 
-    assertThat(isSignedIn(earlier)).isFalse();
-    assertThat(isSignedIn(mixed)).isFalse();
-    assertThat(isSignedIn(withoutTimes)).isFalse();
-    assertThat(isSignedIn(later)).isTrue();
+    assertThat(earlier.isSignedIn()).isFalse();
+    assertThat(mixed.isSignedIn()).isFalse();
+    assertThat(withoutTimes.isSignedIn()).isFalse();
+    assertThat(later.isSignedIn()).isTrue();
   }
 
   @Test
@@ -159,8 +159,8 @@ class RevokedSessionTest extends SignInTest {
 
     given.adminRights(alice);
 
-    assertThat(isSignedIn(browser)).isFalse();
-    assertThat(path(browser.get("/"))).isEqualTo("/login/confirm");
+    assertThat(browser.isSignedIn()).isFalse();
+    assertThat(browser.get("/").path()).isEqualTo("/login/confirm");
   }
 
   private void addFreshEmailCode(Browser browser, Person person) {

@@ -32,7 +32,7 @@ class LockingUsersTest extends GammaTest {
     assertThat(users.account(bob).getLocked()).isTrue();
     assertThat(phone.session().hasUser()).isFalse();
     assertThat(laptop.session().hasUser()).isFalse();
-    assertThat(Passwords.accepted(browser(), "bobby", Given.PASSWORD)).isFalse();
+    assertThat(passwordWorks("bobby", Given.PASSWORD)).isFalse();
   }
 
   @Test
@@ -44,7 +44,7 @@ class LockingUsersTest extends GammaTest {
 
     assertThat(users.account(bob).getLocked()).isFalse();
     assertThat(phone.session().hasUser()).isFalse();
-    assertThat(Passwords.accepted(browser(), "bobby", Given.PASSWORD)).isTrue();
+    assertThat(passwordWorks("bobby", Given.PASSWORD)).isTrue();
   }
 
   @Test
@@ -80,13 +80,13 @@ class LockingUsersTest extends GammaTest {
   @Test
   void adminsCannotLockThemselves() {
     given.admin("carol");
-    var before = Stored.everything(db);
+    var before = everythingStored();
 
     var refused = refused(() -> users.lock(alice));
 
     assertThat(refused.code()).isEqualTo("failed_precondition");
     assertThat(refused.text()).isEqualTo("You cannot lock your own account");
-    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(everythingStored()).isEqualTo(before);
   }
 
   @Test

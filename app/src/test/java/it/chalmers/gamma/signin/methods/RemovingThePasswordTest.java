@@ -16,7 +16,7 @@ class RemovingThePasswordTest extends SignInMethodsFixture {
     assertThat(new SecurityPage(browser).removePassword())
         .isEqualTo("/me/security?error=no-passkey");
 
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
     assertThat(stored(alice)).isEqualTo(before);
     assertThat(notices(alice)).isEmpty();
   }
@@ -25,8 +25,8 @@ class RemovingThePasswordTest extends SignInMethodsFixture {
   void theAppAndTheRecoveryKeyGoWithThePassword() {
     var alice = given.member("alice");
     var passkey = given.passkey(alice);
-    givenApp(alice);
-    givenRecoveryKey(alice);
+    given.authenticatorApp(alice);
+    given.recoveryKey(alice);
     var browser = signIn(alice);
 
     assertSignedOut(refused(() -> new SecurityPage(browser).removePassword()), browser);
@@ -37,14 +37,15 @@ class RemovingThePasswordTest extends SignInMethodsFixture {
     assertThat(after.recoveryKey()).isNull();
     assertThat(after.passkeys()).containsExactly(passkey.credentialId());
     assertThat(notices(alice)).containsExactly("Your password was removed.");
-    assertThat(enterPassword(browser(), alice, Given.PASSWORD).location()).endsWith("/login?error");
+    assertThat(browser().enterPassword(alice.cid(), Given.PASSWORD).location())
+        .endsWith("/login?error");
   }
 
   @Test
   void theRecoveryKeyStaysWhenItIsTheOnlyWayBack() {
     var alice = given.member("alice");
     given.passkey(alice);
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     givenEmailRecoveryOff(alice);
     var key = stored(alice).recoveryKey();
 

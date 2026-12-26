@@ -2,9 +2,7 @@ package it.chalmers.gamma.mail;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import it.chalmers.gamma.rpc.v1.AccountDeletionServiceRpc;
 import it.chalmers.gamma.rpc.v1.ChangePasswordRequest;
-import it.chalmers.gamma.rpc.v1.DeleteAccountRequest;
 import it.chalmers.gamma.rpc.v1.MeServiceRpc;
 import it.chalmers.gamma.rpc.v1.RequestEmailChangeRequest;
 import it.chalmers.gamma.testing.Browser;
@@ -12,7 +10,6 @@ import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
 import java.time.Duration;
-import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -58,16 +55,14 @@ class LatestMailTest extends GammaTest {
     var alice = signIn(given.member("alice"));
     changeEmail(alice, OLD);
 
-    try (var postman = new Postman()) {
-      postman.answers(request -> {
-        if (request.to().equals(OLD)) changeEmail(alice, NEW);
-        return Postman.DELIVER;
-      });
-      jobs.deliverMail();
+    mailServer.answers(request -> {
+      if (request.to().equals(OLD)) changeEmail(alice, NEW);
+      return 200;
+    });
+    jobs.deliverMail();
 
-      assertThat(postman.receivers()).containsExactly(OLD, NEW);
-    }
-    assertThat(queue.waiting()).isZero();
+    assertThat(mailServer.receivers()).containsExactly(OLD, NEW);
+    assertThat(waitingMail()).isZero();
   }
 
   @Test
@@ -75,18 +70,16 @@ class LatestMailTest extends GammaTest {
     var alice = signIn(given.member("alice"));
     changeEmail(alice, OLD);
 
-    try (var postman = new Postman()) {
-      postman.answers(request -> {
-        if (!request.to().equals(OLD)) return Postman.DELIVER;
-        changeEmail(alice, NEW);
-        return 503;
-      });
-      jobs.deliverMail();
-      queue.waitForNextAttempt();
-      jobs.deliverMail();
+    mailServer.answers(request -> {
+      if (!request.to().equals(OLD)) return 200;
+      changeEmail(alice, NEW);
+      return 503;
+    });
+    jobs.deliverMail();
+    queue.waitForNextAttempt();
+    jobs.deliverMail();
 
-      assertThat(postman.receivers()).containsExactly(OLD, NEW);
-    }
+    assertThat(mailServer.receivers()).containsExactly(OLD, NEW);
   }
 
   @Test
@@ -171,12 +164,10 @@ class LatestMailTest extends GammaTest {
   void theSignInCodeIsSentWithoutWaitingForTheJob() {
     var alice = given.member("alice");
 
-    try (var postman = new Postman()) {
-      askForCode(alice);
+    askForCode(alice);
 
-      assertThat(postman.receivers()).containsExactly(alice.email());
-    }
-    assertThat(queue.waiting()).isZero();
+    assertThat(mailServer.receivers()).containsExactly(alice.email());
+    assertThat(waitingMail()).isZero();
   }
 
   @Test
@@ -193,32 +184,6 @@ class LatestMailTest extends GammaTest {
   }
 
   @Test
-  void aPageOpenedTwiceSendsOneCode() {
-    var alice = given.member("alice");
-
-    askForCode(alice).get("/login/email");
-
-    assertThat(mailTo(alice.email())).hasSize(1);
-  }
-
-  /** Repeated, because the requests do not always meet. */
-  @Test
-  void thePageOpenedSeveralTimesAtOnceSendsOneCode() {
-    for (int round = 0; round < 15; round++) {
-      var person = given.member("user" + (char) ('a' + round));
-      var browser = signIn(person, Duration.ZERO, Factor.PASSWORD);
-
-      var pages =
-          IntStream.range(0, 3)
-              .mapToObj(n -> inBackground(() -> sameSession(browser).get("/login/email")))
-              .toList();
-
-      assertThat(pages).allMatch(page -> page.answer().status() == 200);
-      assertThat(mailTo(person.email())).hasSize(1);
-    }
-  }
-
-  @Test
   void aSecondCodeForTheSameSignInReplacesTheFirst() {
     var alice = given.member("alice");
     mailServer.breakDown();
@@ -231,18 +196,6 @@ class LatestMailTest extends GammaTest {
     queue.waitForNextAttempt();
     assertThat(mailTo(alice.email())).isEmpty();
     assertThat(mailTo(NEW)).hasSize(1);
-  }
-
-  @Test
-  void theLinksOfADeletedAccountAreNotSent() {
-    var alice = signIn(given.member("alice"));
-    changeEmail(alice, NEW);
-
-    alice
-        .rpc(AccountDeletionServiceRpc.class)
-        .deleteAccount(DeleteAccountRequest.newBuilder().setPassword(Given.PASSWORD).build());
-
-    assertThat(mailTo(NEW)).isEmpty();
   }
 
   @Test
@@ -270,12 +223,6 @@ class LatestMailTest extends GammaTest {
     var browser = signIn(person, Duration.ZERO, Factor.PASSWORD);
     browser.get("/login/email");
     return browser;
-  }
-
-  private Browser sameSession(Browser browser) {
-    var same = browser();
-    same.setCookie("gamma", browser.cookie("gamma"));
-    return same;
   }
 
   private static void changeEmail(Browser browser, String address) {

@@ -20,7 +20,7 @@ class RegistrationEmailTest extends RegistrationSteps {
   void aCodeIsMailedToTheTypedAddress() {
     var browser = browser();
 
-    var answer = giveEmail(browser, invite("newbie"), "New.Person@Example.org");
+    var answer = giveEmail(browser, given.activationLink("newbie"), "New.Person@Example.org");
 
     assertThat(answer.getBadLink()).isFalse();
     var mail = lastMailTo("New.Person@Example.org");
@@ -43,7 +43,7 @@ class RegistrationEmailTest extends RegistrationSteps {
 
   @Test
   void onlyTheBrowserThatGaveTheAddressSeesIt() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = browser();
     giveEmail(browser, token, EMAIL);
     var other = browser();
@@ -65,12 +65,12 @@ class RegistrationEmailTest extends RegistrationSteps {
     assertThat(open(browser(), "").hasBadLink()).isTrue();
     assertThat(giveEmail(browser(), "unknown", EMAIL).getBadLink()).isTrue();
     assertThat(giveEmail(browser(), "", EMAIL).getBadLink()).isTrue();
-    assertThat(undelivered()).isZero();
+    assertThat(waitingMail()).isZero();
   }
 
   @Test
   void anInvalidAddressIsAnErrorOfItsField() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
 
     var refused = refused(() -> giveEmail(browser(), token, "nope"));
 
@@ -79,13 +79,13 @@ class RegistrationEmailTest extends RegistrationSteps {
         .containsOnlyKeys("email")
         .containsEntry("email", "Does not look like a valid email");
     assertThat(pendingRegistrations()).isZero();
-    assertThat(undelivered()).isZero();
+    assertThat(waitingMail()).isZero();
   }
 
   @Test
   void anAddressWithAnAccountIsRefusedWithoutSayingWhyAndWithoutMail() {
     given.lockedMember("alice");
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
 
     var refused = refused(() -> giveEmail(browser(), token, "ALICE@Example.org"));
 
@@ -94,12 +94,12 @@ class RegistrationEmailTest extends RegistrationSteps {
         .isEqualTo(
             "Please double check what you have entered. Contact IT support if the problem persists.");
     assertThat(pendingRegistrations()).isZero();
-    assertThat(undelivered()).isZero();
+    assertThat(waitingMail()).isZero();
   }
 
   @Test
   void theAddressIsKeptAndItsCodeIsMailedNoLongerThanTheLinkWorks() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     db.update("UPDATE g_user_activation SET created_at=now()-interval '12 minutes 5 seconds'");
 
     giveEmail(browser(), token, EMAIL);
@@ -114,7 +114,7 @@ class RegistrationEmailTest extends RegistrationSteps {
 
   @Test
   void theLastMinuteIsOneMinute() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     db.update("UPDATE g_user_activation SET created_at=now()-interval '14 minutes 20 seconds'");
 
     giveEmail(browser(), token, EMAIL);
@@ -124,7 +124,7 @@ class RegistrationEmailTest extends RegistrationSteps {
 
   @Test
   void anotherAddressReplacesTheFirstOne() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = browser();
     giveEmail(browser, token, "typo@example.org");
     pending().put("code", "abcdef");
@@ -140,7 +140,7 @@ class RegistrationEmailTest extends RegistrationSteps {
 
   @Test
   void anotherAddressHasToBeConfirmedToo() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, "typo@example.org");
     assertThat(openToChangeEmail(browser, token)).isEqualTo("typo@example.org");
 
@@ -154,7 +154,7 @@ class RegistrationEmailTest extends RegistrationSteps {
   @Test
   void anAddressThatIsRefusedLeavesTheFirstOne() {
     given.member("alice");
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
 
     refused(() -> giveEmail(browser, token, "alice@example.org"));
@@ -180,20 +180,34 @@ class RegistrationEmailTest extends RegistrationSteps {
     String token = inviteWithUndeliveredMail("newbie");
     var browser = browser();
     giveEmail(browser, token, EMAIL);
-    assertThat(undelivered()).isEqualTo(2);
+    assertThat(waitingMail()).isEqualTo(2);
 
     cancel(browser);
 
     assertThat(pendingRegistrations()).isZero();
-    assertThat(undelivered()).isZero();
+    assertThat(waitingMail()).isZero();
     assertThat(open(browser(), token).hasBadLink()).isTrue();
     assertThat(confirmationStep(browser).getLocation()).isEqualTo("/activate-cid");
     assertThat(count("g_allow_list WHERE cid='newbie'")).isEqualTo(1);
   }
 
   @Test
+  void someoneWhoCancelledIsMailedACodeForTheirNextLink() {
+    String token = given.activationLink("newbie");
+    var browser = browser();
+    giveEmail(browser, token, "typo@example.org");
+    cancel(browser);
+
+    activate("newbie");
+    giveEmail(browser, mailedToken("newbie@chalmers.se"), EMAIL);
+
+    assertThat(mailTo("typo@example.org")).isEmpty();
+    assertThat(mailTo(EMAIL)).hasSize(1);
+  }
+
+  @Test
   void cancellingInABrowserThatDidNotRegisterLeavesTheLink() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     giveEmail(browser(), token, EMAIL);
 
     cancel(browser());
@@ -205,7 +219,7 @@ class RegistrationEmailTest extends RegistrationSteps {
   @Test
   void cancellingAfterTheLinkExpiredStillForgetsTheAddress() {
     var browser = browser();
-    giveEmail(browser, invite("newbie"), EMAIL);
+    giveEmail(browser, given.activationLink("newbie"), EMAIL);
     linkExpires();
 
     cancel(browser);
@@ -215,14 +229,14 @@ class RegistrationEmailTest extends RegistrationSteps {
 
   @Test
   void lookingAtARegistrationWhoseLinkExpiredChangesNothingButTheNextStepForgetsIt() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = browser();
     giveEmail(browser, token, EMAIL);
     linkExpires();
 
     assertThat(open(browser, token).hasBadLink()).isTrue();
     assertThat(pendingRegistrations()).isEqualTo(1);
-    assertThat(undelivered()).isEqualTo(1);
+    assertThat(waitingMail()).isEqualTo(1);
 
     assertThat(resend(browser))
         .isEqualTo(ResendRegistrationCodeResponse.Result.RESULT_NO_REGISTRATION);
@@ -231,7 +245,7 @@ class RegistrationEmailTest extends RegistrationSteps {
 
   @Test
   void anExpiredRegistrationIsGoneEvenIfRedisStillHasIt() {
-    var browser = confirmed(invite("newbie"), EMAIL);
+    var browser = confirmed(given.activationLink("newbie"), EMAIL);
     pending().put("expiresAt", Long.toString(Instant.now().toEpochMilli()));
 
     assertThat(confirmationStep(browser).getLocation()).isEqualTo("/activate-cid");
@@ -240,7 +254,7 @@ class RegistrationEmailTest extends RegistrationSteps {
 
   @Test
   void aRegistrationThatCannotBeReadIsForgotten() {
-    var browser = confirmed(invite("newbie"), EMAIL);
+    var browser = confirmed(given.activationLink("newbie"), EMAIL);
     pending().delete("sentAt");
 
     assertThat(confirmationStep(browser).getLocation()).isEqualTo("/activate-cid");

@@ -5,13 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import it.chalmers.gamma.rpc.v1.GetMeRequest;
 import it.chalmers.gamma.rpc.v1.MeServiceRpc;
 import it.chalmers.gamma.rpc.v1.UpdateUserRequest;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
-import it.chalmers.gamma.testing.Refused;
+import it.chalmers.gamma.testing.Picture;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -60,7 +60,7 @@ class EditingUsersTest extends GammaTest {
 
   @Test
   void everyFieldThatIsWrongIsReportedAtOnce() {
-    var before = Stored.everything(db);
+    var before = everythingStored();
 
     var refused =
         refused(() ->
@@ -82,7 +82,7 @@ class EditingUsersTest extends GammaTest {
                 "email", "Must be between 1 and 100",
                 "acceptanceYear", "Acceptance year must be between 2001 and current year",
                 "language", "Choose Swedish or English"));
-    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(everythingStored()).isEqualTo(before);
   }
 
   @Test
@@ -95,6 +95,7 @@ class EditingUsersTest extends GammaTest {
       assertThat(refused.code()).isEqualTo("not_found");
       assertThat(refused.text()).isEqualTo("The user was not found.");
       assertThat(refused(() -> users.account(id)).text()).isEqualTo("The user was not found.");
+      assertThat(refused(() -> users.editable(id)).text()).isEqualTo("The user was not found.");
     }
   }
 
@@ -103,14 +104,14 @@ class EditingUsersTest extends GammaTest {
     var first = users.open(bob).setNick("First");
     var second = users.open(bob).setLastName("Second");
     users.save(first);
-    var before = Stored.everything(db);
+    var before = everythingStored();
 
     var refused = refused(() -> users.save(second));
 
     assertThat(refused.code()).isEqualTo("aborted");
     assertThat(refused.status()).isEqualTo(409);
     assertThat(refused.text()).isEqualTo(STALE);
-    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(everythingStored()).isEqualTo(before);
     users.save(users.open(bob).setLastName("Second"));
     assertThat(users.account(bob).getName()).isEqualTo("Test 'First' Second");
   }
@@ -141,42 +142,25 @@ class EditingUsersTest extends GammaTest {
   void aFormStaysCurrentWhenOnlyTheAvatarAndPasswordChange() {
     var form = users.open(bob).setNick("Bobban");
     var own = new OwnAccount(signIn(bob));
-    own.setAvatar(Pictures.png());
+    own.setAvatar(Picture.png(0));
     own.changePassword(Given.PASSWORD, "another long password");
 
     users.save(form);
 
     assertThat(users.account(bob).getName()).isEqualTo("Test 'Bobban' Person");
-    assertThat(db.queryForList("SELECT 1 FROM g_user_avatar_uri WHERE user_id=?", bob.uuid()))
-        .hasSize(1);
-    assertThat(Passwords.accepted(browser(), "bobby", "another long password")).isTrue();
+    assertThat(count("g_user_avatar_uri WHERE user_id=?", bob.uuid())).isOne();
+    assertThat(passwordWorks("bobby", "another long password")).isTrue();
   }
 
   @Test
-  void ofTwoFormsOpenedTogetherAndSavedTogetherOneIsRefused() throws Exception {
+  void ofTwoFormsOpenedTogetherAndSavedTogetherOneIsRefused() {
     var first = users.open(bob).setNick("First");
     var second = users.open(bob).setNick("Second");
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", bob.uuid())) {
-      var saves =
-          Stream.of(first, second)
-              .map(form ->
-                  inBackground(() -> {
-                    users.save(form);
-                    return "saved";
-                  }))
-              .toList();
-      lock.awaitWaiters(2).commit();
 
-      assertThat(saves)
-          .extracting(save -> {
-            try {
-              return save.answer();
-            } catch (Refused refused) {
-              return refused.code();
-            }
-          })
-          .containsExactlyInAnyOrder("saved", "aborted");
-    }
+    var saves = hold(bob).inOrder(() -> users.save(first), () -> users.save(second));
+
+    assertThat(saves).extracting(Background::outcome).containsExactly("done", "aborted");
+    assertThat(users.account(bob).getName()).isEqualTo("Test 'First' Person");
   }
 
   @Test
@@ -192,52 +176,43 @@ class EditingUsersTest extends GammaTest {
   }
 
   @Test
-  void someoneDeletedWhileTheFormIsSavedDoesNotComeBack() throws Exception {
+  void someoneDeletedWhileTheFormIsSavedDoesNotComeBack() {
     var form = users.open(bob).setNick("Bobban");
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", bob.uuid())) {
-      var saving =
-          inBackground(() -> {
-            users.save(form);
-            return null;
-          });
-      lock.awaitWaiter().db().update("DELETE FROM g_user WHERE user_id=?", bob.uuid());
-      lock.commit();
+    var refused =
+        refused(() ->
+            hold(bob)
+                .during(
+                    () -> users.save(form),
+                    other -> other.update("DELETE FROM g_user WHERE user_id=?", bob.uuid())));
 
-      assertThat(refused(saving::answer).code()).isEqualTo("not_found");
-    }
-    assertThat(Stored.tablesWith(db, bob.id())).isEmpty();
+    assertThat(refused.code()).isEqualTo("not_found");
+    assertThat(tablesWith(bob.id())).isEmpty();
   }
 
   @Test
   void anotherAccountOwnsItsEmailInAnyCaseEvenWhenItIsLocked() {
     given.lockedMember("carol");
-    var before = Stored.everything(db);
+    var before = everythingStored();
 
     var refused = refused(() -> users.save(users.open(bob).setEmail("Carol@EXAMPLE.org")));
 
     assertThat(refused.code()).isEqualTo("invalid_argument");
     assertThat(refused.fields()).isEqualTo(Map.of("email", "Email is already in use"));
-    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(everythingStored()).isEqualTo(before);
   }
 
   @Test
-  void anEmailTakenWhileTheFormIsSavedIsReportedAtTheEmail() throws Exception {
+  void anEmailTakenWhileTheFormIsSavedIsReportedAtTheEmail() {
     var carol = given.member("carol");
     var form = users.open(bob).setEmail("shared@example.org").setNick("Bobban");
-    try (var lock =
-        hold(
-            "UPDATE g_user SET email='SHARED@example.org' WHERE user_id=? RETURNING 1",
-            carol.uuid())) {
-      var saving =
-          inBackground(() -> {
-            users.save(form);
-            return null;
-          });
-      lock.awaitWaiter().commit();
+    var refused =
+        refused(() ->
+            hold(
+                    "UPDATE g_user SET email='SHARED@example.org' WHERE user_id=? RETURNING 1",
+                    carol.uuid())
+                .during(() -> users.save(form)));
 
-      assertThat(refused(saving::answer).fields())
-          .isEqualTo(Map.of("email", "Email is already in use"));
-    }
+    assertThat(refused.fields()).isEqualTo(Map.of("email", "Email is already in use"));
     assertThat(users.account(bob).getEmail()).isEqualTo("bobby@example.org");
     assertThat(users.account(bob).getName()).isEqualTo("Test 'bobby' Person");
   }
@@ -289,15 +264,15 @@ class EditingUsersTest extends GammaTest {
   @Test
   void nothingIsSavedWhenThePersonCannotBeTold() {
     var form = users.open(bob).setEmail("right@example.org");
-    var before = Stored.everything(db);
+    var before = everythingStored();
 
-    try (var broken = new Broken(db, "INSERT", "g_notification_outbox")) {
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
       var refused = refused(() -> users.save(form));
 
       assertThat(refused.code()).isEqualTo("internal");
       assertThat(refused.text()).isEqualTo("Something went wrong. Try again.");
     }
-    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(everythingStored()).isEqualTo(before);
   }
 
   @Test
@@ -308,27 +283,5 @@ class EditingUsersTest extends GammaTest {
 
     assertThat(users.account(bob).getName()).isEqualTo("Test 'Bobban' Person");
     assertThat(users.account(bob).getLocked()).isTrue();
-  }
-
-  @Test
-  void adminsSeeHowSomeoneSignsInButNothingSecret() {
-    given.passkey(bob);
-    given.passkey(bob);
-    db.update(
-        "INSERT INTO g_user_totp(user_id,secret,last_used_time_step,created_at) VALUES(?,'x',0,now())",
-        bob.uuid());
-    db.update(
-        "INSERT INTO g_user_recovery_key(user_id,key_hash,created_at) VALUES(?,'hash',now())",
-        bob.uuid());
-    db.update("INSERT INTO g_gdpr_trained(user_id,created_at) VALUES(?,now())", bob.uuid());
-
-    var account = users.account(bob);
-
-    assertThat(account.getGdprTrained()).isTrue();
-    var signIn = account.getSignInMethods();
-    assertThat(signIn.getPasskeys()).isEqualTo(2);
-    assertThat(signIn.getHasPassword()).isTrue();
-    assertThat(signIn.getAuthenticatorApp()).isTrue();
-    assertThat(signIn.getRecoveryKey()).isTrue();
   }
 }

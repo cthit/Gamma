@@ -42,8 +42,8 @@ class ConfirmingEmailTest extends GammaTest {
 
     assertThat(own.show().getEmail()).isEqualTo(NEW);
     assertThat(browser.session().hasUser()).isTrue();
-    assertThat(Passwords.accepted(browser(), NEW, Given.PASSWORD)).isTrue();
-    assertThat(Passwords.accepted(browser(), "bobby@example.org", Given.PASSWORD)).isFalse();
+    assertThat(passwordWorks(NEW, Given.PASSWORD)).isTrue();
+    assertThat(passwordWorks("bobby@example.org", Given.PASSWORD)).isFalse();
   }
 
   @Test
@@ -115,35 +115,36 @@ class ConfirmingEmailTest extends GammaTest {
   }
 
   @Test
-  void oneAddressCannotGoToTwoPeopleAtTheSameTime() throws Exception {
+  void oneAddressCannotGoToTwoPeopleAtTheSameTime() {
     var carol = given.member("carol");
-    try (var lock =
-        hold(
-            "UPDATE g_user SET email='New@EXAMPLE.org' WHERE user_id=? RETURNING 1",
-            carol.uuid())) {
-      var confirming = inBackground(() -> own.confirmEmail(token));
-      lock.awaitWaiter().commit();
 
-      var refused = refused(confirming::answer);
-      assertThat(refused.code()).isEqualTo("failed_precondition");
-      assertThat(refused.text()).isEqualTo(TAKEN);
-    }
+    var refused =
+        refused(() ->
+            hold(
+                    "UPDATE g_user SET email='New@EXAMPLE.org' WHERE user_id=? RETURNING 1",
+                    carol.uuid())
+                .during(() -> own.confirmEmail(token)));
+
+    assertThat(refused.code()).isEqualTo("failed_precondition");
+    assertThat(refused.text()).isEqualTo(TAKEN);
     assertThat(own.show().getEmail()).isEqualTo("bobby@example.org");
     assertThat(own.openEmailLink(token).getValid()).isTrue();
-    assertThat(Passwords.accepted(browser(), "new@example.org", Given.PASSWORD)).isTrue();
+    assertThat(passwordWorks("new@example.org", Given.PASSWORD)).isTrue();
   }
 
   @Test
-  void aSessionThatIsRevokedMeanwhileConfirmsNothing() throws Exception {
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", bob.uuid())) {
-      var confirming = inBackground(() -> own.confirmEmail(token));
-      lock.awaitWaiter()
-          .db()
-          .update("UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?", bob.uuid());
-      lock.commit();
+  void aSessionThatIsRevokedMeanwhileConfirmsNothing() {
+    var refused =
+        refused(() ->
+            hold(bob)
+                .during(
+                    () -> own.confirmEmail(token),
+                    other ->
+                        other.update(
+                            "UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?",
+                            bob.uuid())));
 
-      assertThat(refused(confirming::answer).code()).isEqualTo("permission_denied");
-    }
+    assertThat(refused.code()).isEqualTo("permission_denied");
     var again = new OwnAccount(signIn(bob));
     assertThat(again.show().getEmail()).isEqualTo("bobby@example.org");
     assertThat(again.openEmailLink(token).getValid()).isTrue();
@@ -151,13 +152,13 @@ class ConfirmingEmailTest extends GammaTest {
 
   @Test
   void whenTheOldAddressCannotBeToldNothingChanges() {
-    var before = Stored.everything(db);
+    var before = everythingStored();
 
-    try (var broken = new Broken(db, "INSERT", "g_notification_outbox")) {
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
       assertThat(refused(() -> own.confirmEmail(token)).code()).isEqualTo("internal");
     }
 
-    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(everythingStored()).isEqualTo(before);
     assertThat(own.confirmEmail(token)).isEqualTo(NEW);
   }
 

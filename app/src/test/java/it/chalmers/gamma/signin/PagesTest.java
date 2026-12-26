@@ -83,13 +83,13 @@ class PagesTest extends SignInTest {
       })
   void somePagesAreForThoseWhoAreNotSignedIn(String path) {
     assertThat(browser().get(path).status()).isEqualTo(200);
-    assertThat(path(signIn(given.member("alice")).get(path))).isEqualTo("/");
+    assertThat(signIn(given.member("alice")).get(path).path()).isEqualTo("/");
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"/", "/me", "/groups/abc", "/nowhere", "/images", "/login/anything"})
   void everythingElseNeedsASignIn(String path) {
-    assertThat(path(browser().get(path))).isEqualTo("/login");
+    assertThat(browser().get(path).path()).isEqualTo("/login");
   }
 
   @ParameterizedTest

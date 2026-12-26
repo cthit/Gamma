@@ -1,5 +1,6 @@
 package it.chalmers.gamma.oauth;
 
+import it.chalmers.gamma.testing.MasterSecret;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -12,10 +13,8 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.UUID;
 import javax.crypto.Cipher;
-import javax.crypto.KDF;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.HKDFParameterSpec;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -31,17 +30,7 @@ final class GrantPayload {
   private final SecretKey key;
 
   GrantPayload(JdbcTemplate db) {
-    byte[] secret =
-        db.queryForObject(
-            "SELECT value FROM g_application_secret WHERE name='master'", byte[].class);
-    try {
-      this.key =
-          KDF.getInstance("HKDF-SHA256")
-              .deriveKey(
-                  "AES", HKDFParameterSpec.ofExtract().addIKM(secret).thenExpand(PURPOSE, 32));
-    } catch (GeneralSecurityException error) {
-      throw new IllegalStateException(error);
-    }
+    this.key = MasterSecret.of(db).key(new String(PURPOSE, StandardCharsets.UTF_8), "AES");
   }
 
   byte[] encrypt(UUID revision, byte[] content) throws GeneralSecurityException {

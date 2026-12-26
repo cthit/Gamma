@@ -21,7 +21,7 @@ class MetadataTest extends OAuthTest {
   @Test
   void theOpenidProviderOnlyAdvertisesWhatGammaSupports() {
     var expected = new HashMap<>(shared());
-    expected.put("userinfo_endpoint", address() + "/oauth2/userinfo");
+    expected.put("userinfo_endpoint", browser().address() + "/oauth2/userinfo");
     expected.put("subject_types_supported", List.of("public"));
     expected.put("id_token_signing_alg_values_supported", List.of("RS256"));
     expected.put(
@@ -69,15 +69,15 @@ class MetadataTest extends OAuthTest {
   private Map<String, Object> shared() {
     return Map.of(
         "issuer",
-        address(),
+        browser().address(),
         "authorization_endpoint",
-        address() + "/oauth2/authorize",
+        browser().address() + "/oauth2/authorize",
         "token_endpoint",
-        address() + "/oauth2/token",
+        browser().address() + "/oauth2/token",
         "token_endpoint_auth_methods_supported",
         List.of("client_secret_basic", "client_secret_post"),
         "jwks_uri",
-        address() + "/oauth2/jwks",
+        browser().address() + "/oauth2/jwks",
         "response_types_supported",
         List.of("code"),
         "grant_types_supported",

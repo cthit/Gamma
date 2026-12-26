@@ -1,13 +1,14 @@
 package it.chalmers.gamma.groups;
 
-import static it.chalmers.gamma.groups.Requests.outcome;
 import static it.chalmers.gamma.groups.Requests.superGroup;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.rpc.v1.DeleteSuperGroupRequest;
 import it.chalmers.gamma.rpc.v1.DeleteSuperGroupResponse;
 import it.chalmers.gamma.rpc.v1.SuperGroupsServiceRpc;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.GammaTest;
+import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
 import it.chalmers.gamma.testing.Refused;
 import java.util.List;
@@ -15,7 +16,6 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 class DeletingSuperGroupsTest extends GammaTest {
 
@@ -30,26 +30,25 @@ class DeletingSuperGroupsTest extends GammaTest {
 
   private Person alice;
   private UUID digit;
-  private UUID client;
+  private Given.Client client;
   private SuperGroupsServiceRpc superGroups;
 
   @BeforeEach
   void digitAndAClient() {
     this.alice = this.given.admin("alice");
     this.digit = this.given.superGroup("digit", "committee");
-    this.client = this.given.officialClient("calendar").uuid();
+    this.client = this.given.officialClient("calendar");
     this.superGroups = signIn(this.alice).rpc(SuperGroupsServiceRpc.class);
   }
 
   @Test
   void anUnusedSuperGroupIsDeletedWithItsDescription() {
-    int texts = db.queryForObject("SELECT count(*) FROM g_text", Integer.class);
+    int texts = count("g_text");
 
     delete(digit);
 
     assertNotFound(refused(() -> superGroups.getSuperGroup(superGroup(digit))));
-    assertThat(db.queryForObject("SELECT count(*) FROM g_text", Integer.class))
-        .isEqualTo(texts - 1);
+    assertThat(count("g_text")).isEqualTo(texts - 1);
   }
 
   @Test
@@ -64,22 +63,22 @@ class DeletingSuperGroupsTest extends GammaTest {
   @Test
   void aSuperGroupWithGroupsIsKept() {
     given.group("digit-25", digit);
-    giveAuthority(db, digit);
+    given.authorityOfSuperGroup(client, "editor", digit);
 
     assertKept(refused(() -> delete(digit)), HAS_GROUPS);
   }
 
   @Test
   void aSuperGroupThatAuthoritiesAreGivenToIsKept() {
-    giveAuthority(db, digit);
-    restrictTo(db, digit);
+    given.authorityOfSuperGroup(client, "editor", digit);
+    given.restriction(client, digit);
 
     assertKept(refused(() -> delete(digit)), HAS_AUTHORITIES);
   }
 
   @Test
   void theOnlySuperGroupThatMaySignInToAClientIsKept() {
-    restrictTo(db, digit);
+    given.restriction(client, digit);
 
     assertKept(refused(() -> delete(digit)), KEEPS_OTHERS_OUT);
     assertThat(allowed()).containsExactly(digit);
@@ -88,7 +87,7 @@ class DeletingSuperGroupsTest extends GammaTest {
   @Test
   void aSuperGroupIsDeletedWhenAnotherStillKeepsTheClientClosed() {
     var styrit = given.superGroup("styrit", "board");
-    restrictTo(db, digit, styrit);
+    given.restriction(client, digit, styrit);
 
     delete(digit);
 
@@ -98,111 +97,55 @@ class DeletingSuperGroupsTest extends GammaTest {
 
   @Test
   void anAuthorityOfAPostInTheSuperGroupDisappearsWithIt() {
-    giveAuthority(db);
-    db.update(
-        """
-        INSERT INTO g_client_authority_super_group_post(client_uid,authority_name,super_group_id,post_id,created_at)
-        VALUES(?,'editor',?,?,now())
-        """,
-        client,
-        digit,
-        given.post("Chairman"));
+    given.authorityOfPost(client, "editor", digit, given.post("Chairman"));
 
     delete(digit);
 
-    assertThat(
-            db.queryForObject(
-                "SELECT count(*) FROM g_client_authority_super_group_post", Integer.class))
-        .isZero();
-    assertThat(db.queryForObject("SELECT count(*) FROM g_client_authority", Integer.class)).isOne();
+    assertThat(count("g_client_authority_super_group_post")).isZero();
+    assertThat(count("g_client_authority")).isOne();
   }
 
   @Test
-  void theLastTwoSuperGroupsOfAClientAreNotDeletedAtTheSameTime() throws Exception {
+  void theLastTwoSuperGroupsOfAClientAreNotDeletedAtTheSameTime() {
     var styrit = given.superGroup("styrit", "board");
-    restrictTo(db, digit, styrit);
-    var other = signIn(alice).rpc(SuperGroupsServiceRpc.class);
+    given.restriction(client, digit, styrit);
 
     // Each deletion has decided that the other super group keeps the client closed when it waits.
-    try (var lock = hold("SELECT 1 FROM g_client_restriction_super_group FOR UPDATE")) {
-      var first = inBackground(() -> delete(digit));
-      var second =
-          inBackground(() ->
-              other.deleteSuperGroup(
-                  DeleteSuperGroupRequest.newBuilder().setId(styrit.toString()).build()));
-      lock.awaitWaiters(2);
-      lock.commit();
+    var lock = hold("SELECT 1 FROM g_client_restriction_super_group FOR UPDATE");
+    var deletions = lock.inOrder(() -> delete(digit), () -> delete(styrit));
 
-      assertThat(List.of(outcome(first::answer), outcome(second::answer)))
-          .containsExactlyInAnyOrder("ok", "failed_precondition");
-    }
+    assertThat(deletions)
+        .extracting(Background::outcome)
+        .containsExactlyInAnyOrder("done", "failed_precondition");
     assertThat(allowed()).hasSize(1);
   }
 
   @Test
-  void aSuperGroupThatGetsAGroupWhileItIsDeletedIsKept() throws Exception {
+  void aSuperGroupThatGetsAGroupWhileItIsDeletedIsKept() {
+    assertKeptWhenMeanwhile(HAS_GROUPS, other -> other.group("digit-25", digit));
+  }
+
+  @Test
+  void aSuperGroupThatGetsAnAuthorityWhileItIsDeletedIsKept() {
     assertKeptWhenMeanwhile(
-        HAS_GROUPS,
-        other ->
-            other.update(
-                """
-                INSERT INTO g_group(group_id,e_name,pretty_name,super_group_id,version,created_at,updated_at)
-                VALUES(gen_random_uuid(),'digit-25','digit',?,1,now(),now())
-                """,
-                digit));
+        HAS_AUTHORITIES, other -> other.authorityOfSuperGroup(client, "editor", digit));
   }
 
   @Test
-  void aSuperGroupThatGetsAnAuthorityWhileItIsDeletedIsKept() throws Exception {
-    assertKeptWhenMeanwhile(HAS_AUTHORITIES, other -> giveAuthority(other, digit));
-  }
-
-  @Test
-  void aSuperGroupThatAClientIsRestrictedToWhileItIsDeletedIsKept() throws Exception {
-    assertKeptWhenMeanwhile(KEEPS_OTHERS_OUT, other -> restrictTo(other, digit));
+  void aSuperGroupThatAClientIsRestrictedToWhileItIsDeletedIsKept() {
+    assertKeptWhenMeanwhile(KEEPS_OTHERS_OUT, other -> other.restriction(client, digit));
     assertThat(allowed()).containsExactly(digit);
   }
 
-  private void assertKeptWhenMeanwhile(String text, Consumer<JdbcTemplate> change)
-      throws Exception {
-    try (var other = hold("SELECT 1")) {
-      change.accept(other.db());
-      var delete = inBackground(() -> delete(digit));
-      other.awaitWaiter();
-      other.commit();
+  private void assertKeptWhenMeanwhile(String text, Consumer<Given> change) {
+    var other = hold(db -> change.accept(new Given(db)));
 
-      assertKept(refused(delete::answer), text);
-    }
+    assertKept(refused(() -> other.during(() -> delete(digit))), text);
   }
 
   private DeleteSuperGroupResponse delete(UUID id) {
     return superGroups.deleteSuperGroup(
         DeleteSuperGroupRequest.newBuilder().setId(id.toString()).build());
-  }
-
-  private void giveAuthority(JdbcTemplate db, UUID... superGroups) {
-    db.update(
-        "INSERT INTO g_client_authority(client_uid,authority_name,created_at) VALUES(?,'editor',now())",
-        client);
-    for (UUID id : superGroups) {
-      db.update(
-          "INSERT INTO g_client_authority_super_group(client_uid,authority_name,super_group_id,created_at) VALUES(?,'editor',?,now())",
-          client,
-          id);
-    }
-  }
-
-  private void restrictTo(JdbcTemplate db, UUID... superGroups) {
-    db.update(
-        "INSERT INTO g_client_restriction(client_uid,restriction_id,created_at) VALUES(?,?,now())",
-        client,
-        client);
-    for (UUID id : superGroups) {
-      db.update(
-          "INSERT INTO g_client_restriction_super_group(restriction_id,super_group_id,created_at) VALUES(?,?,now())",
-          client,
-          id);
-    }
   }
 
   private List<UUID> allowed() {

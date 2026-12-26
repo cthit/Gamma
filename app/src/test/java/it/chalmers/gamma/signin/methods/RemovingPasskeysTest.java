@@ -95,7 +95,7 @@ class RemovingPasskeysTest extends SignInMethodsFixture {
     assertThat(new SecurityPage(browser).removePasskey(passkey.credentialId()))
         .isEqualTo(REPLACE_LAST);
 
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
     assertThat(stored(alice)).isEqualTo(before);
     assertThat(notices(alice)).isEmpty();
   }
@@ -130,7 +130,7 @@ class RemovingPasskeysTest extends SignInMethodsFixture {
         .isEqualTo(
             "No admin would be able to sign in after this change, so it was not saved. At least one"
                 + " admin who is not locked must have a passkey.");
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
     assertThat(stored(alice)).isEqualTo(before);
     assertThat(notices(alice)).isEmpty();
   }

@@ -20,7 +20,7 @@ class CreateAccountTest extends RegistrationSteps {
 
   @Test
   void theAccountGetsTheInvitedCidTheConfirmedAddressAndWhatWasTyped() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, "New.Person@Example.org");
 
     var answer = create(browser, details(token));
@@ -50,7 +50,7 @@ class CreateAccountTest extends RegistrationSteps {
 
   @Test
   void theLinkAndTheRegistrationAreUsedUp() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
     create(browser, details(token));
 
@@ -68,7 +68,7 @@ class CreateAccountTest extends RegistrationSteps {
     String token = inviteWithUndeliveredMail("newbie");
     var browser = confirmed(token, EMAIL);
     inviteWithUndeliveredMail("other");
-    assertThat(undelivered()).isEqualTo(3);
+    assertThat(waitingMail()).isEqualTo(3);
 
     create(browser, details(token));
 
@@ -79,24 +79,24 @@ class CreateAccountTest extends RegistrationSteps {
 
   @Test
   void aRememberedBrowserIsNotAskedForACodeByEmail() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
 
     create(browser, details(token).setRemember(true));
 
-    enterPassword(browser, "newbie", PASSWORD);
+    browser.enterPassword("newbie", PASSWORD);
     browser.get("/login/email");
     assertThat(browser.session().getUser().getCid()).isEqualTo("newbie");
   }
 
   @Test
   void aBrowserThatIsNotRememberedIsAskedForACodeByEmail() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
 
     create(browser, details(token));
 
-    enterPassword(browser, "newbie", PASSWORD);
+    browser.enterPassword("newbie", PASSWORD);
     browser.get("/login/email");
     assertThat(browser.session().hasUser()).isFalse();
     assertThat(lastMailTo(EMAIL).subject())
@@ -105,7 +105,7 @@ class CreateAccountTest extends RegistrationSteps {
 
   @Test
   void anAccountWithAPasskeyHasNoPasswordAndGoesOnToSetItUp() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
     String session = browser.sessionId();
 
@@ -134,7 +134,7 @@ class CreateAccountTest extends RegistrationSteps {
 
   @Test
   void noAccountIsCreatedBeforeTheAddressIsConfirmed() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = browser();
     giveEmail(browser, token, EMAIL);
 
@@ -149,7 +149,7 @@ class CreateAccountTest extends RegistrationSteps {
 
   @Test
   void allMistakesAreShownAtTheirFieldsAndCanBeCorrected() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
 
     var refused =
@@ -180,7 +180,7 @@ class CreateAccountTest extends RegistrationSteps {
 
   @Test
   void aYearInTheFutureAndAnUnknownLanguageAreRefused() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
     int nextYear = Year.now().getValue() + 1;
 
@@ -197,7 +197,7 @@ class CreateAccountTest extends RegistrationSteps {
 
   @Test
   void thePasswordMustBeTypedTwiceTheSameAndTheAgreementAccepted() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
 
     var differs = refused(() -> create(browser, details(token).setConfirmPassword(PASSWORD + "x")));
@@ -214,15 +214,15 @@ class CreateAccountTest extends RegistrationSteps {
   /** An address that was confirmed for one invitation is not used for another. */
   @Test
   void theFormOfAnotherLinkGivesUpTheRegistrationOfThisBrowser() {
-    String token = invite("newbie");
-    String other = invite("other");
+    String token = given.activationLink("newbie");
+    String other = given.activationLink("other");
     var browser = confirmed(token, EMAIL);
 
     assertThat(create(browser, details(other)).hasBadLink()).isTrue();
 
     assertThat(count("g_user")).isZero();
     assertThat(pendingRegistrations()).isZero();
-    assertThat(undelivered()).isZero();
+    assertThat(waitingMail()).isZero();
     assertThat(confirmationStep(browser).getLocation()).isEqualTo("/activate-cid");
     assertThat(open(browser(), token).hasEmail()).isTrue();
     assertThat(open(browser(), other).hasEmail()).isTrue();
@@ -230,7 +230,7 @@ class CreateAccountTest extends RegistrationSteps {
 
   @Test
   void anotherBrowserCannotFinishTheRegistration() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
 
     assertThat(create(browser(), details(token)).hasBadLink()).isTrue();
@@ -241,7 +241,7 @@ class CreateAccountTest extends RegistrationSteps {
 
   @Test
   void anExpiredLinkCreatesNoAccountAndForgetsTheAddress() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
     db.update("UPDATE g_user_activation SET created_at=now()-interval '16 minutes'");
 
@@ -253,7 +253,7 @@ class CreateAccountTest extends RegistrationSteps {
 
   @Test
   void anAddressThatSomeoneElseTookMeanwhileKeepsTheLink() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, "ALICE@example.org");
     given.member("alice");
 
@@ -268,7 +268,7 @@ class CreateAccountTest extends RegistrationSteps {
 
   @Test
   void aCidThatGotAnAccountMeanwhileIsAnsweredLikeATakenAddress() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
     given.member("newbie");
 
@@ -283,21 +283,18 @@ class CreateAccountTest extends RegistrationSteps {
     String token = inviteWithUndeliveredMail("newbie");
     var browser = confirmed(token, EMAIL);
 
-    whileRefusing(
-        "DELETE",
-        "g_notification_outbox",
-        () -> {
-          var refused = refused(() -> create(browser, details(token)));
-          assertThat(refused.code()).isEqualTo("internal");
-          assertThat(refused.text()).isEqualTo("Something went wrong. Try again.");
-        });
+    try (var _ = failing("DELETE ON g_notification_outbox")) {
+      var refused = refused(() -> create(browser, details(token)));
+      assertThat(refused.code()).isEqualTo("internal");
+      assertThat(refused.text()).isEqualTo("Something went wrong. Try again.");
+    }
 
     assertThat(count("g_user")).isZero();
     assertThat(count("g_allow_list")).isEqualTo(1);
-    assertThat(undelivered()).isEqualTo(2);
+    assertThat(waitingMail()).isEqualTo(2);
     assertThat(open(browser, token).hasDetails()).isTrue();
     assertThat(create(browser, details(token)).getLocation()).isEqualTo("/login?account-created");
-    assertThat(undelivered()).isZero();
+    assertThat(waitingMail()).isZero();
   }
 
   @Test
@@ -311,17 +308,18 @@ class CreateAccountTest extends RegistrationSteps {
     jobs.deliverMail();
     confirm(browser, not(code));
     confirm(browser, code);
-    whileRefusing(
-        "DELETE", "g_notification_outbox", () -> refused(() -> create(browser, details(token))));
+    try (var _ = failing("DELETE ON g_notification_outbox")) {
+      refused(() -> create(browser, details(token)));
+    }
 
-    assertThat(log).contains("Refused by the test");
+    assertThat(log).contains("broken by a test");
     assertThat(log).doesNotContain(token, EMAIL, PASSWORD);
     assertThat(log.toString()).doesNotContainPattern("\\b" + code + "\\b");
   }
 
   @Test
   void aRegistrationLeftBehindInRedisCreatesNoSecondAccount() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
     var before = new HashMap<String, byte[]>();
     redis.keys("*").forEach(key -> before.put(key, redis.dump(key)));

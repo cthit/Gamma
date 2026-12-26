@@ -48,7 +48,7 @@ class CreatingUsersTest extends GammaTest {
   void aNewAccountSignsInWithItsPasswordAndItsEmailInAnyCase() {
     users.create(Users.form("ninan"));
 
-    boolean accepted = Passwords.accepted(browser(), "NINAN@example.ORG", "a long new password");
+    boolean accepted = passwordWorks("NINAN@example.ORG", "a long new password");
 
     assertThat(accepted).isTrue();
   }
@@ -116,26 +116,24 @@ class CreatingUsersTest extends GammaTest {
   }
 
   @Test
-  void aCidTakenWhileTheAccountIsCreatedIsReportedAtTheCid() throws Exception {
-    try (var lock = holdNewAccount("ninan", "other@example.org")) {
-      var creating = inBackground(() -> users.create(Users.form("ninan")));
-      lock.awaitWaiter().commit();
+  void aCidTakenWhileTheAccountIsCreatedIsReportedAtTheCid() {
+    var refused =
+        refused(() ->
+            holdNewAccount("ninan", "other@example.org")
+                .during(() -> users.create(Users.form("ninan"))));
 
-      var refused = refused(creating::answer);
-      assertThat(refused.fields()).isEqualTo(Map.of("cid", "Cid is already in use"));
-    }
+    assertThat(refused.fields()).isEqualTo(Map.of("cid", "Cid is already in use"));
     assertThat(numberOfAccounts()).isEqualTo(2);
   }
 
   @Test
-  void anEmailTakenWhileTheAccountIsCreatedIsReportedAtTheEmail() throws Exception {
-    try (var lock = holdNewAccount("other", "NINAN@EXAMPLE.ORG")) {
-      var creating = inBackground(() -> users.create(Users.form("ninan")));
-      lock.awaitWaiter().commit();
+  void anEmailTakenWhileTheAccountIsCreatedIsReportedAtTheEmail() {
+    var refused =
+        refused(() ->
+            holdNewAccount("other", "NINAN@EXAMPLE.ORG")
+                .during(() -> users.create(Users.form("ninan"))));
 
-      var refused = refused(creating::answer);
-      assertThat(refused.fields()).isEqualTo(Map.of("email", "Email is already in use"));
-    }
+    assertThat(refused.fields()).isEqualTo(Map.of("email", "Email is already in use"));
     assertThat(numberOfAccounts()).isEqualTo(2);
   }
 
@@ -151,6 +149,6 @@ class CreatingUsersTest extends GammaTest {
   }
 
   private int numberOfAccounts() {
-    return db.queryForObject("SELECT count(*) FROM g_user", Integer.class);
+    return count("g_user");
   }
 }

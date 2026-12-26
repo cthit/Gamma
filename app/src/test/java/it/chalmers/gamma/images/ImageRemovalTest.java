@@ -1,6 +1,5 @@
 package it.chalmers.gamma.images;
 
-import static it.chalmers.gamma.images.Pictures.png;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.rpc.v1.AccountDeletionServiceRpc;
@@ -9,6 +8,7 @@ import it.chalmers.gamma.rpc.v1.DeleteGroupRequest;
 import it.chalmers.gamma.rpc.v1.GroupsServiceRpc;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
+import it.chalmers.gamma.testing.Picture;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,29 +18,17 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** Files that nothing refers to any more are queued in the database and deleted by a job. */
 class ImageRemovalTest extends GammaTest {
-
-  @BeforeEach
-  @AfterEach
-  void noUploads() throws IOException {
-    Pictures.deleteUploaded(uploads);
-  }
 
   @Test
   void theFilesOfADeletedGroupAreQueuedAndThenDeleted() throws IOException {
     var group = given.group("digit-25", given.superGroup("digit", "committee"));
     String avatar = upload();
     String banner = upload();
-    db.update(
-        "INSERT INTO g_group_images_uri(group_id,avatar_uri,banner_uri,created_at,updated_at) VALUES(?,?,?,now(),now())",
-        group,
-        avatar,
-        banner);
+    given.images(group, avatar, banner);
 
     signIn(given.admin("root"))
         .rpc(GroupsServiceRpc.class)
@@ -58,7 +46,7 @@ class ImageRemovalTest extends GammaTest {
   void theAvatarOfADeletedAccountIsDeleted() throws IOException {
     var alice = given.member("alice");
     String avatar = upload();
-    avatarOf(alice.uuid(), avatar);
+    given.avatar(alice, avatar);
 
     signIn(alice)
         .rpc(AccountDeletionServiceRpc.class)
@@ -70,13 +58,13 @@ class ImageRemovalTest extends GammaTest {
   }
 
   @Test
-  void anImageIsQueuedOnlyIfTheChangeIsKept() throws Exception {
+  void anImageIsQueuedOnlyIfTheChangeIsKept() throws IOException {
     var alice = given.member("alice");
     String avatar = upload();
-    avatarOf(alice.uuid(), avatar);
+    given.avatar(alice, avatar);
 
-    try (var transaction = hold("SELECT 1")) {
-      transaction.db().update("DELETE FROM g_user_avatar_uri");
+    try (var _ = hold("DELETE FROM g_user_avatar_uri")) {
+      // The change is not committed, so closing takes it back.
     }
 
     assertThat(queued()).isEmpty();
@@ -86,13 +74,19 @@ class ImageRemovalTest extends GammaTest {
 
   @Test
   void aFileThatIsUsedAgainIsKept() throws IOException {
-    String image = upload();
-    avatarOf(given.member("alice").uuid(), image);
-    queue(image);
+    String avatar = upload();
+    String groupAvatar = upload();
+    String banner = upload();
+    given.avatar(given.member("alice"), avatar);
+    given.images(
+        given.group("digit-25", given.superGroup("digit", "committee")), groupAvatar, banner);
+    List.of(avatar, groupAvatar, banner).forEach(this::queue);
 
     jobs.removeQueuedImages();
 
-    assertThat(uploads.resolve(image)).exists();
+    assertThat(uploads.resolve(avatar)).exists();
+    assertThat(uploads.resolve(groupAvatar)).exists();
+    assertThat(uploads.resolve(banner)).exists();
     assertThat(queued()).isEmpty();
   }
 
@@ -133,7 +127,7 @@ class ImageRemovalTest extends GammaTest {
 
   @Test
   void aFileOutsideTheUploadFolderIsNeverDeleted() throws IOException {
-    var outside = Files.write(uploads.resolveSibling("outside.png"), png(1));
+    var outside = Files.write(uploads.resolveSibling("outside.png"), Picture.png(1).bytes());
     try {
       queue("../outside.png");
 
@@ -160,26 +154,23 @@ class ImageRemovalTest extends GammaTest {
   }
 
   @Test
-  void aWorkerHoldsNoLockWhileItDeletesAndCannotFinishWhatAnotherTookOver() throws Exception {
+  void aWorkerHoldsNoLockWhileItDeletesAndCannotFinishWhatAnotherTookOver() throws IOException {
     String image = upload();
     queue(image);
 
-    try (var lock = hold("SELECT 1")) {
-      lock.db().execute("LOCK TABLE g_user_avatar_uri IN ACCESS EXCLUSIVE MODE");
-      var worker =
-          inBackground(() -> {
-            jobs.removeQueuedImages();
-            return "done";
-          });
-      lock.awaitWaiter();
-      assertThat(db.queryForObject("SELECT retry_after>now() FROM g_image_removal", Boolean.class))
-          .as("others see that someone is working on it")
-          .isTrue();
-      db.update("UPDATE g_image_removal SET retry_after=now()+interval '10 minutes'");
-      lock.commit();
-      worker.answer();
-    }
+    holdTable("g_user_avatar_uri")
+        .during(
+            jobs::removeQueuedImages,
+            other -> {
+              assertThat(
+                      db.queryForObject(
+                          "SELECT retry_after>now() FROM g_image_removal", Boolean.class))
+                  .as("others see that someone is working on it")
+                  .isTrue();
+              db.update("UPDATE g_image_removal SET retry_after=now()+interval '10 minutes'");
+            });
 
+    assertThat(uploads.resolve(image)).doesNotExist();
     assertThat(queued()).as("the lease is not the worker's any more").containsExactly(image);
     db.update("UPDATE g_image_removal SET retry_after=now()");
     jobs.removeQueuedImages();
@@ -227,7 +218,7 @@ class ImageRemovalTest extends GammaTest {
             uploads.resolve("our own folder/logo.png"),
             folder.resolve("deeper/file.png"))) {
       Files.createDirectories(file.getParent());
-      Files.write(file, png(1));
+      Files.write(file, Picture.png(1).bytes());
       age(uploads.relativize(file).toString(), Duration.ofDays(2));
     }
 
@@ -245,19 +236,14 @@ class ImageRemovalTest extends GammaTest {
       Files.createFile(folder.resolve(i + ".jpg"));
       old.add(age(folder.getFileName() + "/" + i + ".jpg", Duration.ofDays(2)));
     }
-    avatarOf(given.member("alice").uuid(), old.removeFirst());
+    given.avatar(given.member("alice"), old.removeFirst());
     db.update(
         "INSERT INTO g_group_images_uri(avatar_uri,banner_uri,created_at,updated_at) VALUES(?,?,now(),now())",
         old.removeFirst(),
         old.removeFirst());
     queue(old.getFirst());
 
-    withinQueries(
-        3,
-        () -> {
-          jobs.queueOrphanedImages();
-          return true;
-        });
+    withinQueries(3, () -> jobs.queueOrphanedImages());
 
     assertThat(queued()).containsExactlyInAnyOrderElementsOf(old);
   }
@@ -265,7 +251,7 @@ class ImageRemovalTest extends GammaTest {
   private String upload() throws IOException {
     String uri = UUID.randomUUID() + "/file.png";
     Files.createDirectory(uploads.resolve(uri).getParent());
-    Files.write(uploads.resolve(uri), png(1));
+    Files.write(uploads.resolve(uri), Picture.png(1).bytes());
     return uri;
   }
 
@@ -273,13 +259,6 @@ class ImageRemovalTest extends GammaTest {
     Path file = uploads.resolve(uri);
     Files.setLastModifiedTime(file, FileTime.from(Instant.now().minus(age)));
     return uri;
-  }
-
-  private void avatarOf(UUID user, String uri) {
-    db.update(
-        "INSERT INTO g_user_avatar_uri(user_id,avatar_uri,created_at,updated_at) VALUES(?,?,now(),now())",
-        user,
-        uri);
   }
 
   private void queue(String uri) {

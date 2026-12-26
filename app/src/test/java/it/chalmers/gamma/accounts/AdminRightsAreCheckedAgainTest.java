@@ -58,45 +58,39 @@ class AdminRightsAreCheckedAgainTest extends GammaTest {
 
   @ParameterizedTest
   @EnumSource
-  void someoneWhoIsNoLongerAnAdminChangesNothing(Work work) throws Exception {
+  void someoneWhoIsNoLongerAnAdminChangesNothing(Work work) {
     refusedWhenMeanwhile(work, "DELETE FROM g_admin_user WHERE user_id=?");
   }
 
   @ParameterizedTest
   @EnumSource
-  void anAdminWhoWasLockedChangesNothing(Work work) throws Exception {
+  void anAdminWhoWasLockedChangesNothing(Work work) {
     refusedWhenMeanwhile(work, "UPDATE g_user SET locked=true WHERE user_id=?");
   }
 
   @ParameterizedTest
   @EnumSource
-  void anAdminWhoWasSignedOutEverywhereChangesNothing(Work work) throws Exception {
+  void anAdminWhoWasSignedOutEverywhereChangesNothing(Work work) {
     refusedWhenMeanwhile(work, "UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?");
   }
 
-  private void refusedWhenMeanwhile(Work work, String change) throws Exception {
+  private void refusedWhenMeanwhile(Work work, String change) {
     var admin = signIn(alice);
-    try (var lock = hold(ADMIN_CHANGES)) {
-      var call =
-          inBackground(() -> {
-            work.call.as(admin, bob);
-            return null;
-          });
-      lock.awaitWaiter().db().update(change, alice.uuid());
-      lock.commit();
-      var refused = refused(call::answer);
-
-      assertThat(refused.code()).isEqualTo("permission_denied");
-      assertThat(refused.text()).isEqualTo("You are not authorized to view this page.");
-    }
+    var refused =
+        refused(() ->
+            hold(ADMIN_CHANGES)
+                .during(
+                    () -> work.call.as(admin, bob), other -> other.update(change, alice.uuid())));
+    assertThat(refused.code()).isEqualTo("permission_denied");
+    assertThat(refused.text()).isEqualTo("You are not authorized to view this page.");
     assertThat(db.queryForMap("SELECT cid,nick,email,locked,version FROM g_user WHERE cid='bobby'"))
         .containsEntry("nick", "bobby")
         .containsEntry("email", "bobby@example.org")
         .containsEntry("locked", false)
         .containsEntry("version", 1);
-    assertThat(db.queryForObject("SELECT count(*) FROM g_user", Integer.class)).isEqualTo(3);
-    assertThat(Stored.tablesWith(db, bob.id())).containsOnly("g_user");
-    assertThat(db.queryForList("SELECT 1 FROM g_notification_outbox")).isEmpty();
+    assertThat(count("g_user")).isEqualTo(3);
+    assertThat(tablesWith(bob.id())).containsOnly("g_user");
+    assertThat(count("g_notification_outbox")).isZero();
   }
 
   @ParameterizedTest
@@ -108,6 +102,6 @@ class AdminRightsAreCheckedAgainTest extends GammaTest {
     var refused = refused(() -> work.call.as(admin, bob));
 
     assertThat(refused.code()).isEqualTo("permission_denied");
-    assertThat(Stored.tablesWith(db, bob.id())).containsOnly("g_user");
+    assertThat(tablesWith(bob.id())).containsOnly("g_user");
   }
 }

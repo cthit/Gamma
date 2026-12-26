@@ -2,6 +2,7 @@ package it.chalmers.gamma.signin.methods;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.PasskeyDevice;
 import org.junit.jupiter.api.Test;
 
@@ -16,25 +17,26 @@ class NothingChangesWithoutANoticeTest extends SignInMethodsFixture {
     var browser = signIn(alice);
     var before = stored(alice);
 
-    whileMailCannotBeQueued(() -> {
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
       var refused = refused(() -> new SecurityPage(browser).removePasskey(passkey));
       assertThat(refused.code()).isEqualTo("internal");
-    });
+    }
 
     assertThat(stored(alice)).isEqualTo(before);
     assertThat(hasGrant(alice)).isTrue();
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
   }
 
   @Test
   void aPasskeyIsNotAdded() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var browser = signIn(alice);
     var before = stored(alice);
 
-    whileMailCannotBeQueued(
-        () -> assertThat(new PasskeyDevice().register(browser, "Laptop").status()).isEqualTo(500));
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
+      assertThat(new PasskeyDevice().register(browser, "Laptop").status()).isEqualTo(500);
+    }
 
     assertThat(stored(alice)).isEqualTo(before);
   }
@@ -47,7 +49,9 @@ class NothingChangesWithoutANoticeTest extends SignInMethodsFixture {
     String key = page.showRecoveryKey().getRecoveryKey();
     var before = stored(alice);
 
-    whileMailCannotBeQueued(() -> refused(() -> page.confirmRecoveryKey(key)));
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
+      refused(() -> page.confirmRecoveryKey(key));
+    }
 
     assertThat(stored(alice)).isEqualTo(before);
   }
@@ -56,25 +60,28 @@ class NothingChangesWithoutANoticeTest extends SignInMethodsFixture {
   void aRecoveryKeyIsNotUsed() {
     var alice = given.member("alice");
     given.passkey(alice);
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var browser = signIn(alice);
     var before = stored(alice);
 
-    whileMailCannotBeQueued(
-        () -> assertThat(useRecoveryKey(browser(), "alice", KEY).status()).isEqualTo(500));
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
+      assertThat(useRecoveryKey(browser(), "alice", Given.RECOVERY_KEY).status()).isEqualTo(500);
+    }
 
     assertThat(stored(alice)).isEqualTo(before);
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
   }
 
   @Test
   void aPasswordIsNotSetAndTheUsedRecoveryKeyIsKept() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var setup = setUpWithRecoveryKey(alice);
     var before = stored(alice);
 
-    whileMailCannotBeQueued(() -> refused(setup::setPassword));
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
+      refused(setup::setPassword);
+    }
 
     assertThat(stored(alice)).isEqualTo(before);
     setup.setPassword();

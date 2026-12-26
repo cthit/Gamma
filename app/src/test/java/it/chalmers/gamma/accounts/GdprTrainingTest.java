@@ -8,6 +8,7 @@ import it.chalmers.gamma.rpc.v1.GdprTrainingServiceRpc;
 import it.chalmers.gamma.rpc.v1.ListGdprTrainedRequest;
 import it.chalmers.gamma.rpc.v1.ListGdprTrainedResponse;
 import it.chalmers.gamma.rpc.v1.SetGdprTrainedRequest;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Person;
 import it.chalmers.gamma.testing.Refused;
@@ -34,13 +35,13 @@ class GdprTrainingTest extends GammaTest {
     this.bob = given.member("bobby");
     this.carol = given.member("carol");
     this.training = signIn(alice).rpc(GdprTrainingServiceRpc.class);
-    train(bob);
+    given.gdprTraining(bob);
   }
 
   @Test
   void thoseWhoAreTrainedAreListedFirstAndEveryoneIsSortedByNick() {
     given.lockedMember("aaron");
-    train(carol);
+    given.gdprTraining(carol);
 
     var listed = list().getUsersList();
 
@@ -88,12 +89,12 @@ class GdprTrainingTest extends GammaTest {
 
   @Test
   void trainingWhoIsTrainedAndUntrainingWhoIsNotChangesNothing() {
-    var before = Stored.everything(db);
+    var before = everythingStored();
 
     var next = change(list().getRevision(), List.of(bob), List.of(carol));
 
     assertThat(next).isEqualTo(list().getRevision());
-    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(everythingStored()).isEqualTo(before);
   }
 
   @Test
@@ -129,43 +130,31 @@ class GdprTrainingTest extends GammaTest {
   }
 
   @Test
-  void whenOneOfThemIsDeletedAtTheSameTimeNobodyIsChanged() throws Exception {
+  void whenOneOfThemIsDeletedAtTheSameTimeNobodyIsChanged() {
     var loaded = list().getRevision();
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", carol.uuid())) {
-      var changing = inBackground(() -> change(loaded, List.of(alice, carol), List.of(bob)));
-      lock.awaitWaiter().db().update("DELETE FROM g_user WHERE user_id=?", carol.uuid());
-      lock.commit();
+    var refused =
+        refused(() ->
+            hold(carol)
+                .during(
+                    () -> change(loaded, List.of(alice, carol), List.of(bob)),
+                    other -> other.update("DELETE FROM g_user WHERE user_id=?", carol.uuid())));
 
-      assertThat(refused(changing::answer).text()).isEqualTo(STALE);
-    }
+    assertThat(refused.text()).isEqualTo(STALE);
     assertThat(trained()).containsExactly("bobby");
   }
 
   @Test
-  void ofTwoChangesToTheSameListAtTheSameTimeOneIsRefused() throws Exception {
+  void ofTwoChangesToTheSameListAtTheSameTimeOneIsRefused() {
     var loaded = list().getRevision();
-    try (var lock = hold("SELECT pg_advisory_xact_lock(7102464)")) {
-      var changes =
-          Stream.of(alice, carol)
-              .map(person ->
-                  inBackground(() -> {
-                    change(loaded, List.of(person), List.of());
-                    return "saved";
-                  }))
-              .toList();
-      lock.awaitWaiters(2).commit();
 
-      assertThat(changes)
-          .extracting(change -> {
-            try {
-              return change.answer();
-            } catch (Refused refused) {
-              return refused.code();
-            }
-          })
-          .containsExactlyInAnyOrder("saved", "aborted");
-    }
-    assertThat(trained()).hasSize(2);
+    var changes =
+        hold("SELECT pg_advisory_xact_lock(7102464)")
+            .inOrder(
+                () -> change(loaded, List.of(alice), List.of()),
+                () -> change(loaded, List.of(carol), List.of()));
+
+    assertThat(changes).extracting(Background::outcome).containsExactly("done", "aborted");
+    assertThat(trained()).containsExactlyInAnyOrder("alice", "bobby");
   }
 
   @Test
@@ -239,9 +228,5 @@ class GdprTrainingTest extends GammaTest {
             .addAllLoadedUserIds(loaded.stream().map(Person::id).toList())
             .addAllUserIds(Stream.of(chosen).map(Person::id).toList())
             .build());
-  }
-
-  private void train(Person person) {
-    db.update("INSERT INTO g_gdpr_trained(user_id,created_at) VALUES(?,now())", person.uuid());
   }
 }

@@ -2,7 +2,6 @@ package it.chalmers.gamma.groups;
 
 import static it.chalmers.gamma.groups.Requests.STALE;
 import static it.chalmers.gamma.groups.Requests.create;
-import static it.chalmers.gamma.groups.Requests.outcome;
 import static it.chalmers.gamma.groups.Requests.superGroup;
 import static it.chalmers.gamma.groups.Requests.superGroupFields;
 import static it.chalmers.gamma.groups.Requests.update;
@@ -16,6 +15,7 @@ import it.chalmers.gamma.rpc.v1.SuperGroupAdminDetails;
 import it.chalmers.gamma.rpc.v1.SuperGroupFields;
 import it.chalmers.gamma.rpc.v1.SuperGroupsServiceRpc;
 import it.chalmers.gamma.rpc.v1.UpdateSuperGroupRequest;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Person;
 import it.chalmers.gamma.testing.Refused;
@@ -147,7 +147,7 @@ class SuperGroupsTest extends GammaTest {
     assertThat(shown.getAdmin().getName()).isEqualTo("styrit");
     assertThat(shown.getAdmin().getSvDescription()).isEqualTo("Styrelsen");
     assertThat(shown.getAdmin().getVersion()).isEqualTo(2);
-    assertThat(db.queryForObject("SELECT count(*) FROM g_text", Integer.class)).isOne();
+    assertThat(count("g_text")).isOne();
   }
 
   @Test
@@ -182,37 +182,35 @@ class SuperGroupsTest extends GammaTest {
   }
 
   @Test
-  void onlyOneOfTwoSavesAtTheSameTimeIsAccepted() throws Exception {
+  void onlyOneOfTwoSavesAtTheSameTimeIsAccepted() {
     var other = signIn(alice).rpc(SuperGroupsServiceRpc.class);
-    try (var lock = hold("SELECT 1 FROM g_super_group WHERE super_group_id=? FOR UPDATE", digit)) {
-      var first =
-          inBackground(() ->
-              superGroups.updateSuperGroup(update(digit, 1, superGroupFields("first", "board"))));
-      var second =
-          inBackground(
-              () -> other.updateSuperGroup(update(digit, 1, superGroupFields("second", "board"))));
-      lock.awaitWaiters(2);
-      lock.commit();
+    var calls =
+        hold("SELECT 1 FROM g_super_group WHERE super_group_id=? FOR UPDATE", digit)
+            .inOrder(
+                () ->
+                    superGroups.updateSuperGroup(
+                        update(digit, 1, superGroupFields("first", "board"))),
+                () ->
+                    other.updateSuperGroup(update(digit, 1, superGroupFields("second", "board"))));
 
-      assertThat(List.of(outcome(first::answer), outcome(second::answer)))
-          .containsExactlyInAnyOrder("ok", "aborted");
-    }
+    assertThat(calls).extracting(Background::outcome).containsExactlyInAnyOrder("done", "aborted");
     assertThat(shown().getAdmin().getVersion()).isEqualTo(2);
   }
 
   @Test
-  void aSuperGroupDeletedDuringTheSaveDoesNotComeBack() throws Exception {
-    try (var lock = hold("SELECT 1 FROM g_super_group WHERE super_group_id=? FOR UPDATE", digit)) {
-      var save =
-          inBackground(() ->
-              superGroups.updateSuperGroup(update(digit, 1, superGroupFields("digit", "board"))));
-      lock.awaitWaiter();
-      lock.db().update("DELETE FROM g_super_group WHERE super_group_id=?", digit);
-      lock.commit();
+  void aSuperGroupDeletedDuringTheSaveDoesNotComeBack() {
+    var refused =
+        refused(() ->
+            hold("SELECT 1 FROM g_super_group WHERE super_group_id=? FOR UPDATE", digit)
+                .during(
+                    () ->
+                        superGroups.updateSuperGroup(
+                            update(digit, 1, superGroupFields("digit", "board"))),
+                    other ->
+                        other.update("DELETE FROM g_super_group WHERE super_group_id=?", digit)));
 
-      assertThat(refused(save::answer).code()).isEqualTo("aborted");
-    }
-    assertThat(db.queryForObject("SELECT count(*) FROM g_super_group", Integer.class)).isZero();
+    assertThat(refused.code()).isEqualTo("aborted");
+    assertThat(count("g_super_group")).isZero();
   }
 
   @Test
@@ -263,8 +261,8 @@ class SuperGroupsTest extends GammaTest {
 
   private void assertOnlyDigitExists() {
     assertUnchanged();
-    assertThat(db.queryForObject("SELECT count(*) FROM g_super_group", Integer.class)).isOne();
-    assertThat(db.queryForObject("SELECT count(*) FROM g_text", Integer.class)).isOne();
+    assertThat(count("g_super_group")).isOne();
+    assertThat(count("g_text")).isOne();
   }
 
   private static void assertNotFound(Refused refused) {

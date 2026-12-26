@@ -3,6 +3,7 @@ package it.chalmers.gamma.signin.methods;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.rpc.v1.RecoveryKeyPurpose;
+import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
 import java.time.Duration;
 import java.util.Locale;
@@ -55,7 +56,7 @@ class RecoveryKeyTest extends SignInMethodsFixture {
     page.startRecoveryKey();
     String key = page.showRecoveryKey().getRecoveryKey();
 
-    var refused = refused(() -> page.confirmRecoveryKey(KEY));
+    var refused = refused(() -> page.confirmRecoveryKey(Given.RECOVERY_KEY));
 
     assertThat(refused.fields())
         .isEqualTo(
@@ -69,18 +70,18 @@ class RecoveryKeyTest extends SignInMethodsFixture {
   @Test
   void aReplacedKeyStopsWorking() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
 
     replaceKey(alice);
 
-    assertThat(useRecoveryKey(browser(), "alice", KEY).location())
+    assertThat(useRecoveryKey(browser(), "alice", Given.RECOVERY_KEY).location())
         .endsWith("/login/recovery?error");
   }
 
   @Test
   void aCancelledKeyIsForgottenTogetherWithAnAppSetup() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var before = stored(alice);
     var page = securityPage(alice);
     page.startApp();
@@ -123,7 +124,7 @@ class RecoveryKeyTest extends SignInMethodsFixture {
   @Test
   void aKeyOfSettingUpSignInIsNotSavedHere() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     givenEmailRecoveryOff(alice);
     var setup = setUpWithRecoveryKey(alice);
     setup.startRecoveryKey();

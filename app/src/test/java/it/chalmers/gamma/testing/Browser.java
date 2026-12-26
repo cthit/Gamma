@@ -18,13 +18,15 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
-import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.StringJoiner;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
  * One browser with its own cookies. It talks to Gamma over HTTP and sends what the web client
- * sends, so every filter, access rule, transaction and query is the real one.
+ * sends, so every filter, access rule, transaction and query is the real one. Several calls may use
+ * it at the same time, like the tabs of a real browser.
  */
 public final class Browser {
 
@@ -37,13 +39,18 @@ public final class Browser {
       HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 
   private final String address;
-  private final Map<String, String> cookies = new LinkedHashMap<>();
-  private final Map<String, String> headers = new LinkedHashMap<>();
+  private final Map<String, String> cookies = new ConcurrentHashMap<>();
+  private final Map<String, String> headers = new ConcurrentHashMap<>();
   private String csrf;
   private String csrfSession;
 
-  Browser(int port) {
+  public Browser(int port) {
     this.address = "http://localhost:" + port;
+  }
+
+  /** Where Gamma listens, which is not where it believes to be, see {@link #ORIGIN}. */
+  public String address() {
+    return this.address;
   }
 
   /**
@@ -92,6 +99,15 @@ public final class Browser {
     return rpc(SessionServiceRpc.class).getSession(GetSessionRequest.getDefaultInstance());
   }
 
+  public boolean isSignedIn() {
+    return session().hasUser();
+  }
+
+  /** Sends the form of the sign-in page. Most accounts must show a code after that. */
+  public Page enterPassword(String cidOrEmail, String password) {
+    return post("/login", "username", cidOrEmail, "password", password);
+  }
+
   public Page get(String path) {
     return page(request(path).header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8").GET());
   }
@@ -100,21 +116,30 @@ public final class Browser {
     return page(request(path).header("Accept", "application/json").GET());
   }
 
-  /** Sends a form of a page: name, value, name, value and so on. */
+  /** Opens the page that an answer redirects to. */
+  public Page follow(Page redirect) {
+    if (redirect.path() == null) throw new AssertionError("Not a redirect: " + redirect);
+    return get(redirect.path());
+  }
+
+  /** Sends a form of a page: name, value, name, value and so on. A name may come twice. */
   public Page post(String path, String... fields) {
-    var form = new LinkedHashMap<String, String>();
-    for (int i = 0; i < fields.length; i += 2) form.put(fields[i], fields[i + 1]);
-    form.put("_csrf", csrf());
-    String body =
-        form.entrySet().stream()
-            .map(field ->
-                field.getKey() + "=" + URLEncoder.encode(field.getValue(), StandardCharsets.UTF_8))
-            .collect(Collectors.joining("&"));
+    // A new browser gets its session with the token, so this comes before the cookies are written.
+    String token = csrf();
     return page(
         request(path)
             .header("Accept", "text/html")
             .header("Content-Type", "application/x-www-form-urlencoded")
-            .POST(BodyPublishers.ofString(body)));
+            .POST(BodyPublishers.ofString(form(fields) + "&_csrf=" + token)));
+  }
+
+  /** Fields the way a form sends them. */
+  public static String form(String... fields) {
+    var form = new StringJoiner("&");
+    for (int i = 0; i < fields.length; i += 2) {
+      form.add(fields[i] + "=" + URLEncoder.encode(fields[i + 1], StandardCharsets.UTF_8));
+    }
+    return form.toString();
   }
 
   public Page postJson(String path, String body) {
@@ -169,6 +194,11 @@ public final class Browser {
     return with("X-Gamma-Page", page);
   }
 
+  /** From now on the requests come from this address, as the proxy before Gamma says. */
+  public Browser at(String ipAddress) {
+    return with("X-Forwarded-For", ipAddress);
+  }
+
   public String cookie(String name) {
     return this.cookies.get(name);
   }
@@ -192,7 +222,7 @@ public final class Browser {
   }
 
   /** Asks for a new token only when the session changed, like a page that is loaded once. */
-  public String csrf() {
+  public synchronized String csrf() {
     if (this.csrf == null || !String.valueOf(cookie(SESSION_COOKIE)).equals(this.csrfSession)) {
       this.csrf = session().getCsrfToken();
       this.csrfSession = String.valueOf(cookie(SESSION_COOKIE));
@@ -206,10 +236,7 @@ public final class Browser {
 
   private Page page(HttpRequest request) {
     var response = exchange(request);
-    return new Page(
-        response.statusCode(),
-        response.headers(),
-        new String(response.body(), StandardCharsets.UTF_8));
+    return new Page(response.statusCode(), response.headers(), response.body());
   }
 
   private HttpResponse<byte[]> send(HttpRequest.Builder request) {

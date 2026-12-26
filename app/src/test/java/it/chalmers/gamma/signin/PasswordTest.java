@@ -19,9 +19,9 @@ class PasswordTest extends SignInTest {
     var answer = browser.post("/login", "username", "alice", "password", Given.PASSWORD);
 
     assertThat(answer.status()).isEqualTo(302);
-    assertThat(path(answer)).isEqualTo("/");
-    assertThat(path(browser.get("/"))).isEqualTo("/login/email");
-    assertThat(isSignedIn(browser)).isFalse();
+    assertThat(answer.path()).isEqualTo("/");
+    assertThat(browser.get("/").path()).isEqualTo("/login/email");
+    assertThat(browser.isSignedIn()).isFalse();
   }
 
   @ParameterizedTest
@@ -32,8 +32,8 @@ class PasswordTest extends SignInTest {
 
     var answer = browser.post("/login", "username", username, "password", Given.PASSWORD);
 
-    assertThat(path(answer)).isEqualTo("/");
-    assertThat(path(browser.get("/"))).isEqualTo("/login/email");
+    assertThat(answer.path()).isEqualTo("/");
+    assertThat(browser.get("/").path()).isEqualTo("/login/email");
   }
 
   @Test
@@ -51,10 +51,14 @@ class PasswordTest extends SignInTest {
 
     assertThat(
             new String[] {
-              path(wrongPassword), path(unknown), path(locked), path(passwordless), path(strange)
+              wrongPassword.path(),
+              unknown.path(),
+              locked.path(),
+              passwordless.path(),
+              strange.path()
             })
         .containsOnly("/login?error");
-    assertThat(path(browser.get("/"))).isEqualTo("/login");
+    assertThat(browser.get("/").path()).isEqualTo("/login");
   }
 
   @Test
@@ -64,8 +68,8 @@ class PasswordTest extends SignInTest {
 
     var answer = browser.post("/login", "username", "alice", "password", "wrong", "confirming", "");
 
-    assertThat(path(answer)).isEqualTo("/login/confirm?error");
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(answer.path()).isEqualTo("/login/confirm?error");
+    assertThat(browser.isSignedIn()).isTrue();
   }
 
   @Test
@@ -94,8 +98,8 @@ class PasswordTest extends SignInTest {
     var alice = given.member("alice");
 
     assertThat(browser().get("/login").status()).isEqualTo(200);
-    assertThat(path(withPassword(alice).get("/login"))).isEqualTo("/");
-    assertThat(path(signIn(alice).get("/login"))).isEqualTo("/");
+    assertThat(withPassword(alice).get("/login").path()).isEqualTo("/");
+    assertThat(signIn(alice).get("/login").path()).isEqualTo("/");
   }
 
   @Test
@@ -106,7 +110,7 @@ class PasswordTest extends SignInTest {
 
     enterPassword(browser, bruno);
 
-    assertThat(isSignedIn(browser)).isFalse();
+    assertThat(browser.isSignedIn()).isFalse();
     assertThat(stored(browser).text()).contains(bruno.id()).doesNotContain(alice.id());
   }
 

@@ -269,6 +269,6 @@ class DailyEmailTest extends GammaTest {
   }
 
   private int queued() {
-    return db.queryForObject("SELECT count(*) FROM g_notification_outbox", Integer.class);
+    return count("g_notification_outbox");
   }
 }

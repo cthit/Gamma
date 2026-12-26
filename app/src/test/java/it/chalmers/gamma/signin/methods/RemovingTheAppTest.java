@@ -9,8 +9,8 @@ class RemovingTheAppTest extends SignInMethodsFixture {
   @Test
   void removingTheAppSignsOutAndRemovesTheRecoveryKeyWithIt() {
     var alice = given.member("alice");
-    givenApp(alice);
-    givenRecoveryKey(alice);
+    given.authenticatorApp(alice);
+    given.recoveryKey(alice);
     var browser = signIn(alice);
 
     assertSignedOut(refused(() -> new SecurityPage(browser).removeApp()), browser);
@@ -24,8 +24,8 @@ class RemovingTheAppTest extends SignInMethodsFixture {
   @Test
   void removingTheAppKeepsTheRecoveryKeyWhenItIsTheOnlyWayBack() {
     var alice = given.member("alice");
-    givenApp(alice);
-    givenRecoveryKey(alice);
+    given.authenticatorApp(alice);
+    given.recoveryKey(alice);
     givenEmailRecoveryOff(alice);
 
     refused(() -> securityPage(alice).removeApp());

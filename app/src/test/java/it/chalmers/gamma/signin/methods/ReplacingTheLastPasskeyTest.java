@@ -51,7 +51,7 @@ class ReplacingTheLastPasskeyTest extends SignInMethodsFixture {
 
     assertSignedOut(refused, browser);
     assertThat(stored(alice).passkeys()).isEmpty();
-    assertThat(enterPassword(browser(), alice, PASSWORD).location()).doesNotContain("error");
+    assertThat(browser().enterPassword(alice.cid(), PASSWORD).location()).doesNotContain("error");
     assertThat(notices(alice))
         .containsExactly("Your last passkey was removed, and you now sign in with a password.");
   }
@@ -63,10 +63,10 @@ class ReplacingTheLastPasskeyTest extends SignInMethodsFixture {
     var browser = signIn(alice);
 
     refused(() -> new SecurityPage(browser).replaceLastPasskey(passkey.credentialId(), PASSWORD));
-    enterPassword(browser, alice, PASSWORD);
+    browser.enterPassword(alice.cid(), PASSWORD);
     browser.get("/login/email");
 
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
   }
 
   @Test
@@ -87,7 +87,7 @@ class ReplacingTheLastPasskeyTest extends SignInMethodsFixture {
     assertThat(refused(() -> page.replaceLastPasskey(id, PASSWORD, "another password")).fields())
         .isEqualTo(Map.of("confirmPassword", "The passwords were not the same."));
 
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
     assertThat(stored(alice)).isEqualTo(before);
   }
 
@@ -102,7 +102,7 @@ class ReplacingTheLastPasskeyTest extends SignInMethodsFixture {
     var location = new SecurityPage(browser).replaceLastPasskey(passkey.credentialId(), PASSWORD);
 
     assertThat(location).isEqualTo(PAGE);
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
     assertThat(stored(alice)).isEqualTo(before);
   }
 

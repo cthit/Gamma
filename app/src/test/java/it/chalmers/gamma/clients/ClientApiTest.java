@@ -93,6 +93,20 @@ class ClientApiTest extends GammaTest {
   }
 
   @Test
+  void everyGroupIsListedOnceHoweverManyMembersItHas() {
+    var digit = given.superGroup("digit", "committee");
+    var group = given.group("digit24", digit);
+    var empty = given.group("digit23", digit);
+    for (String cid : List.of("bruno", "carol", "david")) {
+      given.membership(given.member(cid), group, given.post("Post of " + cid));
+    }
+
+    assertThat(values(ok("groups"), "id"))
+        .containsExactlyInAnyOrder(
+            group.toString(), digit.toString(), empty.toString(), digit.toString());
+  }
+
+  @Test
   void theGroupsOfAPersonWithTheirPosts() {
     var digit = given.superGroup("digit", "committee");
     db.update("UPDATE g_super_group SET pretty_name='digIT'");
@@ -163,27 +177,38 @@ class ClientApiTest extends GammaTest {
   }
 
   @Test
-  void aMembershipFromAfterTheApprovalWasWithdrawnIsNeverSeen() throws Exception {
+  void aKeyOfTheTypeInfoSeesPeopleWithoutApprovalButOnlyGroupsOfItsTypes() {
+    var bruno = given.member("bruno");
+    var chairman = given.post("Chairman");
+    given.membership(
+        bruno, given.group("digit24", given.superGroup("digit", "committee")), chairman);
+    given.membership(bruno, given.group("styrit24", given.superGroup("styrit", "board")), chairman);
+
+    this.program = with(given.apiKey("INFO", "board"));
+    assertThat(values(ok("users/" + bruno.id()), "cid")).containsExactly("bruno");
+    assertThat(values(ok("groups/for/" + bruno.id()), "type")).containsExactly("board");
+    assertThat(call("users/" + given.lockedMember("carol").id()).status()).isEqualTo(404);
+
+    this.program = with(given.apiKey("INFO"));
+    assertThat(ok("groups/for/" + bruno.id())).isEqualTo("[]");
+  }
+
+  @Test
+  void aMembershipFromAfterTheApprovalWasWithdrawnIsNeverSeen() {
     var group = given.group("digit25", given.superGroup("digit", "committee"));
     given.membership(this.alice, group, given.post("Chairman"));
     var treasurer = given.post("Treasurer");
 
-    try (var other = hold("SELECT 1")) {
-      other.db().execute("LOCK TABLE g_membership IN ACCESS EXCLUSIVE MODE");
-      var answer = inBackground(() -> ok("groups/for/" + this.alice.id()));
-      other.awaitWaiter();
-      other.db().update("DELETE FROM g_user_approval");
-      other
-          .db()
-          .update(
-              "INSERT INTO g_membership(user_id,group_id,post_id,created_at) VALUES(?,?,?,now())",
-              this.alice.uuid(),
-              group,
-              treasurer);
-      other.commit();
+    var answer =
+        holdTable("g_membership")
+            .during(
+                () -> ok("groups/for/" + this.alice.id()),
+                other -> {
+                  other.update("DELETE FROM g_user_approval");
+                  new Given(other).membership(this.alice, group, treasurer);
+                });
 
-      assertThat(answer.answer()).contains("Chairman").doesNotContain("Treasurer");
-    }
+    assertThat(answer).contains("Chairman").doesNotContain("Treasurer");
     assertThat(call("groups/for/" + this.alice.id()).status()).isEqualTo(404);
   }
 

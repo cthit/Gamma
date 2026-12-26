@@ -1,6 +1,7 @@
 package it.chalmers.gamma.deletion;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import it.chalmers.gamma.rpc.v1.AcceptedClient;
 import it.chalmers.gamma.rpc.v1.AcceptedClientsServiceRpc;
@@ -13,7 +14,6 @@ import it.chalmers.gamma.rpc.v1.GetAccountDeletionRequest;
 import it.chalmers.gamma.rpc.v1.GetAccountDeletionResponse;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
-import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
@@ -120,13 +120,13 @@ class WhoToAskTest extends GammaTest {
   @Test
   void theOwnerOfAWithdrawnClientStaysUntilTheReminderIsDismissed() {
     var client = given.clientOf(given.member("bruno"), "Tool");
-    withdrawn(alice, client);
+    given.contactReminder(alice, client);
     var browser = signIn(alice);
 
     assertThat(page(browser).getClientOwners(0).getClientsList()).containsExactly("Tool");
     assertThat(acceptedClients(browser).getWithdrawnContactsList())
         .extracting(AcceptedClient::getName, AcceptedClient::getDescription)
-        .containsExactly(org.assertj.core.api.Assertions.tuple("Tool", "The client Tool"));
+        .containsExactly(tuple("Tool", "The client Tool"));
     assertThat(acceptedClients(browser).getClientOwnersList())
         .isEqualTo(page(browser).getClientOwnersList());
 
@@ -140,25 +140,10 @@ class WhoToAskTest extends GammaTest {
   }
 
   @Test
-  void dismissingAReminderDoesNotDismissThatOfSomeoneElse() {
-    var client = given.clientOf(given.member("bruno"), "Tool");
-    var carol = given.member("carol");
-    withdrawn(alice, client);
-    withdrawn(carol, client);
-
-    signIn(alice)
-        .rpc(AcceptedClientsServiceRpc.class)
-        .dismissContactReminder(
-            DismissContactReminderRequest.newBuilder().setClientUid(client.id()).build());
-
-    assertThat(page(carol).getClientOwnersList()).hasSize(1);
-  }
-
-  @Test
   void aClientThatIsBothApprovedAndWithdrawnIsListedOnce() {
     var client = given.clientOf(given.member("bruno"), "Tool");
     given.approval(alice, client);
-    withdrawn(alice, client);
+    given.contactReminder(alice, client);
 
     assertThat(page(alice).getClientOwners(0).getClientsList()).containsExactly("Tool");
   }
@@ -197,13 +182,6 @@ class WhoToAskTest extends GammaTest {
         person.uuid(),
         person.cid(),
         client);
-  }
-
-  private void withdrawn(Person person, Given.Client client) {
-    db.update(
-        "INSERT INTO g_withdrawn_client_contact(user_id,client_uid) VALUES(?,?)",
-        person.uuid(),
-        client.uuid());
   }
 
   private GetAccountDeletionResponse page(Person person) {

@@ -39,7 +39,8 @@ class ClientOwnershipTest extends GammaTest {
     this.alice = given.member("alice");
     this.client = given.clientOf(this.alice, "own");
     this.key = given.keyOf(this.client);
-    this.authorities = new StoredAuthorities(db, this.client).add("staff", this.alice);
+    this.authorities = new StoredAuthorities(db, this.client);
+    given.authority(this.client, "staff", this.alice);
   }
 
   @Test
@@ -54,7 +55,7 @@ class ClientOwnershipTest extends GammaTest {
   @Test
   void anOfficialClientIsNobodysOwn() {
     var official = given.officialClient("official");
-    new StoredAuthorities(db, official).add("staff", this.alice);
+    given.authority(official, "staff", this.alice);
 
     assertHasNoAccess(signIn(this.alice), official);
   }

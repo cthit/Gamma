@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.Comparator;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -60,6 +61,18 @@ public final class Servers {
             .formatted(POSTGRES.getHost(), POSTGRES.getMappedPort(5432), name);
     return new JdbcTemplate(
         new DriverManagerDataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword()));
+  }
+
+  /** Removes everything but the default images, which Gamma puts there when it starts. */
+  static void emptyUploads() {
+    try (var files = Files.walk(UPLOADS)) {
+      for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+        boolean kept = file.equals(UPLOADS) || file.getFileName().toString().startsWith("default_");
+        if (!kept) Files.delete(file);
+      }
+    } catch (IOException error) {
+      throw new UncheckedIOException(error);
+    }
   }
 
   private static Path temporaryDirectory() {

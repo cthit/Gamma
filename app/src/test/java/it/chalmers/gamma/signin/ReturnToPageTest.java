@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import it.chalmers.gamma.rpc.v1.GetMeRequest;
 import it.chalmers.gamma.rpc.v1.MeServiceRpc;
 import it.chalmers.gamma.testing.Browser;
+import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.time.Duration;
@@ -34,10 +35,10 @@ class ReturnToPageTest extends SignInTest {
   void aPageIsReturnedToThroughEveryStep() {
     var nobody = browser();
 
-    assertThat(path(nobody.get("/my-clients?tab=1"))).isEqualTo("/login");
-    assertThat(path(enterPassword(nobody, this.alice))).isEqualTo("/my-clients?tab=1");
-    assertThat(path(nobody.get("/my-clients?tab=1"))).isEqualTo("/login/totp");
-    assertThat(path(enterTotp(nobody, totp(TOTP_SECRET)))).isEqualTo("/my-clients?tab=1");
+    assertThat(nobody.get("/my-clients?tab=1").path()).isEqualTo("/login");
+    assertThat(enterPassword(nobody, this.alice).path()).isEqualTo("/my-clients?tab=1");
+    assertThat(nobody.get("/my-clients?tab=1").path()).isEqualTo("/login/totp");
+    assertThat(enterTotp(nobody, totp(Given.TOTP_SECRET)).path()).isEqualTo("/my-clients?tab=1");
 
     assertThat(nobody.get("/my-clients?tab=1").status()).isEqualTo(200);
   }
@@ -48,9 +49,9 @@ class ReturnToPageTest extends SignInTest {
 
     String login = callNeedsStep(nobody);
     assertThat(login).matches("/login\\?return-to=[\\w-]{24}");
-    assertThat(path(nobody.get(login))).isEqualTo("/login");
+    assertThat(nobody.get(login).path()).isEqualTo("/login");
     enterPassword(nobody, this.alice);
-    assertThat(path(nobody.get("/me/edit?a=1"))).isEqualTo("/login/totp");
+    assertThat(nobody.get("/me/edit?a=1").path()).isEqualTo("/login/totp");
 
     assertThat(finish(nobody)).isEqualTo("/me/edit?a=1");
   }
@@ -70,7 +71,7 @@ class ReturnToPageTest extends SignInTest {
         .contains("\"code\":\"unauthenticated\"")
         .contains("\"message\":\"Continue on another page\"");
     assertThat(page.status()).isEqualTo(302);
-    assertThat(path(page)).isEqualTo("/login/totp");
+    assertThat(page.path()).isEqualTo("/login/totp");
   }
 
   @Test
@@ -118,7 +119,7 @@ class ReturnToPageTest extends SignInTest {
     assertThat(finish(this.browser)).isEqualTo("/groups");
 
     this.browser.get("/groups");
-    assertThat(path(this.browser.get(step))).isEqualTo("/login/totp");
+    assertThat(this.browser.get(step).path()).isEqualTo("/login/totp");
     assertThat(finish(this.browser)).isEqualTo("/me/edit");
   }
 
@@ -169,7 +170,7 @@ class ReturnToPageTest extends SignInTest {
             ofAnotherSession)) {
       this.browser.get("/groups");
 
-      assertThat(path(this.browser.get(step))).isEqualTo("/login/totp");
+      assertThat(this.browser.get(step).path()).isEqualTo("/login/totp");
 
       assertThat(finish(this.browser)).isEqualTo("/");
     }
@@ -180,9 +181,9 @@ class ReturnToPageTest extends SignInTest {
     var nobody = browser().on("/me/edit");
     String step = callNeedsStep(nobody).replace("?", "?authorizing&") + "&x=1";
 
-    assertThat(path(nobody.get(step))).isEqualTo("/login?authorizing&x=1");
+    assertThat(nobody.get(step).path()).isEqualTo("/login?authorizing&x=1");
 
-    assertThat(path(enterPassword(nobody, this.alice))).isEqualTo("/me/edit");
+    assertThat(enterPassword(nobody, this.alice).path()).isEqualTo("/me/edit");
   }
 
   @Test
@@ -190,7 +191,7 @@ class ReturnToPageTest extends SignInTest {
     var browser = signIn(this.alice);
 
     assertThat(browser.get("/users?return-to=x").status()).isEqualTo(200);
-    assertThat(path(browser().get("/users?return-to=x"))).isEqualTo("/login");
+    assertThat(browser().get("/users?return-to=x").path()).isEqualTo("/login");
   }
 
   @Test
@@ -243,6 +244,6 @@ class ReturnToPageTest extends SignInTest {
 
   private String finish(Browser browser) {
     forgetUsedTotpCodes(this.alice);
-    return path(enterTotp(browser, totp(TOTP_SECRET)));
+    return enterTotp(browser, totp(Given.TOTP_SECRET)).path();
   }
 }

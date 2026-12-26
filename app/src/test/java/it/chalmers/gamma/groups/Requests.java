@@ -1,22 +1,17 @@
 package it.chalmers.gamma.groups;
 
-import com.google.protobuf.ByteString;
 import it.chalmers.gamma.rpc.v1.CreateGroupRequest;
 import it.chalmers.gamma.rpc.v1.CreateSuperGroupRequest;
 import it.chalmers.gamma.rpc.v1.GetGroupRequest;
 import it.chalmers.gamma.rpc.v1.GetSuperGroupRequest;
 import it.chalmers.gamma.rpc.v1.GroupFields;
-import it.chalmers.gamma.rpc.v1.GroupImageKind;
 import it.chalmers.gamma.rpc.v1.GroupMember;
 import it.chalmers.gamma.rpc.v1.MemberFields;
-import it.chalmers.gamma.rpc.v1.RemoveGroupImageRequest;
-import it.chalmers.gamma.rpc.v1.SetGroupImageRequest;
 import it.chalmers.gamma.rpc.v1.SuperGroupFields;
 import it.chalmers.gamma.rpc.v1.UpdateGroupRequest;
 import it.chalmers.gamma.rpc.v1.UpdateSuperGroupRequest;
 import it.chalmers.gamma.rpc.v1.YearKind;
 import it.chalmers.gamma.testing.Person;
-import it.chalmers.gamma.testing.Refused;
 import java.util.List;
 import java.util.UUID;
 
@@ -98,27 +93,5 @@ final class Requests {
 
   static GetSuperGroupRequest superGroup(UUID id) {
     return GetSuperGroupRequest.newBuilder().setId(id.toString()).build();
-  }
-
-  static SetGroupImageRequest setImage(UUID group, GroupImageKind kind, Picture picture) {
-    return SetGroupImageRequest.newBuilder()
-        .setGroupId(group.toString())
-        .setKind(kind)
-        .setImage(ByteString.copyFrom(picture.bytes()))
-        .build();
-  }
-
-  static RemoveGroupImageRequest removeImage(UUID group, GroupImageKind kind) {
-    return RemoveGroupImageRequest.newBuilder().setGroupId(group.toString()).setKind(kind).build();
-  }
-
-  /** "ok", or the code of the refusal, for calls of which only some may succeed. */
-  static String outcome(Runnable call) {
-    try {
-      call.run();
-      return "ok";
-    } catch (Refused refused) {
-      return refused.code();
-    }
   }
 }

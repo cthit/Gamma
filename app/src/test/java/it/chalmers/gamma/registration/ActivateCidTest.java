@@ -8,7 +8,6 @@ import it.chalmers.gamma.rpc.v1.ResendRegistrationCodeResponse;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Given;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -17,10 +16,10 @@ class ActivateCidTest extends RegistrationSteps {
 
   @Test
   void anAllowedCidGetsALinkAtItsStudentAddress() {
-    allow("newbie");
+    given.allowed("newbie");
 
     activate("newbie");
-    String token = mailedToken("newbie@chalmers.se", 1);
+    String token = mailedToken("newbie@chalmers.se");
 
     var mail = lastMailTo("newbie@chalmers.se");
     assertThat(token).matches("[A-Za-z0-9]{72}");
@@ -42,22 +41,14 @@ class ActivateCidTest extends RegistrationSteps {
   /** So nobody learns who is on the list or has an account. */
   @Test
   void aCidThatMayNotRegisterGetsTheSameSlowAnswerAndNoMail() {
-    allow("newbie");
+    given.allowed("newbie");
     given.member("alice");
 
     var answers =
-        Stream.of("newbie", "alice", "stranger")
-            .map(cid ->
-                inBackground(() -> {
-                  var start = Instant.now();
-                  activate(cid).answer();
-                  return Duration.between(start, Instant.now());
-                }))
-            .toList();
+        Stream.of("newbie", "alice", "stranger").map(cid -> timeOf(() -> activate(cid))).toList();
 
     assertThat(answers)
-        .allSatisfy(
-            time -> assertThat(time.answer()).isGreaterThanOrEqualTo(Duration.ofSeconds(3)));
+        .allSatisfy(time -> assertThat(time).isGreaterThanOrEqualTo(SHORTEST_SECRET_ANSWER));
     assertThat(mailTo("newbie@chalmers.se")).hasSize(1);
     assertThat(mailTo("alice@chalmers.se")).isEmpty();
     assertThat(mailTo("alice@example.org")).isEmpty();
@@ -70,7 +61,7 @@ class ActivateCidTest extends RegistrationSteps {
 
   @Test
   void anInvalidCidIsAnErrorOfItsField() {
-    var refused = refused(() -> activate("x1").answer());
+    var refused = refused(() -> activate("x1"));
 
     assertThat(refused.code()).isEqualTo("invalid_argument");
     assertThat(refused.fields())
@@ -82,12 +73,12 @@ class ActivateCidTest extends RegistrationSteps {
 
   @Test
   void aNewLinkReplacesTheOldOne() {
-    allow("newbie");
+    given.allowed("newbie");
     activate("newbie");
-    String old = mailedToken("newbie@chalmers.se", 1);
+    String old = mailedToken("newbie@chalmers.se");
 
     activate("newbie");
-    String next = mailedToken("newbie@chalmers.se", 2);
+    String next = mailedToken("newbie@chalmers.se");
 
     assertThat(open(browser(), old).hasBadLink()).isTrue();
     assertThat(giveEmail(browser(), old, EMAIL).getBadLink()).isTrue();
@@ -96,12 +87,9 @@ class ActivateCidTest extends RegistrationSteps {
 
   @Test
   void onlyTheNewestLinkIsMailedWhenTheMailServerWasDown() {
-    allow("newbie");
+    given.allowed("newbie");
     activate("newbie");
-    eventually(() -> undelivered() == 1);
-    var first = delivery();
     activate("newbie");
-    eventually(() -> !delivery().equals(first));
 
     var mail = mailTo("newbie@chalmers.se");
 
@@ -111,33 +99,32 @@ class ActivateCidTest extends RegistrationSteps {
 
   @Test
   void aNewLinkEndsARegistrationWithTheOldOneAndWithdrawsItsUndeliveredCode() {
-    String old = invite("newbie");
+    String old = given.activationLink("newbie");
     var browser = browser();
     giveEmail(browser, old, EMAIL);
     codeWasSentAgo(Duration.ofMinutes(1));
 
     activate("newbie");
-    eventually(() -> open(browser(), old).hasBadLink());
 
     assertThat(mailTo(EMAIL)).isEmpty();
     assertThat(mailTo("newbie@chalmers.se")).hasSize(1);
     assertThat(confirmationStep(browser).getLocation()).isEqualTo("/activate-cid");
     assertThat(resend(browser))
         .isEqualTo(ResendRegistrationCodeResponse.Result.RESULT_NO_REGISTRATION);
-    assertThat(undelivered()).isZero();
+    assertThat(waitingMail()).isZero();
   }
 
   @Test
   void aCidGetsThreeLinksADayAndTheLastOneKeepsWorking() {
-    allow("newbie");
+    given.allowed("newbie");
     activate("newbie");
-    mailedToken("newbie@chalmers.se", 1);
+    mailedToken("newbie@chalmers.se");
     activate("newbie");
-    mailedToken("newbie@chalmers.se", 2);
+    mailedToken("newbie@chalmers.se");
     activate("newbie");
-    String last = mailedToken("newbie@chalmers.se", 3);
+    String last = mailedToken("newbie@chalmers.se");
 
-    activate("newbie").answer();
+    activate("newbie");
 
     assertThat(mailTo("newbie@chalmers.se")).hasSize(3);
     assertThat(open(browser(), last).hasEmail()).isTrue();
@@ -147,23 +134,21 @@ class ActivateCidTest extends RegistrationSteps {
   void oneAddressCausesFiveMailsWithLinksADayOfAnyKind() {
     var alice = given.member("alice");
     var cids = List.of("newbie", "second", "third");
-    cids.forEach(this::allow);
+    cids.forEach(given::allowed);
     cids.forEach(this::activate);
     forgotPassword("alice");
-    eventually(() -> undelivered() == 4);
+    assertThat(waitingMail()).isEqualTo(4);
     changeEmail(signIn(alice), "alice.new@example.org");
-    assertThat(undelivered()).isEqualTo(5);
-    allow("sixth");
+    assertThat(waitingMail()).isEqualTo(5);
+    given.allowed("sixth");
 
-    var sixthLink = activate("sixth");
-    var sixthReset = forgotPassword(given.member("bruno").email());
+    activate("sixth");
+    forgotPassword(given.member("bruno").email());
     var refused = refused(() -> changeEmail(signIn(given.member("cecil")), "cecil@example.net"));
-    sixthLink.answer();
-    sixthReset.answer();
 
     assertThat(refused.fields())
         .containsEntry("newEmail", "Too many email change requests, please try again tomorrow");
-    assertThat(undelivered()).isEqualTo(5);
+    assertThat(waitingMail()).isEqualTo(5);
     assertThat(count("g_user_activation WHERE cid='sixth'")).isZero();
     assertThat(count("g_password_reset")).isEqualTo(1);
     assertThat(count("g_email_change")).isEqualTo(1);
@@ -171,8 +156,8 @@ class ActivateCidTest extends RegistrationSteps {
 
   @Test
   void aLinkWorksForFifteenMinutes() {
-    String expired = invite("newbie");
-    String live = invite("second");
+    String expired = given.activationLink("newbie");
+    String live = given.activationLink("second");
     db.update("UPDATE g_user_activation SET created_at=now()-interval '14 minutes 30 seconds'");
     db.update(
         "UPDATE g_user_activation SET created_at=now()-interval '15 minutes 1 second' WHERE cid='newbie'");
@@ -204,14 +189,6 @@ class ActivateCidTest extends RegistrationSteps {
     assertThat(mailTo("newbie@chalmers.se")).isEmpty();
     jobs.forgetExpiredMail();
     assertThat(count("g_notification_outbox")).isZero();
-  }
-
-  private String delivery() {
-    return db.queryForObject("SELECT delivery_id FROM g_notification_outbox", String.class);
-  }
-
-  private void allow(String cid) {
-    db.update("INSERT INTO g_allow_list(cid,created_at) VALUES(?,now())", cid);
   }
 
   private static void changeEmail(Browser browser, String email) {

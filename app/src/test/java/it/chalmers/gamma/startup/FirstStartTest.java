@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Servers;
+import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 
@@ -11,7 +12,7 @@ import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 class FirstStartTest extends GammaTest {
 
   @Test
-  void anAdministratorWithAPasswordNobodyKnowsIsAllThereIs() throws Exception {
+  void anAdministratorWithAPasswordNobodyKnowsIsAllThereIs() throws IOException {
     var db = Servers.emptyDatabase();
 
     try (var gamma =
@@ -34,8 +35,8 @@ class FirstStartTest extends GammaTest {
         .containsEntry("cid", "admin")
         .containsEntry("email", "admin@chalmers.it")
         .containsEntry("locked", false);
-    assertThat(db.queryForObject("SELECT count(*) FROM g_user", Integer.class)).isOne();
-    assertThat(db.queryForObject("SELECT count(*) FROM g_group", Integer.class)).isZero();
+    assertThat(db.queryForList("SELECT 1 FROM g_user")).hasSize(1);
+    assertThat(db.queryForList("SELECT 1 FROM g_group")).isEmpty();
     var password = db.queryForObject("SELECT password FROM g_user", String.class);
     assertThat(
             PasswordEncoderFactories.createDelegatingPasswordEncoder()

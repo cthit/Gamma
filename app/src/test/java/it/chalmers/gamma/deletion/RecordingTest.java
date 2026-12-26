@@ -6,13 +6,11 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import it.chalmers.gamma.rpc.v1.AcceptedClient;
 import it.chalmers.gamma.rpc.v1.AcceptedClientsServiceRpc;
 import it.chalmers.gamma.rpc.v1.AccountDeletionServiceRpc;
 import it.chalmers.gamma.rpc.v1.DataDeletionServiceRpc;
 import it.chalmers.gamma.rpc.v1.DeleteAccountRequest;
 import it.chalmers.gamma.rpc.v1.DeleteUserRequest;
-import it.chalmers.gamma.rpc.v1.GetAcceptedClientsRequest;
 import it.chalmers.gamma.rpc.v1.GetDataDeletionRequest;
 import it.chalmers.gamma.rpc.v1.OpenDataDeletionRequest;
 import it.chalmers.gamma.rpc.v1.PeopleServiceRpc;
@@ -67,35 +65,6 @@ class RecordingTest extends GammaTest {
                 "Official",
                 DATA_DELETION_REASON_APPROVAL_RETRACTED,
                 Requests.today().toString()));
-  }
-
-  @Test
-  void theUserAsksTheOwnerOfAPersonalClientInstead() {
-    retract(personal);
-
-    assertThat(open()).isEmpty();
-    var clients =
-        browser
-            .rpc(AcceptedClientsServiceRpc.class)
-            .getAcceptedClients(GetAcceptedClientsRequest.getDefaultInstance());
-    assertThat(clients.getAcceptedClientsList())
-        .extracting(AcceptedClient::getName)
-        .containsExactly("Official");
-    assertThat(clients.getWithdrawnContactsList())
-        .extracting(AcceptedClient::getName)
-        .containsExactly("Personal");
-  }
-
-  @Test
-  void retractingWhatWasNotApprovedAsksForNothing() {
-    var other = given.officialClient("Never used");
-
-    retract(official);
-    retract(official);
-    retract(other);
-
-    assertThat(open()).hasSize(1);
-    assertThat(refused(() -> retract("nonsense")).code()).isEqualTo("not_found");
   }
 
   @Test

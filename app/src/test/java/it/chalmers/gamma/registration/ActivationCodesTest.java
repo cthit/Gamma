@@ -15,7 +15,7 @@ class ActivationCodesTest extends RegistrationSteps {
 
   @Test
   void adminsSeeWhoHasACodeAndSinceWhen() {
-    invite("newbie");
+    given.activationLink("newbie");
     db.update("UPDATE g_user_activation SET created_at='2026-01-02 03:04:05.678'");
 
     assertThat(codes(adminBrowser()))
@@ -32,7 +32,7 @@ class ActivationCodesTest extends RegistrationSteps {
     String other = inviteWithUndeliveredMail("other");
     var newbie = browser();
     giveEmail(newbie, token, EMAIL);
-    assertThat(undelivered()).isEqualTo(3);
+    assertThat(waitingMail()).isEqualTo(3);
     var admin = adminBrowser();
 
     deleteActivation(admin, "newbie");
@@ -50,7 +50,7 @@ class ActivationCodesTest extends RegistrationSteps {
   @Test
   void deletingACodeThatDoesNotExistIsNoErrorUnlessTheCidIsInvalid() {
     var admin = adminBrowser();
-    invite("newbie");
+    given.activationLink("newbie");
 
     deleteActivation(admin, "stranger");
     var refused = refused(() -> deleteActivation(admin, "Not a cid!"));
@@ -61,77 +61,67 @@ class ActivationCodesTest extends RegistrationSteps {
   }
 
   @Test
-  void aCodeDeletedWhileARegistrationIsStartedEndsItWithoutMail() throws Exception {
-    String token = invite("newbie");
+  void aCodeDeletedWhileARegistrationIsStartedEndsItWithoutMail() {
+    String token = given.activationLink("newbie");
     var browser = browser();
     browser.csrf();
 
-    try (var lock = hold("SELECT 1 FROM g_user_activation WHERE cid='newbie' FOR UPDATE")) {
-      var start = inBackground(() -> giveEmail(browser, token, EMAIL));
-      lock.awaitWaiter();
-      lock.db().update("DELETE FROM g_user_activation WHERE cid='newbie'");
-      lock.commit();
+    var start =
+        hold("SELECT 1 FROM g_user_activation WHERE cid='newbie' FOR UPDATE")
+            .during(
+                () -> giveEmail(browser, token, EMAIL),
+                other -> other.update("DELETE FROM g_user_activation WHERE cid='newbie'"));
 
-      assertThat(start.answer().getBadLink()).isTrue();
-    }
+    assertThat(start.getBadLink()).isTrue();
     assertThat(pendingRegistrations()).isZero();
-    assertThat(undelivered()).isZero();
+    assertThat(waitingMail()).isZero();
   }
 
   @Test
-  void aCodeDeletedWhileAnotherCodeIsMailedEndsTheRegistrationWithoutMail() throws Exception {
+  void aCodeDeletedWhileAnotherCodeIsMailedEndsTheRegistrationWithoutMail() {
     var browser = browser();
-    giveEmail(browser, invite("newbie"), EMAIL);
+    giveEmail(browser, given.activationLink("newbie"), EMAIL);
     assertThat(mailTo(EMAIL)).hasSize(1);
     codeWasSentAgo(Duration.ofMinutes(1));
 
-    try (var lock = hold("SELECT 1 FROM g_user_activation WHERE cid='newbie' FOR UPDATE")) {
-      var again = inBackground(() -> resend(browser));
-      lock.awaitWaiter();
-      lock.db().update("DELETE FROM g_user_activation WHERE cid='newbie'");
-      lock.commit();
+    var again =
+        hold("SELECT 1 FROM g_user_activation WHERE cid='newbie' FOR UPDATE")
+            .during(
+                () -> resend(browser),
+                other -> other.update("DELETE FROM g_user_activation WHERE cid='newbie'"));
 
-      assertThat(again.answer())
-          .isEqualTo(ResendRegistrationCodeResponse.Result.RESULT_NO_REGISTRATION);
-    }
+    assertThat(again).isEqualTo(ResendRegistrationCodeResponse.Result.RESULT_NO_REGISTRATION);
     assertThat(pendingRegistrations()).isZero();
     assertThat(mailTo(EMAIL)).hasSize(1);
   }
 
   @Test
-  void deletingACodeWaitsForTheMailThatIsBeingQueuedAndWithdrawsItToo() throws Exception {
+  void deletingACodeWaitsForTheMailThatIsBeingQueuedAndWithdrawsItToo() {
     var browser = browser();
-    giveEmail(browser, invite("newbie"), EMAIL);
+    giveEmail(browser, given.activationLink("newbie"), EMAIL);
     codeWasSentAgo(Duration.ofMinutes(1));
     var admin = adminBrowser();
     admin.csrf();
     var queued = db.queryForMap("SELECT challenge_id,expires_at FROM g_notification_outbox");
     db.update("DELETE FROM g_notification_outbox");
 
-    try (var lock = hold("SELECT 1")) {
-      lock.db()
-          .update(
-              """
-              INSERT INTO g_notification_outbox(delivery_id,challenge_id,expires_at)
-              VALUES(gen_random_uuid(),?,?)
-              """,
-              queued.get("challenge_id"),
-              queued.get("expires_at"));
-      var again = inBackground(() -> resend(browser));
-      lock.awaitWaiter();
-      var deletion =
-          inBackground(() -> {
-            deleteActivation(admin, "newbie");
-            return true;
-          });
-      lock.awaitWaiters(2);
+    try (var lock =
+        hold(
+            """
+            INSERT INTO g_notification_outbox(delivery_id,challenge_id,expires_at)
+            VALUES(gen_random_uuid(),?,?)
+            """,
+            queued.get("challenge_id"),
+            queued.get("expires_at"))) {
+      var again = lock.next(() -> resend(browser));
+      var deletion = lock.next(() -> deleteActivation(admin, "newbie"));
       lock.commit();
 
       assertThat(again.answer()).isEqualTo(ResendRegistrationCodeResponse.Result.RESULT_RESENT);
       deletion.answer();
     }
     assertThat(codes(admin)).isEmpty();
-    assertThat(undelivered()).isZero();
+    assertThat(waitingMail()).isZero();
     assertThat(confirmationStep(browser).getLocation()).isEqualTo("/activate-cid");
   }
 

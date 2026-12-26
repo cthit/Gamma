@@ -9,11 +9,58 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.data.redis.core.RedisCallback;
 
 class WhenASetupEndsTest extends SignInMethodsFixture {
 
   private static final String EXPIRED = "/login?sign-in-setup-expired";
+
+  private enum End {
+    TOO_LATE,
+    LOCKED,
+    SESSIONS_REVOKED,
+    MADE_ADMIN
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void aSetupThatEndedChangesNothing(End end) {
+    var alice = given.member("alice");
+    var setup = setUpWithAdminLink(alice);
+    end(setup, alice, end);
+
+    var refused = refused(setup::setPassword);
+
+    assertThat(refused.code()).isEqualTo("unauthenticated");
+    assertThat(refused.location()).isEqualTo(EXPIRED);
+    assertThat(stored(alice).password()).isNull();
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void loadingThePageOfASetupThatEndedSaysSo(End end) {
+    var alice = given.member("alice");
+    var setup = setUpWithAdminLink(alice);
+    end(setup, alice, end);
+
+    assertThat(setup.browser().get("/sign-in-setup").path()).isEqualTo(EXPIRED);
+
+    assertThat(setup.browser().get(EXPIRED).status()).isEqualTo(200);
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void aSetupThatEndedDoesNotStandInTheWayOfANewLink(End end) {
+    var alice = given.member("alice");
+    var setup = setUpWithAdminLink(alice);
+    end(setup, alice, end);
+
+    assertThat(setup.browser().get("/admin-recovery").status()).isEqualTo(200);
+
+    assertThat(setup.browser().get("/sign-in-setup").path()).isEqualTo("/login");
+  }
 
   @Test
   void aSetupLastsFifteenMinutes() {
@@ -27,14 +74,6 @@ class WhenASetupEndsTest extends SignInMethodsFixture {
     assertThat(refused(setup::setPassword).location()).isEqualTo(EXPIRED);
     assertThat(stored(alice).password()).isNull();
     assertThat(refused(setup::show).location()).startsWith("/login?return-to=");
-  }
-
-  @Test
-  void loadingThePageOfAnExpiredSetupSaysSo() {
-    var setup = setUpWithEmail(given.member("alice"));
-    startedAgo(setup.browser(), Duration.ofMinutes(16));
-
-    assertThat(setup.browser().get("/sign-in-setup").location()).endsWith(EXPIRED);
   }
 
   @Test
@@ -86,29 +125,11 @@ class WhenASetupEndsTest extends SignInMethodsFixture {
   }
 
   @Test
-  void aSetupIsNotForALockedAccount() {
-    var alice = given.member("alice");
-    var setup = setUpWithEmail(alice);
-    db.update("UPDATE g_user SET locked=true");
-
-    assertExpired(setup, alice);
-  }
-
-  @Test
-  void aSetupIsNotForAnAdmin() {
-    var alice = given.member("alice");
-    var setup = setUpWithEmail(alice);
-    given.adminRights(alice);
-
-    assertExpired(setup, alice);
-  }
-
-  @Test
   void turningEmailRecoveryOffEndsOnlyASetupThatCameByEmail() {
     var alice = given.member("alice");
     var byEmail = setUpWithEmail(alice);
     var bruno = given.member("bruno");
-    givenRecoveryKey(bruno);
+    given.recoveryKey(bruno);
     var byKey = setUpWithRecoveryKey(bruno);
     db.update("UPDATE g_user SET email_recovery=false");
 
@@ -147,6 +168,15 @@ class WhenASetupEndsTest extends SignInMethodsFixture {
     db.update("DELETE FROM g_user");
 
     assertThat(refused(setup::show).location()).isEqualTo(EXPIRED);
+  }
+
+  private void end(SetupPage setup, Person person, End end) {
+    switch (end) {
+      case TOO_LATE -> startedAgo(setup.browser(), Duration.ofMinutes(15).plusSeconds(1));
+      case LOCKED -> given.locked(person);
+      case SESSIONS_REVOKED -> endSessions(person);
+      case MADE_ADMIN -> given.adminRights(person);
+    }
   }
 
   private void assertExpired(SetupPage setup, Person person) {

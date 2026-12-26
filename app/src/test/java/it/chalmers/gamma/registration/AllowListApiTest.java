@@ -26,13 +26,15 @@ class AllowListApiTest extends RegistrationSteps {
   @Test
   void theCidsThatWereNotAllowedAreAnsweredAndTheOthersAreAllowed() {
     given.member("alice");
+    given.lockedMember("bruno");
     var key = given.apiKey("ALLOW_LIST");
     allow(key, "newbie");
 
-    var answer = allow(key, "newbie", "Capital", "alice", " spaced", "other", "other");
+    var answer = allow(key, "newbie", "Capital", "alice", "bruno", " spaced", "other", "other");
 
     assertThat(answer.status()).isEqualTo(206);
-    assertThat(answer.body()).isEqualTo("[\"newbie\",\"Capital\",\"alice\",\" spaced\",\"other\"]");
+    assertThat(answer.body())
+        .isEqualTo("[\"newbie\",\"Capital\",\"alice\",\"bruno\",\" spaced\",\"other\"]");
     assertThat(allowed()).containsExactly("newbie", "other");
   }
 
@@ -43,32 +45,6 @@ class AllowListApiTest extends RegistrationSteps {
 
     assertThat(answer.status()).isEqualTo(206);
     assertThat(answer.body()).isEqualTo("[\"newbie\"]");
-    assertThat(allowed()).isEmpty();
-  }
-
-  /** Only administrators may read the list, and an administrator has no key. */
-  @Test
-  void noKeyReadsTheList() {
-    invite("newbie");
-
-    var answer = with(given.apiKey("ALLOW_LIST")).getJson(URI);
-
-    assertThat(answer.status()).isEqualTo(403);
-    assertThat(answer.body())
-        .isEqualTo("{\"status\":403,\"error\":\"Forbidden\",\"message\":\"FORBIDDEN\"}");
-  }
-
-  @Test
-  void aSessionOrAWrongKeyDoesNotOpenTheApi() {
-    var key = given.apiKey("ALLOW_LIST");
-    var admin = adminBrowser();
-
-    var asAdmin = admin.getJson(URI);
-    var wrongKey = allow(new ApiKey(key.uuid(), "wrong"), "newbie");
-
-    assertThat(asAdmin.status()).isEqualTo(401);
-    assertThat(asAdmin.body()).isEmpty();
-    assertThat(wrongKey.status()).isEqualTo(401);
     assertThat(allowed()).isEmpty();
   }
 

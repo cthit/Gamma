@@ -18,7 +18,7 @@ class RegistrationCodeTest extends RegistrationSteps {
 
   @Test
   void theRightCodeOpensTheLastForm() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = browser();
     giveEmail(browser, token, EMAIL);
     String code = lastMailTo(EMAIL).code();
@@ -37,7 +37,7 @@ class RegistrationCodeTest extends RegistrationSteps {
 
   @Test
   void anAddressThatIsConfirmedStaysConfirmedAndGetsNoMoreCodes() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
     codeWasSentAgo(Duration.ofMinutes(20));
 
@@ -50,7 +50,7 @@ class RegistrationCodeTest extends RegistrationSteps {
 
   @Test
   void aWrongCodeConfirmsNothing() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = browser();
     giveEmail(browser, token, EMAIL);
 
@@ -64,7 +64,7 @@ class RegistrationCodeTest extends RegistrationSteps {
 
   @Test
   void aCodeWorksForTenMinutesAndAnOldOneIsNotCountedAsAGuess() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = browser();
     giveEmail(browser, token, EMAIL);
     codeWasSentAgo(Duration.ofMinutes(10));
@@ -81,7 +81,7 @@ class RegistrationCodeTest extends RegistrationSteps {
   @Test
   void anotherCodeCanBeAskedForAfterThirtySeconds() {
     var browser = browser();
-    giveEmail(browser, invite("newbie"), EMAIL);
+    giveEmail(browser, given.activationLink("newbie"), EMAIL);
     codeWasSentAgo(Duration.ofSeconds(25));
     assertThat(resend(browser)).isEqualTo(ResendRegistrationCodeResponse.Result.RESULT_WAIT);
     assertThat(mailTo(EMAIL)).hasSize(1);
@@ -95,7 +95,7 @@ class RegistrationCodeTest extends RegistrationSteps {
   @Test
   void aNewCodeReplacesTheOldOneAndItsUndeliveredMail() {
     var browser = browser();
-    giveEmail(browser, invite("newbie"), EMAIL);
+    giveEmail(browser, given.activationLink("newbie"), EMAIL);
     pending().put("code", "abcdef");
     codeWasSentAgo(Duration.ofMinutes(1));
 
@@ -109,7 +109,7 @@ class RegistrationCodeTest extends RegistrationSteps {
 
   @Test
   void aLinkMailsFiveCodesHoweverManyAddressesAreTyped() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = browser();
     giveEmail(browser, token, "typo@example.org");
     giveEmail(browser, token, EMAIL);
@@ -133,7 +133,7 @@ class RegistrationCodeTest extends RegistrationSteps {
 
   @Test
   void tenWrongCodesEndTheLinkEvenForTheRightCode() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = browser();
     giveEmail(browser, token, EMAIL);
     for (int i = 0; i < 5; i++) guessWrong(browser);
@@ -144,7 +144,7 @@ class RegistrationCodeTest extends RegistrationSteps {
 
     assertThat(answer.getResult()).isEqualTo(RESULT_STOPPED);
     assertThat(pendingRegistrations()).isZero();
-    assertThat(undelivered()).isZero();
+    assertThat(waitingMail()).isZero();
     assertThat(open(browser(), token).hasBadLink()).isTrue();
     assertThat(confirmationStep(browser).getLocation()).isEqualTo("/activate-cid");
   }
@@ -152,7 +152,7 @@ class RegistrationCodeTest extends RegistrationSteps {
   @Test
   void theLinkMayHaveARightCodeAfterNineWrongOnes() {
     var browser = browser();
-    giveEmail(browser, invite("newbie"), EMAIL);
+    giveEmail(browser, given.activationLink("newbie"), EMAIL);
     for (int i = 0; i < 9; i++) guessWrong(browser);
 
     assertThat(confirm(browser, currentCode()).getResult()).isEqualTo(RESULT_CONFIRMED);
@@ -161,7 +161,7 @@ class RegistrationCodeTest extends RegistrationSteps {
   @Test
   void theCodeOfAnExpiredLinkConfirmsNothing() {
     var browser = browser();
-    giveEmail(browser, invite("newbie"), EMAIL);
+    giveEmail(browser, given.activationLink("newbie"), EMAIL);
     String code = currentCode();
     db.update("UPDATE g_user_activation SET created_at=now()-interval '16 minutes'");
 

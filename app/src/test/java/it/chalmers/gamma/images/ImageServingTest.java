@@ -1,11 +1,10 @@
 package it.chalmers.gamma.images;
 
-import static it.chalmers.gamma.images.Pictures.png;
-import static it.chalmers.gamma.images.Pictures.shows;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Page;
+import it.chalmers.gamma.testing.Picture;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.HashSet;
@@ -25,8 +24,7 @@ class ImageServingTest extends GammaTest {
   private UUID group;
 
   @BeforeEach
-  void aGroup() throws IOException {
-    Pictures.deleteUploaded(uploads);
+  void aGroup() {
     superGroup = given.superGroup("digit", "committee");
     group = given.group("digit-25", superGroup);
   }
@@ -46,6 +44,21 @@ class ImageServingTest extends GammaTest {
   }
 
   @Test
+  void anUploadedImageIsKeptForeverUntilTheNextUploadHasAnotherVersion() throws IOException {
+    uploads(group, Picture.png(1), null);
+    var alice = signIn(given.member("alice"));
+    String url = "/images/group/avatar/" + group;
+    String version = alice.get(url).header("ETag").replace("\"", "");
+
+    var current = alice.get(url + "?v=" + version);
+    var outdated = alice.get(url + "?v=0123456789abcdef");
+
+    assertThat(current.header("Cache-Control")).isEqualTo(FOREVER);
+    assertThat(outdated.header("Cache-Control")).isEqualTo(ASK_EVERY_TIME);
+    assertThat(Picture.png(1).isShownBy(outdated)).isTrue();
+  }
+
+  @Test
   void theDefaultAvatarHasAnAddressOfItsOwn() {
     var alice = signIn(given.member("alice"));
     String version = alice.session().getDefaultGroupAvatarVersion();
@@ -56,11 +69,12 @@ class ImageServingTest extends GammaTest {
         .isEqualTo(FOREVER);
   }
 
-  @Test
-  void imagesArePublicButNotTheirAddressesWithAVersion() {
-    assertThat(get("/images/group/avatar/" + group).status()).isEqualTo(200);
+  @ParameterizedTest
+  @ValueSource(strings = {"/images/user/avatar/", "/images/group/avatar/", "/images/group/banner/"})
+  void imagesArePublicButNotTheirAddressesWithAVersion(String path) {
+    assertThat(get(path + group).status()).isEqualTo(200);
 
-    var versioned = get("/images/group/avatar/" + group + "?v=anything");
+    var versioned = get(path + group + "?v=anything");
 
     assertThat(versioned.status()).isEqualTo(302);
     assertThat(versioned.location()).isEqualTo("/login");
@@ -76,9 +90,10 @@ class ImageServingTest extends GammaTest {
     assertThat(session.getDefaultGroupBannerVersion()).isEqualTo("06ce0d11c2e7bfc2");
   }
 
-  @Test
-  void aBrowserThatHasTheImageIsNotSentItAgain() {
-    String url = "/images/group/avatar/" + group;
+  @ParameterizedTest
+  @ValueSource(strings = {"/images/user/avatar/", "/images/group/avatar/", "/images/group/banner/"})
+  void aBrowserThatHasTheImageIsNotSentItAgain(String path) {
+    String url = path + group;
     String tag = get(url).header("ETag");
     var browser = browser();
 
@@ -100,20 +115,24 @@ class ImageServingTest extends GammaTest {
   @Test
   void aSuperGroupShowsAnImageOfAnyOfItsGroups() throws IOException {
     var other = given.group("digit-24", superGroup);
-    uploads(group, png(1), null);
-    uploads(other, png(2), png(3));
+    uploads(group, Picture.png(1), null);
+    uploads(other, Picture.png(2), Picture.png(3));
 
     var avatars = new HashSet<String>();
     for (int i = 0; i < 40; i++)
       avatars.add(get("/images/super-group/avatar/" + superGroup).body());
 
     assertThat(avatars).hasSize(2);
-    assertThat(shows(get("/images/super-group/banner/" + superGroup), png(3))).isTrue();
+    assertThat(Picture.png(3).isShownBy(get("/images/super-group/banner/" + superGroup))).isTrue();
   }
 
   @Test
   void aSuperGroupDoesNotShowTheImagesOfAnother() throws IOException {
-    uploads(given.group("styrit-25", given.superGroup("styrit", "board")), png(1), png(2));
+    uploads(
+        given.group("styrit-25", given.superGroup("styrit", "board")),
+        Picture.png(1),
+        Picture.png(2));
+    uploads(group, null, null);
 
     assertThat(get("/images/super-group/avatar/" + superGroup).body())
         .isEqualTo(get("/images/group/avatar/default").body());
@@ -123,7 +142,7 @@ class ImageServingTest extends GammaTest {
 
   @Test
   void theImageOfASuperGroupIsNeverCached() throws IOException {
-    uploads(group, png(1), png(2));
+    uploads(group, Picture.png(1), Picture.png(2));
 
     for (var image :
         new Page[] {
@@ -146,13 +165,21 @@ class ImageServingTest extends GammaTest {
   void aGroupThatDoesNotExistHasNoImage() {
     assertThat(get("/images/group/avatar/" + UUID.randomUUID()).status()).isEqualTo(500);
     assertThat(get("/images/group/banner/" + UUID.randomUUID()).status()).isEqualTo(500);
+    assertThat(get("/images/group/avatar/digit").status()).isEqualTo(400);
+  }
+
+  @Test
+  void anImageWhoseFileIsGoneIsAnError() {
+    given.images(group, UUID.randomUUID() + "/file.png", null);
+
+    assertThat(get("/images/group/avatar/" + group).status()).isEqualTo(500);
   }
 
   @Test
   void aFileOutsideTheUploadFolderIsNeverServed() throws IOException {
-    var outside = Files.write(uploads.resolveSibling("outside.png"), png(1));
+    var outside = Files.write(uploads.resolveSibling("outside.png"), Picture.png(1).bytes());
     try {
-      images(group, "../outside.png", null);
+      given.images(group, "../outside.png", null);
 
       var answer = get("/images/group/avatar/" + group);
 
@@ -167,23 +194,15 @@ class ImageServingTest extends GammaTest {
     return browser().get(path);
   }
 
-  private void uploads(UUID group, byte[] avatar, byte[] banner) throws IOException {
-    images(group, file(avatar), file(banner));
+  private void uploads(UUID group, Picture avatar, Picture banner) throws IOException {
+    given.images(group, file(avatar), file(banner));
   }
 
-  private String file(byte[] picture) throws IOException {
+  private String file(Picture picture) throws IOException {
     if (picture == null) return null;
     String uri = UUID.randomUUID() + "/file.png";
     Files.createDirectory(uploads.resolve(uri).getParent());
-    Files.write(uploads.resolve(uri), picture);
+    Files.write(uploads.resolve(uri), picture.bytes());
     return uri;
-  }
-
-  private void images(UUID group, String avatar, String banner) {
-    db.update(
-        "INSERT INTO g_group_images_uri(group_id,avatar_uri,banner_uri,created_at,updated_at) VALUES(?,?,?,now(),now())",
-        group,
-        avatar,
-        banner);
   }
 }

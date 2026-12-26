@@ -8,12 +8,11 @@ import it.chalmers.gamma.rpc.v1.GetAdminRecoveryRequest;
 import it.chalmers.gamma.rpc.v1.GetSignInSetupRequest;
 import it.chalmers.gamma.rpc.v1.SignInSetupReason;
 import it.chalmers.gamma.rpc.v1.SignInSetupServiceRpc;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Given;
-import it.chalmers.gamma.testing.HeldLock;
 import it.chalmers.gamma.testing.Page;
 import it.chalmers.gamma.testing.PasskeyDevice;
-import it.chalmers.gamma.testing.Person;
 import it.chalmers.gamma.testing.Refused;
 import java.util.List;
 import java.util.stream.Stream;
@@ -30,7 +29,7 @@ class ResetPasswordTest extends RegistrationSteps {
     var phone = given.passkey(alice);
     var elsewhere = signIn(alice);
     clientAccess(alice);
-    String token = resetLink(alice);
+    String token = given.passwordResetLink(alice);
     var browser = browser();
 
     finish(browser, newPassword(token));
@@ -48,7 +47,7 @@ class ResetPasswordTest extends RegistrationSteps {
   void theOwnerIsToldThatThePasswordWasReset() {
     var alice = given.member("alice");
 
-    finish(browser(), newPassword(resetLink(alice)));
+    finish(browser(), newPassword(given.passwordResetLink(alice)));
 
     var mail = lastMailTo(alice.email());
     assertThat(mail.subject())
@@ -66,7 +65,7 @@ class ResetPasswordTest extends RegistrationSteps {
 
   @Test
   void aLinkWorksOnce() {
-    String token = resetLink(given.member("alice"));
+    String token = given.passwordResetLink(given.member("alice"));
     finish(browser(), newPassword(token));
 
     var refused =
@@ -84,7 +83,7 @@ class ResetPasswordTest extends RegistrationSteps {
 
   @Test
   void aBadPasswordKeepsTheLinkAndTheOldPassword() {
-    String token = resetLink(given.member("alice"));
+    String token = given.passwordResetLink(given.member("alice"));
 
     var differs =
         refused(() -> finish(browser(), newPassword(token).setConfirmPassword("different-one")));
@@ -102,7 +101,7 @@ class ResetPasswordTest extends RegistrationSteps {
 
   @Test
   void anUnknownOrExpiredLinkChangesNothing() {
-    String token = resetLink(given.member("alice"));
+    String token = given.passwordResetLink(given.member("alice"));
     db.update("UPDATE g_password_reset SET created_at=now()-interval '16 minutes'");
 
     for (String dead : List.of(token, "unknown", "")) assertThatTheLinkIsDead(dead);
@@ -123,7 +122,7 @@ class ResetPasswordTest extends RegistrationSteps {
   @Test
   void onlyTheLinkOfAnAdministratorStartsARecovery() {
     String fromAdmin = given.adminRecoveryLink(given.member("alice"));
-    String emailed = resetLink(given.member("bruno"));
+    String emailed = given.passwordResetLink(given.member("bruno"));
 
     assertThat(startsRecovery(fromAdmin)).isTrue();
     assertThat(Stream.of(emailed, "unknown", "").map(this::startsRecovery)).containsOnly(false);
@@ -132,7 +131,7 @@ class ResetPasswordTest extends RegistrationSteps {
   @Test
   void aLinkIsDeadWhileTheAccountMayNotBeRecoveredByEmail() {
     var alice = given.member("alice");
-    String token = resetLink(alice);
+    String token = given.passwordResetLink(alice);
 
     given.adminRights(alice);
     assertThatTheLinkIsDead(token);
@@ -150,12 +149,12 @@ class ResetPasswordTest extends RegistrationSteps {
   void aRememberedBrowserIsNotAskedForACodeByEmail() {
     var alice = given.member("alice");
     var remembered = browser();
-    finish(remembered, newPassword(resetLink(alice)).setRemember(true));
+    finish(remembered, newPassword(given.passwordResetLink(alice)).setRemember(true));
 
-    enterPassword(remembered, "alice", PASSWORD);
+    remembered.enterPassword("alice", PASSWORD);
     remembered.get("/login/email");
     var other = browser();
-    enterPassword(other, "alice", PASSWORD);
+    assertThat(other.enterPassword("alice", PASSWORD).path()).isEqualTo("/");
     other.get("/login/email");
 
     assertThat(remembered.session().getUser().getCid()).isEqualTo("alice");
@@ -166,7 +165,7 @@ class ResetPasswordTest extends RegistrationSteps {
   @Test
   void theLimitsOfGuessingCodesStartOver() {
     var alice = given.member("alice");
-    String token = resetLink(alice);
+    String token = given.passwordResetLink(alice);
     for (String limit : List.of("totp:", "sign-in-email-code:", "sign-in-email-mail:")) {
       redis.opsForValue().set("throttle:" + limit + alice.id(), "11");
     }
@@ -181,10 +180,8 @@ class ResetPasswordTest extends RegistrationSteps {
   @Test
   void anAuthenticatorAppIsStillAskedForAndAPasskeyCannotReplaceIt() {
     var alice = given.member("alice");
-    db.update(
-        "INSERT INTO g_user_totp(user_id,secret,last_used_time_step,created_at) VALUES(?,'x',0,now())",
-        alice.uuid());
-    String token = resetLink(alice);
+    given.authenticatorApp(alice);
+    String token = given.passwordResetLink(alice);
     assertThat(openReset(token, browser()).getCanSetUpPasskey()).isFalse();
 
     assertThat(setUpPasskey(browser(), token).location()).isNull();
@@ -193,7 +190,7 @@ class ResetPasswordTest extends RegistrationSteps {
 
     var browser = browser();
     finish(browser, newPassword(token).setRemember(true));
-    enterPassword(browser, "alice", PASSWORD);
+    browser.enterPassword("alice", PASSWORD);
     assertThat(browser.get("/me").location()).endsWith("/login/totp");
     assertThat(count("g_user_totp")).isEqualTo(1);
   }
@@ -204,7 +201,7 @@ class ResetPasswordTest extends RegistrationSteps {
     var old = given.passkey(alice);
     var elsewhere = signIn(alice);
     clientAccess(alice);
-    String token = resetLink(alice);
+    String token = given.passwordResetLink(alice);
     var browser = browser();
     browser.csrf();
     String session = browser.sessionId();
@@ -242,7 +239,7 @@ class ResetPasswordTest extends RegistrationSteps {
   @Test
   void aDeadLinkSetsUpNoPasskey() {
     var alice = given.member("alice");
-    resetLink(alice);
+    given.passwordResetLink(alice);
     var browser = browser();
 
     for (String dead : List.of("unknown", "", given.adminRecoveryLink(given.member("bruno")))) {
@@ -255,25 +252,22 @@ class ResetPasswordTest extends RegistrationSteps {
   }
 
   @Test
-  void aLinkSentTwiceIsUsedOnce() throws Exception {
+  void aLinkSentTwiceIsUsedOnce() {
     var alice = given.member("alice");
-    String token = resetLink(alice);
+    String token = given.passwordResetLink(alice);
 
-    try (var lock = lockOf(alice)) {
-      var password = inBackground(() -> finished(token));
-      var passkey = inBackground(() -> setUpPasskey(browser(), token).location() != null);
-      lock.awaitWaiters(2);
-      lock.commit();
+    var calls =
+        hold(alice)
+            .inOrder(
+                () -> finished(token), () -> setUpPasskey(browser(), token).location() != null);
 
-      assertThat(List.of(password.answer(), passkey.answer()))
-          .containsExactlyInAnyOrder(true, false);
-      assertThat(passwordWorks("alice", PASSWORD)).isEqualTo(password.answer());
-    }
+    assertThat(calls).extracting(Background::answer).containsExactlyInAnyOrder(true, false);
+    assertThat(passwordWorks("alice", PASSWORD)).isEqualTo(calls.getFirst().answer());
     assertThat(mailTo(alice.email())).hasSize(1);
   }
 
   @Test
-  void aLinkThatDiesWhileItIsUsedChangesNothing() throws Exception {
+  void aLinkThatDiesWhileItIsUsedChangesNothing() {
     for (String change :
         List.of(
             "locked=true",
@@ -282,12 +276,11 @@ class ResetPasswordTest extends RegistrationSteps {
             "email='alice@example.net'")) {
       db.update("DELETE FROM g_user");
       var alice = given.member("alice");
-      String token = resetLink(alice);
+      String token = given.passwordResetLink(alice);
 
-      try (var lock = lockOf(alice)) {
-        var password = inBackground(() -> finished(token));
-        var passkey = inBackground(() -> setUpPasskey(browser(), token).location() != null);
-        lock.awaitWaiters(2);
+      try (var lock = hold(alice)) {
+        var password = lock.next(() -> finished(token));
+        var passkey = lock.next(() -> setUpPasskey(browser(), token).location() != null);
         lock.db().update("UPDATE g_user SET " + change + " WHERE user_id=?", alice.uuid());
         lock.commit();
 
@@ -305,26 +298,19 @@ class ResetPasswordTest extends RegistrationSteps {
     var alice = given.member("alice");
     given.passkey(alice);
     var elsewhere = signIn(alice);
-    String token = resetLink(alice);
+    String token = given.passwordResetLink(alice);
     redis.opsForValue().set("throttle:totp:" + alice.id(), "11");
 
-    whileRefusing(
-        "INSERT",
-        "g_notification_outbox",
-        () -> {
-          var refused = refused(() -> finish(browser(), newPassword(token)));
-          assertThat(refused.code()).isEqualTo("internal");
-        });
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
+      var refused = refused(() -> finish(browser(), newPassword(token)));
+      assertThat(refused.code()).isEqualTo("internal");
+    }
 
     assertThat(passwordWorks("alice", Given.PASSWORD)).isTrue();
     assertThat(count("user_credentials")).isEqualTo(1);
     assertThat(elsewhere.session().hasUser()).isTrue();
     assertThat(redis.hasKey("throttle:totp:" + alice.id())).isTrue();
     assertThat(finished(token)).isTrue();
-  }
-
-  private HeldLock lockOf(Person person) {
-    return hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", person.uuid());
   }
 
   private boolean finished(String token) {

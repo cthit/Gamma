@@ -34,7 +34,7 @@ class RestrictedClientTest extends OAuthTest {
 
   @Test
   void aMemberOfTheSuperGroupGetsIn() {
-    restrict(this.wiki, this.digit);
+    given.restriction(this.wiki, this.digit);
     given.membership(this.alice, this.digit25, this.member);
 
     var tokens = this.app.tokensFor(this.browser);
@@ -44,7 +44,7 @@ class RestrictedClientTest extends OAuthTest {
 
   @Test
   void anyoneElseIsToldThatTheyHaveNoAccess() {
-    restrict(this.wiki, this.digit);
+    given.restriction(this.wiki, this.digit);
     given.membership(
         this.alice, given.group("prit-25", given.superGroup("prit", "committee")), this.member);
 
@@ -56,7 +56,7 @@ class RestrictedClientTest extends OAuthTest {
 
   @Test
   void anEarlierApprovalDoesNotHelp() {
-    restrict(this.wiki, this.digit);
+    given.restriction(this.wiki, this.digit);
     given.approval(this.alice, this.wiki);
 
     assertNoAccess(this.app.authorize(this.browser));
@@ -65,7 +65,7 @@ class RestrictedClientTest extends OAuthTest {
 
   @Test
   void oneOfTheSuperGroupsIsEnough() {
-    restrict(this.wiki, given.superGroup("prit", "committee"), this.digit);
+    given.restriction(this.wiki, given.superGroup("prit", "committee"), this.digit);
     given.membership(this.alice, this.digit25, this.member);
 
     assertThat(this.app.authorize(this.browser).location()).contains("/oauth2/consent?");
@@ -73,7 +73,7 @@ class RestrictedClientTest extends OAuthTest {
 
   @Test
   void alumniOfTheSuperGroupDoNotGetIn() {
-    restrict(this.wiki, this.digit);
+    given.restriction(this.wiki, this.digit);
     var didit = given.superGroup("didit", "alumni");
     db.update("UPDATE g_super_group SET alumni_of=? WHERE super_group_id=?", this.digit, didit);
     given.membership(this.alice, given.group("digit-20", didit, 2020, 2021), this.member);
@@ -85,7 +85,7 @@ class RestrictedClientTest extends OAuthTest {
   void aClientForAlumniDoesNotLetInTheCurrentSuperGroup() {
     var didit = given.superGroup("didit", "alumni");
     db.update("UPDATE g_super_group SET alumni_of=? WHERE super_group_id=?", this.digit, didit);
-    restrict(this.wiki, didit);
+    given.restriction(this.wiki, didit);
     given.membership(this.alice, this.digit25, this.member);
 
     assertNoAccess(this.app.authorize(this.browser));
@@ -93,14 +93,14 @@ class RestrictedClientTest extends OAuthTest {
 
   @Test
   void aRestrictionWithoutSuperGroupsIsNone() {
-    restrict(this.wiki);
+    given.restriction(this.wiki);
 
     assertThat(this.app.authorize(this.browser).location()).contains("/oauth2/consent?");
   }
 
   @Test
   void aRestrictionWithoutItsOwnIdStillCounts() {
-    restrict(this.wiki, this.digit);
+    given.restriction(this.wiki, this.digit);
     db.update("UPDATE g_client_restriction SET restriction_id=NULL");
 
     assertNoAccess(this.app.authorize(this.browser));
@@ -108,7 +108,7 @@ class RestrictedClientTest extends OAuthTest {
 
   @Test
   void leavingBeforeAnsweringMeansNoAccessAndNoApproval() {
-    restrict(this.wiki, this.digit);
+    given.restriction(this.wiki, this.digit);
     given.membership(this.alice, this.digit25, this.member);
     String state = this.app.askForConsent(this.browser).get("state");
     leave();
@@ -121,7 +121,7 @@ class RestrictedClientTest extends OAuthTest {
 
   @Test
   void aCodeIsWorthlessAfterLeavingAndCanStillBeRevoked() {
-    restrict(this.wiki, this.digit);
+    given.restriction(this.wiki, this.digit);
     given.membership(this.alice, this.digit25, this.member);
     String code = this.app.codeFor(this.browser);
     leave();
@@ -135,7 +135,7 @@ class RestrictedClientTest extends OAuthTest {
 
   @Test
   void aCodeSurvivesARefusalUntilThePersonIsBack() {
-    restrict(this.wiki, this.digit);
+    given.restriction(this.wiki, this.digit);
     given.membership(this.alice, this.digit25, this.member);
     String code = this.app.codeFor(this.browser);
     leave();
@@ -148,7 +148,7 @@ class RestrictedClientTest extends OAuthTest {
 
   @Test
   void aTokenKeepsWorkingAfterLeavingUntilItIsRevoked() {
-    restrict(this.wiki, this.digit);
+    given.restriction(this.wiki, this.digit);
     given.membership(this.alice, this.digit25, this.member);
     String token = this.app.tokensFor(this.browser).access();
     leave();

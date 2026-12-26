@@ -3,6 +3,7 @@ package it.chalmers.gamma.signin.methods;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.testing.Browser;
+import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Page;
 import it.chalmers.gamma.testing.PasskeyDevice;
 import java.time.Duration;
@@ -13,8 +14,8 @@ class AddingPasskeysTest extends SignInMethodsFixture {
   @Test
   void aPasskeyReplacesThePasswordTheAppAndTheRecoveryKey() {
     var alice = given.member("alice");
-    givenApp(alice);
-    givenRecoveryKey(alice);
+    given.authenticatorApp(alice);
+    given.recoveryKey(alice);
     var passkey = new PasskeyDevice();
 
     assertAdded(passkey.register(signIn(alice), "Laptop"));
@@ -48,7 +49,7 @@ class AddingPasskeysTest extends SignInMethodsFixture {
   @Test
   void theRecoveryKeyStaysWhenItIsTheOnlyWayBack() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     givenEmailRecoveryOff(alice);
     var key = stored(alice).recoveryKey();
 
@@ -60,7 +61,7 @@ class AddingPasskeysTest extends SignInMethodsFixture {
   @Test
   void anAdminNeverKeepsARecoveryKey() {
     var alice = given.admin("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     givenEmailRecoveryOff(alice);
 
     assertAdded(new PasskeyDevice().register(signIn(alice), "Laptop"));
@@ -72,24 +73,40 @@ class AddingPasskeysTest extends SignInMethodsFixture {
   void aNewAdminAddsTheFirstPasskeyWithOnlyThePassword() {
     var alice = given.member("alice");
     given.adminRights(alice);
+    given.recoveryKey(alice);
+    givenEmailRecoveryOff(alice);
     var browser = signIn(alice, Duration.ZERO, Factor.PASSWORD);
+    var passkey = new PasskeyDevice();
 
-    assertAdded(new PasskeyDevice().register(browser, "Laptop"));
+    assertAdded(passkey.register(browser, "Laptop"));
 
     assertThat(stored(alice).password()).isNull();
+    assertThat(stored(alice).recoveryKey()).isNull();
+    assertThat(browser.isSignedIn()).isFalse();
+    passkey.signIn(browser);
+    assertThat(browser.session().getUser().getAdmin()).isTrue();
   }
 
   @Test
   void aNewAdminWithAnAppAlsoNeedsItsCode() {
     var alice = given.member("alice");
     given.adminRights(alice);
-    givenApp(alice);
-    var browser = signIn(alice, Duration.ZERO, Factor.PASSWORD);
+    given.authenticatorApp(alice);
+    var browser = signIn(alice, Duration.ofMinutes(11), Factor.PASSWORD, Factor.TOTP);
+    browser.enterPassword("alice", Given.PASSWORD);
 
-    var answer = new PasskeyDevice().register(browser, "Laptop");
-
-    assertThat(answer.location()).contains("/login/totp");
+    assertThat(new PasskeyDevice().register(browser, "Laptop").path()).isEqualTo("/login/totp");
     assertThat(stored(alice).passkeys()).isEmpty();
+
+    browser.post("/login/totp", "code", totp(Given.TOTP_SECRET));
+    assertAdded(new PasskeyDevice().register(browser, "Laptop"));
+  }
+
+  @Test
+  void anAdminWithAPasskeyCannotAddAnotherWithThePassword() {
+    var browser = signIn(given.admin("alice"), Duration.ZERO, Factor.PASSWORD);
+
+    assertThat(options(browser).path()).isEqualTo("/login/confirm");
   }
 
   @Test
@@ -110,6 +127,8 @@ class AddingPasskeysTest extends SignInMethodsFixture {
 
     assertThat(options(browser).status()).isEqualTo(400);
     assertThat(browser.postJson("/webauthn/register", "{}").location()).endsWith("/login");
+    browser.enterPassword(given.member("alice").cid(), Given.PASSWORD);
+    assertThat(options(browser).path()).isEqualTo("/login/email");
   }
 
   @Test
@@ -126,7 +145,8 @@ class AddingPasskeysTest extends SignInMethodsFixture {
         .contains("\"name\":\"Gamma\"")
         .contains("\"residentKey\":\"required\"")
         .contains("\"userVerification\":\"required\"")
-        .contains(existing.credentialId());
+        .contains(existing.credentialId())
+        .doesNotContain(alice.id());
   }
 
   @Test
@@ -214,7 +234,7 @@ class AddingPasskeysTest extends SignInMethodsFixture {
     var second = new PasskeyDevice();
     second.register(browser, "Laptop");
 
-    assertThat(db.queryForObject("SELECT count(*) FROM user_entities", Integer.class)).isOne();
+    assertThat(count("user_entities")).isOne();
     assertThat(first.signIn(browser()).status()).isEqualTo(200);
     assertThat(second.signIn(browser()).status()).isEqualTo(200);
   }

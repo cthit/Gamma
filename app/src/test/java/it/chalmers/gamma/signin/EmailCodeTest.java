@@ -20,7 +20,7 @@ class EmailCodeTest extends SignInTest {
     assertThat(browser.get("/login/email").status()).isEqualTo(200);
     var answer = enterEmailCode(browser, lastMailTo(alice.email()).code());
 
-    assertThat(path(answer)).isEqualTo("/");
+    assertThat(answer.path()).isEqualTo("/");
     assertThat(browser.session().getUser().getCid()).isEqualTo("alice");
     assertThat(mailTo(alice.email())).hasSize(1);
     var mail = lastMailTo(alice.email());
@@ -38,7 +38,7 @@ class EmailCodeTest extends SignInTest {
 
     enterEmailCode(browser, " 482 913 ");
 
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
   }
 
   @Test
@@ -48,9 +48,9 @@ class EmailCodeTest extends SignInTest {
 
     var answer = enterEmailCode(browser, "482914");
 
-    assertThat(path(answer)).isEqualTo("/login/email?error");
-    assertThat(isSignedIn(browser)).isFalse();
-    assertThat(path(enterEmailCode(browser, "482913"))).isEqualTo("/");
+    assertThat(answer.path()).isEqualTo("/login/email?error");
+    assertThat(browser.isSignedIn()).isFalse();
+    assertThat(enterEmailCode(browser, "482913").path()).isEqualTo("/");
   }
 
   @Test
@@ -78,29 +78,24 @@ class EmailCodeTest extends SignInTest {
     assertThat(mailTo(alice.email())).hasSize(1);
     assertThat(throttle("sign-in-email-mail:" + alice.id())).isEqualTo("1");
     enterEmailCode(browser, lastMailTo(alice.email()).code());
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
   }
 
   @Test
-  void twoRequestsAtOnceMailOneCode() throws Exception {
+  void twoRequestsAtOnceMailOneCode() {
     var alice = given.member("alice");
     var browser = withPassword(alice);
     var sameSession = browser().setCookie("gamma", browser.cookie("gamma"));
 
-    try (var lock = hold("SELECT 1")) {
-      lock.db().execute("LOCK TABLE g_notification_outbox");
-      var one = inBackground(() -> browser.get("/login/email"));
-      var other = inBackground(() -> sameSession.get("/login/email"));
-      lock.awaitWaiters(2);
-      lock.commit();
-      one.answer();
-      other.answer();
-    }
+    var calls =
+        hold("LOCK TABLE g_notification_outbox")
+            .inOrder(() -> browser.get("/login/email"), () -> sameSession.get("/login/email"));
 
+    assertThat(calls).extracting(call -> call.answer().status()).containsExactly(200, 200);
     assertThat(mailTo(alice.email())).hasSize(1);
     assertThat(throttle("sign-in-email-mail:" + alice.id())).isEqualTo("1");
     enterEmailCode(browser, lastMailTo(alice.email()).code());
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
   }
 
   @Test
@@ -109,9 +104,9 @@ class EmailCodeTest extends SignInTest {
     var first = mailed(alice, "111111", Duration.ZERO);
     var second = mailed(alice, "222222", Duration.ZERO);
 
-    assertThat(path(enterEmailCode(second, "111111"))).isEqualTo("/login/email?error");
-    assertThat(path(enterEmailCode(first, "111111"))).isEqualTo("/");
-    assertThat(path(enterEmailCode(second, "222222"))).isEqualTo("/");
+    assertThat(enterEmailCode(second, "111111").path()).isEqualTo("/login/email?error");
+    assertThat(enterEmailCode(first, "111111").path()).isEqualTo("/");
+    assertThat(enterEmailCode(second, "222222").path()).isEqualTo("/");
     assertThat(mailTo(alice.email())).hasSize(2);
   }
 
@@ -125,7 +120,7 @@ class EmailCodeTest extends SignInTest {
 
     assertThat(step(browser).getSent()).isFalse();
     assertThat(step(browser).getMaskedEmail()).isEqualTo("b***o@example.org");
-    assertThat(path(enterEmailCode(browser, "111111"))).isEqualTo("/login/email?expired");
+    assertThat(enterEmailCode(browser, "111111").path()).isEqualTo("/login/email?expired");
     nextEmailCode(browser, bruno, "222222", Duration.ZERO);
     browser.get("/login/email");
     enterEmailCode(browser, "222222");
@@ -140,7 +135,7 @@ class EmailCodeTest extends SignInTest {
 
     var again = enterEmailCode(browser, "482913");
 
-    assertThat(path(again)).isEqualTo("/login/email?expired");
+    assertThat(again.path()).isEqualTo("/login/email?expired");
   }
 
   @Test
@@ -150,25 +145,25 @@ class EmailCodeTest extends SignInTest {
     stored(browser).makeOlder(Duration.ofSeconds(30));
     forgetIssuedCodes();
 
-    assertThat(path(enterEmailCode(browser, "482913"))).isEqualTo("/login/email?expired");
+    assertThat(enterEmailCode(browser, "482913").path()).isEqualTo("/login/email?expired");
     assertThat(step(browser).getSent()).isFalse();
 
     nextEmailCode(browser, alice, "555555", Duration.ZERO);
     browser.get("/login/email?expired");
     assertThat(lastMailTo(alice.email()).code()).isEqualTo("555555");
-    assertThat(path(enterEmailCode(browser, "555555"))).isEqualTo("/");
+    assertThat(enterEmailCode(browser, "555555").path()).isEqualTo("/");
   }
 
   @Test
   void aCodeWithoutOneBeingMailedIsExpired() {
     var browser = withPassword(given.member("alice"));
 
-    assertThat(path(enterEmailCode(browser, "482913"))).isEqualTo("/login/email?expired");
+    assertThat(enterEmailCode(browser, "482913").path()).isEqualTo("/login/email?expired");
   }
 
   @Test
   void aCodeWithoutAPasswordFirstIsWrong() {
-    assertThat(path(enterEmailCode(browser(), "482913"))).isEqualTo("/login/email?error");
+    assertThat(enterEmailCode(browser(), "482913").path()).isEqualTo("/login/email?error");
   }
 
   @Test
@@ -178,10 +173,10 @@ class EmailCodeTest extends SignInTest {
 
     db.update("UPDATE g_user SET email='new@example.org' WHERE user_id=?", alice.uuid());
 
-    assertThat(path(enterEmailCode(browser, "482913"))).isEqualTo("/login/email?expired");
+    assertThat(enterEmailCode(browser, "482913").path()).isEqualTo("/login/email?expired");
     assertThat(step(browser).getSent()).isFalse();
     browser.get("/login/email");
-    assertThat(path(enterEmailCode(browser, lastMailTo("new@example.org").code()))).isEqualTo("/");
+    assertThat(enterEmailCode(browser, lastMailTo("new@example.org").code()).path()).isEqualTo("/");
   }
 
   @Test
@@ -189,15 +184,15 @@ class EmailCodeTest extends SignInTest {
     var alice = given.member("alice");
     var browser = mailed(alice, "111111", Duration.ofSeconds(1));
 
-    assertThat(path(browser.post("/login/email/resend"))).isEqualTo("/login/email?wait");
+    assertThat(browser.post("/login/email/resend").path()).isEqualTo("/login/email?wait");
     assertThat(mailTo(alice.email())).hasSize(1);
 
     stored(browser).makeOlder(Duration.ofSeconds(30));
     nextEmailCode(browser, alice, "222222", Duration.ZERO);
-    assertThat(path(browser.post("/login/email/resend"))).isEqualTo("/login/email?resent");
+    assertThat(browser.post("/login/email/resend").path()).isEqualTo("/login/email?resent");
     assertThat(lastMailTo(alice.email()).code()).isEqualTo("222222");
-    assertThat(path(enterEmailCode(browser, "111111"))).isEqualTo("/login/email?error");
-    assertThat(path(enterEmailCode(browser, "222222"))).isEqualTo("/");
+    assertThat(enterEmailCode(browser, "111111").path()).isEqualTo("/login/email?error");
+    assertThat(enterEmailCode(browser, "222222").path()).isEqualTo("/");
   }
 
   @Test
@@ -208,8 +203,8 @@ class EmailCodeTest extends SignInTest {
 
     var answer = browser.post("/login/email/resend");
 
-    assertThat(path(answer)).isEqualTo("/login/email?resent");
-    assertThat(path(enterEmailCode(browser, lastMailTo("new@example.org").code()))).isEqualTo("/");
+    assertThat(answer.path()).isEqualTo("/login/email?resent");
+    assertThat(enterEmailCode(browser, lastMailTo("new@example.org").code()).path()).isEqualTo("/");
   }
 
   @Test
@@ -221,9 +216,9 @@ class EmailCodeTest extends SignInTest {
 
     var answer = browser.post("/login/email/resend");
 
-    assertThat(path(answer)).isEqualTo("/login/email?not-sent");
+    assertThat(answer.path()).isEqualTo("/login/email?not-sent");
     assertThat(mailTo(alice.email())).hasSize(1);
-    assertThat(path(enterEmailCode(browser, "482913"))).isEqualTo("/");
+    assertThat(enterEmailCode(browser, "482913").path()).isEqualTo("/");
   }
 
   @Test
@@ -245,16 +240,16 @@ class EmailCodeTest extends SignInTest {
     var alice = given.member("alice");
     var browser = mailed(alice, "482913", Duration.ZERO);
     for (int i = 0; i < 10; i++) {
-      assertThat(path(enterEmailCode(browser, "000000"))).isEqualTo("/login/email?error");
+      assertThat(enterEmailCode(browser, "000000").path()).isEqualTo("/login/email?error");
     }
 
     var answer = enterEmailCode(browser, "482913");
 
-    assertThat(path(answer)).isEqualTo("/login/email?too-many-codes");
-    assertThat(isSignedIn(browser)).isFalse();
+    assertThat(answer.path()).isEqualTo("/login/email?too-many-codes");
+    assertThat(browser.isSignedIn()).isFalse();
     assertThat(throttle("sign-in-email-code:" + alice.id())).isEqualTo("10");
     throttle("sign-in-email-code:" + alice.id(), 9);
-    assertThat(path(enterEmailCode(browser, "482913"))).isEqualTo("/");
+    assertThat(enterEmailCode(browser, "482913").path()).isEqualTo("/");
   }
 
   @Test
@@ -265,8 +260,8 @@ class EmailCodeTest extends SignInTest {
     var expired = enterEmailCode(withPassword(alice), "482913");
     var right = enterEmailCode(mailed(alice, "482913", Duration.ZERO), "482913");
 
-    assertThat(path(expired)).isEqualTo("/login/email?expired");
-    assertThat(path(right)).isEqualTo("/");
+    assertThat(expired.path()).isEqualTo("/login/email?expired");
+    assertThat(right.path()).isEqualTo("/");
     assertThat(throttle("sign-in-email-code:" + alice.id())).isEqualTo("9");
   }
 
@@ -291,18 +286,18 @@ class EmailCodeTest extends SignInTest {
           withPassword(admin), withPassword(withApp), signIn(passwordless), signIn(withApp)
         }) {
 
-      assertThat(path(browser.get("/login/email"))).isEqualTo("/");
-      assertThat(path(browser.post("/login/email/resend"))).isEqualTo("/");
+      assertThat(browser.get("/login/email").path()).isEqualTo("/");
+      assertThat(browser.post("/login/email/resend").path()).isEqualTo("/");
       assertThat(refused(() -> step(browser)).location()).isEqualTo("/");
     }
     assertThat(redis.keys("throttle:sign-in-email-mail:*")).isEmpty();
   }
 
   @Test
-  void aCodeIsMailedOnReloadWhenItsMailCouldNotBeQueued() throws Exception {
+  void aCodeIsMailedOnReloadWhenItsMailCouldNotBeQueued() {
     var alice = given.member("alice");
     var browser = withPassword(alice);
-    try (var broken = noMailCanBeQueued()) {
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
       assertThat(browser.get("/login/email").status()).isEqualTo(500);
     }
 
@@ -311,7 +306,7 @@ class EmailCodeTest extends SignInTest {
     assertThat(mailTo(alice.email())).hasSize(1);
     assertThat(throttle("sign-in-email-mail:" + alice.id())).isEqualTo("1");
     enterEmailCode(browser, lastMailTo(alice.email()).code());
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
   }
 
   @Test
@@ -319,10 +314,10 @@ class EmailCodeTest extends SignInTest {
     var alice = given.member("alice");
     var browser = mailed(alice, "482913", Duration.ZERO);
 
-    lock(alice);
+    given.locked(alice);
 
-    assertThat(path(enterEmailCode(browser, "482913"))).isEqualTo("/login/email?error");
-    assertThat(path(browser.get("/login/email"))).isEqualTo("/login");
+    assertThat(enterEmailCode(browser, "482913").path()).isEqualTo("/login/email?error");
+    assertThat(browser.get("/login/email").path()).isEqualTo("/login");
   }
 
   @Test
@@ -332,8 +327,8 @@ class EmailCodeTest extends SignInTest {
 
     revokeSessions(alice);
 
-    assertThat(path(enterEmailCode(browser, "482913"))).isEqualTo("/login/email?error");
-    assertThat(path(browser.get("/login/email"))).isEqualTo("/login");
+    assertThat(enterEmailCode(browser, "482913").path()).isEqualTo("/login/email?error");
+    assertThat(browser.get("/login/email").path()).isEqualTo("/login");
   }
 
   private Browser mailed(Person person, String code, Duration ago) {

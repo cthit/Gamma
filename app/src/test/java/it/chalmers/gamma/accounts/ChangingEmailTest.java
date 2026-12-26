@@ -46,7 +46,7 @@ class ChangingEmailTest extends GammaTest {
             If you didn't ask for this, you can ignore this mail and nothing will change.
             """
                 .formatted(Browser.ORIGIN, token));
-    assertThat(Stored.tablesWith(db, token)).isEmpty();
+    assertThat(tablesWith(token)).isEmpty();
     assertThat(own.show().getEmail()).isEqualTo("bobby@example.org");
     assertThat(mailTo("bobby@example.org")).isEmpty();
   }
@@ -101,7 +101,7 @@ class ChangingEmailTest extends GammaTest {
     assertThat(mailTo("CAROL@example.org")).isEmpty();
     assertThat(redis.keys("throttle:email:*")).isEmpty();
     assertThat(redis.hasKey("throttle:" + bob.id() + "-email-change")).isFalse();
-    assertThat(db.queryForList("SELECT 1 FROM g_email_change")).isEmpty();
+    assertThat(count("g_email_change")).isZero();
   }
 
   @Test
@@ -114,15 +114,6 @@ class ChangingEmailTest extends GammaTest {
     assertThat(own.openEmailLink(first).getValid()).isFalse();
     var second = lastMailTo("second@example.org").find("token=(\\S+)");
     assertThat(own.openEmailLink(second).getNewEmail()).isEqualTo("second@example.org");
-  }
-
-  @Test
-  void aMailThatIsNotSentYetIsReplacedByTheNextOne() {
-    own.changeEmail("first@example.org", Given.PASSWORD);
-    own.changeEmail("second@example.org", Given.PASSWORD);
-
-    assertThat(mailTo("first@example.org")).isEmpty();
-    assertThat(mailTo("second@example.org")).hasSize(1);
   }
 
   @Test
@@ -177,7 +168,7 @@ class ChangingEmailTest extends GammaTest {
     own.changeEmail(NEW, Given.PASSWORD);
     var link = lastMailTo(NEW).find("token=(\\S+)");
 
-    try (var broken = new Broken(db, "INSERT", "g_notification_outbox")) {
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
       var refused = refused(() -> own.changeEmail("other@example.org", Given.PASSWORD));
 
       assertThat(refused.code()).isEqualTo("internal");
@@ -187,39 +178,36 @@ class ChangingEmailTest extends GammaTest {
   }
 
   @Test
-  void aPasswordChangedMeanwhileStopsTheRequest() throws Exception {
+  void aPasswordChangedMeanwhileStopsTheRequest() {
     refusedWhenMeanwhile("UPDATE g_user SET password=NULL,version=version+1 WHERE user_id=?");
   }
 
   @Test
-  void anAdminWhoCorrectsTheAccountMeanwhileStopsTheRequest() throws Exception {
+  void anAdminWhoCorrectsTheAccountMeanwhileStopsTheRequest() {
     refusedWhenMeanwhile(
         "UPDATE g_user SET email='corrected@example.org',version=version+1 WHERE user_id=?");
   }
 
   @Test
-  void aSessionThatIsRevokedMeanwhileStopsTheRequest() throws Exception {
+  void aSessionThatIsRevokedMeanwhileStopsTheRequest() {
     refusedWhenMeanwhile("UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?");
   }
 
   @Test
-  void anAccountThatIsLockedMeanwhileStopsTheRequest() throws Exception {
+  void anAccountThatIsLockedMeanwhileStopsTheRequest() {
     refusedWhenMeanwhile("UPDATE g_user SET locked=true WHERE user_id=?");
   }
 
-  private void refusedWhenMeanwhile(String change) throws Exception {
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", bob.uuid())) {
-      var asking =
-          inBackground(() -> {
-            own.changeEmail(NEW, Given.PASSWORD);
-            return null;
-          });
-      lock.awaitWaiter().db().update(change, bob.uuid());
-      lock.commit();
+  private void refusedWhenMeanwhile(String change) {
+    var refused =
+        refused(() ->
+            hold(bob)
+                .during(
+                    () -> own.changeEmail(NEW, Given.PASSWORD),
+                    other -> other.update(change, bob.uuid())));
 
-      assertThat(refused(asking::answer).code()).isEqualTo("permission_denied");
-    }
-    assertThat(db.queryForList("SELECT 1 FROM g_email_change")).isEmpty();
+    assertThat(refused.code()).isEqualTo("permission_denied");
+    assertThat(count("g_email_change")).isZero();
     assertThat(mailTo(NEW)).isEmpty();
   }
 

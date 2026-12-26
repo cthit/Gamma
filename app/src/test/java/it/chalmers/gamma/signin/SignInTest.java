@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
+import it.chalmers.gamma.testing.MasterSecret;
 import it.chalmers.gamma.testing.Page;
 import it.chalmers.gamma.testing.Person;
 import it.chalmers.gamma.testing.Refused;
@@ -19,17 +20,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** The sign-in forms, and ways to make what they stored old or broken. */
 abstract class SignInTest extends GammaTest {
 
-  static final String TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
-  static final String RECOVERY_KEY = "0123456789ABCDEFGHJKMNPQRSTVWXYZ".repeat(2);
-
   static Page enterPassword(Browser browser, Person person) {
-    return browser.post("/login", "username", person.cid(), "password", Given.PASSWORD);
+    return browser.enterPassword(person.cid(), Given.PASSWORD);
   }
 
   /** A new browser where the person has only entered their password. */
   final Browser withPassword(Person person) {
     var browser = browser();
-    assertThat(path(enterPassword(browser, person))).isEqualTo("/");
+    assertThat(enterPassword(browser, person).path()).isEqualTo("/");
     return browser;
   }
 
@@ -41,52 +39,19 @@ abstract class SignInTest extends GammaTest {
     return browser.post("/login/totp", "code", code);
   }
 
-  /** Where the page redirects to on Gamma. */
-  static String path(Page page) {
-    return page.location() == null
-        ? null
-        : page.location().replaceFirst("^https?://localhost(:\\d+)?", "");
-  }
-
-  static boolean isSignedIn(Browser browser) {
-    return browser.session().hasUser();
-  }
-
   final Person memberWithTotp(String cid) {
     var person = given.member(cid);
-    totp(person, TOTP_SECRET);
+    given.authenticatorApp(person);
     return person;
-  }
-
-  /** Turns on an authenticator app that has not been used yet. */
-  final void totp(Person person, String secret) {
-    db.update(
-        """
-        INSERT INTO g_user_totp(user_id,secret,last_used_time_step,created_at) VALUES(?,?,0,now())
-        ON CONFLICT(user_id) DO UPDATE SET secret=excluded.secret,last_used_time_step=0
-        """,
-        person.uuid(),
-        secrets().encryptedTotp(person, secret));
   }
 
   final void forgetUsedTotpCodes(Person person) {
     db.update("UPDATE g_user_totp SET last_used_time_step=0 WHERE user_id=?", person.uuid());
   }
 
-  final void recoveryKey(Person person) {
-    db.update(
-        "INSERT INTO g_user_recovery_key(user_id,key_hash,created_at) VALUES(?,?,now())",
-        person.uuid(),
-        sha256(RECOVERY_KEY));
-  }
-
   final void passwordless(Person person) {
     given.passkey(person);
     given.noPassword(person);
-  }
-
-  final void lock(Person person) {
-    db.update("UPDATE g_user SET locked=true WHERE user_id=?", person.uuid());
   }
 
   /** Ends all sessions of the person, as changing the password and the like does. */
@@ -131,9 +96,7 @@ abstract class SignInTest extends GammaTest {
   }
 
   final StoredSecrets secrets() {
-    return new StoredSecrets(
-        db.queryForObject(
-            "SELECT value FROM g_application_secret WHERE name='master'", byte[].class));
+    return new StoredSecrets(MasterSecret.of(db));
   }
 
   final String throttle(String key) {
@@ -142,12 +105,6 @@ abstract class SignInTest extends GammaTest {
 
   final void throttle(String key, int count) {
     redis.opsForValue().set("throttle:" + key, Integer.toString(count), Duration.ofDays(1));
-  }
-
-  /** Makes everything that wants to queue mail fail. */
-  final AutoCloseable noMailCanBeQueued() {
-    db.execute("ALTER TABLE g_notification_outbox ADD CONSTRAINT broken CHECK (false) NOT VALID");
-    return () -> db.execute("ALTER TABLE g_notification_outbox DROP CONSTRAINT broken");
   }
 
   /** The page an RPC was refused with, without the random id that remembers where it came from. */

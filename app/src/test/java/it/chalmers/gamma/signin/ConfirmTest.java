@@ -27,13 +27,13 @@ class ConfirmTest extends SignInTest {
     var alice = given.member("alice");
     var browser = signedInEarlier(alice);
 
-    assertThat(path(browser.get("/me/security"))).isEqualTo("/login/confirm");
+    assertThat(browser.get("/me/security").path()).isEqualTo("/login/confirm");
     assertThat(browser.get("/login/confirm").status()).isEqualTo(200);
-    assertThat(path(confirm(browser, alice))).isEqualTo("/me/security");
-    assertThat(path(browser.get("/me/security"))).isEqualTo("/login/email");
+    assertThat(confirm(browser, alice).path()).isEqualTo("/me/security");
+    assertThat(browser.get("/me/security").path()).isEqualTo("/login/email");
     nextEmailCode(browser, alice, "482913", Duration.ZERO);
     browser.get("/login/email");
-    assertThat(path(enterEmailCode(browser, "482913"))).isEqualTo("/me/security");
+    assertThat(enterEmailCode(browser, "482913").path()).isEqualTo("/me/security");
 
     assertThat(browser.get("/me/security").status()).isEqualTo(200);
     assertThat(methods(browser)).isEqualTo("ok");
@@ -46,7 +46,7 @@ class ConfirmTest extends SignInTest {
 
     confirm(browser, alice);
     assertThat(methods(browser)).isEqualTo("/login/totp");
-    enterTotp(browser, totp(TOTP_SECRET));
+    enterTotp(browser, totp(Given.TOTP_SECRET));
 
     assertThat(methods(browser)).isEqualTo("ok");
   }
@@ -56,7 +56,7 @@ class ConfirmTest extends SignInTest {
     var alice = given.admin("alice");
     var phone = given.passkey(alice);
     var browser = signedInEarlier(alice);
-    assertThat(path(browser.get("/admins"))).isEqualTo("/login/confirm");
+    assertThat(browser.get("/admins").path()).isEqualTo("/login/confirm");
 
     assertThat(phone.signIn(browser).body()).contains("/admins");
 
@@ -71,7 +71,7 @@ class ConfirmTest extends SignInTest {
     stored(browser).makeOlder(Duration.ofSeconds(31));
 
     assertThat(methods(browser)).isEqualTo("/login/confirm");
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
   }
 
   @Test
@@ -80,7 +80,7 @@ class ConfirmTest extends SignInTest {
     var oldCode = signIn(alice, TOO_LONG_AGO, Factor.EMAIL);
     enterPassword(oldCode, alice);
 
-    assertThat(isSignedIn(oldCode)).isTrue();
+    assertThat(oldCode.isSignedIn()).isTrue();
     assertThat(methods(oldCode)).isEqualTo("/login/email");
   }
 
@@ -92,7 +92,7 @@ class ConfirmTest extends SignInTest {
     browser.get("/login/email");
     enterEmailCode(browser, "482913");
 
-    assertThat(path(browser.get("/login/email"))).isEqualTo("/");
+    assertThat(browser.get("/login/email").path()).isEqualTo("/");
 
     assertThat(mailTo(alice.email())).hasSize(1);
   }
@@ -104,8 +104,8 @@ class ConfirmTest extends SignInTest {
 
     var answer = browser.post("/login", "username", "alice", "password", "wrong", "confirming", "");
 
-    assertThat(path(answer)).isEqualTo("/login/confirm?error");
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(answer.path()).isEqualTo("/login/confirm?error");
+    assertThat(browser.isSignedIn()).isTrue();
     assertThat(methods(browser)).isEqualTo("/login/confirm");
   }
 
@@ -115,7 +115,7 @@ class ConfirmTest extends SignInTest {
     var alice = given.member("alice");
     passwordless(alice);
 
-    assertThat(path(signIn(alice, TOO_LONG_AGO).get(page))).isEqualTo("/login/confirm");
+    assertThat(signIn(alice, TOO_LONG_AGO).get(page).path()).isEqualTo("/login/confirm");
     assertThat(signIn(alice).get(page).status()).isEqualTo(200);
   }
 
@@ -131,7 +131,7 @@ class ConfirmTest extends SignInTest {
   void sensitiveAdminPagesNeedARecentSignIn(String page) {
     var alice = given.admin("alice");
 
-    assertThat(path(signedInEarlier(alice).get(page))).isEqualTo("/login/confirm");
+    assertThat(signedInEarlier(alice).get(page).path()).isEqualTo("/login/confirm");
     assertThat(signIn(alice).get(page).status()).isEqualTo(200);
   }
 
@@ -190,13 +190,13 @@ class ConfirmTest extends SignInTest {
 
     assertThat(email.location()).isEqualTo("/login/email");
     assertThat(app.location()).isEqualTo("/login/totp");
-    assertThat(path(byEmail.get("/login/confirm"))).isEqualTo("/login/email");
-    assertThat(path(byApp.get("/login/confirm"))).isEqualTo("/login/totp");
+    assertThat(byEmail.get("/login/confirm").path()).isEqualTo("/login/email");
+    assertThat(byApp.get("/login/confirm").path()).isEqualTo("/login/totp");
   }
 
   @Test
   void onlySomeoneWithASessionConfirms() {
-    assertThat(path(browser().get("/login/confirm"))).isEqualTo("/login");
+    assertThat(browser().get("/login/confirm").path()).isEqualTo("/login");
     assertThat(step(refused(() -> step(browser())))).isEqualTo("/login");
   }
 
@@ -208,8 +208,8 @@ class ConfirmTest extends SignInTest {
 
     confirm(browser, bruno);
 
-    assertThat(isSignedIn(browser)).isFalse();
-    assertThat(path(browser.get("/admins"))).isEqualTo("/login/email");
+    assertThat(browser.isSignedIn()).isFalse();
+    assertThat(browser.get("/admins").path()).isEqualTo("/login/email");
   }
 
   private static Page confirm(Browser browser, Person person) {

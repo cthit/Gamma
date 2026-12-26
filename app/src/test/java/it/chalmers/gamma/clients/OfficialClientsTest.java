@@ -13,7 +13,8 @@ import it.chalmers.gamma.rpc.v1.CreateOfficialClientRequest;
 import it.chalmers.gamma.rpc.v1.ListOfficialClientsRequest;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
-import java.sql.SQLException;
+import it.chalmers.gamma.testing.Page;
+import it.chalmers.gamma.testing.Person;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -150,22 +151,56 @@ class OfficialClientsTest extends GammaTest {
   }
 
   @Test
-  void aClientIsNotOpenedToEveryoneBecauseItsSuperGroupIsDeletedMeanwhile() throws Exception {
+  void aClientIsNotOpenedToEveryoneBecauseItsSuperGroupIsDeletedMeanwhile() {
     var digit = given.superGroup("digit", "committee");
     var request = officialClient("Calendar").addRestrictions(digit.toString()).build();
 
-    try (var deletion =
-        hold("DELETE FROM g_super_group WHERE super_group_id=? RETURNING super_group_id", digit)) {
-      var creation = inBackground(() -> clients(this.admin).createOfficialClient(request));
-      deletion.awaitWaiter().commit();
+    var refused =
+        refused(() ->
+            hold("DELETE FROM g_super_group WHERE super_group_id=? RETURNING super_group_id", digit)
+                .during(() -> clients(this.admin).createOfficialClient(request)));
 
-      assertThat(refused(creation::answer).fields()).isEqualTo(NO_SUCH_SUPER_GROUP);
-    }
+    assertThat(refused.fields()).isEqualTo(NO_SUCH_SUPER_GROUP);
     assertThat(count("g_client")).isZero();
   }
 
   @Test
-  void restrictingToManySuperGroupsTakesNoMoreQueriesThanToOne() throws SQLException {
+  void onlyMembersOfTheChosenSuperGroupsMaySignIn() {
+    var digit = given.superGroup("digit", "committee");
+    var alice = given.member("alice");
+    given.membership(alice, given.group("digit25", digit), given.post("Member"));
+    String client = create(officialClient("Calendar").addRestrictions(digit.toString()));
+
+    assertThat(signInTo(client, alice, "profile").location()).contains("/oauth2/consent?");
+    assertThat(signInTo(client, given.member("bruno"), "profile").body())
+        .contains("<meta name=\"gamma-error-kind\" content=\"no-access-to-client\">");
+  }
+
+  @Test
+  void onlyAClientCreatedForItMayAskForTheEmail() {
+    var alice = given.member("alice");
+    String without = create(officialClient("Without"));
+    String with = create(officialClient("With").setEmailScope(true));
+
+    assertThat(signInTo(without, alice, "email").location())
+        .startsWith("https://example.org/callback?error=invalid_scope");
+    assertThat(signInTo(with, alice, "email").location()).contains("/oauth2/consent?");
+  }
+
+  private String create(CreateOfficialClientRequest.Builder request) {
+    var created = clients(this.admin).createOfficialClient(request.build());
+    return page(this.admin, created.getId()).getClientId();
+  }
+
+  private Page signInTo(String client, Person person, String scope) {
+    return signIn(person)
+        .get(
+            "/oauth2/authorize?response_type=code&state=abc&client_id=%s&scope=openid%%20%s&redirect_uri=https://example.org/callback"
+                .formatted(client, scope));
+  }
+
+  @Test
+  void restrictingToManySuperGroupsTakesNoMoreQueriesThanToOne() {
     var one = officialClient("One").addRestrictions(given.superGroup("digit", "c").toString());
     var many = officialClient("Many");
     for (int i = 0; i < 7; i++) {
@@ -181,9 +216,5 @@ class OfficialClientsTest extends GammaTest {
 
   private List<String> scopes() {
     return db.queryForList("SELECT scope FROM g_client_scope", String.class);
-  }
-
-  private int count(String table) {
-    return db.queryForObject("SELECT count(*) FROM " + table, Integer.class);
   }
 }

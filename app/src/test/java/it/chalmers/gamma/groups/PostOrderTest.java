@@ -11,6 +11,7 @@ import it.chalmers.gamma.rpc.v1.PostServiceRpc;
 import it.chalmers.gamma.rpc.v1.SetPostOrderRequest;
 import it.chalmers.gamma.rpc.v1.SetPostOrderResponse;
 import it.chalmers.gamma.rpc.v1.UpdatePostRequest;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Person;
 import it.chalmers.gamma.testing.Refused;
@@ -148,16 +149,14 @@ class PostOrderTest extends GammaTest {
   }
 
   @Test
-  void postsCreatedAtTheSameTimeGetDifferentPlaces() throws Exception {
-    var created = new ArrayList<Background<CreatePostResponse>>();
-    try (var lock = hold("SELECT 1")) {
-      lock.db().execute("LOCK TABLE g_post IN SHARE MODE");
+  void postsCreatedAtTheSameTimeGetDifferentPlaces() {
+    try (var lock = hold("LOCK TABLE g_post IN SHARE MODE")) {
+      var created = new ArrayList<Background<CreatePostResponse>>();
       for (int i = 0; i < 6; i++) {
         String name = "New " + i;
         var admin = signIn(alice).rpc(PostServiceRpc.class);
-        created.add(inBackground(() -> admin.createPost(named(name))));
+        created.add(lock.next(() -> admin.createPost(named(name))));
       }
-      lock.awaitWaiters(6);
       lock.commit();
       created.forEach(Background::answer);
     }
@@ -167,41 +166,40 @@ class PostOrderTest extends GammaTest {
   }
 
   @Test
-  void anOrderSentWhileAPostIsCreatedIsRefused() throws Exception {
+  void anOrderSentWhileAPostIsCreatedIsRefused() {
     db.update("UPDATE g_post SET post_order=5 WHERE post_id=?", secretary);
     var other = signIn(alice).rpc(PostServiceRpc.class);
-    try (var lock = hold("SELECT 1 FROM g_post WHERE post_id=? FOR UPDATE", secretary)) {
-      var create = inBackground(() -> other.createPost(named("Clerk")));
-      lock.awaitWaiter();
-      var order =
-          inBackground(() ->
-              order(List.of(secretary, cashier, chairman), List.of(chairman, cashier, secretary)));
-      lock.awaitWaiters(2);
-      lock.commit();
 
-      create.answer();
-      assertPostsHaveChanged(refused(order::answer));
-    }
+    var calls =
+        hold("SELECT 1 FROM g_post WHERE post_id=? FOR UPDATE", secretary)
+            .inOrder(
+                () -> other.createPost(named("Clerk")),
+                () ->
+                    order(
+                        List.of(secretary, cashier, chairman),
+                        List.of(chairman, cashier, secretary)));
+
+    calls.getFirst().answer();
+    assertPostsHaveChanged(refused(calls.getLast()::answer));
     assertThat(shown()).containsExactly("0 Chairman", "1 Cashier", "2 Secretary", "3 Clerk");
   }
 
   @Test
-  void aPostDeletedWhileTheOrderChangesLeavesNoGap() throws Exception {
+  void aPostDeletedWhileTheOrderChangesLeavesNoGap() {
     var other = signIn(alice).rpc(PostServiceRpc.class);
-    try (var lock = hold("SELECT 1 FROM g_post WHERE post_id=? FOR UPDATE", secretary)) {
-      var order =
-          inBackground(() ->
-              order(List.of(secretary, chairman, cashier), List.of(chairman, cashier, secretary)));
-      lock.awaitWaiter();
-      var delete =
-          inBackground(() ->
-              other.deletePost(DeletePostRequest.newBuilder().setId(chairman.toString()).build()));
-      lock.awaitWaiters(2);
-      lock.commit();
 
-      order.answer();
-      delete.answer();
-    }
+    var calls =
+        hold("SELECT 1 FROM g_post WHERE post_id=? FOR UPDATE", secretary)
+            .inOrder(
+                () ->
+                    order(
+                        List.of(secretary, chairman, cashier),
+                        List.of(chairman, cashier, secretary)),
+                () ->
+                    other.deletePost(
+                        DeletePostRequest.newBuilder().setId(chairman.toString()).build()));
+
+    calls.forEach(Background::answer);
     assertThat(shown()).containsExactly("0 Secretary", "1 Cashier");
   }
 

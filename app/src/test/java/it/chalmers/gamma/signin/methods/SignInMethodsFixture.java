@@ -10,6 +10,7 @@ import it.chalmers.gamma.rpc.v1.RegistrationServiceRpc;
 import it.chalmers.gamma.rpc.v1.StartRegistrationRequest;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
+import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Page;
 import it.chalmers.gamma.testing.Person;
 import it.chalmers.gamma.testing.Refused;
@@ -20,7 +21,6 @@ import java.util.UUID;
 abstract class SignInMethodsFixture extends GammaTest {
 
   static final String SIGNED_OUT = "/login?security-changed";
-  static final String KEY = "0123 4567 89AB CDEF GHJK MNPQ RSTV WXYZ".repeat(2);
 
   /** What the database knows about how someone signs in. */
   record Stored(
@@ -66,39 +66,8 @@ abstract class SignInMethodsFixture extends GammaTest {
     return person;
   }
 
-  /** The person has the recovery key {@link #KEY}. */
-  final void givenRecoveryKey(Person person) {
-    db.update(
-        """
-        INSERT INTO g_user_recovery_key(user_id,key_hash,created_at,session_generation)
-        SELECT user_id,encode(sha256(?::bytea),'hex'),now(),session_generation FROM g_user WHERE user_id=?
-        """,
-        KEY.replace(" ", ""),
-        person.uuid());
-  }
-
-  /** The person has an authenticator app, for tests in which nobody uses its codes. */
-  final void givenApp(Person person) {
-    db.update(
-        "INSERT INTO g_user_totp(user_id,secret,last_used_time_step,created_at) VALUES(?,'x',0,now())",
-        person.uuid());
-  }
-
   final void givenEmailRecoveryOff(Person person) {
     db.update("UPDATE g_user SET email_recovery=false WHERE user_id=?", person.uuid());
-  }
-
-  /** The link that "Forgot password" mails. Returns its token. */
-  final String givenEmailedResetLink(Person person) {
-    String token = "reset" + UUID.randomUUID();
-    db.update(
-        """
-        INSERT INTO g_password_reset(token,user_id,created_at,admin_recovery,session_generation)
-        SELECT encode(sha256(?::bytea),'hex'),user_id,now(),false,session_generation FROM g_user WHERE user_id=?
-        """,
-        token,
-        person.uuid());
-    return token;
   }
 
   final boolean isValidMailedLink(String token) {
@@ -110,22 +79,11 @@ abstract class SignInMethodsFixture extends GammaTest {
 
   /** The person is signed in to a client. */
   final void givenGrant(Person person) {
-    var client = given.officialClient("client of " + person.cid());
-    db.update(
-        """
-        INSERT INTO g_oauth_authorization(authorization_id,revision,user_id,client_uid,token_hashes,payload,expires_at)
-        VALUES(?,gen_random_uuid(),?,?,'{}','',now()+INTERVAL '1 hour')
-        """,
-        UUID.randomUUID().toString(),
-        person.uuid(),
-        client.uuid());
+    given.grant(person, given.officialClient("client of " + person.cid()));
   }
 
   final boolean hasGrant(Person person) {
-    return db.queryForObject(
-        "SELECT EXISTS(SELECT 1 FROM g_oauth_authorization WHERE user_id=?)",
-        Boolean.class,
-        person.uuid());
+    return count("g_oauth_authorization WHERE user_id=?", person.uuid()) > 0;
   }
 
   final void endSessions(Person person) {
@@ -143,13 +101,14 @@ abstract class SignInMethodsFixture extends GammaTest {
   final SetupPage setUpWithEmail(Person person) {
     var browser = browser();
     assertStarted(
-        browser.post("/forgot-password/finalize/passkey", "token", givenEmailedResetLink(person)));
+        browser.post(
+            "/forgot-password/finalize/passkey", "token", given.passwordResetLink(person)));
     return new SetupPage(browser);
   }
 
   final SetupPage setUpWithRecoveryKey(Person person) {
     var browser = browser();
-    assertStarted(useRecoveryKey(browser, person.cid(), KEY));
+    assertStarted(useRecoveryKey(browser, person.cid(), Given.RECOVERY_KEY));
     return new SetupPage(browser);
   }
 
@@ -157,12 +116,7 @@ abstract class SignInMethodsFixture extends GammaTest {
   final SetupPage setUpNewAccount(String cid) {
     var browser = browser();
     var registration = browser.rpc(RegistrationServiceRpc.class);
-    String token = "activation" + UUID.randomUUID();
-    db.update("INSERT INTO g_allow_list(cid,created_at) VALUES(?,now())", cid);
-    db.update(
-        "INSERT INTO g_user_activation(cid,token,created_at) VALUES(?,encode(sha256(?::bytea),'hex'),now())",
-        cid,
-        token);
+    String token = given.activationLink(cid);
     String email = cid + "@example.org";
     registration.startRegistration(
         StartRegistrationRequest.newBuilder().setToken(token).setEmail(email).build());
@@ -195,10 +149,6 @@ abstract class SignInMethodsFixture extends GammaTest {
     return browser.post("/login/recovery", "username", username, "recoveryKey", key);
   }
 
-  static Page enterPassword(Browser browser, Person person, String password) {
-    return browser.post("/login", "username", person.cid(), "password", password);
-  }
-
   private static void assertStarted(Page page) {
     assertThat(page.location()).endsWith("/sign-in-setup");
   }
@@ -216,21 +166,6 @@ abstract class SignInMethodsFixture extends GammaTest {
     assertThat(refused.code()).isEqualTo("unauthenticated");
     assertThat(refused.location()).isEqualTo(SIGNED_OUT);
     assertThat(refused.sessionEnded()).isTrue();
-    assertThat(isSignedIn(browser)).isFalse();
-  }
-
-  static boolean isSignedIn(Browser browser) {
-    return browser.session().hasUser();
-  }
-
-  /** Makes every attempt to queue mail fail, as when the disk of the database is full. */
-  final void whileMailCannotBeQueued(Runnable action) {
-    db.execute(
-        "ALTER TABLE g_notification_outbox ADD CONSTRAINT no_more_mail CHECK (false) NOT VALID");
-    try {
-      action.run();
-    } finally {
-      db.execute("ALTER TABLE g_notification_outbox DROP CONSTRAINT no_more_mail");
-    }
+    assertThat(browser.isSignedIn()).isFalse();
   }
 }

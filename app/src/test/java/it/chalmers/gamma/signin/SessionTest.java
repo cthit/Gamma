@@ -3,6 +3,7 @@ package it.chalmers.gamma.signin;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.testing.Browser;
+import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
 import java.time.Duration;
 import java.util.HashSet;
@@ -92,17 +93,17 @@ class SessionTest extends SignInTest {
   @Test
   void everyStepGivesTheSessionANewId() {
     var alice = memberWithTotp("alice");
-    recoveryKey(alice);
+    given.recoveryKey(alice);
     var phone = given.passkey(given.member("bruno"));
     var browser = withPassword(alice);
     var ids = new HashSet<String>();
     ids.add(browser.sessionId());
 
-    enterTotp(browser, totp(TOTP_SECRET));
+    enterTotp(browser, totp(Given.TOTP_SECRET));
     ids.add(browser.sessionId());
     phone.signIn(browser);
     ids.add(browser.sessionId());
-    browser.post("/login/recovery", "username", "alice", "recoveryKey", RECOVERY_KEY);
+    browser.post("/login/recovery", "username", "alice", "recoveryKey", Given.RECOVERY_KEY);
     ids.add(browser.sessionId());
 
     assertThat(ids).hasSize(4);
@@ -117,8 +118,8 @@ class SessionTest extends SignInTest {
     var passkey = browser();
     phone.signIn(passkey);
 
-    assertThat(isSignedIn(password)).isTrue();
-    assertThat(isSignedIn(passkey)).isTrue();
+    assertThat(password.isSignedIn()).isTrue();
+    assertThat(passkey.isSignedIn()).isTrue();
     assertThat(stored(password).text())
         .contains(alice.id())
         .doesNotContain(alice.email())
@@ -137,11 +138,11 @@ class SessionTest extends SignInTest {
     stored(browser).remove(field);
     var stored = stored(browser);
 
-    assertThat(path(browser.get("/"))).isEqualTo("/login");
+    assertThat(browser.get("/").path()).isEqualTo("/login");
 
     assertThat(stored.fields()).isEmpty();
     enterPassword(browser, alice);
-    assertThat(path(browser.get("/"))).isEqualTo("/login/email");
+    assertThat(browser.get("/").path()).isEqualTo("/login/email");
   }
 
   @Test
@@ -162,13 +163,13 @@ class SessionTest extends SignInTest {
 
     var answer = browser.post("/logout");
 
-    assertThat(path(answer)).isEqualTo("/login?logout");
+    assertThat(answer.path()).isEqualTo("/login?logout");
     assertThat(answer.header("Clear-Site-Data")).isEqualTo("\"cache\"");
     assertThat(answer.headers().allValues("Set-Cookie"))
         .anyMatch(set -> set.startsWith("gamma=;") && set.contains("Max-Age=0"));
-    assertThat(isSignedIn(browser)).isFalse();
-    assertThat(isSignedIn(browser().setCookie("gamma", cookie))).isFalse();
-    assertThat(isSignedIn(elsewhere)).isTrue();
+    assertThat(browser.isSignedIn()).isFalse();
+    assertThat(browser().setCookie("gamma", cookie).isSignedIn()).isFalse();
+    assertThat(elsewhere.isSignedIn()).isTrue();
   }
 
   @Test
@@ -177,16 +178,16 @@ class SessionTest extends SignInTest {
 
     browser.get("/logout");
 
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
   }
 
   @Test
   void aSignInCanBeGivenUp() {
     var browser = withPassword(given.member("alice"));
 
-    assertThat(path(browser.post("/logout"))).isEqualTo("/login?logout");
+    assertThat(browser.post("/logout").path()).isEqualTo("/login?logout");
 
-    assertThat(path(browser.get("/login/email"))).isEqualTo("/login");
+    assertThat(browser.get("/login/email").path()).isEqualTo("/login");
   }
 
   private void enterEmailCodeOf(Browser browser, Person person) {
