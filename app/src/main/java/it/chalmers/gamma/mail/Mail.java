@@ -2,15 +2,10 @@ package it.chalmers.gamma.mail;
 
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.MasterSecret;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.UUID;
-import javax.crypto.Mac;
-import javax.crypto.SecretKey;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,8 +27,7 @@ public class Mail {
   private final MailOutbox outbox;
   private final GotifyMailClient server;
   private final JsonMapper json;
-  private final SecretKey digestKey;
-  private final SecretKey challengeKey;
+  private final DeliveryIds ids;
   private final ZoneId digestZone;
 
   Mail(
@@ -45,8 +39,7 @@ public class Mail {
     this.outbox = outbox;
     this.server = server;
     this.json = json;
-    this.digestKey = secret.deriveHmacKey("Gamma daily digest id v1");
-    this.challengeKey = secret.deriveHmacKey("Gamma mail challenge id v1");
+    this.ids = new DeliveryIds(secret);
     this.digestZone = ZoneId.of(digestZone);
   }
 
@@ -60,18 +53,14 @@ public class Mail {
       withdraw(challenge);
       return;
     }
-    var slot = challengeSlot(challenge);
-    var id =
-        challenge.attempt() == null
-            ? UUID.randomUUID()
-            : stableId(this.challengeKey, slot + "|" + challenge.attempt());
+    var id = this.ids.attempt(challenge);
     this.outbox.replacePendingChallenge(
-        stableId(this.challengeKey, slot), id, content(to, subject, body), lifetime);
+        this.ids.challenge(challenge), id, content(to, subject, body), lifetime);
     deliverIfOutsideTransaction(id);
   }
 
   public void withdraw(Challenge challenge) {
-    this.outbox.withdrawChallenge(stableId(this.challengeKey, challengeSlot(challenge)));
+    this.outbox.withdrawChallenge(this.ids.challenge(challenge));
   }
 
   public void sendNotice(Email to, String subject, String body) {
@@ -81,25 +70,10 @@ public class Mail {
   }
 
   public boolean sendDigest(Email to, String subject, String body) {
-    var id = stableId(this.digestKey, LocalDate.now(this.digestZone) + "|" + to.value());
+    var id = this.ids.digest(LocalDate.now(this.digestZone), to);
     if (!this.outbox.enqueueOnce(id, content(to, subject, body), LONGEST_DELIVERY)) return false;
     deliverIfOutsideTransaction(id);
     return true;
-  }
-
-  private static String challengeSlot(Challenge challenge) {
-    return challenge.flow().name() + "|" + challenge.owner();
-  }
-
-  private static UUID stableId(SecretKey key, String identity) {
-    try {
-      var mac = Mac.getInstance("HmacSHA256");
-      mac.init(key);
-      var bytes = ByteBuffer.wrap(mac.doFinal(identity.getBytes(StandardCharsets.UTF_8)));
-      return new UUID(bytes.getLong(), bytes.getLong());
-    } catch (GeneralSecurityException error) {
-      throw new IllegalStateException(error);
-    }
   }
 
   private record Content(String email, String subject, String body) {
