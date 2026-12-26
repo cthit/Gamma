@@ -2,9 +2,7 @@ package it.chalmers.gamma.accounts;
 
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.groups.GroupSummary;
-import it.chalmers.gamma.groups.GroupYears;
-import it.chalmers.gamma.groups.MembershipQueries;
-import it.chalmers.gamma.groups.MembershipQueries.Membership;
+import it.chalmers.gamma.groups.Memberships;
 import it.chalmers.gamma.images.ImageStore;
 import it.chalmers.gamma.images.ImageUri;
 import it.chalmers.gamma.people.Language;
@@ -42,23 +40,16 @@ import it.chalmers.gamma.rpc.v1.UpdateMeResponse;
 import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.EmailChangeToken;
 import it.chalmers.gamma.signin.SignInSessions;
-import java.util.Comparator;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 @Component
 public class MeRpc implements MeServiceRpc {
 
-  private static final Comparator<Membership> NEWEST_FIRST =
-      Comparator.comparingInt((Membership membership) ->
-              GroupYears.yearOf(membership.group().yearStart(), membership.group().createdAt()))
-          .thenComparing(membership -> membership.group().createdAt())
-          .reversed();
-
   private final Me me;
   private final PasswordChange passwordChange;
   private final EmailChange emailChange;
-  private final MembershipQueries memberships;
+  private final Memberships memberships;
   private final GdprTraining gdprTraining;
   private final Credentials credentials;
   private final SignInSessions sessions;
@@ -68,7 +59,7 @@ public class MeRpc implements MeServiceRpc {
       Me me,
       PasswordChange passwordChange,
       EmailChange emailChange,
-      MembershipQueries memberships,
+      Memberships memberships,
       GdprTraining gdprTraining,
       Credentials credentials,
       SignInSessions sessions,
@@ -101,8 +92,8 @@ public class MeRpc implements MeServiceRpc {
             .setGdprTrained(this.gdprTraining.has(me.id()))
             .setRecoveryEmailUnverified(this.credentials.emailRecoveryRequiresVerification(me.id()))
             .setHasAvatar(!me.avatarVersion().equals(ImageUri.userAvatarVersion(null)));
-    this.memberships.memberships(me.id()).stream()
-        .sorted(NEWEST_FIRST)
+    this.memberships
+        .of(me.id())
         .forEach(membership -> {
           GroupSummary group = membership.group();
           response.addMemberships(

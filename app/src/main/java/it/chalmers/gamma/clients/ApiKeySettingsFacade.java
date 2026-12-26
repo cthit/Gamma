@@ -5,7 +5,7 @@ import static it.chalmers.gamma.access.AccessGuard.isSpecificApi;
 
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.ApiKeyId;
-import it.chalmers.gamma.groups.SuperGroupTypeList;
+import it.chalmers.gamma.groups.SuperGroupTypes;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -45,7 +45,7 @@ public class ApiKeySettingsFacade {
   }
 
   private static String type(String name) {
-    if (SuperGroupTypeList.NAME.problemWith(name) != null) {
+    if (SuperGroupTypes.NAME.problemWith(name) != null) {
       throw new ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException();
     }
     return name;

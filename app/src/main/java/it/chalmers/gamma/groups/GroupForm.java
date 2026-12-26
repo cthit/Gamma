@@ -10,7 +10,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 
 /** Reads the form of a group. If something is wrong, it is refused with every problem at once. */
 final class GroupForm {
@@ -79,8 +78,8 @@ final class GroupForm {
     }
   }
 
-  static YearKind yearKind(@Nullable Integer firstYear, @Nullable Integer secondYear) {
-    if (firstYear == null) return YearKind.YEAR_KIND_NONE;
-    return secondYear == null ? YearKind.YEAR_KIND_ONE : YearKind.YEAR_KIND_TWO;
+  static YearKind yearKind(Optional<GroupYears> years) {
+    if (years.isEmpty()) return YearKind.YEAR_KIND_NONE;
+    return years.get().end() == null ? YearKind.YEAR_KIND_ONE : YearKind.YEAR_KIND_TWO;
   }
 }

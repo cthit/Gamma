@@ -18,10 +18,10 @@ import org.springframework.stereotype.Component;
 @Allow(Who.ADMIN)
 public class SuperGroupTypesRpc implements SuperGroupTypesServiceRpc {
 
-  private final SuperGroupTypeList types;
+  private final SuperGroupTypes types;
   private final SuperGroups superGroups;
 
-  SuperGroupTypesRpc(SuperGroupTypeList types, SuperGroups superGroups) {
+  SuperGroupTypesRpc(SuperGroupTypes types, SuperGroups superGroups) {
     this.types = types;
     this.superGroups = superGroups;
   }
@@ -43,7 +43,7 @@ public class SuperGroupTypesRpc implements SuperGroupTypesServiceRpc {
   @Override
   public CreateSuperGroupTypeResponse createSuperGroupType(CreateSuperGroupTypeRequest request) {
     String type = request.getType().strip();
-    new FieldErrors().check("type", SuperGroupTypeList.NAME, type).throwIfAny();
+    new FieldErrors().check("type", SuperGroupTypes.NAME, type).throwIfAny();
     this.types.add(type);
     return CreateSuperGroupTypeResponse.getDefaultInstance();
   }

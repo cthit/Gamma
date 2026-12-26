@@ -1,7 +1,7 @@
 package it.chalmers.gamma.bootstrap;
 
 import it.chalmers.gamma.groups.SuperGroupId;
-import it.chalmers.gamma.groups.SuperGroupTypeList;
+import it.chalmers.gamma.groups.SuperGroupTypes;
 import it.chalmers.gamma.groups.SuperGroups;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Text;
@@ -15,13 +15,13 @@ public class SuperGroupBootstrap {
   private static final Logger LOGGER = LoggerFactory.getLogger(SuperGroupBootstrap.class);
 
   private final MockData mockData;
-  private final SuperGroupTypeList superGroupTypes;
+  private final SuperGroupTypes superGroupTypes;
   private final SuperGroups superGroups;
   private final BootstrapSettings bootstrapSettings;
 
   public SuperGroupBootstrap(
       MockData mockData,
-      SuperGroupTypeList superGroupTypes,
+      SuperGroupTypes superGroupTypes,
       SuperGroups superGroups,
       BootstrapSettings bootstrapSettings) {
     this.mockData = mockData;

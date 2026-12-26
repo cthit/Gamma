@@ -1,7 +1,6 @@
 package it.chalmers.gamma.clients;
 
 import it.chalmers.gamma.access.ClientUid;
-import it.chalmers.gamma.people.DirectoryVisibility;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.db.Row;
 import java.util.List;
@@ -17,7 +16,7 @@ public class JdbcApprovedPeople implements ApprovedPeople {
   }
 
   @Override
-  public List<PublicProfile> forClient(ClientUid id, DirectoryVisibility visibility) {
+  public List<PublicProfile> forClient(ClientUid id, boolean includeLocked) {
     return db.query(
         """
         SELECT %s
@@ -28,6 +27,6 @@ public class JdbcApprovedPeople implements ApprovedPeople {
             .formatted(PublicProfile.COLUMNS, "(NOT u.locked OR ?)"),
         (r, n) -> PublicProfile.read(Row.of(r)),
         id.value(),
-        visibility.includesLockedAccounts());
+        includeLocked);
   }
 }

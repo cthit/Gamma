@@ -1,6 +1,6 @@
 package it.chalmers.gamma.clients;
 
-import it.chalmers.gamma.groups.SuperGroupTypeList;
+import it.chalmers.gamma.groups.SuperGroupTypes;
 import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.Rule;
 import it.chalmers.gamma.platform.rpc.Allow;
@@ -47,12 +47,12 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
 
   private final ApiKeyFacade apiKeyFacade;
   private final ApiKeySettingsFacade apiKeySettingsFacade;
-  private final SuperGroupTypeList superGroupTypes;
+  private final SuperGroupTypes superGroupTypes;
 
   public ApiKeysRpc(
       ApiKeyFacade apiKeyFacade,
       ApiKeySettingsFacade apiKeySettingsFacade,
-      SuperGroupTypeList superGroupTypes) {
+      SuperGroupTypes superGroupTypes) {
     this.apiKeyFacade = apiKeyFacade;
     this.apiKeySettingsFacade = apiKeySettingsFacade;
     this.superGroupTypes = superGroupTypes;

@@ -82,6 +82,12 @@ public class Groups {
     return this.db.exists("SELECT 1 FROM g_group WHERE group_id=?", id);
   }
 
+  /** Every group there is or was, newest first. {@link Yearbook} knows who is in them. */
+  public List<GroupSummary> list() {
+    return this.db.list(
+        GroupSummary.SELECT + " ORDER BY " + GroupSummary.NEWEST_FIRST, GroupSummary::read);
+  }
+
   public boolean areThereAny() {
     return this.db.exists("SELECT 1 FROM g_group");
   }

@@ -1,14 +1,14 @@
 package it.chalmers.gamma.clients;
 
-import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.directory.UserProfiles;
-import it.chalmers.gamma.groups.GroupCatalog;
 import it.chalmers.gamma.groups.GroupSummary;
+import it.chalmers.gamma.groups.Groups;
 import it.chalmers.gamma.groups.Post;
 import it.chalmers.gamma.groups.SuperGroupSummary;
 import it.chalmers.gamma.groups.SuperGroups;
 import it.chalmers.gamma.people.PublicProfile;
+import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.rest.PublicApi;
 import java.util.List;
 import java.util.Optional;
@@ -27,19 +27,19 @@ public class ClientApiV1Controller {
 
   private final UserProfiles profiles;
   private final ClientApprovalFacade approvals;
-  private final GroupCatalog catalog;
+  private final Groups groups;
   private final SuperGroups superGroups;
   private final ClientAuthorityFacade clientAuthorityFacade;
 
   public ClientApiV1Controller(
       UserProfiles profiles,
       ClientApprovalFacade approvals,
-      GroupCatalog catalog,
+      Groups groups,
       SuperGroups superGroups,
       ClientAuthorityFacade clientAuthorityFacade) {
     this.profiles = profiles;
     this.approvals = approvals;
-    this.catalog = catalog;
+    this.groups = groups;
     this.superGroups = superGroups;
     this.clientAuthorityFacade = clientAuthorityFacade;
   }
@@ -124,7 +124,8 @@ public class ClientApiV1Controller {
 
   @GetMapping("/groups")
   List<ClientV1Group> getGroups() {
-    return catalog.groups().stream().map(ClientV1Group::new).toList();
+    Caller.client();
+    return this.groups.list().stream().map(ClientV1Group::new).toList();
   }
 
   @GetMapping("/superGroups")
@@ -144,7 +145,7 @@ public class ClientApiV1Controller {
 
     try {
       maybeUser = this.profiles.forApiKey(id);
-    } catch (AccessGuard.AccessDeniedException e) {
+    } catch (Refusal notApproved) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
     }
 
@@ -161,7 +162,7 @@ public class ClientApiV1Controller {
 
     try {
       maybeUser = this.profiles.withGroupsForApiKey(id);
-    } catch (AccessGuard.AccessDeniedException e) {
+    } catch (Refusal notApproved) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
     }
 

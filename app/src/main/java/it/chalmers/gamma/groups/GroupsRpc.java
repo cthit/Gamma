@@ -57,24 +57,27 @@ public class GroupsRpc implements GroupsServiceRpc {
 
   private final Groups groups;
   private final GroupImages groupImages;
-  private final GroupCatalog catalog;
+  private final NextGroup nextGroup;
   private final Yearbook yearbook;
-  private final SuperGroupTypeList superGroupTypes;
+  private final SuperGroups superGroups;
+  private final SuperGroupTypes superGroupTypes;
   private final Posts posts;
   private final ImageStore images;
 
   GroupsRpc(
       Groups groups,
       GroupImages groupImages,
-      GroupCatalog catalog,
+      NextGroup nextGroup,
       Yearbook yearbook,
-      SuperGroupTypeList superGroupTypes,
+      SuperGroups superGroups,
+      SuperGroupTypes superGroupTypes,
       Posts posts,
       ImageStore images) {
     this.groups = groups;
     this.groupImages = groupImages;
-    this.catalog = catalog;
+    this.nextGroup = nextGroup;
     this.yearbook = yearbook;
+    this.superGroups = superGroups;
     this.superGroupTypes = superGroupTypes;
     this.posts = posts;
     this.images = images;
@@ -86,13 +89,10 @@ public class GroupsRpc implements GroupsServiceRpc {
     Map<UUID, GroupRoster> newest =
         this.yearbook.current().stream()
             .collect(
-                Collectors.toMap(
-                    roster -> roster.group().superGroup().id(),
-                    roster -> roster,
-                    (a, b) -> SuperGroupTypes.NEWEST_LAST.compare(a, b) >= 0 ? a : b));
+                Collectors.toMap(roster -> roster.group().superGroup().id(), roster -> roster));
 
     var overview = GetGroupsOverviewResponse.newBuilder();
-    this.yearbook.superGroups().stream()
+    this.superGroups.list().stream()
         .sorted(
             Comparator.comparingInt(
                     (SuperGroupSummary superGroup) -> SuperGroupTypes.rank(superGroup.type()))
@@ -154,7 +154,7 @@ public class GroupsRpc implements GroupsServiceRpc {
               .setVersion(group.version())
               .setName(group.name())
               .setBaseName(group.baseName())
-              .setYearKind(GroupForm.yearKind(group.yearStart(), group.yearEnd()));
+              .setYearKind(GroupForm.yearKind(group.groupYears()));
       if (group.yearStart() != null) details.setYearStart(group.yearStart());
       response.setAdmin(details);
     }
@@ -195,7 +195,7 @@ public class GroupsRpc implements GroupsServiceRpc {
   @Allow(Who.ADMIN)
   public GetGroupFormOptionsResponse getGroupFormOptions(GetGroupFormOptionsRequest request) {
     var options = GetGroupFormOptionsResponse.newBuilder();
-    this.yearbook.superGroups().stream()
+    this.superGroups.list().stream()
         .sorted(
             Comparator.comparing(superGroup -> superGroup.prettyName().toLowerCase(Locale.ROOT)))
         .forEach(superGroup -> options.addSuperGroups(SuperGroupsRpc.ref(superGroup)));
@@ -211,7 +211,7 @@ public class GroupsRpc implements GroupsServiceRpc {
   @Allow(Who.ADMIN)
   public SuggestNextGroupResponse suggestNextGroup(SuggestNextGroupRequest request) {
     var superGroup = SuperGroups.id(request.getSuperGroupId());
-    var suggestion = this.catalog.suggestNext(superGroup.value());
+    var suggestion = this.nextGroup.after(superGroup);
     if (suggestion.isEmpty()) {
       return SuggestNextGroupResponse.newBuilder().setYearKind(YearKind.YEAR_KIND_NONE).build();
     }
@@ -220,8 +220,8 @@ public class GroupsRpc implements GroupsServiceRpc {
         SuggestNextGroupResponse.newBuilder()
             .setName(next.name() == null ? "" : next.name())
             .setPrettyName(next.prettyName())
-            .setYearKind(GroupForm.yearKind(next.yearStart(), next.yearEnd()));
-    if (next.yearStart() != null) response.setYearStart(next.yearStart());
+            .setYearKind(GroupForm.yearKind(next.years()));
+    next.years().map(GroupYears::start).ifPresent(response::setYearStart);
     return response.build();
   }
 

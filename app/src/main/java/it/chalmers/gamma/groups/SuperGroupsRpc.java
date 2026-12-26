@@ -36,15 +36,12 @@ import org.springframework.stereotype.Component;
 public class SuperGroupsRpc implements SuperGroupsServiceRpc {
 
   private final SuperGroups superGroups;
-  private final SuperGroupTypeList types;
+  private final SuperGroupTypes types;
   private final Yearbook yearbook;
   private final AlumniLinks alumniLinks;
 
   SuperGroupsRpc(
-      SuperGroups superGroups,
-      SuperGroupTypeList types,
-      Yearbook yearbook,
-      AlumniLinks alumniLinks) {
+      SuperGroups superGroups, SuperGroupTypes types, Yearbook yearbook, AlumniLinks alumniLinks) {
     this.superGroups = superGroups;
     this.types = types;
     this.yearbook = yearbook;
@@ -134,7 +131,7 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
         .check("prettyName", Rule.PRETTY_NAME, prettyName)
         .check("svDescription", Rule.TEXT, description.sv())
         .check("enDescription", Rule.TEXT, description.en())
-        .check("type", SuperGroupTypeList.NAME, type)
+        .check("type", SuperGroupTypes.NAME, type)
         .throwIfAny();
     return new SuperGroups.Details(name, prettyName, type, description, alumniOf(fields, type));
   }

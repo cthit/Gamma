@@ -42,7 +42,7 @@ g_password_reset                              signin
 g_post                                        groups           directory
 g_public_profile                                               clients,deletion,directory,groups,oauth,people
 g_session_cleanup                             signin
-g_super_group                                 groups
+g_super_group                                 groups           directory
 g_super_group_type                            groups           directory
 g_text                                        platform         clients,directory,groups
 g_user                                        people,signin    accounts,directory

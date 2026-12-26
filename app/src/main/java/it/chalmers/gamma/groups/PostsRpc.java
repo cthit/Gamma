@@ -66,14 +66,14 @@ public class PostsRpc implements PostServiceRpc {
     if (Caller.isAdmin()) {
       response.setEmailPrefix(nullToEmpty(post.emailPrefix()));
     }
-    for (Yearbook.HolderRow row : this.yearbook.holders(post.id())) {
+    for (Yearbook.PostHolders row : this.yearbook.holders(post.id())) {
       response.addHolders(
           PostHolderGroup.newBuilder()
-              .setSuperGroupId(row.superGroup().id().toString())
-              .setSuperGroupName(row.superGroup().prettyName())
-              .setAlumni(SuperGroupTypes.isAlumni(row.superGroup().type()))
-              .setLatestGroupId(row.latest().id().toString())
-              .setLatestGroupAvatarVersion(nullToEmpty(row.latest().avatarVersion()))
+              .setSuperGroupId(row.newest().superGroup().id().toString())
+              .setSuperGroupName(row.newest().superGroup().prettyName())
+              .setAlumni(SuperGroupTypes.isAlumni(row.newest().superGroup().type()))
+              .setLatestGroupId(row.newest().id().toString())
+              .setLatestGroupAvatarVersion(nullToEmpty(row.newest().avatarVersion()))
               .addAllHolders(
                   row.holders().stream()
                       .map(holder ->

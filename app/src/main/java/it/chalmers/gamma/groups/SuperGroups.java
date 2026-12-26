@@ -8,7 +8,6 @@ import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Text;
 import it.chalmers.gamma.platform.db.Db;
 import it.chalmers.gamma.platform.db.Lock;
-import it.chalmers.gamma.platform.db.Row;
 import it.chalmers.gamma.platform.db.Texts;
 import java.util.Collection;
 import java.util.List;
@@ -42,18 +41,11 @@ public class SuperGroups {
     record To(SuperGroupId current) implements Link {}
   }
 
-  private static final String SELECT =
-      """
-      SELECT s.super_group_id,s.version,s.e_name,s.pretty_name,s.super_group_type_name,
-             t.sv AS sv_description,t.en AS en_description
-      FROM g_super_group s JOIN g_text t ON t.text_id=s.description
-      """;
-
   private final Db db;
   private final Texts texts;
-  private final SuperGroupTypeList types;
+  private final SuperGroupTypes types;
 
-  SuperGroups(Db db, Texts texts, SuperGroupTypeList types) {
+  SuperGroups(Db db, Texts texts, SuperGroupTypes types) {
     this.db = db;
     this.texts = texts;
     this.types = types;
@@ -68,18 +60,22 @@ public class SuperGroups {
     return Refusal.notFound("Super group not found");
   }
 
+  /** In no particular order. */
   public List<SuperGroupSummary> list() {
-    return this.db.list(SELECT, SuperGroups::read);
+    return this.db.list(SuperGroupSummary.SELECT, SuperGroupSummary::read);
   }
 
   List<SuperGroupSummary> ofType(String type) {
-    if (!this.types.has(type)) throw SuperGroupTypeList.notFound();
-    return this.db.list(SELECT + " WHERE s.super_group_type_name=?", SuperGroups::read, type);
+    if (!this.types.has(type)) throw SuperGroupTypes.notFound();
+    return this.db.list(
+        SuperGroupSummary.SELECT + " WHERE s.super_group_type_name=?",
+        SuperGroupSummary::read,
+        type);
   }
 
   SuperGroupSummary get(SuperGroupId id) {
     return this.db
-        .find(SELECT + " WHERE s.super_group_id=?", SuperGroups::read, id)
+        .find(SuperGroupSummary.SELECT + " WHERE s.super_group_id=?", SuperGroupSummary::read, id)
         .orElseThrow(SuperGroups::notFound);
   }
 
@@ -87,20 +83,12 @@ public class SuperGroups {
   public Map<SuperGroupId, SuperGroupSummary> find(Collection<SuperGroupId> ids) {
     if (ids.isEmpty()) return Map.of();
     return this.db
-        .list(SELECT + " WHERE s.super_group_id = ANY (?)", SuperGroups::read, ids)
+        .list(
+            SuperGroupSummary.SELECT + " WHERE s.super_group_id = ANY (?)",
+            SuperGroupSummary::read,
+            ids)
         .stream()
         .collect(toUnmodifiableMap(found -> new SuperGroupId(found.id()), Function.identity()));
-  }
-
-  private static SuperGroupSummary read(Row row) {
-    return new SuperGroupSummary(
-        row.uuid("super_group_id"),
-        row.number("version"),
-        row.text("e_name"),
-        row.text("pretty_name"),
-        row.text("super_group_type_name"),
-        row.text("sv_description"),
-        row.text("en_description"));
   }
 
   @Transactional
