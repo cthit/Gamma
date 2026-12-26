@@ -1,57 +1,63 @@
 package it.chalmers.gamma.signin;
 
 import static java.util.Map.entry;
+import static java.util.stream.Collectors.toMap;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.io.ObjectStreamClass;
+import java.io.OutputStream;
 import java.util.Map;
 import org.springframework.core.serializer.Deserializer;
+import org.springframework.core.serializer.Serializer;
 import org.springframework.util.ClassUtils;
 
 /**
- * Reads what Java wrote to a session, also when the class has moved to another package since.
+ * Writes the objects of a session the way Java does, but with names of classes that never change.
  *
- * <p>A session is stored with the full names of the classes in it. Move or rename one of them and
- * add its old name here. Someone who signed in before the upgrade can then go on after it.
+ * <p>Java stores the full name of each class. If that changed with the code, someone who is signing
+ * in would be thrown out by an upgrade. And if Gamma had to go back to the version before, that one
+ * would answer every request of a session it can't read with an error. So a class that moves or
+ * gets another name keeps its stored name here. It must also keep its fields.
  *
  * <p>What can't be read is ignored, such as the last error of a step of signing in, which older
  * versions kept.
  */
-final class StoredClasses implements Deserializer<Object> {
+final class StoredClasses implements Serializer<Object>, Deserializer<Object> {
 
-  private static final Map<String, String> MOVED =
+  /** The stored names of the classes that have another name now. */
+  private static final Map<String, String> STORED_NAMES =
       Map.ofEntries(
-          moved(
-              "security.signin.SignInSetupAuthenticationToken",
-              "signin.SignInSetupAuthenticationToken"),
-          moved(
-              "security.authentication.SignInSetupAuthentication",
-              "access.SignInSetupAuthentication"),
-          moved(
-              "security.authentication.SignInSetupAuthentication$Reason",
-              "access.SignInSetupAuthentication$Reason"),
-          moved("security.signin.PendingEmailCode", "signin.PendingEmailCode"),
-          moved("app.signin.domain.TotpSecret", "signin.TotpSecret"),
-          moved("app.signin.domain.RecoveryKey", "signin.RecoveryKey"),
-          moved("adapter.primary.rpc.security.SessionOwned", "signin.methods.SessionOwned"),
-          moved("adapter.primary.rpc.security.PendingTotp", "signin.methods.PendingTotp"),
-          moved(
-              "adapter.primary.rpc.security.PendingRecoveryKey",
-              "signin.methods.PendingRecoveryKey"),
-          moved(
-              "adapter.primary.rpc.security.PendingRecoveryKey$Purpose",
-              "signin.methods.PendingRecoveryKey$Purpose"));
+          stored(
+              "signin.SignInSetupAuthenticationToken",
+              "security.signin.SignInSetupAuthenticationToken"),
+          stored(
+              "access.SignInSetupAuthentication",
+              "security.authentication.SignInSetupAuthentication"),
+          stored(
+              "access.SignInSetupAuthentication$Reason",
+              "security.authentication.SignInSetupAuthentication$Reason"),
+          stored("signin.PendingEmailCode", "security.signin.PendingEmailCode"),
+          stored("signin.SentCode", "app.signin.EmailSignInCodes$SentCode"),
+          stored("signin.ReturnTo$Continuation", "security.signin.PageRedirects$Continuation"),
+          stored("signin.TotpSecret", "app.signin.domain.TotpSecret"),
+          stored("signin.RecoveryKey", "app.signin.domain.RecoveryKey"),
+          stored("signin.methods.SessionOwned", "adapter.primary.rpc.security.SessionOwned"),
+          stored("signin.methods.PendingTotp", "adapter.primary.rpc.security.PendingTotp"),
+          stored(
+              "signin.methods.PendingRecoveryKey",
+              "adapter.primary.rpc.security.PendingRecoveryKey"),
+          stored(
+              "signin.methods.PendingRecoveryKey$Purpose",
+              "adapter.primary.rpc.security.PendingRecoveryKey$Purpose"));
 
-  /** These also have another name than before. They must still have the same fields. */
-  private static final Map<String, String> RENAMED =
-      Map.ofEntries(
-          moved("app.signin.EmailSignInCodes$SentCode", "signin.SentCode"),
-          moved("security.signin.PageRedirects$Continuation", "signin.ReturnTo$Continuation"));
+  private static final Map<String, String> NAMES =
+      STORED_NAMES.entrySet().stream().collect(toMap(Map.Entry::getValue, Map.Entry::getKey));
 
-  private static Map.Entry<String, String> moved(String from, String to) {
-    return entry("it.chalmers.gamma." + from, "it.chalmers.gamma." + to);
+  private static Map.Entry<String, String> stored(String name, String storedName) {
+    return entry("it.chalmers.gamma." + name, "it.chalmers.gamma." + storedName);
   }
 
   private final ClassLoader classLoader;
@@ -61,24 +67,53 @@ final class StoredClasses implements Deserializer<Object> {
   }
 
   @Override
+  public void serialize(Object value, OutputStream target) throws IOException {
+    var objects =
+        new ObjectOutputStream(target) {
+          // The first UTF string in a descriptor is its class name. Leave field names and
+          // application data alone, even when they happen to match a name in the map.
+          private boolean className;
+
+          @Override
+          protected void writeClassDescriptor(ObjectStreamClass descriptor) throws IOException {
+            className = true;
+            super.writeClassDescriptor(descriptor);
+          }
+
+          @Override
+          public void writeUTF(String text) throws IOException {
+            super.writeUTF(className ? STORED_NAMES.getOrDefault(text, text) : text);
+            className = false;
+          }
+        };
+    objects.writeObject(value);
+    objects.flush();
+  }
+
+  @Override
   public Object deserialize(InputStream stored) throws IOException {
     try (var objects =
         new ObjectInputStream(stored) {
-          /** Java compares what is written with the class, but only accepts another package. */
+          private boolean className;
+
           @Override
           protected ObjectStreamClass readClassDescriptor()
               throws IOException, ClassNotFoundException {
-            var written = super.readClassDescriptor();
-            String name = RENAMED.get(written.getName());
-            return name == null
-                ? written
-                : ObjectStreamClass.lookup(ClassUtils.forName(name, classLoader));
+            className = true;
+            return super.readClassDescriptor();
+          }
+
+          @Override
+          public String readUTF() throws IOException {
+            String text = super.readUTF();
+            if (!className) return text;
+            className = false;
+            return NAMES.getOrDefault(text, text);
           }
 
           @Override
           protected Class<?> resolveClass(ObjectStreamClass written) throws ClassNotFoundException {
-            String name = written.getName();
-            return ClassUtils.forName(MOVED.getOrDefault(name, name), classLoader);
+            return ClassUtils.forName(written.getName(), classLoader);
           }
         }) {
       return objects.readObject();

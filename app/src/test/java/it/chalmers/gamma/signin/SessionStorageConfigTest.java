@@ -7,6 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import it.chalmers.gamma.access.SignInSetupAuthentication;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URL;
@@ -18,7 +22,11 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.serializer.RedisSerializer;
@@ -211,15 +219,54 @@ class SessionStorageConfigTest {
     }
   }
 
+  /** If Gamma has to go back to that version, it answers 500 to sessions that it can't read. */
+  @Test
+  void sessionsAreWrittenWithTheNamesOfTheClassesBeforeTheyMoved() throws Exception {
+    for (var session : storedSessions().entrySet()) {
+      if (session.getKey().startsWith("SPRING_SECURITY_LAST_EXCEPTION/")) continue;
+      byte[] written = serializer.serialize(serializer.deserialize(session.getValue()));
+      assertEquals(classesOfGamma(session.getValue()), classesOfGamma(written), session.getKey());
+    }
+  }
+
+  private static Set<String> classesOfGamma(byte[] serialized) {
+    return Pattern.compile("it\\.chalmers\\.gamma\\.[\\w.$]+")
+        .matcher(new String(serialized, StandardCharsets.ISO_8859_1))
+        .results()
+        .map(MatchResult::group)
+        .collect(Collectors.toSet());
+  }
+
+  @Test
+  void classNamesInApplicationDataAreKeptAsTheyAre() {
+    var text = new SessionText();
+    text.value = "it.chalmers.gamma.security.signin.PendingEmailCode";
+    var copy = (SessionText) serializer.deserialize(serializer.serialize(text));
+    assertEquals(text.value, copy.value);
+  }
+
+  private static final class SessionText implements Serializable {
+    private transient String value;
+
+    private void writeObject(ObjectOutputStream stream) throws IOException {
+      stream.writeUTF(value);
+    }
+
+    private void readObject(ObjectInputStream stream) throws IOException {
+      value = stream.readUTF();
+    }
+  }
+
   private Object stored(String attribute) throws Exception {
+    return serializer.deserialize(storedSessions().get(attribute));
+  }
+
+  private Map<String, byte[]> storedSessions() throws Exception {
     try (var file = getClass().getResourceAsStream("/sessions-before-the-restructure.txt")) {
-      var line =
-          new String(file.readAllBytes(), StandardCharsets.UTF_8)
-              .lines()
-              .filter(candidate -> candidate.startsWith(attribute + " "))
-              .findFirst()
-              .orElseThrow();
-      return serializer.deserialize(Base64.getDecoder().decode(line.split(" ")[1]));
+      return new String(file.readAllBytes(), StandardCharsets.UTF_8)
+          .lines()
+          .map(line -> line.split(" "))
+          .collect(Collectors.toMap(line -> line[0], line -> Base64.getDecoder().decode(line[1])));
     }
   }
 

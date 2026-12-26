@@ -56,10 +56,9 @@ class SessionStorageConfig {
 
   @Bean
   RedisSerializer<Object> springSessionDefaultRedisSerializer() {
+    var classes = new StoredClasses(SessionStorageConfig.class.getClassLoader());
     return new JdkSerializationRedisSerializer(
-        new SerializingConverter(),
-        new DeserializingConverter(
-            new StoredClasses(SessionStorageConfig.class.getClassLoader()))) {
+        new SerializingConverter(classes), new DeserializingConverter(classes)) {
 
       /** One attribute that can't be read must not lock its owner out until the session ends. */
       @Override

@@ -94,7 +94,7 @@ which line refused.
 These are contracts with others, or with what is already stored. The code says so where they are.
 
 - the JSON of the public API and the claims of OAuth, with the order of the fields
-- the names of classes that are kept in sessions, see
+- the names and fields of the classes that are kept in sessions, see
   [StoredClasses](src/main/java/it/chalmers/gamma/signin/StoredClasses.java)
 - the purposes that keys are derived for, and the keys in Redis
 
