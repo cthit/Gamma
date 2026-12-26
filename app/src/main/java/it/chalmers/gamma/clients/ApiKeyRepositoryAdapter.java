@@ -4,6 +4,7 @@ import static it.chalmers.gamma.platform.db.JdbcRows.*;
 
 import it.chalmers.gamma.access.ApiKeyId;
 import it.chalmers.gamma.access.ApiKeyType;
+import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.platform.PrettyName;
 import it.chalmers.gamma.platform.Text;
 import it.chalmers.gamma.platform.db.Texts;
@@ -73,6 +74,15 @@ public class ApiKeyRepositoryAdapter implements ApiKeyRepository {
   @Override
   public Optional<ApiKey> getById(ApiKeyId id) {
     return one(db, SELECT + " WHERE k.api_key_id=?", ApiKeyRepositoryAdapter::read, id.value());
+  }
+
+  @Override
+  public boolean isOwnedBy(ApiKeyId id, UserId user) {
+    return exists(
+        db,
+        "SELECT 1 FROM g_client c JOIN g_client_api_key k USING (client_uid) WHERE k.api_key_id=? AND c.created_by=?",
+        id.value(),
+        user.value());
   }
 
   @Override

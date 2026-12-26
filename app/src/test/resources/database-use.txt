@@ -20,7 +20,7 @@ g_client_owner_contact                                         clients,deletion
 g_client_restriction                          clients
 g_client_restriction_super_group              clients
 g_client_scope                                clients
-g_client_summary                                               clients,deletion,oauth
+g_client_summary                                               deletion,oauth
 g_consent_contact                                              deletion,oauth
 g_data_deletion_recipient                     deletion
 g_data_deletion_request                       deletion

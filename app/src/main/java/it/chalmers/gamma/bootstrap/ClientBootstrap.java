@@ -1,30 +1,22 @@
 package it.chalmers.gamma.bootstrap;
 
+import static java.util.stream.Collectors.toSet;
+
 import it.chalmers.gamma.access.ApiKeyId;
-import it.chalmers.gamma.access.ApiKeyType;
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.clients.ApiKey;
-import it.chalmers.gamma.clients.ApiKeyToken;
-import it.chalmers.gamma.clients.Authority;
-import it.chalmers.gamma.clients.AuthorityName;
-import it.chalmers.gamma.clients.AuthoritySuperGroupPost;
+import it.chalmers.gamma.clients.ApiKeyFacade;
+import it.chalmers.gamma.clients.Authorities;
+import it.chalmers.gamma.clients.AuthorityMembers;
 import it.chalmers.gamma.clients.Client;
-import it.chalmers.gamma.clients.ClientAuthorityRepository;
-import it.chalmers.gamma.clients.ClientId;
-import it.chalmers.gamma.clients.ClientOwner;
-import it.chalmers.gamma.clients.ClientOwnerOfficial;
-import it.chalmers.gamma.clients.ClientRedirectUrl;
-import it.chalmers.gamma.clients.ClientRepository;
-import it.chalmers.gamma.clients.ClientSecret;
-import it.chalmers.gamma.clients.ClientUserOwner;
+import it.chalmers.gamma.clients.Clients;
 import it.chalmers.gamma.clients.Scope;
 import it.chalmers.gamma.groups.PostId;
 import it.chalmers.gamma.groups.SuperGroupId;
-import it.chalmers.gamma.platform.PrettyName;
+import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Text;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -36,20 +28,23 @@ public class ClientBootstrap {
   private static final Logger LOGGER = LoggerFactory.getLogger(ClientBootstrap.class);
 
   private final MockData mockData;
-  private final ClientRepository clientRepository;
-  private final ClientAuthorityRepository clientAuthorityRepository;
+  private final Clients clients;
+  private final Authorities authorities;
+  private final ApiKeyFacade apiKeys;
   private final PasswordEncoder passwordEncoder;
   private final BootstrapSettings bootstrapSettings;
 
   public ClientBootstrap(
       MockData mockData,
-      ClientRepository clientRepository,
-      ClientAuthorityRepository clientAuthorityRepository,
+      Clients clients,
+      Authorities authorities,
+      ApiKeyFacade apiKeys,
       PasswordEncoder passwordEncoder,
       BootstrapSettings bootstrapSettings) {
     this.mockData = mockData;
-    this.clientRepository = clientRepository;
-    this.clientAuthorityRepository = clientAuthorityRepository;
+    this.clients = clients;
+    this.authorities = authorities;
+    this.apiKeys = apiKeys;
     this.passwordEncoder = passwordEncoder;
     this.bootstrapSettings = bootstrapSettings;
   }
@@ -57,18 +52,28 @@ public class ClientBootstrap {
   public void createClients() {
     if (!this.bootstrapSettings.mocking()
         || this.mockData.clients().isEmpty()
-        || !this.clientRepository.getAll().isEmpty()) {
+        || this.clients.hasAny()) {
       return;
     }
 
     LOGGER.info("========== CLIENT BOOTSTRAP ==========");
 
     for (MockData.MockClient mockClient : this.mockData.clients()) {
+      if (mockClient.apiKey() != null) {
+        this.apiKeys.createForClient(
+            new ApiKeyId(mockClient.apiKey().id()),
+            mockClient.apiKey().token(),
+            mockClient.prettyName());
+      }
       Client client = toClient(mockClient);
-      this.clientRepository.create(client);
+      this.clients.add(client);
 
       for (MockData.MockClientAuthority mockAuthority : mockClient.authorities()) {
-        createAuthority(client, mockAuthority);
+        try {
+          createAuthority(client, mockAuthority);
+        } catch (Refusal e) {
+          LOGGER.error("Error creating client authority: " + mockAuthority.name() + ";");
+        }
       }
 
       LOGGER.info(
@@ -96,66 +101,33 @@ public class ClientBootstrap {
   }
 
   private Client toClient(MockData.MockClient mockClient) {
-    ApiKey apiKey = null;
-    if (mockClient.apiKey() != null) {
-      apiKey =
-          new ApiKey(
-              new ApiKeyId(mockClient.apiKey().id()),
-              new PrettyName(mockClient.prettyName()),
-              new Text(
-                  "Api nyckel för klienten: " + mockClient.prettyName(),
-                  "Api key for client: " + mockClient.prettyName()),
-              ApiKeyType.CLIENT,
-              new ApiKeyToken(this.passwordEncoder.encode(mockClient.apiKey().token())));
-    }
-
-    List<Scope> scopes = new ArrayList<>();
-    scopes.add(Scope.PROFILE);
-    if (mockClient.emailScope()) {
-      scopes.add(Scope.EMAIL);
-    }
-
-    ClientOwner owner =
-        mockClient.ownerId() == null
-            ? new ClientOwnerOfficial()
-            : new ClientUserOwner(new UserId(mockClient.ownerId()));
-
+    ApiKeyId apiKey = mockClient.apiKey() == null ? null : new ApiKeyId(mockClient.apiKey().id());
     return new Client(
         new ClientUid(mockClient.id()),
-        new ClientId(mockClient.clientId()),
-        new ClientSecret(this.passwordEncoder.encode(mockClient.clientSecret())),
-        new ClientRedirectUrl(mockClient.redirectUrl()),
-        new PrettyName(mockClient.prettyName()),
+        mockClient.clientId(),
+        this.passwordEncoder.encode(mockClient.clientSecret()),
+        mockClient.redirectUrl(),
+        mockClient.prettyName(),
         new Text(mockClient.description().sv(), mockClient.description().en()),
-        scopes,
-        apiKey,
-        owner,
-        null);
+        mockClient.ownerId() == null ? null : new UserId(mockClient.ownerId()),
+        mockClient.emailScope() ? Set.of(Scope.PROFILE, Scope.EMAIL) : Set.of(Scope.PROFILE),
+        List.of(),
+        apiKey);
   }
 
   private void createAuthority(Client client, MockData.MockClientAuthority mockAuthority) {
-    AuthorityName name = new AuthorityName(mockAuthority.name());
-
-    try {
-      this.clientAuthorityRepository.create(client.clientUid(), name);
-    } catch (ClientAuthorityRepository.ClientAuthorityAlreadyExistsException e) {
-      LOGGER.error("Error creating client authority: " + mockAuthority.name() + ";");
-      return;
-    }
-
-    this.clientAuthorityRepository.save(
-        new Authority(
-            client.clientUid(),
-            name,
-            orEmpty(mockAuthority.superGroupIds()).stream().map(SuperGroupId::new).toList(),
+    this.authorities.create(
+        client.uid(),
+        mockAuthority.name(),
+        new AuthorityMembers(
+            orEmpty(mockAuthority.superGroupIds()).stream().map(SuperGroupId::new).collect(toSet()),
             orEmpty(mockAuthority.superGroupPosts()).stream()
                 .map(superGroupPost ->
-                    new AuthoritySuperGroupPost(
+                    new AuthorityMembers.PostIn(
                         new SuperGroupId(superGroupPost.superGroupId()),
                         new PostId(superGroupPost.postId())))
-                .toList(),
-            orEmpty(mockAuthority.userIds()).stream().map(UserId::new).toList()),
-        List.of());
+                .collect(toSet()),
+            orEmpty(mockAuthority.userIds()).stream().map(UserId::new).collect(toSet())));
   }
 
   private static <T> List<T> orEmpty(List<T> list) {

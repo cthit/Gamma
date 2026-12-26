@@ -5,7 +5,7 @@ import static org.springframework.security.web.header.writers.ClearSiteDataHeade
 import it.chalmers.gamma.clients.ApiAuthenticationFilter;
 import it.chalmers.gamma.clients.ApiAuthenticationProvider;
 import it.chalmers.gamma.clients.ApiKeyRepository;
-import it.chalmers.gamma.clients.ClientRepository;
+import it.chalmers.gamma.clients.Clients;
 import it.chalmers.gamma.oauth.AuthorizationServerMetadataCustomizer;
 import it.chalmers.gamma.oauth.ClaimsMapper;
 import it.chalmers.gamma.oauth.TransactionalConsentProvider;
@@ -175,12 +175,12 @@ public class SecurityFiltersConfig {
   SecurityFilterChain externalSecurityFilterChain(
       HttpSecurity http,
       ApiKeyRepository apiKeyRepository,
-      ClientRepository clientRepository,
+      Clients clients,
       PasswordEncoder passwordEncoder)
       throws Exception {
 
     ApiAuthenticationProvider apiAuthenticationProvider =
-        new ApiAuthenticationProvider(apiKeyRepository, clientRepository, passwordEncoder);
+        new ApiAuthenticationProvider(apiKeyRepository, clients, passwordEncoder);
 
     RegexRequestMatcher regexRequestMatcher = new RegexRequestMatcher("\\/api/.+", null);
     http.securityMatcher(regexRequestMatcher)

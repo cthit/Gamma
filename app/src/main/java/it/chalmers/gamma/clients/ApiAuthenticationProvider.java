@@ -3,6 +3,7 @@ package it.chalmers.gamma.clients;
 import it.chalmers.gamma.access.ApiKeyId;
 import it.chalmers.gamma.access.ApiKeyType;
 import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.access.ClientUid;
 import java.util.Optional;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.core.Authentication;
@@ -12,15 +13,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 public class ApiAuthenticationProvider implements AuthenticationProvider {
 
   private final ApiKeyRepository apiKeyRepository;
-  private final ClientRepository clientRepository;
+  private final Clients clients;
   private final PasswordEncoder passwordEncoder;
 
   public ApiAuthenticationProvider(
-      ApiKeyRepository apiKeyRepository,
-      ClientRepository clientRepository,
-      PasswordEncoder passwordEncoder) {
+      ApiKeyRepository apiKeyRepository, Clients clients, PasswordEncoder passwordEncoder) {
     this.apiKeyRepository = apiKeyRepository;
-    this.clientRepository = clientRepository;
+    this.clients = clients;
     this.passwordEncoder = passwordEncoder;
   }
 
@@ -37,16 +36,16 @@ public class ApiAuthenticationProvider implements AuthenticationProvider {
       throw new ApiAuthenticationException();
     }
 
-    final Optional<Client> maybeClient = clientFor(apiKey);
+    final Optional<ClientUid> maybeClient = clientFor(apiKey);
 
     return ApiAuthenticationToken.fromAuthenticatedApiKey(
-        new Caller.Service(apiKey.id(), apiKey.keyType(), maybeClient.map(Client::clientUid)));
+        new Caller.Service(apiKey.id(), apiKey.keyType(), maybeClient));
   }
 
-  private Optional<Client> clientFor(ApiKey key) {
+  private Optional<ClientUid> clientFor(ApiKey key) {
     if (key.keyType() != ApiKeyType.CLIENT) return Optional.empty();
     return Optional.of(
-        clientRepository.getByApiKey(key).orElseThrow(ApiAuthenticationException::new));
+        this.clients.withApiKey(key.id()).orElseThrow(ApiAuthenticationException::new));
   }
 
   @Override

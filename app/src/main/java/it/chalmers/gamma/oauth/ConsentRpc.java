@@ -1,9 +1,8 @@
 package it.chalmers.gamma.oauth;
 
-import static it.chalmers.gamma.oauth.GammaRegisteredClientRepository.IS_OFFICIAL;
-
-import it.chalmers.gamma.clients.ClientFacade;
-import it.chalmers.gamma.people.PublicProfile;
+import it.chalmers.gamma.access.ClientUid;
+import it.chalmers.gamma.clients.Clients;
+import it.chalmers.gamma.clients.OwnerContact;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.MailtoLink;
 import it.chalmers.gamma.platform.rpc.Who;
@@ -15,6 +14,7 @@ import it.chalmers.gamma.rpc.v1.GetConsentRequest;
 import it.chalmers.gamma.rpc.v1.GetConsentResponse;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
@@ -36,15 +36,15 @@ public class ConsentRpc implements ConsentServiceRpc {
 
   private final RegisteredClientRepository registeredClientRepository;
   private final OAuth2AuthorizationService authorizationService;
-  private final ClientFacade clientFacade;
+  private final Clients clients;
 
   public ConsentRpc(
       RegisteredClientRepository registeredClientRepository,
       OAuth2AuthorizationService authorizationService,
-      ClientFacade clientFacade) {
+      Clients clients) {
     this.registeredClientRepository = registeredClientRepository;
     this.authorizationService = authorizationService;
-    this.clientFacade = clientFacade;
+    this.clients = clients;
   }
 
   @Override
@@ -72,8 +72,8 @@ public class ConsentRpc implements ConsentServiceRpc {
           "There is a mismatch between registered client scopes, and the scopes specified for this authorization.");
     }
 
-    boolean isOfficial = client.getClientSettings().getSetting(IS_OFFICIAL);
-    if (!isOfficial && this.clientFacade.isClientOwnerLocked(client.getClientId())) {
+    Optional<OwnerContact> owner = this.clients.owner(ClientUid.valueOf(client.getId()));
+    if (owner.isPresent() && owner.get().locked()) {
       return issue(
           "Client can't be approved",
           "This client can't be approved right now, because the account of its owner is locked.");
@@ -85,15 +85,12 @@ public class ConsentRpc implements ConsentServiceRpc {
             .setEmailScope(scope.contains("email"))
             .addAllScopes(scopes);
 
-    if (!isOfficial) {
-      PublicProfile owner = this.clientFacade.getClientOwner(client.getClientId()).orElseThrow();
+    if (owner.isPresent()) {
       ConsentClientOwner.Builder clientOwner =
-          ConsentClientOwner.newBuilder()
-              .setName("%s '%s' %s".formatted(owner.firstName(), owner.nick(), owner.lastName()));
+          ConsentClientOwner.newBuilder().setName(owner.get().fullName());
       if (isPendingConsent(request.getState(), client)) {
-        this.clientFacade
-            .getClientOwnerEmail(client.getClientId())
-            .ifPresent(email -> clientOwner.setEmail(email).setMailto(MailtoLink.href(email)));
+        String email = owner.get().email();
+        clientOwner.setEmail(email).setMailto(MailtoLink.href(email));
       }
       consent.setOwner(clientOwner);
     }

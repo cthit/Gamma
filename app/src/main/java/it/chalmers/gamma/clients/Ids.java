@@ -4,6 +4,11 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Reads the id of a client or an API key as it is written on its page.
+ *
+ * <p>Java also reads shorter ids, such as 1-1-1-1-1. Here they are not ids.
+ */
 final class Ids {
 
   private Ids() {}

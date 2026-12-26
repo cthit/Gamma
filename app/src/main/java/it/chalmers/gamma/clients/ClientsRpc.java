@@ -1,20 +1,21 @@
 package it.chalmers.gamma.clients;
 
-import static it.chalmers.gamma.platform.Rule.all;
-import static it.chalmers.gamma.platform.Rule.that;
-
 import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.groups.DirectoryReferences;
 import it.chalmers.gamma.groups.Post;
+import it.chalmers.gamma.groups.PostId;
 import it.chalmers.gamma.groups.Posts;
 import it.chalmers.gamma.groups.SuperGroupFacade;
+import it.chalmers.gamma.groups.SuperGroupId;
 import it.chalmers.gamma.groups.SuperGroupSummary;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.FieldErrors;
+import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Rule;
-import it.chalmers.gamma.platform.StaleDomainObjectException;
+import it.chalmers.gamma.platform.Text;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.MailtoLink;
-import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.rpc.v1.ApiKeyCredentials;
 import it.chalmers.gamma.rpc.v1.ApiKeyDetails;
@@ -54,39 +55,37 @@ import it.chalmers.gamma.rpc.v1.ResetClientSecretResponse;
 import it.chalmers.gamma.rpc.v1.SetClientAuthorityMembersRequest;
 import it.chalmers.gamma.rpc.v1.SetClientAuthorityMembersResponse;
 import it.chalmers.gamma.rpc.v1.UserOwnedClient;
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.List;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
 public class ClientsRpc implements ClientsServiceRpc {
-
-  static final String CLIENT_NOT_FOUND = "This client was not found.";
-  static final String AUTHORITY_NOT_FOUND = "This authority was not found.";
-  static final String NO_SUCH_SUPER_GROUP =
-      "A super group to restrict the client to was not found.";
-
-  private final ClientFacade clientFacade;
-  private final ClientAuthorityFacade clientAuthorityFacade;
-  private final ClientApprovalFacade clientApprovalFacade;
-  private final SuperGroupFacade superGroupFacade;
+  private final Clients clients;
+  private final Authorities authorities;
+  private final Approvals approvals;
+  private final ApiKeyFacade apiKeys;
+  private final SuperGroupFacade superGroups;
+  private final DirectoryReferences directory;
   private final Posts posts;
 
-  public ClientsRpc(
-      ClientFacade clientFacade,
-      ClientAuthorityFacade clientAuthorityFacade,
-      ClientApprovalFacade clientApprovalFacade,
-      SuperGroupFacade superGroupFacade,
+  ClientsRpc(
+      Clients clients,
+      Authorities authorities,
+      Approvals approvals,
+      ApiKeyFacade apiKeys,
+      SuperGroupFacade superGroups,
+      DirectoryReferences directory,
       Posts posts) {
-    this.clientFacade = clientFacade;
-    this.clientAuthorityFacade = clientAuthorityFacade;
-    this.clientApprovalFacade = clientApprovalFacade;
-    this.superGroupFacade = superGroupFacade;
+    this.clients = clients;
+    this.authorities = authorities;
+    this.approvals = approvals;
+    this.apiKeys = apiKeys;
+    this.superGroups = superGroups;
+    this.directory = directory;
     this.posts = posts;
   }
 
@@ -94,26 +93,23 @@ public class ClientsRpc implements ClientsServiceRpc {
   @Allow(Who.ADMIN)
   public ListOfficialClientsResponse listOfficialClients(ListOfficialClientsRequest request) {
     return ListOfficialClientsResponse.newBuilder()
-        .addAllClients(
-            this.clientFacade.getAll().stream()
-                .filter(client -> client.owner() instanceof ClientFacade.ClientDTO.OfficialOwner)
-                .map(ClientsRpc::summary)
-                .toList())
+        .addAllClients(this.clients.official().stream().map(ClientsRpc::summary).toList())
         .build();
   }
 
   @Override
   @Allow(Who.ADMIN)
   public ListUserClientsResponse listUserClients(ListUserClientsRequest request) {
-    ListUserClientsResponse.Builder response = ListUserClientsResponse.newBuilder();
-    for (ClientFacade.UserClient client : this.clientFacade.getUserClients()) {
+    var response = ListUserClientsResponse.newBuilder();
+    for (var owned : this.clients.ownedByUsers()) {
+      var owner = owned.owner();
       response.addClients(
           UserOwnedClient.newBuilder()
-              .setClient(summary(client.client()))
-              .setOwnerId(client.owner().id().toString())
-              .setOwnerFullName(client.owner().fullName())
-              .setOwnerEmail(client.ownerEmail())
-              .setOwnerMailto(MailtoLink.href(client.ownerEmail())));
+              .setClient(summary(owned.client()))
+              .setOwnerId(owner.id().value().toString())
+              .setOwnerFullName(owner.fullName())
+              .setOwnerEmail(owner.email())
+              .setOwnerMailto(MailtoLink.href(owner.email())));
     }
     return response.build();
   }
@@ -122,59 +118,112 @@ public class ClientsRpc implements ClientsServiceRpc {
   @Allow(Who.MEMBER)
   public ListMyClientsResponse listMyClients(ListMyClientsRequest request) {
     return ListMyClientsResponse.newBuilder()
-        .addAllClients(
-            this.clientFacade.getAllMyClients().stream().map(ClientsRpc::summary).toList())
+        .addAllClients(this.clients.mine().stream().map(ClientsRpc::summary).toList())
+        .build();
+  }
+
+  private static ClientSummary summary(Client client) {
+    return ClientSummary.newBuilder()
+        .setId(client.uid().value().toString())
+        .setClientId(client.clientId())
+        .setPrettyName(client.name())
         .build();
   }
 
   @Override
   @Allow(Who.MEMBER)
   public GetClientResponse getClient(GetClientRequest request) {
-    ClientFacade.ClientDTO client = requireClient(request.getId());
-    UUID uid = client.clientUid();
-
-    ClientDetails.Builder details =
+    var client = clientToManage(request.getId());
+    var details =
         ClientDetails.newBuilder()
-            .setId(uid.toString())
+            .setId(client.uid().value().toString())
             .setClientId(client.clientId())
-            .setPrettyName(client.prettyName())
-            .setSvDescription(nullToEmpty(client.svDescription()))
-            .setEnDescription(nullToEmpty(client.enDescription()))
-            .setRedirectUrl(client.webServerRedirectUrl());
+            .setPrettyName(client.name())
+            .setSvDescription(client.description().sv())
+            .setEnDescription(client.description().en())
+            .setRedirectUrl(client.redirectUrl());
 
-    if (client.restriction() != null) {
-      client
-          .restriction()
-          .superGroups()
-          .forEach(superGroup -> details.addRestrictions(superGroup(superGroup)));
+    var superGroups = this.directory.superGroups(new HashSet<>(client.restrictedTo()));
+    for (var id : client.restrictedTo()) details.addRestrictions(superGroup(superGroups.get(id)));
+
+    if (!client.isOfficial() && Caller.isMe(client.owner())) {
+      details.setOwnedByMe(true);
+    } else {
+      this.clients.owner(client.uid()).ifPresent(owner -> details.setOwner(owner(owner)));
     }
 
-    if (client.owner() instanceof ClientFacade.ClientDTO.UserOwner(PublicProfile owner)) {
-      if (owner.id().equals(currentUserId())) {
-        details.setOwnedByMe(true);
-      } else {
-        String email = this.clientFacade.getOwnerEmail(uid).orElse("");
-        details.setOwner(
-            ClientOwner.newBuilder()
-                .setUserId(owner.id().toString())
-                .setNick(owner.nick())
-                .setEmail(email)
-                .setMailto(email.isEmpty() ? "" : MailtoLink.href(email)));
-      }
+    if (client.apiKey() != null) {
+      this.apiKeys
+          .getById(client.apiKey().value())
+          .ifPresent(apiKey -> details.setApiKey(apiKeyDetails(apiKey)));
     }
-
-    client.apiKey().ifPresent(apiKey -> details.setApiKey(apiKeyDetails(apiKey)));
-
-    for (ClientAuthorityFacade.ClientAuthorityDTO authority :
-        this.clientAuthorityFacade.getAll(uid)) {
+    for (var authority : this.authorities.list(client.uid())) {
       details.addAuthorities(authority(authority));
     }
-
-    this.clientApprovalFacade.getApprovalsForClient(uid).stream()
-        .sorted(Comparator.comparing(user -> user.nick().toLowerCase(Locale.ROOT)))
-        .forEach(user -> details.addApprovals(user(user)));
+    this.approvals.people(client.uid()).stream()
+        .sorted(Comparator.comparing(person -> person.nick().toLowerCase(Locale.ROOT)))
+        .forEach(person -> details.addApprovals(user(person)));
 
     return GetClientResponse.newBuilder().setClient(details).build();
+  }
+
+  /** Comes before the checks of a form, so that others learn nothing about the client. */
+  private Client clientToManage(String id) {
+    return this.clients.getToManage(Client.id(id));
+  }
+
+  private static ClientOwner owner(OwnerContact owner) {
+    return ClientOwner.newBuilder()
+        .setUserId(owner.id().value().toString())
+        .setNick(owner.nick())
+        .setEmail(owner.email())
+        .setMailto(MailtoLink.href(owner.email()))
+        .build();
+  }
+
+  static ApiKeyDetails apiKeyDetails(ApiKeyFacade.ApiKeyDTO apiKey) {
+    return ApiKeyDetails.newBuilder()
+        .setId(apiKey.id().toString())
+        .setPrettyName(apiKey.prettyName())
+        .setKeyType(apiKey.keyType())
+        .setSvDescription(apiKey.svDescription())
+        .setEnDescription(apiKey.enDescription())
+        .build();
+  }
+
+  private static ClientAuthority authority(Authority authority) {
+    return ClientAuthority.newBuilder()
+        .setName(authority.name())
+        .addAllSuperGroups(authority.superGroups().stream().map(ClientsRpc::superGroup).toList())
+        .addAllSuperGroupPosts(
+            authority.posts().stream()
+                .map(pair ->
+                    ClientSuperGroupPost.newBuilder()
+                        .setSuperGroup(superGroup(pair.superGroup()))
+                        .setPost(post(pair.post()))
+                        .build())
+                .toList())
+        .addAllUsers(authority.people().stream().map(ClientsRpc::user).toList())
+        .build();
+  }
+
+  private static ClientSuperGroup superGroup(SuperGroupSummary superGroup) {
+    return ClientSuperGroup.newBuilder()
+        .setId(superGroup.id().toString())
+        .setPrettyName(superGroup.prettyName())
+        .build();
+  }
+
+  private static ClientPost post(Post post) {
+    return ClientPost.newBuilder().setId(post.id().toString()).setEnName(post.enName()).build();
+  }
+
+  private static ClientUser user(PublicProfile person) {
+    return ClientUser.newBuilder()
+        .setId(person.id().toString())
+        .setNick(person.nick())
+        .setFullName(person.fullName())
+        .build();
   }
 
   @Override
@@ -182,7 +231,7 @@ public class ClientsRpc implements ClientsServiceRpc {
   public GetClientFormOptionsResponse getClientFormOptions(GetClientFormOptionsRequest request) {
     return GetClientFormOptionsResponse.newBuilder()
         .addAllSuperGroups(
-            this.superGroupFacade.getAll().stream()
+            this.superGroups.getAll().stream()
                 .sorted(
                     Comparator.comparing(
                         superGroup -> superGroup.prettyName().toLowerCase(Locale.ROOT)))
@@ -199,38 +248,26 @@ public class ClientsRpc implements ClientsServiceRpc {
   @Override
   @Allow(Who.ADMIN)
   public CreateOfficialClientResponse createOfficialClient(CreateOfficialClientRequest request) {
-    FieldErrors errors =
-        validateClient(
+    var client =
+        new Clients.NewClient(
             request.getPrettyName(),
-            request.getSvDescription(),
-            request.getEnDescription(),
-            request.getRedirectUrl());
-    List<UUID> restrictions = new ArrayList<>();
-    for (String superGroupId : request.getRestrictionsList()) {
-      Ids.parse(superGroupId)
+            new Text(request.getSvDescription(), request.getEnDescription()),
+            request.getRedirectUrl(),
+            request.getEmailScope(),
+            request.getGenerateApiKey());
+    var errors = check(client);
+    var restrictedTo = new LinkedHashSet<SuperGroupId>();
+    for (String id : request.getRestrictionsList()) {
+      Ids.parse(id)
+          .map(SuperGroupId::new)
           .ifPresentOrElse(
-              restrictions::add, () -> errors.add("restrictions", NO_SUCH_SUPER_GROUP));
+              restrictedTo::add, () -> errors.add("restrictions", Clients.NO_SUCH_SUPER_GROUP));
     }
     errors.throwIfAny();
 
-    ClientFacade.CreatedClientDTO created;
-    try {
-      created =
-          this.clientFacade.createOfficialClient(
-              new ClientFacade.NewClient(
-                  request.getRedirectUrl(),
-                  request.getPrettyName(),
-                  request.getSvDescription(),
-                  request.getEnDescription(),
-                  request.getGenerateApiKey(),
-                  request.getEmailScope(),
-                  new ClientFacade.NewClientRestrictions(restrictions)));
-    } catch (ClientRepository.SuperGroupNotFoundRuntimeException e) {
-      throw RpcException.invalidField("restrictions", NO_SUCH_SUPER_GROUP);
-    }
-
+    var created = this.clients.createOfficial(client, restrictedTo);
     return CreateOfficialClientResponse.newBuilder()
-        .setId(created.client().clientUid().toString())
+        .setId(created.client().value().toString())
         .setCredentials(credentials(created))
         .build();
   }
@@ -238,73 +275,62 @@ public class ClientsRpc implements ClientsServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public CreateMyClientResponse createMyClient(CreateMyClientRequest request) {
-    validateClient(
+    var client =
+        new Clients.NewClient(
             request.getPrettyName(),
-            request.getSvDescription(),
-            request.getEnDescription(),
-            request.getRedirectUrl())
-        .throwIfAny();
+            new Text(request.getSvDescription(), request.getEnDescription()),
+            request.getRedirectUrl(),
+            request.getEmailScope(),
+            request.getGenerateApiKey());
+    check(client).throwIfAny();
 
-    ClientFacade.CreatedClientDTO created =
-        this.clientFacade.createUserClient(
-            new ClientFacade.NewClient(
-                request.getRedirectUrl(),
-                request.getPrettyName(),
-                request.getSvDescription(),
-                request.getEnDescription(),
-                request.getGenerateApiKey(),
-                request.getEmailScope(),
-                null));
-
+    var created = this.clients.createMine(client);
     return CreateMyClientResponse.newBuilder()
-        .setId(created.client().clientUid().toString())
+        .setId(created.client().value().toString())
         .setCredentials(credentials(created))
         .build();
+  }
+
+  private static FieldErrors check(Clients.NewClient client) {
+    return new FieldErrors()
+        .check("prettyName", CredentialNames.RULE, client.name())
+        .check("svDescription", Rule.TEXT, client.description().sv())
+        .check("enDescription", Rule.TEXT, client.description().en())
+        .check("redirectUrl", Clients.REDIRECT_URL, client.redirectUrl());
+  }
+
+  private static ClientCredentials credentials(Clients.Created created) {
+    var credentials = ClientCredentials.newBuilder().setClientSecret(created.secret());
+    if (created.apiKey() != null) {
+      credentials.setApiKey(
+          ApiKeyCredentials.newBuilder()
+              .setApiKeyId(created.apiKey().apiKey().id().toString())
+              .setToken(created.apiKey().token()));
+    }
+    return credentials.build();
   }
 
   @Override
   @Allow(Who.MEMBER)
   public ResetClientSecretResponse resetClientSecret(ResetClientSecretRequest request) {
-    UUID uid = requireClient(request.getId()).clientUid();
-    try {
-      return ResetClientSecretResponse.newBuilder()
-          .setClientSecret(this.clientFacade.resetClientSecret(uid))
-          .build();
-    } catch (ClientFacade.ClientNotFoundException e) {
-      throw RpcException.notFound(CLIENT_NOT_FOUND);
-    }
+    return ResetClientSecretResponse.newBuilder()
+        .setClientSecret(this.clients.resetSecret(Client.id(request.getId())))
+        .build();
   }
 
   @Override
   @Allow(Who.MEMBER)
   public DeleteClientResponse deleteClient(DeleteClientRequest request) {
-    UUID uid =
-        Ids.parse(request.getId()).orElseThrow(() -> RpcException.notFound(CLIENT_NOT_FOUND));
-    try {
-      this.clientFacade.delete(uid);
-    } catch (ClientFacade.ClientNotFoundException e) {
-      throw RpcException.notFound(CLIENT_NOT_FOUND);
-    }
+    this.clients.delete(Client.id(request.getId()));
     return DeleteClientResponse.getDefaultInstance();
   }
 
   @Override
   @Allow(Who.MEMBER)
   public CreateClientAuthorityResponse createClientAuthority(CreateClientAuthorityRequest request) {
-    UUID uid = requireClient(request.getClient()).clientUid();
-    String name = request.getName();
-    new FieldErrors().check("name", AuthorityName.RULE, name).throwIfAny();
-    ClientAuthorityFacade.AuthorityMembers members = members(request.getMembers());
-
-    try {
-      this.clientAuthorityFacade.create(uid, name, members);
-    } catch (ClientAuthorityRepository.ClientAuthorityAlreadyExistsException e) {
-      throw RpcException.invalidField(
-          "name", "An authority with the name '" + name + "' already exists for this client");
-    } catch (ClientAuthorityFacade.MemberNotFoundException e) {
-      throw memberNotFound(e);
-    }
-
+    var client = clientToManage(request.getClient());
+    new FieldErrors().check("name", Authorities.NAME, request.getName()).throwIfAny();
+    this.authorities.create(client.uid(), request.getName(), members(request.getMembers()));
     return CreateClientAuthorityResponse.getDefaultInstance();
   }
 
@@ -312,183 +338,40 @@ public class ClientsRpc implements ClientsServiceRpc {
   @Allow(Who.MEMBER)
   public SetClientAuthorityMembersResponse setClientAuthorityMembers(
       SetClientAuthorityMembersRequest request) {
-    UUID uid = requireClient(request.getClient()).clientUid();
-    String name = requireAuthorityName(request.getName());
-    ClientAuthorityFacade.AuthorityMembers loaded = members(request.getLoadedMembers());
-    ClientAuthorityFacade.AuthorityMembers members = members(request.getMembers());
-    try {
-      this.clientAuthorityFacade.setMembers(uid, name, loaded, members);
-    } catch (ClientAuthorityFacade.ClientAuthorityNotFoundException e) {
-      throw RpcException.notFound(AUTHORITY_NOT_FOUND);
-    } catch (ClientAuthorityFacade.MemberNotFoundException e) {
-      throw memberNotFound(e);
-    } catch (StaleDomainObjectException e) {
-      throw RpcException.aborted(AUTHORITY_CHANGED_MEANWHILE);
-    }
+    var client = clientToManage(request.getClient());
+    this.authorities.setMembers(
+        client.uid(),
+        request.getName(),
+        members(request.getLoadedMembers()),
+        members(request.getMembers()));
     return SetClientAuthorityMembersResponse.getDefaultInstance();
   }
-
-  static final String AUTHORITY_CHANGED_MEANWHILE =
-      "Someone else changed who has this authority since you started editing it, so nothing was"
-          + " saved. Reload the page to see who has it now, then make your changes again.";
 
   @Override
   @Allow(Who.MEMBER)
   public DeleteClientAuthorityResponse deleteClientAuthority(DeleteClientAuthorityRequest request) {
-    UUID uid = requireClient(request.getClient()).clientUid();
-    String name = requireAuthorityName(request.getName());
-    try {
-      this.clientAuthorityFacade.delete(uid, name);
-    } catch (ClientAuthorityFacade.ClientAuthorityNotFoundException e) {
-      throw RpcException.notFound(AUTHORITY_NOT_FOUND);
-    }
+    var client = clientToManage(request.getClient());
+    this.authorities.delete(client.uid(), request.getName());
     return DeleteClientAuthorityResponse.getDefaultInstance();
   }
 
-  private ClientFacade.ClientDTO requireClient(String id) {
-    UUID uid = Ids.parse(id).orElseThrow(() -> RpcException.notFound(CLIENT_NOT_FOUND));
-    return this.clientFacade.get(uid).orElseThrow(() -> RpcException.notFound(CLIENT_NOT_FOUND));
-  }
-
-  private static String requireAuthorityName(String name) {
-    if (AuthorityName.RULE.problemWith(name) != null) {
-      throw RpcException.notFound(AUTHORITY_NOT_FOUND);
+  private static AuthorityMembers members(ClientAuthorityMembers members) {
+    var superGroups = new HashSet<SuperGroupId>();
+    for (var id : members.getSuperGroupIdsList()) superGroups.add(new SuperGroupId(memberId(id)));
+    var posts = new HashSet<AuthorityMembers.PostIn>();
+    for (var pair : members.getSuperGroupPostsList()) {
+      posts.add(
+          new AuthorityMembers.PostIn(
+              new SuperGroupId(memberId(pair.getSuperGroupId())),
+              new PostId(memberId(pair.getPostId()))));
     }
-    return name;
+    var people = new HashSet<UserId>();
+    for (var id : members.getUserIdsList()) people.add(new UserId(memberId(id)));
+    return new AuthorityMembers(superGroups, posts, people);
   }
 
-  private static RpcException memberNotFound(ClientAuthorityFacade.MemberNotFoundException e) {
-    return RpcException.invalidField(
-        "members",
-        switch (e) {
-          case ClientAuthorityFacade.SuperGroupNotFoundException _ ->
-              "A super group was not found.";
-          case ClientAuthorityFacade.PostNotFoundException _ -> "A post was not found.";
-          case ClientAuthorityFacade.UserNotFoundException _ -> "A user was not found.";
-        });
-  }
-
-  private static ClientAuthorityFacade.AuthorityMembers members(ClientAuthorityMembers members) {
-    List<UUID> superGroups =
-        members.getSuperGroupIdsList().stream().map(ClientsRpc::memberId).toList();
-    List<ClientAuthorityFacade.SuperGroupPostIds> superGroupPosts =
-        members.getSuperGroupPostsList().stream()
-            .map(superGroupPost ->
-                new ClientAuthorityFacade.SuperGroupPostIds(
-                    memberId(superGroupPost.getSuperGroupId()),
-                    memberId(superGroupPost.getPostId())))
-            .toList();
-    List<UUID> users = members.getUserIdsList().stream().map(ClientsRpc::memberId).toList();
-    return new ClientAuthorityFacade.AuthorityMembers(superGroups, superGroupPosts, users);
-  }
-
-  private static UUID memberId(String id) {
-    return Ids.parse(id)
-        .orElseThrow(() -> RpcException.invalidField("members", "Choose who has the authority."));
-  }
-
-  private static final Rule REDIRECT_URL =
-      all(
-          ClientRedirectUrl.RULE,
-          that(url -> url.length() <= 256, "Must be at most 256 characters"),
-          that(url -> url.indexOf('#') < 0, "Cannot contain a fragment (#)"),
-          that(ClientsRpc::isUri, "Must be a valid URL"));
-
-  private static boolean isUri(String url) {
-    try {
-      new URI(url);
-      return true;
-    } catch (URISyntaxException e) {
-      return false;
-    }
-  }
-
-  private static FieldErrors validateClient(
-      String prettyName, String svDescription, String enDescription, String redirectUrl) {
-    return new FieldErrors()
-        .check("prettyName", CredentialNames.RULE, prettyName)
-        .check("svDescription", Rule.TEXT, svDescription)
-        .check("enDescription", Rule.TEXT, enDescription)
-        .check("redirectUrl", REDIRECT_URL, redirectUrl);
-  }
-
-  private static UUID currentUserId() {
-    if (Caller.current() instanceof Caller.Member user) {
-      return user.userId().value();
-    }
-    return null;
-  }
-
-  private static ClientCredentials credentials(ClientFacade.CreatedClientDTO created) {
-    ClientCredentials.Builder credentials =
-        ClientCredentials.newBuilder().setClientSecret(created.clientSecret());
-    if (created.apiKeyToken() != null) {
-      created
-          .client()
-          .apiKey()
-          .ifPresent(apiKey ->
-              credentials.setApiKey(
-                  ApiKeyCredentials.newBuilder()
-                      .setApiKeyId(apiKey.id().toString())
-                      .setToken(created.apiKeyToken())));
-    }
-    return credentials.build();
-  }
-
-  private static ClientSummary summary(ClientFacade.ClientDTO client) {
-    return ClientSummary.newBuilder()
-        .setId(client.clientUid().toString())
-        .setClientId(client.clientId())
-        .setPrettyName(client.prettyName())
-        .build();
-  }
-
-  static ApiKeyDetails apiKeyDetails(ApiKeyFacade.ApiKeyDTO apiKey) {
-    return ApiKeyDetails.newBuilder()
-        .setId(apiKey.id().toString())
-        .setPrettyName(apiKey.prettyName())
-        .setKeyType(apiKey.keyType())
-        .setSvDescription(nullToEmpty(apiKey.svDescription()))
-        .setEnDescription(nullToEmpty(apiKey.enDescription()))
-        .build();
-  }
-
-  private static ClientAuthority authority(ClientAuthorityFacade.ClientAuthorityDTO authority) {
-    return ClientAuthority.newBuilder()
-        .setName(authority.authorityName())
-        .addAllSuperGroups(authority.superGroups().stream().map(ClientsRpc::superGroup).toList())
-        .addAllSuperGroupPosts(
-            authority.superGroupPosts().stream()
-                .map(superGroupPost ->
-                    ClientSuperGroupPost.newBuilder()
-                        .setSuperGroup(superGroup(superGroupPost.superGroup()))
-                        .setPost(post(superGroupPost.post()))
-                        .build())
-                .toList())
-        .addAllUsers(authority.users().stream().map(ClientsRpc::user).toList())
-        .build();
-  }
-
-  private static ClientSuperGroup superGroup(SuperGroupSummary superGroup) {
-    return ClientSuperGroup.newBuilder()
-        .setId(superGroup.id().toString())
-        .setPrettyName(superGroup.prettyName())
-        .build();
-  }
-
-  private static ClientPost post(Post post) {
-    return ClientPost.newBuilder().setId(post.id().toString()).setEnName(post.enName()).build();
-  }
-
-  private static ClientUser user(PublicProfile user) {
-    return ClientUser.newBuilder()
-        .setId(user.id().toString())
-        .setNick(user.nick())
-        .setFullName(user.fullName())
-        .build();
-  }
-
-  private static String nullToEmpty(String value) {
-    return value == null ? "" : value;
+  private static UUID memberId(String text) {
+    return Ids.parse(text)
+        .orElseThrow(() -> Refusal.field("members", "Choose who has the authority."));
   }
 }
