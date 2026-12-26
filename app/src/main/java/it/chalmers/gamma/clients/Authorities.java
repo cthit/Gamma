@@ -139,8 +139,7 @@ public class Authorities {
   }
 
   private List<Authority> describe(List<Stored> authorities) {
-    var superGroups =
-        this.superGroups.find(ids(authorities, AuthorityMembers::allSuperGroups));
+    var superGroups = this.superGroups.find(ids(authorities, AuthorityMembers::allSuperGroups));
     var posts = this.posts.find(ids(authorities, AuthorityMembers::allPosts));
     var people = this.profiles.find(ids(authorities, AuthorityMembers::people));
     return authorities.stream()
