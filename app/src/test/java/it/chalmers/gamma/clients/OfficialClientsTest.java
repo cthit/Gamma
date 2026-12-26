@@ -200,6 +200,26 @@ class OfficialClientsTest extends GammaTest {
   }
 
   @Test
+  void restrictionsLockSuperGroupsInTheSameOrderAsYearbookChanges() {
+    var first = given.superGroup(new UUID(0, 1), "digit", "committee");
+    var second = given.superGroup(new UUID(0, 2), "didit", "alumni");
+    var request =
+        officialClient("Calendar")
+            .addRestrictions(second.toString())
+            .addRestrictions(first.toString())
+            .build();
+
+    String lock = "SELECT 1 FROM g_super_group WHERE super_group_id=? FOR UPDATE";
+    var created =
+        hold(lock, first)
+            .during(
+                () -> clients(this.admin).createOfficialClient(request),
+                other -> other.queryForObject(lock, Integer.class, second));
+
+    assertThat(page(this.admin, created.getId()).getRestrictionsList()).hasSize(2);
+  }
+
+  @Test
   void restrictingToManySuperGroupsTakesNoMoreQueriesThanToOne() {
     var one = officialClient("One").addRestrictions(given.superGroup("digit", "c").toString());
     var many = officialClient("Many");

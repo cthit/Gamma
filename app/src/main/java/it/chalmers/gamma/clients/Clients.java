@@ -199,6 +199,7 @@ public class Clients {
           """
           INSERT INTO g_client_restriction_super_group(restriction_id,super_group_id,created_at)
           SELECT ?,super_group_id,now() FROM unnest(?::uuid[]) AS chosen(super_group_id)
+          ORDER BY super_group_id
           """,
           client,
           superGroups);

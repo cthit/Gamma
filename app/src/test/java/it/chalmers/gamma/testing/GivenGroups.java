@@ -25,8 +25,11 @@ interface GivenGroups {
   }
 
   default UUID superGroup(String name, String type) {
+    return superGroup(UUID.randomUUID(), name, type);
+  }
+
+  default UUID superGroup(UUID id, String name, String type) {
     superGroupType(type);
-    var id = UUID.randomUUID();
     db().update(
             """
             INSERT INTO g_super_group(super_group_id,e_name,pretty_name,super_group_type_name,description,version,created_at,updated_at)

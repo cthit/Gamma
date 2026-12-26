@@ -4,6 +4,7 @@ import it.chalmers.gamma.platform.db.Db;
 import it.chalmers.gamma.platform.db.Lock;
 import it.chalmers.gamma.platform.db.Row;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -75,9 +76,25 @@ class AlumniLinks {
         row.number(role + "_version"));
   }
 
+  void lockAffectedYearbooks(SuperGroupId group, Optional<SuperGroupId> newCurrent) {
+    this.db.lock(Lock.SUPER_GROUPS);
+    this.db.list(
+        """
+        SELECT 1 FROM g_super_group edited
+        JOIN g_super_group affected
+          ON affected.super_group_id IN (edited.super_group_id, edited.alumni_of, ?)
+          OR edited.super_group_id IN (affected.alumni_of, affected.dismissed_alumni_of)
+        WHERE edited.super_group_id=?
+        ORDER BY affected.super_group_id FOR UPDATE OF affected
+        """,
+        row -> 1,
+        newCurrent,
+        group);
+  }
+
   @Transactional
   public void decide(Decision decision, Loaded alumni, Loaded current) {
-    this.db.lock(Lock.SUPER_GROUPS);
+    lockAffectedYearbooks(alumni.id(), Optional.of(current.id()));
     this.db.updateOne(
         """
         UPDATE g_super_group a

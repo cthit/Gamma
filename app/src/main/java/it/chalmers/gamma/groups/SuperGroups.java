@@ -36,11 +36,13 @@ public class SuperGroups {
   private final Db db;
   private final Texts texts;
   private final SuperGroupTypes types;
+  private final AlumniLinks alumniLinks;
 
-  SuperGroups(Db db, Texts texts, SuperGroupTypes types) {
+  SuperGroups(Db db, Texts texts, SuperGroupTypes types, AlumniLinks alumniLinks) {
     this.db = db;
     this.texts = texts;
     this.types = types;
+    this.alumniLinks = alumniLinks;
   }
 
   static SuperGroupId id(String text) {
@@ -123,7 +125,7 @@ public class SuperGroups {
             .orElseThrow(SuperGroups::notFound);
     var alumniOf = alumniOf(superGroup, linkedTo);
     boolean unlinked = SuperGroupTypes.isAlumni(superGroup.type()) && alumniOf.isEmpty();
-    this.db.lock(Lock.SUPER_GROUPS);
+    this.alumniLinks.lockAffectedYearbooks(id, alumniOf);
     try {
       var description =
           this.db
@@ -177,10 +179,7 @@ public class SuperGroups {
 
   @Transactional
   public void delete(SuperGroupId id) {
-    this.db.lock(Lock.SUPER_GROUPS);
-    this.db
-        .find("SELECT 1 FROM g_super_group WHERE super_group_id=? FOR UPDATE", row -> true, id)
-        .orElseThrow(SuperGroups::notFound);
+    this.alumniLinks.lockAffectedYearbooks(id, Optional.empty());
     if (this.db.exists("SELECT 1 FROM g_group WHERE super_group_id=?", id)) {
       throw Use.GROUPS.refusal();
     }
@@ -196,7 +195,9 @@ public class SuperGroups {
           throw use.refusal();
         });
     try {
-      this.db.update("DELETE FROM g_super_group WHERE super_group_id=?", id);
+      if (this.db.update("DELETE FROM g_super_group WHERE super_group_id=?", id) == 0) {
+        throw notFound();
+      }
     } catch (DataIntegrityViolationException e) {
       if (violates(e, "g_group_super_group_id_fkey")) throw Use.GROUPS.refusal();
       if (violates(e, "g_client_authority_super_group_super_group_id_fkey")) {
