@@ -70,6 +70,17 @@ class MyPostNamesTest extends GammaTest {
   }
 
   @Test
+  void theSamePostInAnotherGroupKeepsItsName() {
+    var digit26 = given.group("digit-26", given.superGroup("styrit", "board"));
+    given.membership(bruno, digit26, chairman, "Boss");
+
+    rename(name(chairman, "Boss", "King"));
+
+    assertThat(roster(groups.getGroup(group(digit26)).getGroup().getMembersList()))
+        .containsExactly("bruno: Chairman (Boss)");
+  }
+
+  @Test
   void savingNoNamesChangesNothing() {
     var saved = rename();
 

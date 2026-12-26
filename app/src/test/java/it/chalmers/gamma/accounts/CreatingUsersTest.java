@@ -84,14 +84,29 @@ class CreatingUsersTest extends GammaTest {
   }
 
   @Test
-  void thisYearIsTheLastAcceptanceYear() {
+  void acceptanceYearsAreFrom2001ToThisYear() {
     int thisYear = Year.now().getValue();
 
+    var first = users.create(Users.form("maria").setAcceptanceYear(2001));
     var id = users.create(Users.form("ninan").setAcceptanceYear(thisYear));
     var refused = refused(() -> users.create(Users.form("olle").setAcceptanceYear(thisYear + 1)));
 
+    assertThat(users.account(first).getAcceptanceYear()).isEqualTo(2001);
     assertThat(users.account(id).getAcceptanceYear()).isEqualTo(thisYear);
     assertThat(refused.fields()).containsOnlyKeys("acceptanceYear");
+  }
+
+  @Test
+  void aCidHasFourToTwelveLetters() {
+    var shortest = users.create(Users.form("nina"));
+    var longest = users.create(Users.form("ninaninanina"));
+
+    for (String cid : new String[] {"nin", "ninaninaninan"}) {
+      assertThat(refused(() -> users.create(Users.form(cid))).fields()).containsOnlyKeys("cid");
+    }
+
+    assertThat(users.account(shortest).getCid()).isEqualTo("nina");
+    assertThat(users.account(longest).getCid()).isEqualTo("ninaninanina");
   }
 
   @Test

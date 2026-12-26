@@ -120,6 +120,19 @@ class PostOrderTest extends GammaTest {
   }
 
   @Test
+  void aPostIsNotDeletedIfTheGapCannotBeClosed() {
+    try (var _ = failing("UPDATE ON g_post")) {
+      var refused =
+          refused(() ->
+              posts.deletePost(DeletePostRequest.newBuilder().setId(cashier.toString()).build()));
+
+      assertThat(refused.code()).isEqualTo("internal");
+    }
+
+    assertThat(shown()).containsExactly("0 Chairman", "1 Cashier", "2 Secretary");
+  }
+
+  @Test
   void creatingAPostClosesTheGapsInTheOrder() {
     db.update("UPDATE g_post SET post_order=5 WHERE post_id=?", secretary);
 

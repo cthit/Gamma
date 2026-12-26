@@ -83,6 +83,22 @@ class GroupImagesTest extends GammaTest {
   }
 
   @Test
+  void theImagesOfOtherGroupsStay() {
+    var styrit = given.group("styrit-25", given.superGroup("styrit", "board"));
+    given.images(styrit, "us.png", "cover.jpg");
+    this.member.set(GROUP_IMAGE_KIND_AVATAR, RED);
+    this.member.set(GROUP_IMAGE_KIND_BANNER, GREEN);
+
+    this.member.remove(GROUP_IMAGE_KIND_AVATAR);
+
+    assertThat(
+            count(
+                "g_group_images_uri WHERE group_id=? AND avatar_uri='us.png' AND banner_uri='cover.jpg'",
+                styrit))
+        .isOne();
+  }
+
+  @Test
   void aGroupWithoutImagesHasTheDefaultOnes() throws IOException {
     var avatar = served("avatar");
     var banner = served("banner");
@@ -103,6 +119,8 @@ class GroupImagesTest extends GammaTest {
   @ParameterizedTest
   @EnumSource(names = {"GROUP_IMAGE_KIND_AVATAR", "GROUP_IMAGE_KIND_BANNER"})
   void removingAnImageThatIsNotThereChangesNothing(GroupImageKind kind) {
+    given.images(
+        given.group("styrit-25", given.superGroup("styrit", "board")), "us.png", "cover.jpg");
     int before = this.member.shown().getVersion();
 
     var answer = this.member.remove(kind);

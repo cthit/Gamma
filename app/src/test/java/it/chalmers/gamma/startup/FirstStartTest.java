@@ -6,6 +6,7 @@ import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Servers;
 import java.io.IOException;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 
 /** Gamma on an empty database in production. */
@@ -15,12 +16,7 @@ class FirstStartTest extends GammaTest {
   void anAdministratorWithAPasswordNobodyKnowsIsAllThereIs() throws IOException {
     var db = Servers.emptyDatabase();
 
-    try (var gamma =
-        new AnotherGamma(
-            db,
-            redis.getConnectionFactory(),
-            "application.production=true",
-            "application.admin-setup=true")) {
+    try (var gamma = start(db)) {
       assertThat(gamma.browser().get("/login").status()).isEqualTo(200);
     }
 
@@ -42,5 +38,29 @@ class FirstStartTest extends GammaTest {
             PasswordEncoderFactories.createDelegatingPasswordEncoder()
                 .matches("password1337", password))
         .isFalse();
+  }
+
+  /** That is what operations/recover-admin.sql does, until they have signed in again. */
+  @Test
+  void whileTheOnlyAdministratorIsGettingBackInNoOtherIsMade() throws IOException {
+    var db = Servers.emptyDatabase();
+    try (var _ = start(db)) {
+      db.update("UPDATE g_user SET cid='alice',email='alice@example.org'");
+      db.update("INSERT INTO g_admin_recovery(user_id) SELECT user_id FROM g_admin_user");
+      db.update("DELETE FROM g_admin_user");
+    }
+
+    try (var _ = start(db)) {
+      assertThat(db.queryForList("SELECT cid FROM g_user", String.class)).containsExactly("alice");
+      assertThat(db.queryForList("SELECT 1 FROM g_admin_user")).isEmpty();
+    }
+  }
+
+  private AnotherGamma start(JdbcTemplate db) throws IOException {
+    return new AnotherGamma(
+        db,
+        redis.getConnectionFactory(),
+        "application.production=true",
+        "application.admin-setup=true");
   }
 }

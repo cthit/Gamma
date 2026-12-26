@@ -24,14 +24,14 @@ class GroupsOverviewTest extends GammaTest {
     given.superGroup("Auditors", "functionaries");
     given.superGroup("DrawIT", "society");
     given.superGroup("styrIT", "board");
-    given.superGroup("digIT", "committee");
-    given.superGroup("ArmIT", "committee");
+    given.superGroup("DigIT", "committee");
+    given.superGroup("armIT", "committee");
     given.superGroup("equalIT", "committee");
 
     assertThat(overview().getSuperGroupsList())
         .extracting(OverviewSuperGroup::getPrettyName)
         .containsExactly(
-            "styrIT", "ArmIT", "digIT", "equalIT", "DrawIT", "Auditors", "Workshop", "Old boys");
+            "styrIT", "armIT", "DigIT", "equalIT", "DrawIT", "Auditors", "Workshop", "Old boys");
   }
 
   @Test

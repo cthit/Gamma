@@ -104,6 +104,19 @@ class AvatarTest extends GammaTest {
   }
 
   @Test
+  void theAvatarsOfOthersStay() {
+    var bruno = given.member("bruno");
+    given.avatar(bruno, "bruno.png");
+    upload(Picture.png(1));
+    upload(Picture.png(2));
+
+    browser.rpc(MeServiceRpc.class).removeAvatar(RemoveAvatarRequest.getDefaultInstance());
+
+    assertThat(count("g_user_avatar_uri WHERE user_id=? AND avatar_uri='bruno.png'", bruno.uuid()))
+        .isOne();
+  }
+
+  @Test
   void everyUploadIsANewVersionEvenOfTheSameImage() {
     String first = upload(Picture.png(1));
 

@@ -68,6 +68,15 @@ class PeopleListTest extends GammaTest {
     assertThat(people(alice).getFirst().getCurrentSuperGroupsList()).isEmpty();
   }
 
+  @Test
+  void aTypeFromBeforeTypesHadOnlySmallLettersCountsAsAlumniToo() {
+    var alice = given.member("alice");
+    var alumni = given.superGroup("Old boys", "Alumni");
+    given.membership(alice, given.group("oldboys24", alumni), given.post("Chairman"));
+
+    assertThat(people(alice).getFirst().getCurrentSuperGroupsList()).isEmpty();
+  }
+
   private static PersonSuperGroup ref(UUID superGroup, String name) {
     return PersonSuperGroup.newBuilder().setId(superGroup.toString()).setName(name).build();
   }

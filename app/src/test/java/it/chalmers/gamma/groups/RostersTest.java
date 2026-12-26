@@ -52,6 +52,18 @@ class RostersTest extends GammaTest {
   }
 
   @Test
+  void aNewRosterLeavesTheOtherGroupsAlone() {
+    var digit24 = given.group("digit-24", digit);
+    given.membership(bruno, digit24, cashier, "Banker");
+    given.membership(bruno, digit25, cashier);
+
+    save(1, holds(alice, chairman));
+
+    assertThat(count("g_membership WHERE group_id=? AND unofficial_post_name='Banker'", digit24))
+        .isOne();
+  }
+
+  @Test
   void leavingTheGroupTakesAwayTheRightsItGave() {
     given.membership(bruno, digit25, cashier);
     var client = given.officialClient("calendar");

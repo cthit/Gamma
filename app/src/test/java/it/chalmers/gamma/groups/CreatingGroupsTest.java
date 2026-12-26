@@ -19,6 +19,7 @@ import it.chalmers.gamma.rpc.v1.SuperGroupRef;
 import it.chalmers.gamma.rpc.v1.YearKind;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Person;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -91,6 +92,22 @@ class CreatingGroupsTest extends GammaTest {
     assertThat(db.queryForMap("SELECT year_start,year_end FROM g_group"))
         .containsEntry("year_start", 2025)
         .containsEntry("year_end", 2026);
+  }
+
+  @Test
+  void theFirstYearIsFrom1990To2199() {
+    for (int year : List.of(1990, 2199)) {
+      createdId(startingIn(year));
+    }
+    for (int year : List.of(1989, 2200)) {
+      var refused = refused(() -> groups.createGroup(create(startingIn(year))));
+
+      assertThat(refused.fields())
+          .containsExactly(entry("yearStart", "Enter a year between 1990 and 2199"));
+    }
+
+    assertThat(db.queryForList("SELECT year_end FROM g_group ORDER BY year_end", Integer.class))
+        .containsExactly(1991, 2200);
   }
 
   @Test
@@ -231,19 +248,27 @@ class CreatingGroupsTest extends GammaTest {
 
   @Test
   void theFormOffersSuperGroupsAndPostsInTheOrderOfTheAlphabet() {
-    given.superGroup("Armit", "society");
-    given.superGroup("styrit", "board");
+    given.superGroup("armIT", "society");
+    given.superGroup("StyrIT", "board");
+    var auditor = given.post("auditor");
 
     var options = groups.getGroupFormOptions(GetGroupFormOptionsRequest.getDefaultInstance());
 
     assertThat(options.getSuperGroupsList())
         .extracting(SuperGroupRef::getPrettyName, SuperGroupRef::getType)
         .containsExactly(
-            tuple("Armit", "society"), tuple("digit", "committee"), tuple("styrit", "board"));
+            tuple("armIT", "society"), tuple("digit", "committee"), tuple("StyrIT", "board"));
     assertThat(options.getPostsList())
         .containsExactly(
+            PostRef.newBuilder().setId(auditor.toString()).setEnName("auditor").build(),
             PostRef.newBuilder().setId(cashier.toString()).setEnName("Cashier").build(),
             PostRef.newBuilder().setId(chairman.toString()).setEnName("Chairman").build());
+  }
+
+  private GroupFields.Builder startingIn(int year) {
+    return groupFields("digit-" + year, digit)
+        .setYearKind(YearKind.YEAR_KIND_TWO)
+        .setYearStart(year);
   }
 
   private String createdId(GroupFields.Builder fields) {
