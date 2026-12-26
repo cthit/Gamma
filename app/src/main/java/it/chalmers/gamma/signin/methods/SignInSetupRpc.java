@@ -1,6 +1,8 @@
 package it.chalmers.gamma.signin.methods;
 
 import it.chalmers.gamma.access.SignInSetupAuthentication.Reason;
+import it.chalmers.gamma.people.NewPassword;
+import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.RpcContext;
 import it.chalmers.gamma.platform.rpc.RpcException;
@@ -25,49 +27,42 @@ import it.chalmers.gamma.rpc.v1.SetSignInSetupPasswordRequest;
 import it.chalmers.gamma.rpc.v1.SetSignInSetupPasswordResponse;
 import it.chalmers.gamma.rpc.v1.SignInSetupReason;
 import it.chalmers.gamma.rpc.v1.SignInSetupServiceRpc;
-import it.chalmers.gamma.signin.SignInSetupSessions;
+import it.chalmers.gamma.signin.SignInSessions;
+import it.chalmers.gamma.signin.SignInSetup;
 import it.chalmers.gamma.signin.TrustedBrowsers;
 import it.chalmers.gamma.signin.methods.PendingRecoveryKey.Purpose;
-import it.chalmers.gamma.signin.methods.SignInSetupFacade.PasswordsDontMatchException;
-import it.chalmers.gamma.signin.methods.SignInSetupFacade.RecoveryKeyFirstException;
-import it.chalmers.gamma.signin.methods.SignInSetupFacade.RecoveryKeyNotNeededException;
-import it.chalmers.gamma.signin.methods.SignInSetupFacade.SetupDoneException;
-import it.chalmers.gamma.signin.methods.SignInSetupFacade.SignInSetupDTO;
-import jakarta.servlet.http.HttpSession;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
+/** The page where someone chooses how to sign in, see {@link SignInSetup}. */
 @Component
 @Allow(Who.SETTING_UP_SIGN_IN)
-public class SignInSetupRpc implements SignInSetupServiceRpc {
+class SignInSetupRpc implements SignInSetupServiceRpc {
 
-  static final String PAGE = SignInSetupSessions.SETUP_URL;
-  static final String RECOVERY_KEY = PAGE + "/recovery-key";
+  private static final String PAGE = SignInSessions.SETUP_PAGE;
+  private static final String RECOVERY_KEY = PAGE + "/recovery-key";
 
-  private final SignInSetupFacade signInSetupFacade;
-  private final SignInSetupSessions signInSetupSessions;
+  private final SignInSetup setup;
+  private final SignInSessions sessions;
   private final TrustedBrowsers trustedBrowsers;
 
-  public SignInSetupRpc(
-      SignInSetupFacade signInSetupFacade,
-      SignInSetupSessions signInSetupSessions,
-      TrustedBrowsers trustedBrowsers) {
-    this.signInSetupFacade = signInSetupFacade;
-    this.signInSetupSessions = signInSetupSessions;
+  SignInSetupRpc(SignInSetup setup, SignInSessions sessions, TrustedBrowsers trustedBrowsers) {
+    this.setup = setup;
+    this.sessions = sessions;
     this.trustedBrowsers = trustedBrowsers;
   }
 
   @Override
   public GetSignInSetupResponse getSignInSetup(GetSignInSetupRequest request) {
-    SignInSetupDTO setup = this.signInSetupFacade.getSetup();
+    var page = this.setup.page();
     return GetSignInSetupResponse.newBuilder()
-        .setCid(setup.cid())
-        .setNick(setup.nick())
-        .setReason(reason(setup.reason()))
-        .setHasPassword(setup.hasPassword())
-        .setDone(setup.done())
-        .setCanAddPasskey(setup.canAddPasskey())
-        .setNeedsRecoveryKey(setup.needsRecoveryKey())
+        .setCid(page.cid())
+        .setNick(page.nick())
+        .setReason(reason(page.reason()))
+        .setHasPassword(page.progress().hasPassword())
+        .setDone(page.progress().isDone())
+        .setCanAddPasskey(page.progress().canAddPasskey())
+        .setNeedsRecoveryKey(page.progress().needsRecoveryKey())
         .build();
   }
 
@@ -75,113 +70,86 @@ public class SignInSetupRpc implements SignInSetupServiceRpc {
   public SetSignInSetupPasswordResponse setSignInSetupPassword(
       SetSignInSetupPasswordRequest request) {
     SecurityMessages.checkNewPassword(request.getNewPassword(), request.getConfirmPassword());
-    try {
-      this.signInSetupFacade
-          .setPassword(request.getNewPassword(), request.getConfirmPassword())
-          .ifPresent(confirmation ->
-              trustedBrowsers.trust(RpcContext.request(), RpcContext.response(), confirmation));
-    } catch (PasswordsDontMatchException e) {
-      throw RpcException.invalidField("confirmPassword", "The passwords were not the same.");
-    } catch (SetupDoneException e) {
-      throw setupDone();
-    } catch (RecoveryKeyFirstException e) {
-      throw RpcException.failedPrecondition("Save a new recovery key first.");
-    }
-
+    this.setup
+        .setPassword(new NewPassword(request.getNewPassword()))
+        .ifPresent(start ->
+            this.trustedBrowsers.trust(RpcContext.request(), RpcContext.response(), start));
     return SetSignInSetupPasswordResponse.getDefaultInstance();
   }
 
   @Override
   public CreateSignInSetupRecoveryKeyResponse createSignInSetupRecoveryKey(
       CreateSignInSetupRecoveryKeyRequest request) {
-    SignInSetupDTO setup = this.signInSetupFacade.getSetup();
-    if (setup.done()) {
-      throw setupDone();
+    var progress = this.setup.page().progress();
+    if (progress.isDone()) throw SignInSetup.alreadyDone();
+    if (!progress.needsRecoveryKey()) {
+      throw Refusal.notPossible("You already have a recovery key.");
     }
-    if (!setup.needsRecoveryKey()) {
-      throw RpcException.failedPrecondition("You already have a recovery key.");
-    }
-    PendingRecoveryKey.start(session(), Purpose.SIGN_IN_SETUP);
+    PendingRecoveryKey.start(Purpose.SIGN_IN_SETUP);
     return CreateSignInSetupRecoveryKeyResponse.newBuilder().setLocation(RECOVERY_KEY).build();
   }
 
   @Override
   public GetSignInSetupRecoveryKeyResponse getSignInSetupRecoveryKey(
       GetSignInSetupRecoveryKeyRequest request) {
-    return pendingRecoveryKey()
-        .map(pending ->
-            GetSignInSetupRecoveryKeyResponse.newBuilder()
-                .setRecoveryKey(pending.key().formatted())
-                .build())
-        .orElseGet(() -> GetSignInSetupRecoveryKeyResponse.newBuilder().setLocation(PAGE).build());
+    var response = GetSignInSetupRecoveryKeyResponse.newBuilder();
+    pendingRecoveryKey()
+        .ifPresentOrElse(
+            pending -> response.setRecoveryKey(pending.key().formatted()),
+            () -> response.setLocation(PAGE));
+    return response.build();
   }
 
   @Override
   public GetSignInSetupRecoveryKeyConfirmationResponse getSignInSetupRecoveryKeyConfirmation(
       GetSignInSetupRecoveryKeyConfirmationRequest request) {
-    return pendingRecoveryKey().isPresent()
-        ? GetSignInSetupRecoveryKeyConfirmationResponse.getDefaultInstance()
-        : GetSignInSetupRecoveryKeyConfirmationResponse.newBuilder().setLocation(PAGE).build();
+    var response = GetSignInSetupRecoveryKeyConfirmationResponse.newBuilder();
+    if (pendingRecoveryKey().isEmpty()) response.setLocation(PAGE);
+    return response.build();
   }
 
   @Override
   public ConfirmSignInSetupRecoveryKeyResponse confirmSignInSetupRecoveryKey(
       ConfirmSignInSetupRecoveryKeyRequest request) {
-    Optional<PendingRecoveryKey> pending = pendingRecoveryKey();
-    if (pending.isEmpty()) {
-      return ConfirmSignInSetupRecoveryKeyResponse.newBuilder().setLocation(PAGE).build();
-    }
-    if (!pending.get().matches(request.getRecoveryKey())) {
-      throw RpcException.invalidField(
-          "recoveryKey",
-          "That isn't the recovery key. Check what you saved, or go back to see it again.");
-    }
-
-    PendingRecoveryKey.clear(session());
-    try {
-      this.signInSetupFacade.saveRecoveryKey(pending.get().key());
-    } catch (RecoveryKeyNotNeededException e) {
-    }
+    pendingRecoveryKey()
+        .ifPresent(pending -> {
+          SecurityMessages.checkTypedRecoveryKey(pending, request.getRecoveryKey());
+          PendingRecoveryKey.remove();
+          this.setup.saveRecoveryKey(pending.key());
+        });
     return ConfirmSignInSetupRecoveryKeyResponse.newBuilder().setLocation(PAGE).build();
   }
 
   @Override
   public CancelSignInSetupRecoveryKeyResponse cancelSignInSetupRecoveryKey(
       CancelSignInSetupRecoveryKeyRequest request) {
-    PendingRecoveryKey.clear(session());
+    PendingRecoveryKey.remove();
     return CancelSignInSetupRecoveryKeyResponse.newBuilder().setLocation(PAGE).build();
   }
 
   @Override
   public FinishSignInSetupResponse finishSignInSetup(FinishSignInSetupRequest request) {
-    if (!this.signInSetupFacade.getSetup().done()) {
-      throw RpcException.failedPrecondition("Choose how you sign in first.");
+    if (!this.setup.page().progress().isDone()) {
+      throw Refusal.notPossible("Choose how you sign in first.");
     }
-    this.signInSetupSessions.end(RpcContext.request(), RpcContext.response());
-    throw RpcException.sessionEnded("/login?sign-in-ready");
+    throw ended("/login?sign-in-ready");
   }
 
   @Override
   public CancelSignInSetupResponse cancelSignInSetup(CancelSignInSetupRequest request) {
-    SignInSetupDTO setup = this.signInSetupFacade.getSetup();
-    boolean unfinishedNewAccount = !setup.done() && setup.reason() == Reason.NEW_ACCOUNT;
-    this.signInSetupSessions.end(RpcContext.request(), RpcContext.response());
-    throw RpcException.sessionEnded(
-        unfinishedNewAccount ? "/login?account-needs-sign-in" : "/login?logout");
+    var page = this.setup.page();
+    boolean leavesNewAccount = !page.progress().isDone() && page.reason() == Reason.NEW_ACCOUNT;
+    throw ended(leavesNewAccount ? "/login?account-needs-sign-in" : "/login?logout");
   }
 
+  private RpcException ended(String nextPage) {
+    this.sessions.end(RpcContext.request(), RpcContext.response());
+    return RpcException.sessionEnded(nextPage);
+  }
+
+  /** Empty also if it belongs to {@link SignInMethodsRpc}. */
   private static Optional<PendingRecoveryKey> pendingRecoveryKey() {
-    return PendingRecoveryKey.get(session())
-        .filter(pending -> pending.purpose() == Purpose.SIGN_IN_SETUP);
-  }
-
-  private static RpcException setupDone() {
-    return RpcException.failedPrecondition(
-        "You have already set up how you sign in. Continue to signing in.");
-  }
-
-  private static HttpSession session() {
-    return RpcContext.request().getSession();
+    return PendingRecoveryKey.find().filter(key -> key.purpose() == Purpose.SIGN_IN_SETUP);
   }
 
   private static SignInSetupReason reason(Reason reason) {

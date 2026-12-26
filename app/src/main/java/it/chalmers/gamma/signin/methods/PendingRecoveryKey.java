@@ -1,16 +1,17 @@
 package it.chalmers.gamma.signin.methods;
 
 import it.chalmers.gamma.signin.RecoveryKey;
-import jakarta.servlet.http.HttpSession;
 import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Optional;
 
+/**
+ * A new recovery key that someone is asked to write down.
+ *
+ * <p>It is saved for the account, and what it is for is done, once they have typed it back.
+ */
 record PendingRecoveryKey(RecoveryKey key, Purpose purpose) implements Serializable {
-
-  private static final String ATTRIBUTE =
-      "it.chalmers.gamma.adapter.primary.rpc.security.PendingRecoveryKey";
 
   enum Purpose {
     REPLACE,
@@ -19,24 +20,24 @@ record PendingRecoveryKey(RecoveryKey key, Purpose purpose) implements Serializa
     SIGN_IN_SETUP
   }
 
-  static PendingRecoveryKey start(HttpSession session, Purpose purpose) {
-    PendingRecoveryKey pending = new PendingRecoveryKey(RecoveryKey.generate(), purpose);
-    session.setAttribute(ATTRIBUTE, new SessionOwned<>(SessionOwned.currentOwner(), pending));
-    return pending;
+  private static final String ATTRIBUTE =
+      "it.chalmers.gamma.adapter.primary.rpc.security.PendingRecoveryKey";
+
+  static void start(Purpose purpose) {
+    SessionOwned.save(ATTRIBUTE, new PendingRecoveryKey(RecoveryKey.generate(), purpose));
   }
 
-  static Optional<PendingRecoveryKey> get(HttpSession session) {
-    return SessionOwned.get(session, ATTRIBUTE, PendingRecoveryKey.class);
+  static Optional<PendingRecoveryKey> find() {
+    return SessionOwned.find(ATTRIBUTE, PendingRecoveryKey.class);
   }
 
-  static void clear(HttpSession session) {
-    session.removeAttribute(ATTRIBUTE);
+  static void remove() {
+    SessionOwned.remove(ATTRIBUTE);
   }
 
   boolean matches(String typed) {
-    RecoveryKey candidate = RecoveryKey.parse(typed == null ? "" : typed);
     return MessageDigest.isEqual(
-        candidate.value().getBytes(StandardCharsets.UTF_8),
+        RecoveryKey.parse(typed).value().getBytes(StandardCharsets.UTF_8),
         this.key.value().getBytes(StandardCharsets.UTF_8));
   }
 }

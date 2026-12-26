@@ -4,7 +4,7 @@ import it.chalmers.gamma.platform.rpc.RpcDispatcher;
 import it.chalmers.gamma.platform.rpc.RpcMethods;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.signin.AdminOnly;
-import it.chalmers.gamma.signin.SignInAuthorizationManagers;
+import it.chalmers.gamma.signin.SignInAccess;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -27,9 +27,9 @@ import org.springframework.stereotype.Component;
 class RpcAccess implements AuthorizationManager<RequestAuthorizationContext> {
 
   private final RpcMethods methods;
-  private final SignInAuthorizationManagers signIn;
+  private final SignInAccess signIn;
 
-  RpcAccess(RpcMethods methods, SignInAuthorizationManagers signIn) {
+  RpcAccess(RpcMethods methods, SignInAccess signIn) {
     this.methods = methods;
     this.signIn = signIn;
   }

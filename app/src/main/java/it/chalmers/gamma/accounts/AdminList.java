@@ -4,7 +4,7 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.people.Admins;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.signin.RecentSignIn;
-import it.chalmers.gamma.signin.RecoveryKeyRepository;
+import it.chalmers.gamma.signin.RecoveryKeys;
 import it.chalmers.gamma.signin.UsableAdminGuard;
 import java.util.Set;
 import org.springframework.stereotype.Service;
@@ -16,13 +16,13 @@ public class AdminList {
   private final Admins admins;
   private final UsableAdminGuard usableAdmins;
   private final RecentSignIn recentSignIn;
-  private final RecoveryKeyRepository recoveryKeys;
+  private final RecoveryKeys recoveryKeys;
 
   AdminList(
       Admins admins,
       UsableAdminGuard usableAdmins,
       RecentSignIn recentSignIn,
-      RecoveryKeyRepository recoveryKeys) {
+      RecoveryKeys recoveryKeys) {
     this.admins = admins;
     this.usableAdmins = usableAdmins;
     this.recentSignIn = recentSignIn;
@@ -49,7 +49,7 @@ public class AdminList {
       if (before.contains(user)) continue;
       this.admins.set(user, true);
       // A recovery key would be a way around the passkey that administrators need.
-      this.recoveryKeys.delete(user);
+      this.recoveryKeys.remove(user);
     }
     for (var user : before) {
       if (!after.contains(user)) this.admins.set(user, false);

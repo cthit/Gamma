@@ -58,6 +58,18 @@ class RecoveryKeyTest extends SignInTest {
   }
 
   @Test
+  void whatWasTypedIsNotKeptWhenItWasWrong() {
+    var alice = memberWithTotp("alice");
+    recoveryKey(alice);
+    var browser = withPassword(alice);
+
+    enter(browser, "alicia", RECOVERY_KEY);
+    enterTotp(browser, "000000");
+
+    assertThat(stored(browser).text()).doesNotContain(RECOVERY_KEY).doesNotContain("000000");
+  }
+
+  @Test
   void everyFailureLooksTheSameAndChangesNothing() {
     var alice = given.member("alice");
     recoveryKey(alice);

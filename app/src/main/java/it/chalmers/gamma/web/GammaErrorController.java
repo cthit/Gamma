@@ -2,6 +2,7 @@ package it.chalmers.gamma.web;
 
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.oauth.ClientGrantIssuing;
+import it.chalmers.gamma.platform.SpaShell;
 import it.chalmers.gamma.platform.rest.ApiExceptionAdvice;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;

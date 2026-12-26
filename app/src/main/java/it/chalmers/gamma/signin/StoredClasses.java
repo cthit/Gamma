@@ -15,10 +15,13 @@ import org.springframework.util.ClassUtils;
  *
  * <p>A session is stored with the full names of the classes in it. Move or rename one of them and
  * add its old name here. Someone who signed in before the upgrade can then go on after it.
+ *
+ * <p>What can't be read is ignored, such as the last error of a step of signing in, which older
+ * versions kept.
  */
 final class StoredClasses implements Deserializer<Object> {
 
-  static final Map<String, String> MOVED =
+  private static final Map<String, String> MOVED =
       Map.ofEntries(
           moved(
               "security.signin.SignInSetupAuthenticationToken",
@@ -30,18 +33,6 @@ final class StoredClasses implements Deserializer<Object> {
               "security.authentication.SignInSetupAuthentication$Reason",
               "access.SignInSetupAuthentication$Reason"),
           moved("security.signin.PendingEmailCode", "signin.PendingEmailCode"),
-          moved("app.signin.EmailSignInCodes$SentCode", "signin.EmailSignInCodes$SentCode"),
-          moved("app.signin.EmailSignInCodes$MailedCode", "signin.EmailSignInCodes$MailedCode"),
-          moved("security.signin.PageRedirects$Continuation", "signin.PageRedirects$Continuation"),
-          moved(
-              "security.signin.TotpAuthenticationRequestToken",
-              "signin.TotpAuthenticationRequestToken"),
-          moved(
-              "security.signin.EmailCodeAuthenticationRequestToken",
-              "signin.EmailCodeAuthenticationRequestToken"),
-          moved(
-              "security.signin.RecoveryKeyAuthenticationRequestToken",
-              "signin.RecoveryKeyAuthenticationRequestToken"),
           moved("app.signin.domain.TotpSecret", "signin.TotpSecret"),
           moved("app.signin.domain.RecoveryKey", "signin.RecoveryKey"),
           moved("adapter.primary.rpc.security.SessionOwned", "signin.methods.SessionOwned"),
@@ -52,6 +43,12 @@ final class StoredClasses implements Deserializer<Object> {
           moved(
               "adapter.primary.rpc.security.PendingRecoveryKey$Purpose",
               "signin.methods.PendingRecoveryKey$Purpose"));
+
+  /** These also have another name than before. They must still have the same fields. */
+  private static final Map<String, String> RENAMED =
+      Map.ofEntries(
+          moved("app.signin.EmailSignInCodes$SentCode", "signin.SentCode"),
+          moved("security.signin.PageRedirects$Continuation", "signin.ReturnTo$Continuation"));
 
   private static Map.Entry<String, String> moved(String from, String to) {
     return entry("it.chalmers.gamma." + from, "it.chalmers.gamma." + to);
@@ -67,6 +64,17 @@ final class StoredClasses implements Deserializer<Object> {
   public Object deserialize(InputStream stored) throws IOException {
     try (var objects =
         new ObjectInputStream(stored) {
+          /** Java compares what is written with the class, but only accepts another package. */
+          @Override
+          protected ObjectStreamClass readClassDescriptor()
+              throws IOException, ClassNotFoundException {
+            var written = super.readClassDescriptor();
+            String name = RENAMED.get(written.getName());
+            return name == null
+                ? written
+                : ObjectStreamClass.lookup(ClassUtils.forName(name, classLoader));
+          }
+
           @Override
           protected Class<?> resolveClass(ObjectStreamClass written) throws ClassNotFoundException {
             String name = written.getName();

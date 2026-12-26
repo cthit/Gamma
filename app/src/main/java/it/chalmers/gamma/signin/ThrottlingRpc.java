@@ -12,13 +12,14 @@ import it.chalmers.gamma.rpc.v1.ThrottlingServiceRpc;
 import java.util.Comparator;
 import org.springframework.stereotype.Component;
 
+/** Lets administrators see who has reached a daily limit, and take it back. */
 @Component
 @Allow(Who.ADMIN)
-public class ThrottlingRpc implements ThrottlingServiceRpc {
+class ThrottlingRpc implements ThrottlingServiceRpc {
 
   private final DailyCounters counters;
 
-  public ThrottlingRpc(DailyCounters counters) {
+  ThrottlingRpc(DailyCounters counters) {
     this.counters = counters;
   }
 

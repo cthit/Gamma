@@ -1,46 +1,38 @@
 package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.Caller;
-import org.jspecify.annotations.Nullable;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.authorization.AuthorizationManager;
-import org.springframework.security.authorization.AuthorizationResult;
-import org.springframework.security.core.Authentication;
 
+/**
+ * Administrators who have signed in as far as the given rule asks for.
+ *
+ * <p>Others are refused in another way than for a missing step, since signing in again would not
+ * help them.
+ */
 public final class AdminOnly {
+
+  private static final class NotAdmin extends AuthorizationDecision {
+    private NotAdmin() {
+      super(false);
+    }
+  }
 
   private AdminOnly() {}
 
-  public static <T> AuthorizationManager<T> of(AuthorizationManager<T> signIn) {
-    return (authentication, object) -> {
-      AuthorizationResult result = signIn.authorize(authentication, object);
-      if (result != null && !result.isGranted()) {
-        return result;
-      }
-      return isAdmin(authentication.get()) ? new AuthorizationDecision(true) : new NotAdmin();
+  public static <T> AuthorizationManager<T> of(AuthorizationManager<T> signedIn) {
+    return (session, subject) -> {
+      var result = signedIn.authorize(session, subject);
+      if (result != null && !result.isGranted()) return result;
+      return Caller.of(session.get()) instanceof Caller.Member member && member.isAdmin()
+          ? new AuthorizationDecision(true)
+          : new NotAdmin();
     };
   }
 
-  static boolean isAdmin(@Nullable Authentication authentication) {
-    if (authentication == null) {
-      return false;
-    }
-    if (authentication.getPrincipal() instanceof Caller.Member user) {
-      return user.isAdmin();
-    }
-    return authentication.getDetails() instanceof Caller.Member user && user.isAdmin();
-  }
-
-  public static boolean deniedForNotBeingAnAdmin(Exception exception) {
-    return exception instanceof AuthorizationDeniedException denied
+  static boolean deniedForNotBeingAnAdmin(Exception reason) {
+    return reason instanceof AuthorizationDeniedException denied
         && denied.getAuthorizationResult() instanceof NotAdmin;
-  }
-
-  public static final class NotAdmin extends AuthorizationDecision {
-
-    NotAdmin() {
-      super(false);
-    }
   }
 }

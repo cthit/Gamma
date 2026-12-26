@@ -2,13 +2,16 @@ package it.chalmers.gamma.signin.methods;
 
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.platform.FieldErrors;
+import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.rpc.v1.RecoveryKeyPurpose;
 import it.chalmers.gamma.signin.Passkey;
 import it.chalmers.gamma.signin.methods.PendingRecoveryKey.Purpose;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import org.jspecify.annotations.Nullable;
 
+/** What the pages about how people sign in have in common. */
 final class SecurityMessages {
 
   private static final ZoneId ZONE = ZoneId.of("Europe/Stockholm");
@@ -23,12 +26,17 @@ final class SecurityMessages {
     return it.chalmers.gamma.rpc.v1.Passkey.newBuilder()
         .setCredentialId(passkey.credentialId())
         .setLabel(passkey.label())
-        .setAdded(date(passkey.created(), DATE))
+        .setAdded(date(passkey.created()))
         .setLastUsed(date(passkey.lastUsed(), DATE_TIME))
         .build();
   }
 
-  static String date(Instant instant, DateTimeFormatter formatter) {
+  /** Empty if it is not known. */
+  static String date(@Nullable Instant instant) {
+    return date(instant, DATE);
+  }
+
+  private static String date(@Nullable Instant instant, DateTimeFormatter formatter) {
     return instant == null ? "" : formatter.format(instant.atZone(ZONE));
   }
 
@@ -43,6 +51,14 @@ final class SecurityMessages {
       case ENABLE_TOTP -> RecoveryKeyPurpose.RECOVERY_KEY_PURPOSE_ENABLE_TOTP;
       case SIGN_IN_SETUP -> RecoveryKeyPurpose.RECOVERY_KEY_PURPOSE_SIGN_IN_SETUP;
     };
+  }
+
+  static void checkTypedRecoveryKey(PendingRecoveryKey pending, String typed) {
+    if (!pending.matches(typed)) {
+      throw RpcException.invalidField(
+          "recoveryKey",
+          "That isn't the recovery key. Check what you saved, or go back to see it again.");
+    }
   }
 
   static void checkNewPassword(String newPassword, String confirmPassword) {

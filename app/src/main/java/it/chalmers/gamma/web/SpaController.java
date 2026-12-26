@@ -1,5 +1,6 @@
 package it.chalmers.gamma.web;
 
+import it.chalmers.gamma.platform.SpaShell;
 import it.chalmers.gamma.platform.rpc.RpcDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;

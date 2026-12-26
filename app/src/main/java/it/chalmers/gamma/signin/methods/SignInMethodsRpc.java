@@ -1,7 +1,7 @@
 package it.chalmers.gamma.signin.methods;
 
 import it.chalmers.gamma.access.Caller;
-import it.chalmers.gamma.access.SessionStart;
+import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.rpc.Allow;
@@ -43,99 +43,85 @@ import it.chalmers.gamma.rpc.v1.ReplaceLastPasskeyResponse;
 import it.chalmers.gamma.rpc.v1.SignInMethodsServiceRpc;
 import it.chalmers.gamma.rpc.v1.StartTotpSetupRequest;
 import it.chalmers.gamma.rpc.v1.StartTotpSetupResponse;
-import it.chalmers.gamma.signin.CurrentSignIn;
-import it.chalmers.gamma.signin.SignInFactors;
+import it.chalmers.gamma.signin.Factor;
+import it.chalmers.gamma.signin.SignInSessions;
 import it.chalmers.gamma.signin.SignInSettings;
 import it.chalmers.gamma.signin.TotpCodes;
-import it.chalmers.gamma.signin.TotpSecret;
 import it.chalmers.gamma.signin.TrustedBrowsers;
 import it.chalmers.gamma.signin.methods.PendingRecoveryKey.Purpose;
-import it.chalmers.gamma.signin.methods.SignInMethodsFacade.LastSignInMethodException;
-import it.chalmers.gamma.signin.methods.SignInMethodsFacade.NotLastPasskeyException;
-import it.chalmers.gamma.signin.methods.SignInMethodsFacade.PasswordUnavailableException;
-import it.chalmers.gamma.signin.methods.SignInMethodsFacade.RecoveryEmailUnverifiedException;
-import it.chalmers.gamma.signin.methods.SignInMethodsFacade.RecoveryKeyRequiredException;
-import it.chalmers.gamma.signin.methods.SignInMethodsFacade.RecoveryKeyUnavailableException;
-import it.chalmers.gamma.signin.methods.SignInMethodsFacade.TotpUnavailableException;
-import jakarta.servlet.http.HttpSession;
 import java.time.Instant;
-import java.util.Optional;
-import java.util.OptionalLong;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
+/**
+ * The page where people change how they sign in.
+ *
+ * <p>Setting up an app takes several pages, and so does everything that needs a new recovery key.
+ * What is not finished is in the session, see {@link PendingTotp} and {@link PendingRecoveryKey}.
+ * Most answers are the page to go to next.
+ */
 @Component
 @Allow(Who.RECENT_MEMBER)
-public class SignInMethodsRpc implements SignInMethodsServiceRpc {
+class SignInMethodsRpc implements SignInMethodsServiceRpc {
 
-  static final String PAGE = "/me/security";
-  static final String REPLACE_LAST_PASSKEY = PAGE + "/passkeys/replace-with-password";
-  static final String TOTP = PAGE + "/totp";
-  static final String RECOVERY_KEY = PAGE + "/recovery-key";
-  static final String SIGNED_OUT = "/login?security-changed";
+  private static final String PAGE = "/me/security";
+  private static final String REPLACE_LAST_PASSKEY = PAGE + "/passkeys/replace-with-password";
+  private static final String TOTP = PAGE + "/totp";
+  private static final String RECOVERY_KEY = PAGE + "/recovery-key";
+  private static final String TOTP_UNAVAILABLE = PAGE + "?error=totp-unavailable";
+  private static final String RECOVERY_KEY_UNAVAILABLE = PAGE + "?error=recovery-key-unavailable";
 
-  static final String TOTP_UNAVAILABLE = PAGE + "?error=totp-unavailable";
-  static final String RECOVERY_KEY_UNAVAILABLE = PAGE + "?error=recovery-key-unavailable";
-
+  private final MySignIn mySignIn;
   private final SignInSettings settings;
-  private final SignInMethodsFacade signInMethodsFacade;
-  private final CurrentSignIn currentSignIn;
+  private final SignInSessions sessions;
   private final TrustedBrowsers trustedBrowsers;
   private final Profiles profiles;
 
-  public SignInMethodsRpc(
-      SignInMethodsFacade signInMethodsFacade,
+  SignInMethodsRpc(
+      MySignIn mySignIn,
       SignInSettings settings,
-      CurrentSignIn currentSignIn,
+      SignInSessions sessions,
       TrustedBrowsers trustedBrowsers,
       Profiles profiles) {
-    this.signInMethodsFacade = signInMethodsFacade;
+    this.mySignIn = mySignIn;
     this.settings = settings;
-    this.currentSignIn = currentSignIn;
+    this.sessions = sessions;
     this.trustedBrowsers = trustedBrowsers;
     this.profiles = profiles;
   }
 
-  private String cid() {
-    return signedInUser()
-        .flatMap(user -> this.profiles.find(user.userId()))
-        .map(PublicProfile::cid)
-        .orElse("");
-  }
-
   @Override
   public GetSignInMethodsResponse getSignInMethods(GetSignInMethodsRequest request) {
-    var methods = settings.mine();
+    var mine = this.settings.of(Caller.me());
     return GetSignInMethodsResponse.newBuilder()
-        .setAdmin(methods.isAdmin())
-        .setHasPassword(methods.hasPassword())
-        .addAllPasskeys(methods.passkeys().stream().map(SecurityMessages::passkey).toList())
-        .setTotpEnabled(methods.totpEnabled())
-        .setEmailRecovery(methods.emailRecovery())
-        .setRecoveryEmailUnverified(methods.recoveryEmailUnverified())
-        .setHasRecoveryKey(methods.hasRecoveryKey())
-        .setRecoveryKeyCreated(
-            SecurityMessages.date(methods.recoveryKeyCreatedAt(), SecurityMessages.DATE))
+        .setAdmin(mine.isAdmin())
+        .setHasPassword(mine.hasPassword())
+        .addAllPasskeys(mine.passkeys().stream().map(SecurityMessages::passkey).toList())
+        .setTotpEnabled(mine.hasTotp())
+        .setEmailRecovery(mine.emailRecovery())
+        .setRecoveryEmailUnverified(mine.recoveryEmailUnverified())
+        .setHasRecoveryKey(mine.hasRecoveryKey())
+        .setRecoveryKeyCreated(SecurityMessages.date(mine.recoveryKeyCreated()))
         .build();
   }
 
+  // Passkeys and the password
+
   @Override
   public RemovePasskeyResponse removePasskey(RemovePasskeyRequest request) {
-    try {
-      this.signInMethodsFacade.removePasskey(request.getCredentialId());
-    } catch (LastSignInMethodException e) {
-      return RemovePasskeyResponse.newBuilder().setLocation(REPLACE_LAST_PASSKEY).build();
-    }
-    throw signedOutAfterChange();
+    if (this.mySignIn.removePasskey(request.getCredentialId())) throw signedOut();
+    return RemovePasskeyResponse.newBuilder().setLocation(REPLACE_LAST_PASSKEY).build();
   }
 
   @Override
   public GetReplaceLastPasskeyResponse getReplaceLastPasskey(GetReplaceLastPasskeyRequest request) {
-    var methods = settings.mine();
-    if (methods.isAdmin() || methods.passkeys().size() != 1) {
+    var mine = this.settings.of(Caller.me());
+    if (mine.isAdmin() || mine.passkeys().size() != 1) {
       return GetReplaceLastPasskeyResponse.newBuilder().setLocation(PAGE).build();
     }
     return GetReplaceLastPasskeyResponse.newBuilder()
-        .setPasskey(SecurityMessages.passkey(methods.passkeys().getFirst()))
+        .setPasskey(SecurityMessages.passkey(mine.passkeys().getFirst()))
         .setCid(cid())
         .build();
   }
@@ -143,306 +129,234 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
   @Override
   public ReplaceLastPasskeyResponse replaceLastPasskey(ReplaceLastPasskeyRequest request) {
     SecurityMessages.checkNewPassword(request.getNewPassword(), request.getConfirmPassword());
-    signedInUser().orElseThrow(() -> RpcException.permissionDenied("Sign in first."));
-    SessionStart replacement;
-    try {
-      replacement =
-          this.signInMethodsFacade.replaceLastPasskeyWithPassword(
-              request.getCredentialId(), request.getNewPassword());
-    } catch (NotLastPasskeyException | PasswordUnavailableException e) {
-      return ReplaceLastPasskeyResponse.newBuilder().setLocation(PAGE).build();
-    }
-
-    this.trustedBrowsers.trust(RpcContext.request(), RpcContext.response(), replacement);
-    throw signedOutAfterChange();
+    var password = new NewPassword(request.getNewPassword());
+    var start = this.mySignIn.replaceLastPasskey(request.getCredentialId(), password);
+    if (start.isEmpty()) return ReplaceLastPasskeyResponse.newBuilder().setLocation(PAGE).build();
+    // Otherwise they would be mailed a code as soon as they sign in with the new password.
+    this.trustedBrowsers.trust(RpcContext.request(), RpcContext.response(), start.get());
+    throw signedOut();
   }
 
   @Override
   public RemovePasswordResponse removePassword(RemovePasswordRequest request) {
-    try {
-      this.signInMethodsFacade.removePassword();
-    } catch (LastSignInMethodException e) {
-      return RemovePasswordResponse.newBuilder().setLocation(PAGE + "?error=no-passkey").build();
-    }
-    throw signedOutAfterChange();
+    if (this.mySignIn.removePassword()) throw signedOut();
+    return RemovePasswordResponse.newBuilder().setLocation(PAGE + "?error=no-passkey").build();
   }
+
+  // The authenticator app
 
   @Override
   public StartTotpSetupResponse startTotpSetup(StartTotpSetupRequest request) {
-    HttpSession session = session();
-    TotpSecret secret;
-    try {
-      secret = this.signInMethodsFacade.startTotpSetup();
-    } catch (TotpUnavailableException e) {
-      return StartTotpSetupResponse.newBuilder().setLocation(totpUnavailable(session)).build();
-    }
-    PendingTotp.save(session, new PendingTotp(secret, -1));
-    PendingRecoveryKey.clear(session);
-    return StartTotpSetupResponse.newBuilder().setLocation(TOTP).build();
+    String next =
+        ifTotpIsAllowed(() -> {
+          new PendingTotp(TotpCodes.generateSecret(), -1).save();
+          PendingRecoveryKey.remove();
+          return TOTP;
+        });
+    return StartTotpSetupResponse.newBuilder().setLocation(next).build();
   }
 
   @Override
   public GetTotpSetupResponse getTotpSetup(GetTotpSetupRequest request) {
-    HttpSession session = session();
-    Optional<PendingTotp> pending = PendingTotp.get(session);
-    if (pending.isEmpty()) {
-      return GetTotpSetupResponse.newBuilder().setLocation(PAGE).build();
-    }
-    if (!this.signInMethodsFacade.canUseTotp()) {
-      return GetTotpSetupResponse.newBuilder().setLocation(totpUnavailable(session)).build();
-    }
-
-    String cid = cid();
-    TotpSecret secret = pending.get().secret();
-    return GetTotpSetupResponse.newBuilder()
+    var response = GetTotpSetupResponse.newBuilder();
+    var pending = PendingTotp.find();
+    if (pending.isEmpty()) return response.setLocation(PAGE).build();
+    if (!this.mySignIn.mayUseTotp()) return response.setLocation(totpUnavailable()).build();
+    var secret = pending.get().secret();
+    return response
         .setSecret(SecurityMessages.groupsOfFour(secret.value()))
-        .setQrCode(QrCodes.of(TotpCodes.otpauthUri(secret, cid)))
+        .setQrCode(QrCodes.of(TotpCodes.otpauthUri(secret, cid())))
         .build();
   }
 
   @Override
   public ConfirmTotpResponse confirmTotp(ConfirmTotpRequest request) {
-    HttpSession session = session();
-    Optional<PendingTotp> pending = PendingTotp.get(session);
-    if (pending.isEmpty()) {
-      return ConfirmTotpResponse.newBuilder().setLocation(PAGE).build();
-    }
-    if (!this.signInMethodsFacade.canUseTotp()) {
-      return ConfirmTotpResponse.newBuilder().setLocation(totpUnavailable(session)).build();
-    }
+    var pending = PendingTotp.find();
+    String next =
+        pending.isEmpty()
+            ? PAGE
+            : ifTotpIsAllowed(() -> confirmTotp(pending.get(), request.getCode()));
+    return ConfirmTotpResponse.newBuilder().setLocation(next).build();
+  }
 
-    OptionalLong timeStep =
-        this.signInMethodsFacade.checkTotpCode(pending.get().secret(), request.getCode());
+  private String confirmTotp(PendingTotp pending, String code) {
+    var timeStep = TotpCodes.matchingTimeStep(pending.secret(), code, Instant.now());
     if (timeStep.isEmpty()) {
       throw RpcException.invalidField(
           "code",
           "That code wasn't right. Check that the app shows Gamma, wait for a new code and try"
               + " again.");
     }
+    var confirmed = new PendingTotp(pending.secret(), timeStep.getAsLong());
+    return this.mySignIn.hasRecoveryKey()
+        ? enableTotp(confirmed, null)
+        : askForRecoveryKeyFirst(confirmed);
+  }
 
-    PendingTotp confirmed = new PendingTotp(pending.get().secret(), timeStep.getAsLong());
-    if (this.signInMethodsFacade.totpSetupNeedsRecoveryKey()) {
-      PendingTotp.save(session, confirmed);
-      PendingRecoveryKey.start(session, Purpose.ENABLE_TOTP);
-      return ConfirmTotpResponse.newBuilder().setLocation(RECOVERY_KEY).build();
-    }
+  private String enableTotp(PendingTotp totp, @Nullable PendingRecoveryKey newKey) {
+    var shownAt = Instant.now();
+    var result =
+        this.mySignIn.enableTotp(
+            totp.secret(), totp.usedTimeStep(), newKey == null ? null : newKey.key());
+    return switch (result) {
+      case ENABLED -> {
+        PendingTotp.remove();
+        this.sessions.addFactor(Factor.TOTP, shownAt, RpcContext.request(), RpcContext.response());
+        yield PAGE + "?done=totp-enabled";
+      }
+      case REPLACED -> {
+        PendingTotp.remove();
+        throw signedOut();
+      }
+      case NEEDS_RECOVERY_KEY -> askForRecoveryKeyFirst(totp);
+      case NOT_ALLOWED -> totpUnavailable();
+    };
+  }
 
-    return ConfirmTotpResponse.newBuilder()
-        .setLocation(enableTotp(confirmed, null, session))
-        .build();
+  private static String askForRecoveryKeyFirst(PendingTotp totp) {
+    totp.save();
+    PendingRecoveryKey.start(Purpose.ENABLE_TOTP);
+    return RECOVERY_KEY;
   }
 
   @Override
   public CancelTotpSetupResponse cancelTotpSetup(CancelTotpSetupRequest request) {
-    HttpSession session = session();
-    PendingTotp.clear(session);
-    if (PendingRecoveryKey.get(session)
-        .filter(pending -> pending.purpose() == Purpose.ENABLE_TOTP)
-        .isPresent()) {
-      PendingRecoveryKey.clear(session);
-    }
+    PendingTotp.remove();
     return CancelTotpSetupResponse.newBuilder().setLocation(PAGE).build();
   }
 
   @Override
   public DisableTotpResponse disableTotp(DisableTotpRequest request) {
-    this.signInMethodsFacade.disableTotp();
-    throw signedOutAfterChange();
+    this.mySignIn.disableTotp();
+    throw signedOut();
   }
 
+  private String ifTotpIsAllowed(Supplier<String> next) {
+    return this.mySignIn.mayUseTotp() ? next.get() : totpUnavailable();
+  }
+
+  private static String totpUnavailable() {
+    PendingTotp.remove();
+    return TOTP_UNAVAILABLE;
+  }
+
+  // Email recovery and the recovery key
+
   @Override
-  public CreateRecoveryKeyResponse createRecoveryKey(CreateRecoveryKeyRequest request) {
-    return CreateRecoveryKeyResponse.newBuilder()
-        .setLocation(startRecoveryKey(Purpose.REPLACE))
-        .build();
+  public EnableEmailRecoveryResponse enableEmailRecovery(EnableEmailRecoveryRequest request) {
+    String result =
+        this.mySignIn.enableEmailRecovery()
+            ? "?done=email-recovery-enabled"
+            : "?error=recovery-email-unverified";
+    return EnableEmailRecoveryResponse.newBuilder().setLocation(PAGE + result).build();
   }
 
   @Override
   public DisableEmailRecoveryResponse disableEmailRecovery(DisableEmailRecoveryRequest request) {
-    return DisableEmailRecoveryResponse.newBuilder()
-        .setLocation(startRecoveryKey(Purpose.DISABLE_EMAIL_RECOVERY))
-        .build();
+    String next = startRecoveryKey(Purpose.DISABLE_EMAIL_RECOVERY);
+    return DisableEmailRecoveryResponse.newBuilder().setLocation(next).build();
   }
 
   @Override
-  public EnableEmailRecoveryResponse enableEmailRecovery(EnableEmailRecoveryRequest request) {
-    String location;
-    try {
-      this.signInMethodsFacade.enableEmailRecovery();
-      location = PAGE + "?done=email-recovery-enabled";
-    } catch (RecoveryEmailUnverifiedException e) {
-      location = PAGE + "?error=recovery-email-unverified";
-    }
-    return EnableEmailRecoveryResponse.newBuilder().setLocation(location).build();
+  public CreateRecoveryKeyResponse createRecoveryKey(CreateRecoveryKeyRequest request) {
+    String next = startRecoveryKey(Purpose.REPLACE);
+    return CreateRecoveryKeyResponse.newBuilder().setLocation(next).build();
+  }
+
+  private String startRecoveryKey(Purpose purpose) {
+    if (!this.mySignIn.mayUseRecoveryKey()) return recoveryKeyUnavailable();
+    PendingRecoveryKey.start(purpose);
+    return RECOVERY_KEY;
   }
 
   @Override
   public GetRecoveryKeyResponse getRecoveryKey(GetRecoveryKeyRequest request) {
-    HttpSession session = session();
-    Optional<PendingRecoveryKey> pending = pendingRecoveryKey(session);
-    if (pending.isEmpty()) {
-      return GetRecoveryKeyResponse.newBuilder().setLocation(PAGE).build();
-    }
-    if (!allowed(pending.get().purpose())) {
-      return GetRecoveryKeyResponse.newBuilder()
-          .setLocation(unavailable(session, pending.get().purpose()))
-          .build();
-    }
-    return GetRecoveryKeyResponse.newBuilder()
-        .setRecoveryKey(pending.get().key().formatted())
-        .setPurpose(SecurityMessages.purpose(pending.get().purpose()))
+    var response = GetRecoveryKeyResponse.newBuilder();
+    var pending = pendingRecoveryKey();
+    if (pending == null) return response.setLocation(PAGE).build();
+    String instead = insteadOf(pending.purpose());
+    if (instead != null) return response.setLocation(instead).build();
+    return response
+        .setRecoveryKey(pending.key().formatted())
+        .setPurpose(SecurityMessages.purpose(pending.purpose()))
         .build();
   }
 
   @Override
   public GetRecoveryKeyConfirmationResponse getRecoveryKeyConfirmation(
       GetRecoveryKeyConfirmationRequest request) {
-    HttpSession session = session();
-    Optional<PendingRecoveryKey> pending = pendingRecoveryKey(session);
-    if (pending.isEmpty()) {
-      return GetRecoveryKeyConfirmationResponse.newBuilder().setLocation(PAGE).build();
-    }
-    if (!allowed(pending.get().purpose())) {
-      return GetRecoveryKeyConfirmationResponse.newBuilder()
-          .setLocation(unavailable(session, pending.get().purpose()))
-          .build();
-    }
-    return GetRecoveryKeyConfirmationResponse.getDefaultInstance();
+    var response = GetRecoveryKeyConfirmationResponse.newBuilder();
+    var pending = pendingRecoveryKey();
+    if (pending == null) return response.setLocation(PAGE).build();
+    String instead = insteadOf(pending.purpose());
+    if (instead != null) response.setLocation(instead);
+    return response.build();
   }
 
   @Override
   public ConfirmRecoveryKeyResponse confirmRecoveryKey(ConfirmRecoveryKeyRequest request) {
-    HttpSession session = session();
-    Optional<PendingRecoveryKey> pending = pendingRecoveryKey(session);
-    if (pending.isEmpty()) {
-      return confirmed(PAGE);
-    }
-    PendingRecoveryKey key = pending.get();
-    if (!allowed(key.purpose())) {
-      return confirmed(unavailable(session, key.purpose()));
-    }
-    if (!key.matches(request.getRecoveryKey())) {
-      throw RpcException.invalidField(
-          "recoveryKey",
-          "That isn't the recovery key. Check what you saved, or go back to see it again.");
-    }
+    String next = confirmRecoveryKey(request.getRecoveryKey());
+    return ConfirmRecoveryKeyResponse.newBuilder().setLocation(next).build();
+  }
 
-    PendingRecoveryKey.clear(session);
-    return confirmed(
-        switch (key.purpose()) {
-          case REPLACE -> {
-            try {
-              this.signInMethodsFacade.replaceRecoveryKey(key.key());
-            } catch (RecoveryKeyUnavailableException e) {
-              yield unavailable(session, key.purpose());
-            }
-            yield PAGE + "?done=recovery-key-replaced";
-          }
-          case DISABLE_EMAIL_RECOVERY -> {
-            try {
-              this.signInMethodsFacade.disableEmailRecovery(key.key());
-            } catch (RecoveryKeyUnavailableException e) {
-              yield unavailable(session, key.purpose());
-            }
-            yield PAGE + "?done=email-recovery-disabled";
-          }
-          case ENABLE_TOTP -> {
-            Optional<PendingTotp> totp = PendingTotp.get(session).filter(PendingTotp::confirmed);
-            if (totp.isEmpty()) {
-              yield PAGE;
-            }
-            yield enableTotp(totp.get(), key, session);
-          }
-          case SIGN_IN_SETUP -> PAGE;
-        });
+  private String confirmRecoveryKey(String typed) {
+    var pending = pendingRecoveryKey();
+    if (pending == null) return PAGE;
+    String instead = insteadOf(pending.purpose());
+    if (instead != null) return instead;
+    SecurityMessages.checkTypedRecoveryKey(pending, typed);
+    PendingRecoveryKey.remove();
+    return switch (pending.purpose()) {
+      case REPLACE ->
+          this.mySignIn.replaceRecoveryKey(pending.key())
+              ? PAGE + "?done=recovery-key-replaced"
+              : recoveryKeyUnavailable();
+      case DISABLE_EMAIL_RECOVERY ->
+          this.mySignIn.disableEmailRecovery(pending.key())
+              ? PAGE + "?done=email-recovery-disabled"
+              : recoveryKeyUnavailable();
+      case ENABLE_TOTP ->
+          PendingTotp.find()
+              .filter(PendingTotp::isConfirmed)
+              .map(totp -> enableTotp(totp, pending))
+              .orElse(PAGE);
+      case SIGN_IN_SETUP -> PAGE;
+    };
   }
 
   @Override
   public CancelRecoveryKeyResponse cancelRecoveryKey(CancelRecoveryKeyRequest request) {
-    HttpSession session = session();
-    PendingRecoveryKey.clear(session);
-    PendingTotp.clear(session);
+    PendingRecoveryKey.remove();
+    PendingTotp.remove();
     return CancelRecoveryKeyResponse.newBuilder().setLocation(PAGE).build();
   }
 
-  private static ConfirmRecoveryKeyResponse confirmed(String location) {
-    return ConfirmRecoveryKeyResponse.newBuilder().setLocation(location).build();
+  /** Null if there is none, or if it belongs to {@link SignInSetupRpc}. */
+  private static @Nullable PendingRecoveryKey pendingRecoveryKey() {
+    return PendingRecoveryKey.find()
+        .filter(key -> key.purpose() != Purpose.SIGN_IN_SETUP)
+        .orElse(null);
   }
 
-  private String startRecoveryKey(Purpose purpose) {
-    HttpSession session = session();
-    if (!this.signInMethodsFacade.canUseRecoveryKey()) {
-      return unavailable(session, purpose);
-    }
-    PendingRecoveryKey.start(session, purpose);
-    return RECOVERY_KEY;
-  }
-
-  private String enableTotp(PendingTotp totp, PendingRecoveryKey key, HttpSession session) {
-    Instant verifiedAt = Instant.now();
-    boolean replaced;
-    try {
-      replaced =
-          this.signInMethodsFacade.enableTotp(
-              totp.secret(), totp.usedTimeStep(), key == null ? null : key.key());
-    } catch (RecoveryKeyRequiredException e) {
-      PendingTotp.save(session, totp);
-      PendingRecoveryKey.start(session, Purpose.ENABLE_TOTP);
-      return RECOVERY_KEY;
-    } catch (TotpUnavailableException e) {
-      return totpUnavailable(session);
-    }
-    PendingTotp.clear(session);
-
-    if (replaced) {
-      throw signedOutAfterChange();
-    }
-
-    this.currentSignIn.addFactor(
-        RpcContext.request(), RpcContext.response(), SignInFactors.TOTP, verifiedAt);
-    return PAGE + "?done=totp-enabled";
-  }
-
-  private static Optional<PendingRecoveryKey> pendingRecoveryKey(HttpSession session) {
-    return PendingRecoveryKey.get(session).filter(key -> key.purpose() != Purpose.SIGN_IN_SETUP);
-  }
-
-  private boolean allowed(Purpose purpose) {
-    return switch (purpose) {
-      case REPLACE, DISABLE_EMAIL_RECOVERY -> this.signInMethodsFacade.canUseRecoveryKey();
-      case ENABLE_TOTP -> this.signInMethodsFacade.canUseTotp();
-      case SIGN_IN_SETUP -> false;
-    };
-  }
-
-  private static String unavailable(HttpSession session, Purpose purpose) {
+  /** Where to go if they may no longer do what the key is for, or null. */
+  private @Nullable String insteadOf(Purpose purpose) {
     if (purpose == Purpose.ENABLE_TOTP) {
-      return totpUnavailable(session);
+      return this.mySignIn.mayUseTotp() ? null : totpUnavailable();
     }
-    PendingRecoveryKey.clear(session);
+    return this.mySignIn.mayUseRecoveryKey() ? null : recoveryKeyUnavailable();
+  }
+
+  private static String recoveryKeyUnavailable() {
+    PendingRecoveryKey.remove();
     return RECOVERY_KEY_UNAVAILABLE;
   }
 
-  private static String totpUnavailable(HttpSession session) {
-    PendingTotp.clear(session);
-    if (PendingRecoveryKey.get(session)
-        .filter(pending -> pending.purpose() == Purpose.ENABLE_TOTP)
-        .isPresent()) {
-      PendingRecoveryKey.clear(session);
-    }
-    return TOTP_UNAVAILABLE;
+  private String cid() {
+    return this.profiles.find(Caller.me()).map(PublicProfile::cid).orElse("");
   }
 
-  private RpcException signedOutAfterChange() {
-    this.currentSignIn.end(RpcContext.request(), RpcContext.response());
-    return RpcException.sessionEnded(SIGNED_OUT);
-  }
-
-  private static HttpSession session() {
-    return RpcContext.request().getSession();
-  }
-
-  private static Optional<Caller.Member> signedInUser() {
-    return Caller.current() instanceof Caller.Member user ? Optional.of(user) : Optional.empty();
+  private RpcException signedOut() {
+    this.sessions.end(RpcContext.request(), RpcContext.response());
+    return RpcException.sessionEnded("/login?security-changed");
   }
 }

@@ -40,8 +40,8 @@ import it.chalmers.gamma.rpc.v1.SetAvatarResponse;
 import it.chalmers.gamma.rpc.v1.UpdateMeRequest;
 import it.chalmers.gamma.rpc.v1.UpdateMeResponse;
 import it.chalmers.gamma.signin.Credentials;
-import it.chalmers.gamma.signin.CurrentSignIn;
 import it.chalmers.gamma.signin.EmailChangeToken;
+import it.chalmers.gamma.signin.SignInSessions;
 import java.util.Comparator;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
@@ -61,7 +61,7 @@ public class MeRpc implements MeServiceRpc {
   private final MembershipQueries memberships;
   private final GdprTraining gdprTraining;
   private final Credentials credentials;
-  private final CurrentSignIn currentSignIn;
+  private final SignInSessions sessions;
   private final ImageStore images;
 
   MeRpc(
@@ -71,7 +71,7 @@ public class MeRpc implements MeServiceRpc {
       MembershipQueries memberships,
       GdprTraining gdprTraining,
       Credentials credentials,
-      CurrentSignIn currentSignIn,
+      SignInSessions sessions,
       ImageStore images) {
     this.me = me;
     this.passwordChange = passwordChange;
@@ -79,7 +79,7 @@ public class MeRpc implements MeServiceRpc {
     this.memberships = memberships;
     this.gdprTraining = gdprTraining;
     this.credentials = credentials;
-    this.currentSignIn = currentSignIn;
+    this.sessions = sessions;
     this.images = images;
   }
 
@@ -197,7 +197,7 @@ public class MeRpc implements MeServiceRpc {
     }
     this.passwordChange.change(
         request.getCurrentPassword(), new NewPassword(request.getNewPassword()));
-    this.currentSignIn.end(RpcContext.request(), RpcContext.response());
+    this.sessions.end(RpcContext.request(), RpcContext.response());
     return ChangePasswordResponse.getDefaultInstance();
   }
 

@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import it.chalmers.gamma.access.SignInSetupAuthentication;
-import it.chalmers.gamma.signin.EmailSignInCodes.SentCode;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URL;
@@ -15,6 +14,7 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +22,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.serializer.RedisSerializer;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -152,13 +151,21 @@ class SessionStorageConfigTest {
   void readsGammasClassesBackWithTheClassLoaderThatLoadedGamma() throws Exception {
     try (GammaClassesAgain gamma = new GammaClassesAgain()) {
       Class<?> config = gamma.loadClass(SessionStorageConfig.class.getName());
+      var create = config.getDeclaredConstructor();
+      create.setAccessible(true);
       Method bean = config.getDeclaredMethod("springSessionDefaultRedisSerializer");
       bean.setAccessible(true);
       @SuppressWarnings("unchecked")
       RedisSerializer<Object> serializer =
-          (RedisSerializer<Object>) bean.invoke(config.getDeclaredConstructor().newInstance());
+          (RedisSerializer<Object>) bean.invoke(create.newInstance());
       Class<?> pendingCode = gamma.loadClass(PendingEmailCode.class.getName());
-      Object pending = pendingCode.getDeclaredConstructors()[0].newInstance("user-id", null, null);
+      var constructor =
+          Arrays.stream(pendingCode.getDeclaredConstructors())
+              .filter(candidate -> candidate.getParameterTypes()[0] == String.class)
+              .findFirst()
+              .orElseThrow();
+      constructor.setAccessible(true);
+      Object pending = constructor.newInstance("user-id", null, null);
 
       Object restored = serializer.deserialize(serializer.serialize(pending));
 
@@ -200,8 +207,7 @@ class SessionStorageConfigTest {
           stored(security + "PendingRecoveryKey/" + purpose).toString());
     }
     for (var step : List.of("totp", "email", "recovery")) {
-      assertInstanceOf(
-          BadCredentialsException.class, stored("SPRING_SECURITY_LAST_EXCEPTION/" + step));
+      assertNull(stored("SPRING_SECURITY_LAST_EXCEPTION/" + step));
     }
   }
 

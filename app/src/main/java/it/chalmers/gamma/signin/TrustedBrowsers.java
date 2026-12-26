@@ -25,7 +25,7 @@ import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -55,18 +55,16 @@ public class TrustedBrowsers {
     this.clock = clock;
   }
 
-  public void rememberSignIn(
-      HttpServletRequest request,
-      HttpServletResponse response,
-      Authentication authentication,
-      Instant confirmedAt) {
-    var user = UserId.valueOf(authentication.getName());
+  /** After they have shown that they can read their mail, unless the session was revoked. */
+  void trustSignIn(Instant shownAt, HttpServletRequest request, HttpServletResponse response) {
+    var session = SecurityContextHolder.getContext().getAuthentication();
+    var user = UserId.valueOf(session.getName());
     this.people
         .find(user)
         .map(Person::sessions)
-        .filter(sessions -> !SignInFactors.isRevoked(authentication, sessions))
+        .filter(sessions -> !SessionGeneration.isRevoked(session, sessions))
         .ifPresent(sessions ->
-            trust(request, response, new SessionStart(user, confirmedAt, sessions.generation())));
+            trust(request, response, new SessionStart(user, shownAt, sessions.generation())));
   }
 
   public void trust(

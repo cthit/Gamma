@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import it.chalmers.gamma.platform.SpaShell;
 import java.net.URI;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;

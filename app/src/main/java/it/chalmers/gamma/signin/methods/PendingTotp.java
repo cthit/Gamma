@@ -1,28 +1,36 @@
 package it.chalmers.gamma.signin.methods;
 
 import it.chalmers.gamma.signin.TotpSecret;
-import jakarta.servlet.http.HttpSession;
 import java.io.Serializable;
 import java.util.Optional;
 
+/**
+ * An authenticator app that is being set up.
+ *
+ * @param usedTimeStep of the code that showed that the app works, or -1 until there is one
+ */
 record PendingTotp(TotpSecret secret, long usedTimeStep) implements Serializable {
 
   private static final String ATTRIBUTE =
       "it.chalmers.gamma.adapter.primary.rpc.security.PendingTotp";
 
-  static void save(HttpSession session, PendingTotp pending) {
-    session.setAttribute(ATTRIBUTE, new SessionOwned<>(SessionOwned.currentOwner(), pending));
+  static Optional<PendingTotp> find() {
+    return SessionOwned.find(ATTRIBUTE, PendingTotp.class);
   }
 
-  static Optional<PendingTotp> get(HttpSession session) {
-    return SessionOwned.get(session, ATTRIBUTE, PendingTotp.class);
+  void save() {
+    SessionOwned.save(ATTRIBUTE, this);
   }
 
-  static void clear(HttpSession session) {
-    session.removeAttribute(ATTRIBUTE);
+  /** Also forgets the recovery key that would have been saved with the app. */
+  static void remove() {
+    SessionOwned.remove(ATTRIBUTE);
+    PendingRecoveryKey.find()
+        .filter(key -> key.purpose() == PendingRecoveryKey.Purpose.ENABLE_TOTP)
+        .ifPresent(key -> PendingRecoveryKey.remove());
   }
 
-  boolean confirmed() {
+  boolean isConfirmed() {
     return this.usedTimeStep >= 0;
   }
 }

@@ -3,7 +3,7 @@ package it.chalmers.gamma.oauth;
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.oauth.ClientGrantPolicy.Stage;
-import it.chalmers.gamma.signin.SignInAuthorizationManagers;
+import it.chalmers.gamma.signin.SignInAccess;
 import java.security.Principal;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authorization.AuthorizationResult;
@@ -25,13 +25,13 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
   private final GammaAuthorizationRepository authorizations;
   private final ClientGrantIssuing issuing;
   private final ClientGrantPolicy clients;
-  private final SignInAuthorizationManagers signIn;
+  private final SignInAccess signIn;
 
   public GammaAuthorizationService(
       GammaAuthorizationRepository authorizations,
       ClientGrantIssuing issuing,
       ClientGrantPolicy clients,
-      SignInAuthorizationManagers signIn) {
+      SignInAccess signIn) {
     this.authorizations = authorizations;
     this.issuing = issuing;
     this.clients = clients;
@@ -135,7 +135,7 @@ public class GammaAuthorizationService implements OAuth2AuthorizationService {
         || !authorization.getPrincipalName().equals(authentication.getName())) {
       return false;
     }
-    AuthorizationResult result = this.signIn.signedInUser().authorize(() -> authentication, null);
+    AuthorizationResult result = this.signIn.signedInPerson().authorize(() -> authentication, null);
     return result != null && result.isGranted();
   }
 

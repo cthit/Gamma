@@ -9,12 +9,10 @@ import it.chalmers.gamma.people.Admins;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.signin.AccountRevocations;
 import it.chalmers.gamma.signin.Credentials;
-import it.chalmers.gamma.signin.PasskeyRepository;
+import it.chalmers.gamma.signin.Passkeys;
 import it.chalmers.gamma.signin.PasswordResetRepository;
 import it.chalmers.gamma.signin.PasswordResetToken;
 import it.chalmers.gamma.signin.SignInNotices;
-import it.chalmers.gamma.signin.SignInState;
-import it.chalmers.gamma.signin.TotpRepository;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,8 +25,7 @@ public class UserResetPasswordFacade {
   private final Credentials recoverySettings;
   private final PasswordResetRepository passwordResetRepository;
   private final Admins adminRepository;
-  private final TotpRepository totpRepository;
-  private final PasskeyRepository passkeyRepository;
+  private final Passkeys passkeyRepository;
   private final SignInNotices notices;
   private final AccountRevocations revocations;
 
@@ -38,14 +35,12 @@ public class UserResetPasswordFacade {
       Credentials recoverySettings,
       PasswordResetRepository passwordResetRepository,
       Admins adminRepository,
-      TotpRepository totpRepository,
-      PasskeyRepository passkeyRepository,
+      Passkeys passkeyRepository,
       SignInNotices notices,
       AccountRevocations revocations) {
     this.accessGuard = accessGuard;
     this.revocations = revocations;
     this.adminRepository = adminRepository;
-    this.totpRepository = totpRepository;
     this.passkeyRepository = passkeyRepository;
     this.notices = notices;
     this.credentials = credentials;
@@ -69,7 +64,7 @@ public class UserResetPasswordFacade {
     this.passwordResetRepository.useToken(token);
 
     this.credentials.setPassword(userId, unencryptedPassword);
-    this.passkeyRepository.deleteAll(userId);
+    this.passkeyRepository.removeAll(userId);
     var start = revocations.resetSignIn(userId);
     this.notices.changed(
         userId,
@@ -83,7 +78,7 @@ public class UserResetPasswordFacade {
     return this.passwordResetRepository
         .getUserOfValidToken(new PasswordResetToken(token))
         .filter(this::canRecoverByEmail)
-        .map(userId -> new ResetOptions(emailStep(userId).canRegisterPasskey()));
+        .map(userId -> new ResetOptions(!hasTotp(userId)));
   }
 
   @Transactional
@@ -92,12 +87,12 @@ public class UserResetPasswordFacade {
 
     PasswordResetToken token = new PasswordResetToken(inputToken);
     UserId owner = lockRecoverableOwner(token);
-    if (!emailStep(owner).canRegisterPasskey()) {
+    if (hasTotp(owner)) {
       throw new IllegalArgumentException("Can only reset the password");
     }
 
     this.passwordResetRepository.useToken(token);
-    this.passkeyRepository.deleteAll(owner);
+    this.passkeyRepository.removeAll(owner);
     this.credentials.removePassword(owner);
     var start = revocations.resetSignIn(owner);
     this.notices.changed(
@@ -106,8 +101,8 @@ public class UserResetPasswordFacade {
     return start;
   }
 
-  private SignInState.Setup emailStep(UserId owner) {
-    return SignInState.Setup.resume(false, false, this.totpRepository.isEnabled(owner));
+  private boolean hasTotp(UserId owner) {
+    return this.credentials.methods(owner).orElseThrow().hasTotp();
   }
 
   private boolean canRecoverByEmail(UserId userId) {

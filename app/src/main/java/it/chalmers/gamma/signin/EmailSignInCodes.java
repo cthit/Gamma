@@ -1,70 +1,96 @@
 package it.chalmers.gamma.signin;
 
-import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.mail.Challenge;
 import it.chalmers.gamma.mail.Challenge.Flow;
 import it.chalmers.gamma.mail.Mail;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.people.Person;
-import it.chalmers.gamma.platform.DailyCounters;
-import java.io.Serializable;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
+import it.chalmers.gamma.platform.Tokens;
+import jakarta.servlet.http.HttpSession;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
+/** The code that is mailed to someone who signs in with a password and has no app for codes. */
 @Service
-public class EmailSignInCodes extends WrongCodeLimit {
+class EmailSignInCodes {
+
+  enum Answer {
+    RIGHT,
+    WRONG,
+    TOO_MANY,
+    /** Too late, or no code was mailed. */
+    EXPIRED
+  }
 
   private static final Logger LOGGER = LoggerFactory.getLogger(EmailSignInCodes.class);
 
-  public static final int MAX_WRONG_CODES_PER_DAY = 10;
+  private static final Duration ONE_CODE_FOR = SentCode.RESEND_AFTER.minusSeconds(5);
+  private static final RedisScript<String> KEEP_FIRST =
+      RedisScript.of(
+          """
+          local first = redis.call('GET', KEYS[1])
+          if first then return first end
+          redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+          return ARGV[1]
+          """,
+          String.class);
 
-  public static final int MAX_CODES_PER_DAY = 10;
+  private final SignInLimits limits;
+  private final Mail mail;
+  private final People people;
+  private final StringRedisTemplate redis;
 
-  public static final Duration VALIDITY = Duration.ofMinutes(10);
-
-  public static final Duration RESEND_AFTER = Duration.ofSeconds(30);
-
-  private final DailyCounters throttling;
-  private final Mail mailService;
-  private final IssuedCodes issuedCodes;
-  private final People accounts;
-
-  public EmailSignInCodes(
-      DailyCounters throttling, Mail mailService, IssuedCodes issuedCodes, People accounts) {
-    super(throttling, "sign-in-email-code", MAX_WRONG_CODES_PER_DAY);
-    this.throttling = throttling;
-    this.mailService = mailService;
-    this.issuedCodes = issuedCodes;
-    this.accounts = accounts;
+  EmailSignInCodes(SignInLimits limits, Mail mail, People people, StringRedisTemplate redis) {
+    this.limits = limits;
+    this.mail = mail;
+    this.people = people;
+    this.redis = redis;
   }
 
-  public Optional<MailedCode> send(UserId userId, String sessionId) {
-    var user = account(userId);
-    if (user.isEmpty()) return Optional.empty();
+  /** The code this session waits for, if it can still be used. */
+  Optional<SentCode> pending(UserId user, @Nullable HttpSession session) {
+    return PendingEmailCode.in(session, user)
+        .filter(pending -> !pending.sent().isExpired(Instant.now()))
+        .filter(
+            pending -> active(user).filter(p -> pending.wasMailedTo(p.email().value())).isPresent())
+        .map(PendingEmailCode::sent);
+  }
 
-    if (!this.throttling.countUpTo(MAX_CODES_PER_DAY, mailKey(userId))) {
-      LOGGER.info("Throttled the sign-in codes mailed to user {}", userId.value());
-      return Optional.empty();
+  Answer check(UserId user, @Nullable HttpSession session, String typed) {
+    var code = pending(user, session);
+    if (code.isEmpty()) return Answer.EXPIRED;
+    return switch (this.limits.checkMailedCode(user, () -> code.get().matches(typed))) {
+      case RIGHT -> Answer.RIGHT;
+      case WRONG -> Answer.WRONG;
+      case TOO_MANY -> Answer.TOO_MANY;
+    };
+  }
+
+  /** False if they have been mailed too many today. */
+  boolean send(UserId user, HttpSession session) {
+    var person = active(user).orElse(null);
+    if (person == null) return false;
+    if (!this.limits.countMail(user)) {
+      LOGGER.info("Throttled the sign-in codes mailed to user {}", user.value());
+      return false;
     }
-
-    String email = user.get().email().value();
-    SentCode candidate = SentCode.generate();
-    SentCode sent =
-        this.issuedCodes.issue(
-            "sign-in:" + userId.value() + ":" + sessionId + ":" + email, candidate);
-    if (!sent.equals(candidate)) this.throttling.uncount(mailKey(userId));
-    this.mailService.sendChallenge(
-        new Challenge(Flow.SIGN_IN, sessionId, sent.sentAt().toEpochMilli() + "|" + email),
-        user.get().email(),
+    String email = person.email().value();
+    var newCode = SentCode.generate();
+    var code = firstOf(newCode, "sign-in:" + user.value() + ":" + session.getId() + ":" + email);
+    if (!code.equals(newCode)) this.limits.uncountMail(user);
+    // The mail is only queued once for each challenge.
+    this.mail.sendChallenge(
+        new Challenge(Flow.SIGN_IN, session.getId(), code.sentAt().toEpochMilli() + "|" + email),
+        person.email(),
         "Your sign-in code for the IT division of Chalmers",
         """
         Use this code to finish signing in to the account %s:
@@ -77,102 +103,39 @@ public class EmailSignInCodes extends WrongCodeLimit {
 
         If you need help getting into your account, contact ita@chalmers.it.
         """
-            .formatted(user.get().cid().value(), sent.code(), VALIDITY.toMinutes()),
-        sent.usableFor(Instant.now()));
-    return Optional.of(new MailedCode(sent, email));
+            .formatted(person.cid().value(), code.code(), SentCode.VALIDITY.toMinutes()),
+        code.usableFor(Instant.now()));
+    new PendingEmailCode(user, code, email).saveIn(session);
+    return true;
   }
 
-  public boolean isUsable(UserId userId, MailedCode mailed, Instant now) {
-    return mailed != null
-        && !mailed.code().isExpired(now)
-        && account(userId).filter(user -> mailed.wasMailedTo(user.email().value())).isPresent();
+  /** A page that is loaded twice at once must not mail two codes, of which only one works. */
+  private SentCode firstOf(SentCode candidate, String scope) {
+    String first =
+        this.redis.execute(
+            KEEP_FIRST,
+            List.of("issued-code:" + Tokens.hash(scope)),
+            candidate.code() + ":" + candidate.sentAt().toEpochMilli(),
+            Long.toString(ONE_CODE_FOR.toMillis()));
+    int separator = first.indexOf(':');
+    return new SentCode(
+        first.substring(0, separator),
+        Instant.ofEpochMilli(Long.parseLong(first.substring(separator + 1))));
   }
 
-  public Optional<String> maskedEmail(UserId userId) {
-    return account(userId).map(user -> mask(user.email().value()));
+  /** The address they should look in, for example {@code c***t@example.org}. */
+  Optional<String> maskedEmail(UserId user) {
+    return active(user).map(person -> mask(person.email().value()));
   }
 
-  private Optional<Person> account(UserId expected) {
-    UserId current =
-        switch (Caller.current()) {
-          case Caller.SigningIn actor -> actor.userId();
-          case Caller.Member actor -> actor.userId();
-          case null, default -> null;
-        };
-    return Optional.ofNullable(current)
-        .filter(expected::equals)
-        .flatMap(accounts::find)
-        .filter(user -> !user.locked());
-  }
-
-  public static String mask(String email) {
+  private static String mask(String email) {
     int at = email.lastIndexOf('@');
-    if (at <= 0) {
-      return "***";
-    }
-    String local = email.substring(0, at);
-    String domain = email.substring(at);
-    String last = local.length() > 2 ? local.substring(local.length() - 1) : "";
-    return local.charAt(0) + "***" + last + domain;
+    if (at <= 0) return "***";
+    String last = at > 2 ? email.substring(at - 1, at) : "";
+    return email.charAt(0) + "***" + last + email.substring(at);
   }
 
-  @Override
-  public void reset(UserId userId) {
-    super.reset(userId);
-    try {
-      this.throttling.reset(mailKey(userId));
-    } catch (RuntimeException e) {
-      LOGGER.error("Could not reset the sign-in code mail limit of user {}", userId.value());
-    }
-  }
-
-  private static String mailKey(UserId userId) {
-    return "sign-in-email-mail:" + userId.value();
-  }
-
-  public record MailedCode(SentCode code, String email) implements Serializable {
-
-    boolean wasMailedTo(String address) {
-      return this.email == null || this.email.equals(address);
-    }
-
-    @Override
-    public String toString() {
-      return "MailedCode[" + this.code + "]";
-    }
-  }
-
-  public record SentCode(String code, Instant sentAt) implements Serializable {
-
-    private static final SecureRandom RANDOM = new SecureRandom();
-
-    public static SentCode generate() {
-      return new SentCode(
-          "%06d".formatted(RANDOM.nextInt(1_000_000)),
-          Instant.now().truncatedTo(ChronoUnit.MILLIS));
-    }
-
-    public Duration usableFor(Instant now) {
-      return Duration.between(now, this.sentAt.plus(VALIDITY));
-    }
-
-    public boolean isExpired(Instant now) {
-      return !now.isBefore(this.sentAt.plus(VALIDITY));
-    }
-
-    public boolean canResend(Instant now) {
-      return isExpired(now) || !now.isBefore(this.sentAt.plus(RESEND_AFTER));
-    }
-
-    public boolean matches(String input) {
-      String typed = input == null ? "" : input.replace(" ", "");
-      return MessageDigest.isEqual(
-          this.code.getBytes(StandardCharsets.US_ASCII), typed.getBytes(StandardCharsets.US_ASCII));
-    }
-
-    @Override
-    public String toString() {
-      return "SentCode[sentAt=" + this.sentAt + "]";
-    }
+  private Optional<Person> active(UserId user) {
+    return this.people.find(user).filter(person -> !person.locked());
   }
 }

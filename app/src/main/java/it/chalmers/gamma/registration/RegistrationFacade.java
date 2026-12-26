@@ -16,7 +16,7 @@ import it.chalmers.gamma.platform.Tokens;
 import it.chalmers.gamma.registration.AccountRegistration.NewUserByCode;
 import it.chalmers.gamma.registration.AccountRegistration.Registered;
 import it.chalmers.gamma.registration.AccountRegistration.RegistrationConflictException;
-import it.chalmers.gamma.signin.EmailSignInCodes.SentCode;
+import it.chalmers.gamma.signin.SentCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;

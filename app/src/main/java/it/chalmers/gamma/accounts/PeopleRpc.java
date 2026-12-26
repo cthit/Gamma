@@ -148,7 +148,7 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Allow(Who.ADMIN)
   public GetUserAccountResponse getUserAccount(GetUserAccountRequest request) {
     var user = this.people.get(Person.id(request.getId()));
-    var signInMethods = this.signInSettings.forUser(user.id());
+    var signInMethods = this.signInSettings.of(user.id());
     return GetUserAccountResponse.newBuilder()
         .setId(user.id().value().toString())
         .setName(user.fullName())
@@ -162,7 +162,7 @@ public class PeopleRpc implements PeopleServiceRpc {
             AccountSignInMethods.newBuilder()
                 .setHasPassword(signInMethods.hasPassword())
                 .setPasskeys(signInMethods.passkeys().size())
-                .setAuthenticatorApp(signInMethods.totpEnabled())
+                .setAuthenticatorApp(signInMethods.hasTotp())
                 .setRecoveryKey(signInMethods.hasRecoveryKey())
                 .setEmailRecovery(signInMethods.emailRecovery())
                 .setAdmin(signInMethods.isAdmin()))

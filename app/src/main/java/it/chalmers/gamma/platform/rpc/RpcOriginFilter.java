@@ -53,7 +53,7 @@ public final class RpcOriginFilter extends OncePerRequestFilter {
     chain.doFilter(request, response);
   }
 
-  static String originOf(String url) {
+  public static String originOf(String url) {
     URI uri = URI.create(url);
     String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
     String host = uri.getHost().toLowerCase(Locale.ROOT);

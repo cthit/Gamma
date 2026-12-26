@@ -35,7 +35,7 @@ import it.chalmers.gamma.rpc.v1.ResendRegistrationCodeRequest;
 import it.chalmers.gamma.rpc.v1.ResendRegistrationCodeResponse;
 import it.chalmers.gamma.rpc.v1.StartRegistrationRequest;
 import it.chalmers.gamma.rpc.v1.StartRegistrationResponse;
-import it.chalmers.gamma.signin.SignInSetupSessions;
+import it.chalmers.gamma.signin.SignInSessions;
 import it.chalmers.gamma.signin.TrustedBrowsers;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -63,12 +63,12 @@ public class RegistrationRpc implements RegistrationServiceRpc {
       "Please double check what you have entered. Contact IT support if the problem persists.";
 
   private final RegistrationFacade registrations;
-  private final SignInSetupSessions signInSetupSessions;
+  private final SignInSessions signInSetupSessions;
   private final TrustedBrowsers trustedBrowsers;
 
   public RegistrationRpc(
       RegistrationFacade registrations,
-      SignInSetupSessions signInSetupSessions,
+      SignInSessions signInSetupSessions,
       TrustedBrowsers trustedBrowsers) {
     this.registrations = registrations;
     this.signInSetupSessions = signInSetupSessions;
@@ -280,12 +280,12 @@ public class RegistrationRpc implements RegistrationServiceRpc {
     clearPendingId(http);
 
     if (!registered.withPassword()) {
-      this.signInSetupSessions.start(
+      this.signInSetupSessions.startSetup(
           SessionStart.newAccount(new UserId(registered.userId())),
           SignInSetupAuthentication.Reason.NEW_ACCOUNT,
           http,
           RpcContext.response());
-      return CreateAccountResponse.newBuilder().setLocation(SignInSetupSessions.SETUP_URL).build();
+      return CreateAccountResponse.newBuilder().setLocation(SignInSessions.SETUP_PAGE).build();
     }
 
     if (request.getRemember()) {

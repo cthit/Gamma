@@ -1,32 +1,43 @@
 package it.chalmers.gamma.signin;
 
-import it.chalmers.gamma.signin.EmailSignInCodes.MailedCode;
-import it.chalmers.gamma.signin.EmailSignInCodes.SentCode;
+import it.chalmers.gamma.access.UserId;
 import jakarta.servlet.http.HttpSession;
 import java.io.Serializable;
-import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
-public record PendingEmailCode(String owner, SentCode sent, String email) implements Serializable {
+/**
+ * The code that this session waits for, and the address it was mailed to.
+ *
+ * @param owner the id of the account it was sent for
+ * @param email null in sessions from before the address was kept
+ */
+record PendingEmailCode(String owner, SentCode sent, @Nullable String email)
+    implements Serializable {
 
   private static final String ATTRIBUTE = "it.chalmers.gamma.security.signin.PendingEmailCode";
 
-  public static void save(HttpSession session, String owner, MailedCode mailed) {
-    session.setAttribute(ATTRIBUTE, new PendingEmailCode(owner, mailed.code(), mailed.email()));
+  PendingEmailCode(UserId owner, SentCode sent, String email) {
+    this(owner.value().toString(), sent, email);
   }
 
-  public static Optional<MailedCode> get(HttpSession session, String owner) {
-    if (session != null
-        && session.getAttribute(ATTRIBUTE) instanceof PendingEmailCode pending
-        && Objects.equals(pending.owner(), owner)) {
-      return Optional.of(new MailedCode(pending.sent(), pending.email()));
-    }
-    return Optional.empty();
+  static Optional<PendingEmailCode> in(@Nullable HttpSession session, UserId owner) {
+    return session != null
+            && session.getAttribute(ATTRIBUTE) instanceof PendingEmailCode pending
+            && owner.value().toString().equals(pending.owner())
+        ? Optional.of(pending)
+        : Optional.empty();
   }
 
-  public static void clear(HttpSession session) {
-    if (session != null) {
-      session.removeAttribute(ATTRIBUTE);
-    }
+  void saveIn(HttpSession session) {
+    session.setAttribute(ATTRIBUTE, this);
+  }
+
+  static void removeFrom(HttpSession session) {
+    session.removeAttribute(ATTRIBUTE);
+  }
+
+  boolean wasMailedTo(String address) {
+    return this.email == null || this.email.equals(address);
   }
 }

@@ -5,7 +5,6 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.mail.Challenge;
 import it.chalmers.gamma.mail.Challenge.Flow;
 import it.chalmers.gamma.mail.Mail;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,7 +16,7 @@ public class AccountRevocations {
   private final PasswordResetRepository resets;
   private final AuthorizationRevocations authorizations;
   private final Mail mail;
-  private final ApplicationEventPublisher events;
+  private final SignInLimits limits;
 
   public AccountRevocations(
       Credentials credentials,
@@ -25,13 +24,13 @@ public class AccountRevocations {
       PasswordResetRepository resets,
       AuthorizationRevocations authorizations,
       Mail mail,
-      ApplicationEventPublisher events) {
+      SignInLimits limits) {
     this.credentials = credentials;
     this.emailChanges = emailChanges;
     this.resets = resets;
     this.authorizations = authorizations;
     this.mail = mail;
-    this.events = events;
+    this.limits = limits;
   }
 
   public void setLocked(UserId user, boolean locked) {
@@ -57,7 +56,7 @@ public class AccountRevocations {
 
   public SessionStart resetSignIn(UserId user) {
     var start = revokeSessions(user);
-    events.publishEvent(new SignInLimitReset.Requested(user));
+    this.limits.resetAfterCommit(user);
     return start;
   }
 

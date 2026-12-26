@@ -1,6 +1,6 @@
 package it.chalmers.gamma.registration;
 
-import it.chalmers.gamma.signin.EmailSignInCodes.SentCode;
+import it.chalmers.gamma.signin.SentCode;
 import java.time.Instant;
 
 public record PendingRegistration(

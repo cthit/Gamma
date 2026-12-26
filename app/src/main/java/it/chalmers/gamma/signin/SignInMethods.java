@@ -1,0 +1,88 @@
+package it.chalmers.gamma.signin;
+
+import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.people.SessionState;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * How someone can sign in, and what they must therefore show to be signed in.
+ *
+ * <ul>
+ *   <li>A passkey is always enough.
+ *   <li>A password also takes a code: from the authenticator app if there is one, otherwise one
+ *       that is mailed.
+ *   <li>Administrators need a passkey. While they have none, their password lets them add one, and
+ *       nothing else.
+ * </ul>
+ */
+public record SignInMethods(
+    UserId user,
+    boolean admin,
+    boolean hasPassword,
+    boolean hasPasskey,
+    boolean hasTotp,
+    boolean emailRecovery,
+    boolean locked,
+    SessionState sessions) {
+
+  enum Requirement {
+    PASSKEY,
+    PASSWORD_AND_TOTP,
+    PASSWORD_AND_EMAIL,
+    /** For an administrator who adds their first passkey. */
+    PASSWORD
+  }
+
+  Requirement requirement(boolean addingPasskey) {
+    boolean addingFirstPasskey = addingPasskey && !this.hasPasskey;
+    if (!this.hasPassword || (this.admin && !addingFirstPasskey)) return Requirement.PASSKEY;
+    if (this.hasTotp) return Requirement.PASSWORD_AND_TOTP;
+    return this.admin ? Requirement.PASSWORD : Requirement.PASSWORD_AND_EMAIL;
+  }
+
+  boolean needsEmailCode() {
+    return requirement(false) == Requirement.PASSWORD_AND_EMAIL;
+  }
+
+  /**
+   * The combinations of factors that are enough.
+   *
+   * <p>The first one decides which step someone who lacks something is sent to. It is the one they
+   * have begun, or else the passkey if they have one.
+   */
+  List<List<Factor>> accepts(boolean addingPasskey, Set<Factor> shown) {
+    var withPasskey = List.of(Factor.PASSKEY);
+    var withPassword = new ArrayList<List<Factor>>();
+    switch (requirement(addingPasskey)) {
+      case PASSKEY -> {
+        return List.of(withPasskey);
+      }
+      case PASSWORD -> withPassword.add(List.of(Factor.PASSWORD));
+      case PASSWORD_AND_TOTP -> withPassword.add(List.of(Factor.PASSWORD, Factor.TOTP));
+      case PASSWORD_AND_EMAIL -> {
+        withPassword.add(List.of(Factor.PASSWORD, Factor.EMAIL));
+        // A session that was confirmed with an app still counts after the app is gone.
+        if (shown.contains(Factor.TOTP)) withPassword.add(List.of(Factor.PASSWORD, Factor.TOTP));
+      }
+    }
+    boolean passwordFirst =
+        shown.contains(Factor.PASSWORD) || (!shown.contains(Factor.PASSKEY) && !this.hasPasskey);
+    withPassword.add(passwordFirst ? withPassword.size() : 0, withPasskey);
+    return withPassword;
+  }
+
+  /** Whether a recovery key or an administrator can let them in again. */
+  public boolean allowsRecovery() {
+    return !this.admin && !this.locked;
+  }
+
+  /**
+   * Whether a mailed link is not enough to get back in. With an authenticator app it never is,
+   * since the link does not replace the app.
+   */
+  boolean needsRecoveryKey() {
+    return this.hasTotp || !this.emailRecovery;
+  }
+}

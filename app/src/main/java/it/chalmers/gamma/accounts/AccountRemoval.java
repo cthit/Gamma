@@ -4,7 +4,7 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.deletion.DataDeletionRecorder;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.signin.AccountRevocations;
-import it.chalmers.gamma.signin.SessionCleanupQueue;
+import it.chalmers.gamma.signin.SessionCleanup;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,13 +14,13 @@ import org.springframework.transaction.annotation.Transactional;
 class AccountRemoval {
   private final People people;
   private final DataDeletionRecorder deletion;
-  private final SessionCleanupQueue sessions;
+  private final SessionCleanup sessions;
   private final AccountRevocations revocations;
 
   AccountRemoval(
       People people,
       DataDeletionRecorder deletion,
-      SessionCleanupQueue sessions,
+      SessionCleanup sessions,
       AccountRevocations revocations) {
     this.people = people;
     this.deletion = deletion;
@@ -35,7 +35,7 @@ class AccountRemoval {
     // The clients to notify are found through approvals that go with the account.
     this.deletion.recordAccountDeletion(id);
     this.people.delete(id);
-    this.sessions.enqueue(id);
+    this.sessions.queue(id);
     this.revocations.withdrawLinks(id);
   }
 }

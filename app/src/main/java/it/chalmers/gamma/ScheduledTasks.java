@@ -29,7 +29,7 @@ public class ScheduledTasks {
 
   @Scheduled(fixedDelay = 1000, scheduler = "sessionCleanupScheduler")
   public void removeDeletedAccountSessions() {
-    sessions.drain();
+    sessions.removeQueued();
   }
 
   @Scheduled(timeUnit = TimeUnit.MINUTES, fixedDelay = 1)

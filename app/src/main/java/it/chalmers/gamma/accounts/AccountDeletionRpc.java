@@ -10,7 +10,7 @@ import it.chalmers.gamma.rpc.v1.DeleteAccountRequest;
 import it.chalmers.gamma.rpc.v1.DeleteAccountResponse;
 import it.chalmers.gamma.rpc.v1.GetAccountDeletionRequest;
 import it.chalmers.gamma.rpc.v1.GetAccountDeletionResponse;
-import it.chalmers.gamma.signin.CurrentSignIn;
+import it.chalmers.gamma.signin.SignInSessions;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -19,13 +19,13 @@ public class AccountDeletionRpc implements AccountDeletionServiceRpc {
 
   private final DeleteAccount deleteAccount;
   private final DeletionOverview overview;
-  private final CurrentSignIn currentSignIn;
+  private final SignInSessions sessions;
 
   public AccountDeletionRpc(
-      DeleteAccount deleteAccount, DeletionOverview overview, CurrentSignIn currentSignIn) {
+      DeleteAccount deleteAccount, DeletionOverview overview, SignInSessions sessions) {
     this.overview = overview;
     this.deleteAccount = deleteAccount;
-    this.currentSignIn = currentSignIn;
+    this.sessions = sessions;
   }
 
   @Override
@@ -42,7 +42,7 @@ public class AccountDeletionRpc implements AccountDeletionServiceRpc {
   @Override
   public DeleteAccountResponse deleteAccount(DeleteAccountRequest request) {
     this.deleteAccount.deleteMe(request.getPassword(), request.getClientDataDeleted());
-    this.currentSignIn.end(RpcContext.request(), RpcContext.response());
+    this.sessions.end(RpcContext.request(), RpcContext.response());
     return DeleteAccountResponse.getDefaultInstance();
   }
 }

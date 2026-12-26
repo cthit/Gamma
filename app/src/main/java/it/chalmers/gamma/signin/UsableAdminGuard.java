@@ -1,42 +1,48 @@
 package it.chalmers.gamma.signin;
 
-import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.people.Admins;
 import it.chalmers.gamma.platform.Refusal;
 import org.springframework.stereotype.Service;
 
+/**
+ * Makes sure that at least one administrator can sign in: one with a passkey who is not locked.
+ *
+ * <p>Lock first, then make the change, then assert. Two administrators who remove each other at the
+ * same time then take turns.
+ */
 @Service
 public class UsableAdminGuard {
 
-  private final Admins adminRepository;
+  private final Admins admins;
 
-  public UsableAdminGuard(Admins adminRepository) {
-    this.adminRepository = adminRepository;
+  UsableAdminGuard(Admins admins) {
+    this.admins = admins;
   }
 
+  /** For changes people make to their own account. */
   public Check lock() {
-    this.adminRepository.lockChanges();
-    return new Check(this.adminRepository.countUsable() > 0);
+    this.admins.lockChanges();
+    return new Check(this.admins.countUsable() > 0);
   }
 
+  /** For changes that only administrators make. */
   public Check lockAsAdmin() {
     lockAdminActor();
-    return new Check(adminRepository.countUsable() > 0);
+    return new Check(this.admins.countUsable() > 0);
   }
 
+  /** The caller, who is still an administrator now that nobody else can change that. */
   public UserId lockAdminActor() {
-    if (!(Caller.current() instanceof Caller.Member actor) || !actor.isAdmin()) {
-      throw new AccessGuard.AccessDeniedException();
-    }
-    adminRepository.lockChanges();
-    if (!adminRepository.lockActive(actor.userId())) {
-      throw new AccessGuard.AccessDeniedException();
-    }
-    return actor.userId();
+    if (!Caller.isAdmin()) throw Refusal.denied();
+    this.admins.lockChanges();
+    var me = Caller.me();
+    if (!this.admins.lockActive(me)) throw Refusal.denied();
+    return me;
   }
 
+  /** If nobody could sign in before the change either, it does not make things worse. */
   public final class Check {
 
     private final boolean hadUsableAdmin;
@@ -46,24 +52,19 @@ public class UsableAdminGuard {
     }
 
     public void assertUsableAdminRemains() {
-      if (this.hadUsableAdmin && adminRepository.countUsable() == 0) {
-        throw new NoUsableAdminLeftException();
-      }
+      if (this.hadUsableAdmin && UsableAdminGuard.this.admins.countUsable() == 0) throw noneLeft();
     }
 
-    public void assertUsableAdminRemainsWithout(UserId userId) {
-      if (this.hadUsableAdmin && adminRepository.countUsableExcept(userId) == 0) {
-        throw new NoUsableAdminLeftException();
+    public void assertUsableAdminRemainsWithout(UserId user) {
+      if (this.hadUsableAdmin && UsableAdminGuard.this.admins.countUsableExcept(user) == 0) {
+        throw noneLeft();
       }
     }
   }
 
-  public static final class NoUsableAdminLeftException extends Refusal {
-    public NoUsableAdminLeftException() {
-      super(
-          Kind.NOT_POSSIBLE,
-          "No admin would be able to sign in after this change, so it was not saved. At least one"
-              + " admin who is not locked must have a passkey.");
-    }
+  private static Refusal noneLeft() {
+    return Refusal.notPossible(
+        "No admin would be able to sign in after this change, so it was not saved. At least one"
+            + " admin who is not locked must have a passkey.");
   }
 }
