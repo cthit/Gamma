@@ -2,7 +2,7 @@ package it.chalmers.gamma.accounts;
 
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.groups.SuperGroupTypes;
+import it.chalmers.gamma.groups.SuperGroupType;
 import it.chalmers.gamma.groups.Yearbook;
 import it.chalmers.gamma.people.Cid;
 import it.chalmers.gamma.people.Language;
@@ -102,9 +102,8 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Allow(Who.MEMBER)
   public GetPersonResponse getPerson(GetPersonRequest request) {
     UUID id = Person.id(request.getId()).value();
-    PublicProfile user = this.yearbook.person(id).orElseThrow(Person::notFound);
-
-    Yearbook.History history = this.yearbook.history(id);
+    Yearbook.History history = this.yearbook.history(id).orElseThrow(Person::notFound);
+    PublicProfile user = history.user();
     return GetPersonResponse.newBuilder()
         .setId(user.id().toString())
         .setNick(user.nick())
@@ -120,11 +119,10 @@ public class PeopleRpc implements PeopleServiceRpc {
                         .setGroupName(membership.group().prettyName())
                         .setGroupBannerVersion(nullToEmpty(membership.group().bannerVersion()))
                         .setSuperGroupId(membership.group().superGroup().id().toString())
-                        .setAlumni(SuperGroupTypes.isAlumni(membership.group().superGroup().type()))
-                        .setPostId(membership.member().post().id().toString())
-                        .setPostName(membership.member().post().enName())
-                        .setUnofficialPostName(
-                            nullToEmpty(membership.member().unofficialPostName()))
+                        .setAlumni(SuperGroupType.isAlumni(membership.group().superGroup().type()))
+                        .setPostId(membership.post().id().toString())
+                        .setPostName(membership.post().enName())
+                        .setUnofficialPostName(nullToEmpty(membership.unofficialPostName()))
                         .build())
                 .toList())
         .addAllMates(

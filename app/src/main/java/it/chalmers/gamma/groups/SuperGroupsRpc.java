@@ -256,7 +256,7 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
   static AlumniEdit alumniChange(SuperGroupFields fields) {
     if (!fields.hasAlumniOf()) return new AlumniEdit.Keep();
     if (fields.getAlumniOf().isBlank()) return new AlumniEdit.Clear();
-    if (!SuperGroupTypes.isAlumni(fields.getType())) throw invalidAlumni();
+    if (!SuperGroupType.isAlumni(fields.getType())) throw invalidAlumni();
     var id =
         GroupsSupport.parseId(fields.getAlumniOf().strip())
             .orElseThrow(SuperGroupsRpc::invalidAlumni);

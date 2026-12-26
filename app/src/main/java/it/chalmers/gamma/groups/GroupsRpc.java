@@ -96,10 +96,7 @@ public class GroupsRpc implements GroupsServiceRpc {
     Map<UUID, GroupRoster> newest =
         this.yearbook.current().stream()
             .collect(
-                Collectors.toMap(
-                    roster -> roster.group().superGroup().id(),
-                    roster -> roster,
-                    (a, b) -> SuperGroupTypes.NEWEST_LAST.compare(a, b) >= 0 ? a : b));
+                Collectors.toMap(roster -> roster.group().superGroup().id(), roster -> roster));
 
     GetGroupsOverviewResponse.Builder overview = GetGroupsOverviewResponse.newBuilder();
     this.yearbook.superGroups().stream()

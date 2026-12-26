@@ -1,51 +1,45 @@
 package it.chalmers.gamma.groups;
 
-import static it.chalmers.gamma.groups.DirectoryRows.*;
+import static java.util.function.Function.identity;
+import static java.util.stream.Collectors.toUnmodifiableMap;
 
+import it.chalmers.gamma.platform.db.Db;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class JdbcDirectoryReferences implements DirectoryReferences {
-  private final JdbcTemplate db;
+  private final Db db;
 
-  public JdbcDirectoryReferences(JdbcTemplate db) {
+  JdbcDirectoryReferences(Db db) {
     this.db = db;
   }
 
   @Override
   public Map<SuperGroupId, SuperGroupSummary> superGroups(Set<SuperGroupId> ids) {
     if (ids.isEmpty()) return Map.of();
-    return db
-        .query(
-            "SELECT " + SUPER_GROUP + " FROM " + SUPER_FROM + " WHERE s.super_group_id = ANY (?)",
-            DirectoryRows::superGroup,
-            (Object) ids.stream().map(SuperGroupId::value).toArray(UUID[]::new))
+    return this.db
+        .list(
+            SuperGroupSummary.SELECT + " WHERE s.super_group_id = ANY (?)",
+            SuperGroupSummary::read,
+            ids)
         .stream()
-        .collect(
-            Collectors.toUnmodifiableMap(
-                group -> new SuperGroupId(group.id()), Function.identity()));
+        .collect(toUnmodifiableMap(group -> new SuperGroupId(group.id()), identity()));
   }
 
   @Override
   public Map<PostId, Post> posts(Set<PostId> ids) {
     if (ids.isEmpty()) return Map.of();
-    return db
-        .query(
-            """
-            SELECT p.post_id,p.version AS post_version,p.email_prefix,p.post_order,
-                   pt.sv AS post_sv,pt.en AS post_en
-            FROM g_post p JOIN g_text pt ON pt.text_id=p.post_name
-            WHERE p.post_id = ANY (?)
-            """,
-            (row, n) -> post(row, row.getString("email_prefix")),
-            (Object) ids.stream().map(PostId::value).toArray(UUID[]::new))
+    return this.db
+        .list(
+            "SELECT "
+                + Post.COLUMNS
+                + " FROM g_post p JOIN g_text pt ON pt.text_id=p.post_name"
+                + " WHERE p.post_id = ANY (?)",
+            Post::read,
+            ids)
         .stream()
-        .collect(Collectors.toUnmodifiableMap(post -> new PostId(post.id()), Function.identity()));
+        .collect(toUnmodifiableMap(post -> new PostId(post.id()), identity()));
   }
 }

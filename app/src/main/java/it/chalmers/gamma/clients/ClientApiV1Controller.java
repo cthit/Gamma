@@ -1,6 +1,5 @@
 package it.chalmers.gamma.clients;
 
-import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.directory.UserProfiles;
 import it.chalmers.gamma.groups.GroupCatalog;
 import it.chalmers.gamma.groups.GroupSummary;
@@ -8,6 +7,7 @@ import it.chalmers.gamma.groups.Post;
 import it.chalmers.gamma.groups.SuperGroupFacade;
 import it.chalmers.gamma.groups.SuperGroupSummary;
 import it.chalmers.gamma.people.PublicProfile;
+import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.rest.PublicApi;
 import java.util.List;
 import java.util.Optional;
@@ -142,7 +142,7 @@ public class ClientApiV1Controller {
 
     try {
       maybeUser = this.profiles.forApiKey(id);
-    } catch (AccessGuard.AccessDeniedException e) {
+    } catch (Refusal notApproved) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
     }
 
@@ -159,7 +159,7 @@ public class ClientApiV1Controller {
 
     try {
       maybeUser = this.profiles.withGroupsForApiKey(id);
-    } catch (AccessGuard.AccessDeniedException e) {
+    } catch (Refusal notApproved) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
     }
 

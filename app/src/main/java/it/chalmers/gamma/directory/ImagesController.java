@@ -13,6 +13,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * The pictures of people and groups, for anyone. A page asks for the version it knows. If that is
+ * the present one, browsers may keep the image, since another image would have another address.
+ */
 @RestController
 @RequestMapping("/images")
 public class ImagesController {
@@ -24,41 +28,41 @@ public class ImagesController {
 
   private final ImageFacade imageFacade;
 
-  public ImagesController(ImageFacade imageFacade) {
+  ImagesController(ImageFacade imageFacade) {
     this.imageFacade = imageFacade;
   }
 
   @GetMapping("/user/avatar/{id}")
-  public ResponseEntity<byte[]> getUserAvatar(
+  ResponseEntity<byte[]> getUserAvatar(
       @PathVariable("id") UUID id, @RequestParam(value = "v", required = false) String version) {
     return versionedImage(this.imageFacade.getAvatar(id), version);
   }
 
   @GetMapping("/group/avatar/{id}")
-  public ResponseEntity<byte[]> getGroupAvatar(
+  ResponseEntity<byte[]> getGroupAvatar(
       @PathVariable("id") UUID id, @RequestParam(value = "v", required = false) String version) {
     return versionedImage(this.imageFacade.getGroupAvatar(id), version);
   }
 
   @GetMapping("/group/avatar/default")
-  public ResponseEntity<byte[]> getDefaultGroupAvatar(
+  ResponseEntity<byte[]> getDefaultGroupAvatar(
       @RequestParam(value = "v", required = false) String version) {
     return versionedImage(this.imageFacade.getDefaultGroupAvatar(), version);
   }
 
   @GetMapping("/group/banner/{id}")
-  public ResponseEntity<byte[]> getGroupBanner(
+  ResponseEntity<byte[]> getGroupBanner(
       @PathVariable("id") UUID id, @RequestParam(value = "v", required = false) String version) {
     return versionedImage(this.imageFacade.getGroupBanner(id), version);
   }
 
   @GetMapping("/super-group/avatar/{id}")
-  public ResponseEntity<byte[]> getSuperGroupAvatar(@PathVariable("id") UUID id) {
+  ResponseEntity<byte[]> getSuperGroupAvatar(@PathVariable("id") UUID id) {
     return uncachedImage(this.imageFacade.getSuperGroupAvatar(id));
   }
 
   @GetMapping("/super-group/banner/{id}")
-  public ResponseEntity<byte[]> getSuperGroupBanner(@PathVariable("id") UUID id) {
+  ResponseEntity<byte[]> getSuperGroupBanner(@PathVariable("id") UUID id) {
     return uncachedImage(this.imageFacade.getSuperGroupBanner(id));
   }
 
@@ -75,6 +79,7 @@ public class ImagesController {
         .body(image.bytes());
   }
 
+  /** A super group shows the image of any of its groups, a new one each time. */
   private static ResponseEntity<byte[]> uncachedImage(StoredImage image) {
     return ResponseEntity.ok()
         .contentType(mediaType(image))

@@ -1,67 +1,73 @@
 package it.chalmers.gamma.groups;
 
-import static it.chalmers.gamma.access.AccessGuard.*;
-
-import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.groups.GroupQueries.Term;
+import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.platform.db.Db;
 import java.time.Year;
 import java.time.ZoneId;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
+/** Which groups there are, without who is in them. {@link Yearbook} has the people. */
 @Service
 public class GroupCatalog {
   private static final ZoneId SWEDEN = ZoneId.of("Europe/Stockholm");
 
-  private final AccessGuard access;
-  private final GroupQueries queries;
+  private final Db db;
 
-  public GroupCatalog(AccessGuard access, GroupQueries queries) {
-    this.access = access;
-    this.queries = queries;
+  GroupCatalog(Db db) {
+    this.db = db;
   }
 
-  public boolean nameTaken(UUID id, String name) {
-    access.require(isSignedIn());
-    return queries
-        .named(new Name(name))
-        .filter(existing -> !existing.value().equals(id))
-        .isPresent();
-  }
-
-  public boolean exists(UUID id) {
-    access.require(isSignedIn());
-    return queries.exists(new GroupId(id));
-  }
-
+  /** Every group there is or was, newest first. Of the API keys, only that of a client may ask. */
   public List<GroupSummary> groups() {
-    access.requireEither(isSignedIn(), isClientApi());
-    return queries.groups();
+    if (!(Caller.current() instanceof Caller.Member)) Caller.client();
+    return this.db.list(
+        GroupSummary.SELECT + " ORDER BY " + GroupSummary.NEWEST_FIRST, GroupSummary::read);
   }
 
-  public Optional<NewGroupSuggestion> suggestNext(UUID superGroupId) {
-    access.require(isAdmin());
-    List<Term> terms = queries.terms(new SuperGroupId(superGroupId));
-    var taken = terms.stream().flatMap(term -> term.years().stream()).toList();
-    int thisYear = Year.now(SWEDEN).getValue();
-    return terms.stream()
-        .max(Comparator.comparingInt(Term::year).thenComparing(Term::createdAt))
-        .map(latest -> {
-          if (latest.years().isEmpty())
-            return new NewGroupSuggestion(null, latest.prettyName(), null, null);
-          var previous = latest.years().orElseThrow();
-          var next = GroupYears.suggestedYears(previous, taken, thisYear);
-          return new NewGroupSuggestion(
-              GroupYears.nextName(latest.name(), previous, next),
-              latest.prettyName(),
-              next.start(),
-              next.end());
-        });
+  boolean exists(UUID id) {
+    return this.db.exists("SELECT 1 FROM g_group WHERE group_id=?", id);
   }
 
-  public record NewGroupSuggestion(
-      String name, String prettyName, Integer yearStart, Integer yearEnd) {}
+  /** By another group than this one, which is null if it is not created yet. */
+  boolean nameTaken(@Nullable UUID id, String name) {
+    return this.db.exists(
+        "SELECT 1 FROM g_group WHERE e_name=? AND group_id IS DISTINCT FROM ?::uuid", name, id);
+  }
+
+  /** What the group after the newest one would be called. Empty if there is none to go on from. */
+  Optional<NewGroupSuggestion> suggestNext(UUID superGroup) {
+    var groups =
+        this.db.list(
+            GroupSummary.SELECT + " WHERE g.super_group_id=? ORDER BY " + GroupSummary.NEWEST_FIRST,
+            GroupSummary::read,
+            superGroup);
+    return groups.stream().findFirst().map(newest -> after(newest, groups));
+  }
+
+  private static NewGroupSuggestion after(GroupSummary newest, List<GroupSummary> groups) {
+    var years = yearsOf(newest);
+    if (years.isEmpty()) return new NewGroupSuggestion(null, newest.baseName(), null, null);
+    var taken = groups.stream().flatMap(group -> yearsOf(group).stream()).toList();
+    var next = GroupYears.suggestedYears(years.get(), taken, Year.now(SWEDEN).getValue());
+    return new NewGroupSuggestion(
+        GroupYears.nextName(newest.name(), years.get(), next),
+        newest.baseName(),
+        next.start(),
+        next.end());
+  }
+
+  private static Optional<GroupYears> yearsOf(GroupSummary group) {
+    return GroupYears.of(group.yearStart(), group.yearEnd());
+  }
+
+  /** The name is null if the old one does not end with its year. */
+  record NewGroupSuggestion(
+      @Nullable String name,
+      String prettyName,
+      @Nullable Integer yearStart,
+      @Nullable Integer yearEnd) {}
 }

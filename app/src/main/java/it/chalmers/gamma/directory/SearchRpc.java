@@ -1,8 +1,15 @@
 package it.chalmers.gamma.directory;
 
-import it.chalmers.gamma.groups.DirectoryQueries;
+import static java.util.stream.Collectors.groupingBy;
+
+import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.groups.GroupCatalog;
+import it.chalmers.gamma.groups.GroupSummary;
 import it.chalmers.gamma.groups.Post;
+import it.chalmers.gamma.groups.Posts;
+import it.chalmers.gamma.groups.SuperGroupSummary;
 import it.chalmers.gamma.groups.SuperGroupTypes;
+import it.chalmers.gamma.groups.Yearbook;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.Who;
@@ -14,96 +21,99 @@ import it.chalmers.gamma.rpc.v1.SearchPerson;
 import it.chalmers.gamma.rpc.v1.SearchPost;
 import it.chalmers.gamma.rpc.v1.SearchServiceRpc;
 import it.chalmers.gamma.rpc.v1.SearchSuperGroup;
-import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
+/**
+ * Everything that can be found by searching. The browser gets all of it at once, and searches in it
+ * by itself.
+ */
 @Component
 @Allow(Who.MEMBER)
 public class SearchRpc implements SearchServiceRpc {
 
-  private final DirectorySearch search;
+  private final Yearbook yearbook;
+  private final GroupCatalog catalog;
+  private final Posts posts;
 
-  public SearchRpc(DirectorySearch search) {
-    this.search = search;
+  SearchRpc(Yearbook yearbook, GroupCatalog catalog, Posts posts) {
+    this.yearbook = yearbook;
+    this.catalog = catalog;
+    this.posts = posts;
   }
 
   @Override
   public GetSearchIndexResponse getSearchIndex(GetSearchIndexRequest request) {
-    var result = search.load();
-    var data = result.index();
+    var groups =
+        this.catalog.groups().stream().collect(groupingBy(group -> group.superGroup().id()));
+    var members =
+        this.yearbook.assignments().stream().collect(groupingBy(Yearbook.Assignment::groupId));
+
     var index =
-        GetSearchIndexResponse.newBuilder().setMe(result.me().toString()).setAdmin(result.admin());
-    var groupsBySuperGroup =
-        data.groups().stream().collect(Collectors.groupingBy(row -> row.group().superGroup().id()));
-    for (var superGroup : data.superGroups()) {
-      index.addSuperGroups(
-          SearchSuperGroup.newBuilder()
-              .setId(superGroup.id().toString())
-              .setName(superGroup.prettyName())
-              .setType(superGroup.type())
-              .setTypeLabel(SuperGroupTypes.label(superGroup.type()))
-              .setDescription(nullToEmpty(superGroup.enDescription()))
-              .addAllGroups(
-                  groupsBySuperGroup.getOrDefault(superGroup.id(), List.of()).stream()
-                      .map(SearchRpc::group)
-                      .toList()));
+        GetSearchIndexResponse.newBuilder()
+            .setMe(Caller.me().value().toString())
+            .setAdmin(Caller.isAdmin());
+    for (var superGroup : this.yearbook.superGroups()) {
+      var result = superGroup(superGroup);
+      for (var group : groups.getOrDefault(superGroup.id(), List.of())) {
+        result.addGroups(group(group, members.getOrDefault(group.id(), List.of())));
+      }
+      index.addSuperGroups(result);
     }
-
-    for (PublicProfile user : data.people()) {
-      index.addPeople(
-          SearchPerson.newBuilder()
-              .setId(user.id().toString())
-              .setNick(user.nick())
-              .setAvatarVersion(user.avatarVersion())
-              .setFirstName(user.firstName())
-              .setLastName(user.lastName())
-              .setCid(user.cid()));
-    }
-
-    boolean showEmailPrefix = result.admin();
-    data.posts().stream()
-        .sorted(Comparator.comparingInt(Post::order))
-        .forEach(post -> {
-          SearchPost.Builder searchPost =
-              SearchPost.newBuilder()
-                  .setId(post.id().toString())
-                  .setEnName(post.enName())
-                  .setSvName(post.svName());
-          if (showEmailPrefix) {
-            searchPost.setEmailPrefix(nullToEmpty(post.emailPrefix()));
-          }
-          index.addPosts(searchPost);
-        });
-
+    this.yearbook.profiles().forEach(person -> index.addPeople(person(person)));
+    this.posts.list().forEach(post -> index.addPosts(post(post)));
     return index.build();
   }
 
-  private static SearchGroup group(DirectoryQueries.SearchGroup row) {
-    var group = row.group();
-    SearchGroup.Builder builder =
+  private static SearchSuperGroup.Builder superGroup(SuperGroupSummary superGroup) {
+    return SearchSuperGroup.newBuilder()
+        .setId(superGroup.id().toString())
+        .setName(superGroup.prettyName())
+        .setType(superGroup.type())
+        .setTypeLabel(SuperGroupTypes.label(superGroup.type()))
+        .setDescription(superGroup.enDescription());
+  }
+
+  private static SearchGroup.Builder group(
+      GroupSummary group, List<Yearbook.Assignment> assignments) {
+    var result =
         SearchGroup.newBuilder()
             .setId(group.id().toString())
             .setName(group.prettyName())
             .setBaseName(group.baseName())
             .setYears(nullToEmpty(group.years()))
-            .setAvatarVersion(nullToEmpty(group.avatarVersion()))
-            .setBannerVersion(nullToEmpty(group.bannerVersion()));
-    if (group.yearStart() != null) {
-      builder.setYearStart(group.yearStart());
+            .setAvatarVersion(group.avatarVersion())
+            .setBannerVersion(group.bannerVersion());
+    if (group.yearStart() != null) result.setYearStart(group.yearStart());
+    if (group.yearEnd() != null) result.setYearEnd(group.yearEnd());
+    for (var assignment : assignments) {
+      result.addMembers(
+          SearchMember.newBuilder()
+              .setUserId(assignment.userId().toString())
+              .setPostId(assignment.postId().toString())
+              .setUnofficialPostName(nullToEmpty(assignment.unofficialPostName())));
     }
-    if (group.yearEnd() != null) {
-      builder.setYearEnd(group.yearEnd());
-    }
-    row.members()
-        .forEach(member ->
-            builder.addMembers(
-                SearchMember.newBuilder()
-                    .setUserId(member.userId().toString())
-                    .setPostId(member.postId().toString())
-                    .setUnofficialPostName(nullToEmpty(member.unofficialPostName()))));
-    return builder.build();
+    return result;
+  }
+
+  private static SearchPerson.Builder person(PublicProfile person) {
+    return SearchPerson.newBuilder()
+        .setId(person.id().toString())
+        .setNick(person.nick())
+        .setAvatarVersion(person.avatarVersion())
+        .setFirstName(person.firstName())
+        .setLastName(person.lastName())
+        .setCid(person.cid());
+  }
+
+  private static SearchPost.Builder post(Post post) {
+    var result =
+        SearchPost.newBuilder()
+            .setId(post.id().toString())
+            .setEnName(post.enName())
+            .setSvName(post.svName());
+    if (Caller.isAdmin()) result.setEmailPrefix(nullToEmpty(post.emailPrefix()));
+    return result;
   }
 
   private static String nullToEmpty(String value) {

@@ -5,7 +5,7 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.clients.ClientApprovalsRepository;
 import it.chalmers.gamma.clients.ClientRepository;
 import it.chalmers.gamma.clients.ClientRestriction;
-import it.chalmers.gamma.groups.MembershipQueries;
+import it.chalmers.gamma.groups.Memberships;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,12 +25,10 @@ public class ClientGrantPolicy {
 
   private final ClientRepository clients;
   private final ClientApprovalsRepository approvals;
-  private final MembershipQueries memberships;
+  private final Memberships memberships;
 
   public ClientGrantPolicy(
-      ClientRepository clients,
-      ClientApprovalsRepository approvals,
-      MembershipQueries memberships) {
+      ClientRepository clients, ClientApprovalsRepository approvals, Memberships memberships) {
     this.clients = clients;
     this.approvals = approvals;
     this.memberships = memberships;

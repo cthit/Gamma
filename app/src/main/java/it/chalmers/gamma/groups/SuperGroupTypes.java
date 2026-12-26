@@ -1,19 +1,16 @@
 package it.chalmers.gamma.groups;
 
-import java.util.Comparator;
 import java.util.Locale;
 
+/**
+ * How the pages order and name the types of super groups. Administrators can add types, which come
+ * after the ones that are known here.
+ */
 public final class SuperGroupTypes {
 
   private SuperGroupTypes() {}
 
-  public static final Comparator<GroupRoster> NEWEST_LAST = Yearbook.NEWEST_LAST;
-
-  public static boolean isAlumni(String type) {
-    return Yearbook.isAlumni(type);
-  }
-
-  public static int rank(String type) {
+  static int rank(String type) {
     return switch (type.toLowerCase(Locale.ROOT)) {
       case "board" -> 0;
       case "committee" -> 1;
@@ -24,6 +21,7 @@ public final class SuperGroupTypes {
     };
   }
 
+  /** The heading above the super groups of this type. */
   public static String label(String type) {
     return switch (type.toLowerCase(Locale.ROOT)) {
       case "board" -> "Board";
