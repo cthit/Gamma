@@ -158,8 +158,8 @@ public class People {
 
   public Optional<ImageUri> avatar(UserId id) {
     return this.db.find(
-        "SELECT avatar_uri FROM g_user_avatar_uri WHERE user_id=?",
-        row -> new ImageUri(row.text("avatar_uri")),
+        "SELECT avatar_uri FROM g_public_profile WHERE user_id=?",
+        row -> ImageUri.orNull(row.text("avatar_uri")),
         id);
   }
 

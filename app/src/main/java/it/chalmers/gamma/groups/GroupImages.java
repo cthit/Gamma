@@ -18,14 +18,6 @@ import org.springframework.transaction.support.TransactionOperations;
 public class GroupImages {
   private static final Logger LOGGER = LoggerFactory.getLogger(GroupImages.class);
 
-  public static final String LATEST_PAIR_PER_GROUP =
-      """
-      (SELECT DISTINCT ON (group_id) group_id, avatar_uri, banner_uri
-       FROM g_group_images_uri
-       ORDER BY group_id, updated_at DESC, created_at DESC, version DESC NULLS LAST,
-                avatar_uri, banner_uri)
-      """;
-
   public enum Kind {
     AVATAR("avatar_uri", ImageUri.DEFAULT_GROUP_AVATAR),
     BANNER("banner_uri", ImageUri.DEFAULT_GROUP_BANNER);
@@ -58,10 +50,10 @@ public class GroupImages {
         this.db.find(
             """
             SELECT i.%s AS image
-            FROM g_group g LEFT JOIN %s i USING (group_id)
+            FROM g_group g LEFT JOIN g_current_group_images i USING (group_id)
             WHERE g.group_id=?
             """
-                .formatted(kind.column, LATEST_PAIR_PER_GROUP),
+                .formatted(kind.column),
             row -> row.text("image") == null ? kind.fallback : new ImageUri(row.text("image")),
             group);
     return this.images.read(image.orElseThrow());
@@ -72,11 +64,11 @@ public class GroupImages {
         this.db.find(
             """
             SELECT i.%1$s AS image
-            FROM g_group g JOIN %2$s i USING (group_id)
+            FROM g_group g JOIN g_current_group_images i USING (group_id)
             WHERE g.super_group_id=? AND i.%1$s IS NOT NULL
             ORDER BY random() LIMIT 1
             """
-                .formatted(kind.column, LATEST_PAIR_PER_GROUP),
+                .formatted(kind.column),
             row -> new ImageUri(row.text("image")),
             superGroup);
     return this.images.read(image.orElse(kind.fallback));
@@ -98,7 +90,7 @@ public class GroupImages {
       this.groups.lockExisting(group);
       boolean hasImage =
           this.db.exists(
-              "SELECT 1 FROM g_group_images_uri WHERE group_id=? AND "
+              "SELECT 1 FROM g_current_group_images WHERE group_id=? AND "
                   + kind.column
                   + " IS NOT NULL",
               group);
@@ -130,9 +122,12 @@ public class GroupImages {
     int changed =
         this.db.update(
             """
-            UPDATE g_group_images_uri SET %s=?,version=coalesce(version,0)+1,
-                   updated_at=clock_timestamp()
-            WHERE group_id=?
+            UPDATE g_group_images_uri i SET %s=?,version=coalesce(i.version,0)+1,
+                   updated_at=greatest(clock_timestamp()::timestamp, i.updated_at + interval '1 microsecond')
+            FROM g_current_group_images current_pair
+            WHERE i.group_id=? AND i.group_id=current_pair.group_id
+              AND i.avatar_uri IS NOT DISTINCT FROM current_pair.avatar_uri
+              AND i.banner_uri IS NOT DISTINCT FROM current_pair.banner_uri
             """
                 .formatted(kind.column),
             uri,

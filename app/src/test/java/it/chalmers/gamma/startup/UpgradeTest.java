@@ -46,6 +46,29 @@ class UpgradeTest {
   }
 
   @Test
+  void onePublicProfilePerAccountWithoutDiscardingAnyStoredAvatar() {
+    var db = OldDatabase.with("upgrade-v18.sql");
+    db.update(
+        """
+        INSERT INTO g_user_avatar_uri(user_id,avatar_uri,created_at,updated_at,version)
+        SELECT user_id, file, created_at, updated_at + interval '1 day', revision
+        FROM g_user_avatar_uri CROSS JOIN (VALUES
+            ('unknown.png', NULL), ('previous.png', 0), ('Z.png', 1), ('a.png', 1)
+        ) AS newer(file,revision)
+        """);
+    var before = rows(db, "g_user_avatar_uri");
+
+    upgrade(db).migrate();
+
+    assertThat(
+            db.queryForList("SELECT avatar_uri FROM g_public_profile ORDER BY cid", String.class))
+        .containsExactly("Z.png", null);
+    assertThat(rows(db, "g_user_avatar_uri")).isEqualTo(before);
+    assertThat(count(db, "g_image_reference WHERE image_uri LIKE '%.png'")).isEqualTo(4);
+    assertThat(count(db, "g_image_removal")).isZero();
+  }
+
+  @Test
   void anUpgradeStopsAtTwoAccountsWithTheSameAddressAndChangesNothing() {
     var db = withSameAddresses();
     unownedKey(db);

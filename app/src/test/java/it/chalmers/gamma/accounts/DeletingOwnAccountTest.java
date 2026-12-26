@@ -38,6 +38,27 @@ class DeletingOwnAccountTest extends GammaTest {
   }
 
   @Test
+  void deletingAnAccountWithSeveralAvatarsRecordsOneRequestPerOfficialClient() {
+    given.avatar(bob, "old.png");
+    given.avatar(bob, "new.png");
+    var wiki = given.officialClient("wiki");
+    given.approval(bob, wiki);
+
+    deletion.delete(Given.PASSWORD);
+
+    assertThat(count("g_user")).isZero();
+    assertThat(count("g_user_avatar_uri")).isZero();
+    assertThat(db.queryForList("SELECT image_uri FROM g_image_removal", String.class))
+        .containsExactlyInAnyOrder("old.png", "new.png");
+    assertThat(
+            count(
+                "g_data_deletion_request WHERE user_id=? AND client_uid=?",
+                bob.uuid(),
+                wiki.uuid()))
+        .isOne();
+  }
+
+  @Test
   void aWrongPasswordDeletesNothing() {
     var before = everythingStored();
 

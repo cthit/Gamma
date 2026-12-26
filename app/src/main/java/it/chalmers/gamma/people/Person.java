@@ -42,8 +42,8 @@ public record Person(
   static final String SELECT =
       """
       SELECT u.user_id,u.cid,u.nick,u.first_name,u.last_name,u.language,u.acceptance_year,u.email,
-             u.locked,u.version,a.avatar_uri,u.session_generation,u.sessions_revoked_at
-      FROM g_user u LEFT JOIN g_user_avatar_uri a ON a.user_id=u.user_id
+             u.locked,u.version,p.avatar_uri,u.session_generation,u.sessions_revoked_at
+      FROM g_user u JOIN g_public_profile p USING (user_id)
       """;
 
   static Person read(Row row) {

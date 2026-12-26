@@ -71,6 +71,7 @@ g_client_group_usage <- g_client_authority_super_group, g_client_restriction_sup
 g_client_owner_contact <- g_client, g_user
 g_client_summary <- g_client, g_text
 g_consent_contact <- g_user_approval, g_withdrawn_client_contact
+g_current_group_images <- g_group_images_uri
 g_directory_assignment <- g_group, g_membership, g_post, g_text
 g_directory_term <- g_group, g_super_group
 g_image_reference <- g_group_images_uri, g_user_avatar_uri

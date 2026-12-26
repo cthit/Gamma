@@ -65,6 +65,56 @@ class GroupImagesTest extends GammaTest {
   }
 
   @Test
+  void changingTheAvatarCannotBringBackAnOldBanner() {
+    this.member.set(GROUP_IMAGE_KIND_AVATAR, RED);
+    given.images(this.group, null, "old.jpg");
+    db.update("UPDATE g_group_images_uri SET updated_at='2001-01-01' WHERE banner_uri='old.jpg'");
+    assertThat(this.member.shown().getHasBanner()).isFalse();
+
+    this.member.set(GROUP_IMAGE_KIND_AVATAR, GREEN);
+
+    assertThat(this.member.shown().getHasBanner()).isFalse();
+    assertThat(this.member.shown().getBannerVersion()).isEqualTo(Picture.NO_GROUP_BANNER);
+    assertThat(GREEN.isShownBy(served("avatar"))).isTrue();
+    assertThat(count("g_group_images_uri WHERE banner_uri='old.jpg' AND avatar_uri IS NULL"))
+        .isOne();
+  }
+
+  @Test
+  void aBannerEditStaysCurrentEvenIfTheOldServerClockWasAhead() {
+    this.member.set(GROUP_IMAGE_KIND_AVATAR, RED);
+    given.images(this.group, null, "old.jpg");
+    db.update(
+        """
+        UPDATE g_group_images_uri
+        SET updated_at=now()+CASE WHEN banner_uri IS NULL THEN interval '2 days' ELSE interval '1 day' END
+        """);
+
+    this.member.set(GROUP_IMAGE_KIND_BANNER, GREEN);
+
+    assertThat(RED.isShownBy(served("avatar"))).isTrue();
+    assertThat(GREEN.isShownBy(served("banner"))).isTrue();
+    this.member.remove(GROUP_IMAGE_KIND_BANNER);
+    assertThat(this.member.shown().getHasBanner()).isFalse();
+    assertThat(RED.isShownBy(served("avatar"))).isTrue();
+  }
+
+  @Test
+  void removingAnAbsentAvatarIgnoresOlderImageRows() {
+    this.member.set(GROUP_IMAGE_KIND_BANNER, GREEN);
+    given.images(this.group, "old.png", null);
+    db.update("UPDATE g_group_images_uri SET updated_at='2001-01-01' WHERE avatar_uri='old.png'");
+    int before = this.member.shown().getVersion();
+
+    var answer = this.member.remove(GROUP_IMAGE_KIND_AVATAR);
+
+    assertThat(answer.hasGroupVersion()).isFalse();
+    assertThat(this.member.shown().getVersion()).isEqualTo(before);
+    assertThat(GREEN.isShownBy(served("banner"))).isTrue();
+    assertThat(count("g_image_removal")).isZero();
+  }
+
+  @Test
   void anOpenEditFormStaysCurrentBecauseTheAnswerHasTheNewVersion() {
     int before = this.member.shown().getVersion();
 

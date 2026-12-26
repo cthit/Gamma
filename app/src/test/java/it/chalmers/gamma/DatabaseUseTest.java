@@ -221,6 +221,8 @@ class DatabaseUseTest extends GammaTest {
 
   @Test
   void viewsThatOtherPackagesReadHaveNoSecretsAndNoPrivateAddress() {
+    assertThat(columns("g_current_group_images"))
+        .containsExactlyInAnyOrder("group_id", "avatar_uri", "banner_uri");
     assertThat(columns("g_public_profile"))
         .containsExactlyInAnyOrder(
             "user_id",

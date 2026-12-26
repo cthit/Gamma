@@ -104,6 +104,39 @@ class AvatarTest extends GammaTest {
   }
 
   @Test
+  void onlyTheLatestAvatarIsShownButEveryStoredFileIsKeptUntilRemoval() {
+    upload(Picture.png(1));
+    String older = avatarUri().getFirst();
+    String version = upload(Picture.png(2));
+    String current = avatarUri().getFirst();
+    db.update(
+        """
+        INSERT INTO g_user_avatar_uri(user_id,avatar_uri,created_at,updated_at,version)
+        VALUES(?,?,now()-interval '1 day',now()-interval '1 day',1)
+        """,
+        alice.uuid(),
+        older);
+
+    var shown = avatarOf(alice.uuid());
+
+    assertThat(Picture.png(2).isShownBy(shown)).isTrue();
+    assertThat(shown.header("ETag")).isEqualTo("\"" + version + "\"");
+    assertThat(browser.session().getUser().getAvatarVersion()).isEqualTo(version);
+    assertThat(hasAvatar()).isTrue();
+    jobs.removeQueuedImages();
+    assertThat(Uploads.in(uploads)).containsExactlyInAnyOrder(older, current);
+    assertThat(imagesToRemove()).isEmpty();
+
+    browser.rpc(MeServiceRpc.class).removeAvatar(RemoveAvatarRequest.getDefaultInstance());
+
+    assertThat(hasAvatar()).isFalse();
+    assertThat(avatarUri()).isEmpty();
+    assertThat(imagesToRemove()).containsExactlyInAnyOrder(older, current);
+    jobs.removeQueuedImages();
+    assertThat(Uploads.in(uploads)).isEmpty();
+  }
+
+  @Test
   void theAvatarsOfOthersStay() {
     var bruno = given.member("bruno");
     given.avatar(bruno, "bruno.png");

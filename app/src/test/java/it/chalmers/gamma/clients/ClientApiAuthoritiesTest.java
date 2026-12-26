@@ -106,6 +106,16 @@ class ClientApiAuthoritiesTest extends GammaTest {
   }
 
   @Test
+  void aMemberWithSeveralStoredAvatarsAppearsOnceInBothLists() {
+    given.authority(this.client, "staff", this.alice);
+    given.avatar(this.alice, "old.png");
+    given.avatar(this.alice, "new.png");
+
+    assertThat(ok("users")).containsOnlyOnce(this.alice.id());
+    assertThat(ok("authorities/staff")).containsOnlyOnce(this.alice.id());
+  }
+
+  @Test
   void anAuthorityIsShownAsItWasAtOneMoment() {
     var digit = given.committee("digit");
     given.authorityOfSuperGroup(this.client, "staff", digit);
