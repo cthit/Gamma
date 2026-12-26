@@ -1,24 +1,23 @@
 package it.chalmers.gamma.groups;
 
+import static it.chalmers.gamma.testing.Migrations.databaseAt;
+import static it.chalmers.gamma.testing.Migrations.flyway;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import it.chalmers.gamma.testing.Servers;
 import java.util.Locale;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class AlumniUpgradeTest {
 
-  private final JdbcTemplate db = Servers.emptyDatabase();
+  private final JdbcTemplate db = databaseAt(17);
   private UUID digit;
   private UUID didit;
 
   @BeforeEach
   void alumniBeforeTheUpgrade() {
-    migrateTo("17");
     this.db.update(
         "INSERT INTO g_super_group_type(super_group_type_name,created_at) VALUES('committee',now()),('alumni',now())");
     this.digit = superGroup("digIT", "committee");
@@ -29,7 +28,7 @@ class AlumniUpgradeTest {
 
   @Test
   void theUpgradeSuggestsLinksButMakesNone() {
-    migrateTo("latest");
+    flyway(db).migrate();
 
     assertThat(
             db.queryForList(
@@ -48,19 +47,15 @@ class AlumniUpgradeTest {
 
   @Test
   void anotherStartKeepsWhatAnAdminDecided() {
-    migrateTo("latest");
+    flyway(db).migrate();
     db.update("UPDATE g_super_group SET alumni_of=? WHERE super_group_id=?", digit, didit);
 
-    migrateTo("latest");
+    flyway(db).migrate();
 
     assertThat(
             db.queryForObject(
                 "SELECT alumni_of FROM g_super_group WHERE super_group_id=?", UUID.class, didit))
         .isEqualTo(digit);
-  }
-
-  private void migrateTo(String version) {
-    Flyway.configure().dataSource(db.getDataSource()).target(version).load().migrate();
   }
 
   private UUID superGroup(String prettyName, String type) {

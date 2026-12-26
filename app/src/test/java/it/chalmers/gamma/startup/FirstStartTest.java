@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
+import it.chalmers.gamma.testing.Migrations;
 import it.chalmers.gamma.testing.Servers;
 import java.io.IOException;
 import java.util.regex.Pattern;
@@ -97,7 +98,7 @@ class FirstStartTest extends GammaTest {
   }
 
   private Given migrated() {
-    OldDatabase.upgrade(this.database).migrate();
+    Migrations.flyway(this.database).migrate();
     return new Given(this.database);
   }
 

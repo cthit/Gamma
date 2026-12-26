@@ -1,6 +1,7 @@
 package it.chalmers.gamma.startup;
 
-import static it.chalmers.gamma.startup.OldDatabase.upgrade;
+import static it.chalmers.gamma.testing.Migrations.flyway;
+import static it.chalmers.gamma.testing.Migrations.migrateTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -23,8 +24,7 @@ class UpgradeTest {
     assertThat(count(db, "g_user")).isEqualTo(10_000);
     assertThat(count(db, "g_membership")).isEqualTo(24_000);
 
-    var upgrade = upgrade(db);
-    assertThat(upgrade.migrate().migrationsExecuted).isPositive();
+    assertThat(flyway(db).migrate().migrationsExecuted).isPositive();
 
     assertThat(directory(db)).isEqualTo(before);
     assertThat(count(db, "g_user WHERE session_generation=0")).isEqualTo(10_000);
@@ -38,11 +38,11 @@ class UpgradeTest {
   @Test
   void theNextStartHasNothingLeftToDo() {
     var db = OldDatabase.with("upgrade-v18.sql");
-    upgrade(db).migrate();
+    flyway(db).migrate();
 
-    upgrade(db).validate();
+    flyway(db).validate();
 
-    assertThat(upgrade(db).migrate().migrationsExecuted).isZero();
+    assertThat(flyway(db).migrate().migrationsExecuted).isZero();
   }
 
   @Test
@@ -58,7 +58,7 @@ class UpgradeTest {
         """);
     var before = rows(db, "g_user_avatar_uri");
 
-    upgrade(db).migrate();
+    flyway(db).migrate();
 
     assertThat(
             db.queryForList("SELECT avatar_uri FROM g_public_profile ORDER BY cid", String.class))
@@ -69,15 +69,48 @@ class UpgradeTest {
   }
 
   @Test
+  void existingViewsFollowTheCurrentAvatarAndEveryGroupImageStaysReferenced() {
+    var db = OldDatabase.with("upgrade-v18.sql");
+    migrateTo(db, 28);
+    db.execute("CREATE VIEW member_photos AS SELECT cid,avatar_uri FROM g_public_profile");
+    db.update(
+        """
+        INSERT INTO g_user_avatar_uri(user_id,avatar_uri,created_at,updated_at)
+        SELECT user_id,'old.png',created_at,updated_at - interval '1 day' FROM g_user_avatar_uri
+        """);
+    db.update(
+        """
+        INSERT INTO g_group_images_uri(group_id,avatar_uri,created_at,updated_at)
+        SELECT group_id,'previous.png',created_at,updated_at - interval '1 day' FROM g_group_images_uri
+        """);
+    assertThat(count(db, "member_photos WHERE cid='alice'")).isEqualTo(2);
+    var before = rows(db, "g_group_images_uri");
+
+    flyway(db).migrate();
+
+    assertThat(
+            db.queryForList("SELECT avatar_uri FROM member_photos WHERE cid='alice'", String.class))
+        .containsExactly("student/avatar.jpg");
+    assertThat(db.queryForMap("SELECT avatar_uri,banner_uri FROM g_current_group_images"))
+        .containsEntry("avatar_uri", null)
+        .containsEntry("banner_uri", "board/banner.jpg");
+    assertThat(rows(db, "g_group_images_uri")).isEqualTo(before);
+    assertThat(db.queryForList("SELECT image_uri FROM g_image_reference", String.class))
+        .containsExactlyInAnyOrder(
+            "student/avatar.jpg", "old.png", "board/banner.jpg", "previous.png");
+    assertThat(count(db, "g_image_removal")).isZero();
+  }
+
+  @Test
   void anUpgradeStopsAtTwoAccountsWithTheSameAddressAndChangesNothing() {
     var db = withSameAddresses();
     unownedKey(db);
 
-    assertThatThrownBy(() -> upgrade(db).migrate())
+    assertThatThrownBy(() -> flyway(db).migrate())
         .isInstanceOf(FlywayException.class)
         .hasMessageContaining("case-insensitive email address");
 
-    assertThat(upgrade(db).info().current().getVersion().getVersion()).isEqualTo("18");
+    assertThat(flyway(db).info().current().getVersion().getVersion()).isEqualTo("18");
     assertThat(db.queryForList("SELECT to_regclass('g_notification_outbox')::text", String.class))
         .containsOnlyNulls();
     assertThat(count(db, "g_api_key")).isEqualTo(2);
@@ -101,10 +134,10 @@ class UpgradeTest {
   @Test
   void anUpgradeContinuesWhenTheAddressesAreCorrected() {
     var db = withSameAddresses();
-    assertThatThrownBy(() -> upgrade(db).migrate()).isInstanceOf(FlywayException.class);
+    assertThatThrownBy(() -> flyway(db).migrate()).isInstanceOf(FlywayException.class);
     db.update("UPDATE g_user SET email='bruno@example.org' WHERE cid='bruno'");
 
-    upgrade(db).migrate();
+    flyway(db).migrate();
 
     assertThat(db.queryForList("SELECT email FROM g_user ORDER BY cid", String.class))
         .containsExactly("alice@example.org", "bruno@example.org");
@@ -115,7 +148,7 @@ class UpgradeTest {
     var db = OldDatabase.with("upgrade-v18.sql");
     unownedKey(db);
 
-    upgrade(db).migrate();
+    flyway(db).migrate();
 
     assertThat(db.queryForList("SELECT pretty_name FROM g_api_key", String.class))
         .containsExactly("Demo");
@@ -131,7 +164,7 @@ class UpgradeTest {
         """);
     var before = List.of(rows(db, "g_user_totp"), rows(db, "user_credentials"), passwords(db));
 
-    upgrade(db).migrate();
+    flyway(db).migrate();
 
     assertThat(List.of(rows(db, "g_user_totp"), rows(db, "user_credentials"), passwords(db)))
         .isEqualTo(before);
@@ -149,7 +182,7 @@ class UpgradeTest {
     OldDatabase.resetLink(db, "of someone locked", "bruno");
     OldDatabase.resetLink(db, "from before a sign out everywhere", "clara");
 
-    upgrade(db).migrate();
+    flyway(db).migrate();
 
     assertThat(
             db.queryForList(
@@ -161,7 +194,7 @@ class UpgradeTest {
   void nothingIsQueuedAndTheOldGrantsAreStillToBeMoved() {
     var db = OldDatabase.with("upgrade-v18.sql");
 
-    upgrade(db).migrate();
+    flyway(db).migrate();
 
     assertThat(db.queryForObject("SELECT pending FROM g_oauth_upgrade", Boolean.class)).isTrue();
     for (String queue :

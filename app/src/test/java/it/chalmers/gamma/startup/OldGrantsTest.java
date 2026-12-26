@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Containers;
 import it.chalmers.gamma.testing.Given;
+import it.chalmers.gamma.testing.Migrations;
 import it.chalmers.gamma.testing.Page;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.time.Duration;
@@ -247,7 +248,7 @@ class OldGrantsTest {
   @Test
   void anHourAfterTheMigrationNothingIsMovedButAllIsRemoved() throws Exception {
     this.grants.put(OldGrants.question(ALICE, DEMO));
-    OldDatabase.upgrade(this.db).migrate();
+    Migrations.flyway(this.db).migrate();
     this.db.update("UPDATE g_oauth_upgrade SET deadline=now()-INTERVAL '1 second'");
 
     try (var gamma = start()) {

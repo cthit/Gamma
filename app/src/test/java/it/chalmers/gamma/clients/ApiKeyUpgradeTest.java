@@ -1,31 +1,24 @@
 package it.chalmers.gamma.clients;
 
+import static it.chalmers.gamma.testing.Migrations.databaseAt;
+import static it.chalmers.gamma.testing.Migrations.flyway;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import it.chalmers.gamma.testing.Servers;
 import java.util.List;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class ApiKeyUpgradeTest {
 
-  private JdbcTemplate db;
-
-  @BeforeEach
-  void aDatabaseOfVersion20() {
-    this.db = Servers.emptyDatabase();
-    Flyway.configure().dataSource(this.db.getDataSource()).target("20").load().migrate();
-  }
+  private final JdbcTemplate db = databaseAt(20);
 
   @Test
   void aClientKeyThatNoClientUsesIsRemovedWithItsDescription() {
     var unused = key("CLIENT");
     var info = key("INFO");
 
-    upgrade();
+    flyway(this.db).migrate();
 
     assertThat(ids("SELECT api_key_id FROM g_api_key")).containsExactly(info);
     assertThat(ids("SELECT text_id FROM g_text")).containsExactly(info).doesNotContain(unused);
@@ -46,7 +39,7 @@ class ApiKeyUpgradeTest {
         owned,
         owned);
 
-    upgrade();
+    flyway(this.db).migrate();
     assertThat(ids("SELECT api_key_id FROM g_api_key")).containsExactly(owned);
 
     this.db.update("DELETE FROM g_api_key");
@@ -74,17 +67,13 @@ class ApiKeyUpgradeTest {
         scaffold,
         scaffold);
 
-    upgrade();
+    flyway(this.db).migrate();
 
     assertThat(
             this.db.queryForList(
                 "SELECT super_group_type_name FROM g_api_key_account_scaffold_requires_managed",
                 String.class))
         .containsExactly("board");
-  }
-
-  private void upgrade() {
-    Flyway.configure().dataSource(this.db.getDataSource()).group(true).load().migrate();
   }
 
   private List<UUID> ids(String sql) {

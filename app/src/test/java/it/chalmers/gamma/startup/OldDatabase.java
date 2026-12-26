@@ -1,8 +1,7 @@
 package it.chalmers.gamma.startup;
 
-import it.chalmers.gamma.testing.Servers;
+import it.chalmers.gamma.testing.Migrations;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
@@ -17,16 +16,11 @@ final class OldDatabase {
   private OldDatabase() {}
 
   static JdbcTemplate with(String... scripts) {
-    var db = Servers.emptyDatabase();
-    Flyway.configure().dataSource(db.getDataSource()).target("18").load().migrate();
+    var db = Migrations.databaseAt(18);
     var data = new ResourceDatabasePopulator();
     for (var script : scripts) data.addScript(new ClassPathResource(script));
     data.execute(db.getDataSource());
     return db;
-  }
-
-  static Flyway upgrade(JdbcTemplate db) {
-    return Flyway.configure().dataSource(db.getDataSource()).group(true).load();
   }
 
   static void resetLink(JdbcTemplate db, String token, String cid) {
