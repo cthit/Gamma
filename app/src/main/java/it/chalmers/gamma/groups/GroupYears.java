@@ -1,7 +1,5 @@
 package it.chalmers.gamma.groups;
 
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -65,11 +63,6 @@ public record GroupYears(int start, @Nullable Integer end) {
   static GroupYears suggestedYears(GroupYears like, List<GroupYears> taken, int thisYear) {
     GroupYears current = like.isSpan() ? GroupYears.span(thisYear) : GroupYears.single(thisYear);
     return taken.contains(current) ? current.next() : current;
-  }
-
-  /** What groups are ordered by. Those without years have the year they were created. */
-  public static int yearOf(@Nullable Integer yearStart, Instant createdAt) {
-    return yearStart != null ? yearStart : createdAt.atZone(ZoneOffset.UTC).getYear();
   }
 
   /** The same name with the next years instead, or null if it does not end with the years. */

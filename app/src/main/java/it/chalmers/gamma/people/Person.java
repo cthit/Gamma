@@ -3,6 +3,7 @@ package it.chalmers.gamma.people;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.images.ImageUri;
 import it.chalmers.gamma.platform.Email;
+import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.Id;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.db.Row;
@@ -23,6 +24,20 @@ public record Person(
   /** What people choose themselves. */
   public record Profile(
       String nick, String firstName, String lastName, @Nullable Language language) {
+
+    /** From a form. The language is null if it is none that Gamma knows. */
+    public static Profile of(String nick, String firstName, String lastName, String language) {
+      return new Profile(nick, firstName, lastName, Language.orNull(language));
+    }
+
+    /** Whether it may be saved. The fields have the same names in every form. */
+    public FieldErrors check(FieldErrors errors) {
+      errors
+          .check("nick", PersonRules.NAME, this.nick)
+          .check("firstName", PersonRules.NAME, this.firstName)
+          .check("lastName", PersonRules.NAME, this.lastName);
+      return this.language == null ? errors.add("language", "Choose Swedish or English") : errors;
+    }
 
     public String fullName() {
       return this.firstName + " '" + this.nick + "' " + this.lastName;

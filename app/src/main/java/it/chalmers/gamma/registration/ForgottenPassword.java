@@ -36,7 +36,7 @@ import org.springframework.transaction.support.TransactionOperations;
  * verified. An authenticator app is still asked for afterwards.
  */
 @Service
-public class ForgottenPassword {
+class ForgottenPassword {
   private static final int MAX_LINKS_PER_DAY = 3;
 
   private final People people;

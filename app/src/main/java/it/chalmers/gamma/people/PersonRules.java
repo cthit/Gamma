@@ -16,10 +16,9 @@ public final class PersonRules {
   private PersonRules() {}
 
   /** A nick, a first name or a last name. */
-  public static final Rule NAME = all(NOT_EMPTY, NO_HTML, atMost(50));
+  static final Rule NAME = all(NOT_EMPTY, NO_HTML, atMost(50));
 
-  public static final Rule LANGUAGE = that(Language::isLanguage, "Choose Swedish or English");
-
+  /** The year is a number in the forms, so it is made to text for this. */
   public static final Rule ACCEPTANCE_YEAR =
       that(
           year ->

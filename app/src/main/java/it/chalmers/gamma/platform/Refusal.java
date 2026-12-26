@@ -1,5 +1,6 @@
 package it.chalmers.gamma.platform;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -78,5 +79,15 @@ public final class Refusal extends RuntimeException {
 
   public List<Field> fields() {
     return this.fields;
+  }
+
+  /** The line that refused, for the log. Many rules refuse with the same text. */
+  public String where() {
+    return Arrays.stream(getStackTrace())
+        .filter(line -> !line.getClassName().equals(Refusal.class.getName()))
+        .filter(line -> !line.getClassName().equals(FieldErrors.class.getName()))
+        .findFirst()
+        .map(StackTraceElement::toString)
+        .orElse("an unknown line");
   }
 }

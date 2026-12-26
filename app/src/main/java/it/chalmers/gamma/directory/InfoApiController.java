@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 /** {@link InfoApi} over HTTP, and one person at a time. */
 @PublicApi
 @RequestMapping("/api/info/v1")
-public class InfoApiController {
+class InfoApiController {
 
   private final InfoApi info;
   private final PeopleForApiKeys people;

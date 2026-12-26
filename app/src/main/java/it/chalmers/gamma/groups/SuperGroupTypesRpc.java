@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Allow(Who.ADMIN)
-public class SuperGroupTypesRpc implements SuperGroupTypesServiceRpc {
+class SuperGroupTypesRpc implements SuperGroupTypesServiceRpc {
 
   private final SuperGroupTypes types;
   private final SuperGroups superGroups;

@@ -71,13 +71,55 @@ public class ArchitectureTest {
         .allMatch(directory -> files.contains(directory.resolve("package-info.java")));
   }
 
+  /** So the public classes of a package are what it offers to the others. */
+  @Test
+  void aClassIsOnlyPublicIfAnotherPackageUsesIt() throws IOException {
+    var main = sources();
+    var all = new TreeMap<>(main);
+    all.putAll(sources(Path.of("src/test/java/it/chalmers/gamma")));
+    var needless = new TreeSet<Path>();
+    for (var source : main.keySet()) {
+      if (packageOf(source).equals("platform") || !isPublic(source, main.get(source))) continue;
+      var name = Pattern.compile("\\b" + simpleName(source) + "\\b");
+      boolean used =
+          all.entrySet().stream()
+              .filter(other -> !other.getKey().equals(source))
+              .anyMatch(other ->
+                  other.getKey().getParent().equals(source.getParent())
+                      // A method of a public class may answer with it.
+                      ? isPublic(other.getKey(), other.getValue())
+                          && name.matcher(other.getValue()).find()
+                      : other.getValue().contains("it.chalmers.gamma." + className(source)));
+      if (!used) needless.add(source);
+    }
+    assertThat(needless).isEmpty();
+  }
+
+  private static boolean isPublic(Path source, String text) {
+    return Pattern.compile(
+            "(?m)^public .*\\b(class|record|enum|interface) " + simpleName(source) + "\\b")
+        .matcher(text)
+        .find();
+  }
+
+  private static String simpleName(Path source) {
+    return source.getFileName().toString().replace(".java", "");
+  }
+
+  private static String className(Path source) {
+    return source.toString().replace(".java", "").replace('/', '.');
+  }
+
   static String packageOf(Path source) {
     return source.getName(0).toString();
   }
 
   /** The text of every production class in a feature package, by path below the root package. */
   static Map<Path, String> sources() throws IOException {
-    var root = Path.of("src/main/java/it/chalmers/gamma");
+    return sources(Path.of("src/main/java/it/chalmers/gamma"));
+  }
+
+  private static Map<Path, String> sources(Path root) throws IOException {
     try (var files = Files.walk(root)) {
       return files
           .filter(file -> file.toString().endsWith(".java") && !file.getParent().equals(root))

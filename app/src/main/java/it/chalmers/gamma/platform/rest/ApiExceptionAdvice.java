@@ -1,6 +1,9 @@
 package it.chalmers.gamma.platform.rest;
 
 import it.chalmers.gamma.platform.Refusal;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -16,6 +19,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RestControllerAdvice(annotations = PublicApi.class)
 public class ApiExceptionAdvice {
 
+  private static final Logger LOGGER = LoggerFactory.getLogger(ApiExceptionAdvice.class);
+
   public record ApiErrorBody(int status, String error, String message) {}
 
   @ExceptionHandler
@@ -24,7 +29,8 @@ public class ApiExceptionAdvice {
   }
 
   @ExceptionHandler
-  ResponseEntity<ApiErrorBody> refused(Refusal refusal) {
+  ResponseEntity<ApiErrorBody> refused(Refusal refusal, HttpServletRequest request) {
+    LOGGER.info("{}: {} by {}", request.getServletPath(), refusal.kind(), refusal.where());
     return switch (refusal.kind()) {
       case DENIED -> answer(HttpStatus.FORBIDDEN, "FORBIDDEN");
       case NOT_FOUND -> answer(HttpStatus.NOT_FOUND, refusal.getMessage());

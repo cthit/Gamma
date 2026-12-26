@@ -35,8 +35,9 @@ public class Approvals {
             + PublicProfile.COLUMNS
             + """
              FROM g_user_approval a JOIN g_public_profile u ON u.user_id=a.user_id
-            WHERE a.client_uid=? AND (NOT u.locked OR ?)
-            """,
+            WHERE a.client_uid=? AND\s
+            """
+            + PublicProfile.VISIBLE,
         PublicProfile::read,
         client,
         Caller.isAdmin());

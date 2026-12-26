@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** What people change about their own account, apart from how they sign in. */
 @Service
-public class Me {
+class Me {
   private final People people;
   private final ImageStore images;
 

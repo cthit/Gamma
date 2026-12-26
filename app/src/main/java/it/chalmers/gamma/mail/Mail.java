@@ -30,7 +30,13 @@ import tools.jackson.databind.json.JsonMapper;
 public class Mail {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(Mail.class);
+
+  /**
+   * A link or code that can't be delivered within this time is given up, also if it is valid for
+   * longer. The person has asked for another by then.
+   */
   private static final Duration LONGEST_CHALLENGE_DELIVERY = Duration.ofMinutes(10);
+
   private static final Duration LONGEST_DELIVERY = Duration.ofDays(1);
   private static final int BATCH = 20;
 

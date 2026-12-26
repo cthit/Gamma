@@ -35,7 +35,7 @@ import it.chalmers.gamma.rpc.v1.YearbookGroup;
 import org.springframework.stereotype.Component;
 
 @Component
-public class SuperGroupsRpc implements SuperGroupsServiceRpc {
+class SuperGroupsRpc implements SuperGroupsServiceRpc {
 
   private final SuperGroups superGroups;
   private final SuperGroupTypes types;
@@ -62,7 +62,7 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
   @Allow(Who.MEMBER)
   public GetSuperGroupResponse getSuperGroup(GetSuperGroupRequest request) {
     var superGroup = this.superGroups.get(SuperGroups.id(request.getId()));
-    var edition = this.yearbook.edition(superGroup.id());
+    var edition = this.yearbook.edition(new SuperGroupId(superGroup.id()));
     var response =
         GetSuperGroupResponse.newBuilder()
             .setSuperGroup(
@@ -130,7 +130,7 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
         new Text(fields.getSvDescription().strip(), fields.getEnDescription().strip());
     new FieldErrors()
         .check("name", Groups.NAME, name)
-        .check("prettyName", Rule.PRETTY_NAME, prettyName)
+        .check("prettyName", GroupForm.PRETTY_NAME, prettyName)
         .check("svDescription", Rule.TEXT, description.sv())
         .check("enDescription", Rule.TEXT, description.en())
         .check("type", SuperGroupTypes.NAME, type)

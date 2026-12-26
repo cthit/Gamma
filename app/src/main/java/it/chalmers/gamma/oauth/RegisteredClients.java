@@ -51,7 +51,7 @@ class RegisteredClients implements RegisteredClientRepository {
           .find(ClientUid.valueOf(clientUid))
           .map(RegisteredClients::registered)
           .orElse(null);
-    } catch (IllegalArgumentException notAnId) {
+    } catch (IllegalArgumentException notAnIdOrBadRedirectUrl) {
       return null;
     }
   }
@@ -59,7 +59,12 @@ class RegisteredClients implements RegisteredClientRepository {
   /** Null if there is none. */
   @Override
   public @Nullable RegisteredClient findByClientId(String clientId) {
-    return this.clients.find(clientId).map(RegisteredClients::registered).orElse(null);
+    try {
+      return this.clients.find(clientId).map(RegisteredClients::registered).orElse(null);
+    } catch (IllegalArgumentException badRedirectUrl) {
+      // Before version 19 a client could be saved with an address that Spring does not accept.
+      return null;
+    }
   }
 
   private static RegisteredClient registered(Client client) {

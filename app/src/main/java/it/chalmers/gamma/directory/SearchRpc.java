@@ -32,7 +32,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Allow(Who.MEMBER)
-public class SearchRpc implements SearchServiceRpc {
+class SearchRpc implements SearchServiceRpc {
 
   private final Yearbook yearbook;
   private final Groups groups;

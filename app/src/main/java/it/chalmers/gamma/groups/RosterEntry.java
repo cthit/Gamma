@@ -8,4 +8,4 @@ import org.jspecify.annotations.Nullable;
  *
  * @param unofficialPostName what the group itself calls the post, if it is something else
  */
-public record RosterEntry(PublicProfile user, Post post, @Nullable String unofficialPostName) {}
+record RosterEntry(PublicProfile user, Post post, @Nullable String unofficialPostName) {}

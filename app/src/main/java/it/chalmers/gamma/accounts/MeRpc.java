@@ -1,14 +1,15 @@
 package it.chalmers.gamma.accounts;
 
+import static it.chalmers.gamma.platform.rpc.Protobuf.orEmpty;
+
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.groups.GroupSummary;
 import it.chalmers.gamma.groups.Memberships;
+import it.chalmers.gamma.groups.SuperGroupTypes;
 import it.chalmers.gamma.images.ImageStore;
 import it.chalmers.gamma.images.ImageUri;
-import it.chalmers.gamma.people.Language;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.Person;
-import it.chalmers.gamma.people.PersonRules;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.Refusal;
@@ -43,7 +44,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 @Component
-public class MeRpc implements MeServiceRpc {
+class MeRpc implements MeServiceRpc {
 
   private final Me me;
   private final PasswordChange passwordChange;
@@ -100,15 +101,12 @@ public class MeRpc implements MeServiceRpc {
                   .setGroupId(group.id().toString())
                   .setGroupName(group.prettyName())
                   .setSuperGroupId(group.superGroup().id().toString())
-                  .setAlumni("alumni".equalsIgnoreCase(group.superGroup().type()))
+                  .setAlumni(SuperGroupTypes.isAlumni(group.superGroup().type()))
                   .setBannerVersion(group.bannerVersion())
                   .setGroupVersion(group.version())
                   .setPostId(membership.post().id().toString())
                   .setPostName(membership.post().enName())
-                  .setOwnPostName(
-                      membership.unofficialPostName() == null
-                          ? ""
-                          : membership.unofficialPostName()));
+                  .setOwnPostName(orEmpty(membership.unofficialPostName())));
         });
 
     return response.build();
@@ -117,26 +115,23 @@ public class MeRpc implements MeServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public UpdateMeResponse updateMe(UpdateMeRequest request) {
-    new FieldErrors()
-        .check("nick", PersonRules.NAME, request.getNick())
-        .check("firstName", PersonRules.NAME, request.getFirstName())
-        .check("lastName", PersonRules.NAME, request.getLastName())
-        .check("language", PersonRules.LANGUAGE, request.getLanguage())
-        .throwIfAny();
-    var loaded = request.getLoaded();
-    this.me.change(
-        new Person.Profile(
+    var profile =
+        Person.Profile.of(
             request.getNick(),
             request.getFirstName(),
             request.getLastName(),
-            Language.orNull(request.getLanguage())),
+            request.getLanguage());
+    profile.check(new FieldErrors()).throwIfAny();
+    var loaded = request.getLoaded();
+    this.me.change(
+        profile,
         request.hasLoaded()
             ? Optional.of(
-                new Person.Profile(
+                Person.Profile.of(
                     loaded.getNick(),
                     loaded.getFirstName(),
                     loaded.getLastName(),
-                    Language.orNull(loaded.getLanguage())))
+                    loaded.getLanguage()))
             : Optional.empty());
     return UpdateMeResponse.getDefaultInstance();
   }

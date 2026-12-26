@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Decides who is an administrator. The whole list is replaced at once. */
 @Service
-public class AdminList {
+class AdminList {
   private final Admins admins;
   private final UsableAdminGuard usableAdmins;
   private final RecentSignIn recentSignIn;

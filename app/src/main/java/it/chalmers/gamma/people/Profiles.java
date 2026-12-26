@@ -15,7 +15,12 @@ import java.util.function.Predicate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Decides who may see whom, and shows only them. */
+/**
+ * Decides who may see whom, and shows only them.
+ *
+ * <p>This is for people that are already known by their ids. Lists of people come from {@code
+ * groups.Yearbook}. Such queries use {@link PublicProfile#VISIBLE} for the same rule.
+ */
 @Repository
 @Transactional(readOnly = true)
 public class Profiles {

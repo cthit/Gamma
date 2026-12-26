@@ -1,5 +1,10 @@
 /**
- * People and groups together, for reading: the search, the pictures, and what other services can
- * fetch with an API key.
+ * People and groups together, for reading.
+ *
+ * <ul>
+ *   <li>Members: {@link SearchRpc}
+ *   <li>Everyone: the pictures, in {@link ImagesController}
+ *   <li>Other services with an API key: {@link InfoApi} and {@link AccountScaffoldApi}
+ * </ul>
  */
 package it.chalmers.gamma.directory;

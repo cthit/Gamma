@@ -13,6 +13,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class SignInSettings {
 
+  /**
+   * As it is shown. The rules for signing in ask {@link SignInMethods} instead.
+   *
+   * @param emailRecovery never for administrators, who can't recover by email even if it is on
+   */
   public record Settings(
       boolean isAdmin,
       boolean hasPassword,

@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
  * with the parameters, and gets the answer itself. See {@link ConsentAnswers}.
  */
 @Component
-public class ConsentRpc implements ConsentServiceRpc {
+class ConsentRpc implements ConsentServiceRpc {
 
   private final RegisteredClients registered;
   private final Clients clients;

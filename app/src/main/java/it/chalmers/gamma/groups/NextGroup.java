@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 
 /** Suggests the group that a super group will have after its newest one. */
 @Service
-public class NextGroup {
+class NextGroup {
   private static final ZoneId SWEDEN = ZoneId.of("Europe/Stockholm");
 
   /** The name is null if that of the newest group does not end with its years. */

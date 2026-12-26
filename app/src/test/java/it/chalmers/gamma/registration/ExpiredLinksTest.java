@@ -1,4 +1,4 @@
-package it.chalmers.gamma.accounts;
+package it.chalmers.gamma.registration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

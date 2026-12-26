@@ -37,8 +37,14 @@ Take the page where an administrator adds a post, such as chairperson.
    says who may call. The method checks the form and translates between messages and Java.
 3. [Posts](src/main/java/it/chalmers/gamma/groups/Posts.java) has the rules for posts, and their SQL.
 
-There is nothing else between them. Most features look like this, with one class named `...Rpc` and one
+The first step is in [people.proto](../proto/gamma/web/v1/people.proto). There is nothing else between them. Most features look like this, with one class named `...Rpc` and one
 named after the thing. The public API under `/api` has a `...Controller` instead of an `...Rpc`.
+
+A new call also needs a line in [who-may-call.txt](src/test/resources/who-may-call.txt), which a test
+tries as every kind of user. A new page needs a route in `web/src/routes` and perhaps a link in
+`web/src/components/navigation.ts`. It is the calls of a page that are protected, not the page. Only if
+it takes a recent sign-in, add it to `letInToPages` in
+[SecurityFiltersConfig](src/main/java/it/chalmers/gamma/web/SecurityFiltersConfig.java).
 
 ## How to say no
 
@@ -50,6 +56,11 @@ throw Refusal.notPossible("The post is still used.");
 ```
 
 Problems in a form are collected with `FieldErrors`, so that all of them are shown at once.
+
+If you look for a text that someone got and it is not in the Java, it is in `web`. The steps of signing
+in and registering only say which of the expected things happened, with an enum in the answer or with
+`?error` in the address, and the page has the words for it. If the text is in many places, the log says
+which line refused.
 
 ## Who may do it
 
@@ -64,13 +75,18 @@ Problems in a form are collected with `FieldErrors`, so that all of them are sho
 - SQL is written where it is used, with [Db](src/main/java/it/chalmers/gamma/platform/db/Db.java). There
   is no other layer. [database-use.txt](src/test/resources/database-use.txt) shows which package writes
   and reads each table, and a test keeps it up to date.
-- What people edit has a `version`. A form sends back the one it loaded, and is refused if somebody
-  else was faster.
+- A form is refused if somebody else saved after it was loaded. Groups, super groups and posts have a
+  `version` for that, which the form sends back. Other forms send back all values they loaded, in
+  `loaded`. A new field of a person must be added there too.
 - A query call (`Get...`, `List...`, `Suggest...`) sees the database as it was at one moment, and can't
   change it. Elsewhere, `@Snapshot` gives the same.
 - Transactions take locks in one order, so that two of them never wait for each other: the lock of the
   [administrators](src/main/java/it/chalmers/gamma/platform/db/Lock.java), the account of the
   administrator, the account that is changed, everything else, and last mail.
+- A job is a method with `@Scheduled`, such as `removeOldCleared` in
+  [DeletionRequests](src/main/java/it/chalmers/gamma/deletion/DeletionRequests.java), which runs every
+  night. Give a `cron` the zone `Europe/Stockholm`. Tests run it through
+  [Jobs](src/test/java/it/chalmers/gamma/testing/Jobs.java).
 - Migrations are in [db/migration](src/main/resources/db/migration). Never change one that is released.
 
 ## What can't be changed freely

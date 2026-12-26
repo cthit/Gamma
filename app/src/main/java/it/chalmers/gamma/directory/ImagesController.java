@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/images")
-public class ImagesController {
+class ImagesController {
 
   private static final CacheControl VERSIONED_CACHE_CONTROL =
       CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable();

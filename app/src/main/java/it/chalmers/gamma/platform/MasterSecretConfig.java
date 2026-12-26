@@ -9,7 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Makes the master secret the first time Gamma starts, and keeps it in the database. */
 @Configuration
-public class MasterSecretConfig {
+class MasterSecretConfig {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(MasterSecretConfig.class);
 

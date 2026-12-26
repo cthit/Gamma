@@ -24,12 +24,13 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The links that let someone on the allow list register, and the mail about it.
  *
- * <p>An activation code is the token in such a link. A cid has at most one, and only its hash is
- * stored. While its owner registers, a second code of six digits is mailed to the address they want
- * to use. When the activation code goes, mail about either that is not delivered yet goes with it.
+ * <p>A cid has at most one, and only the hash of its token is stored. The database and the web call
+ * that token an activation code. While its owner registers, a code of six digits is mailed to the
+ * address they want to use. When the link goes, mail about either that is not delivered yet goes
+ * with it.
  */
 @Service
-public class ActivationCodes {
+class ActivationLinks {
   private static final Duration VALIDITY = Duration.ofMinutes(15);
 
   private static final String VALID =
@@ -41,7 +42,7 @@ public class ActivationCodes {
   private final Mail mail;
   private final String baseUrl;
 
-  ActivationCodes(Db db, Mail mail, @Value("${application.base-url}") String baseUrl) {
+  ActivationLinks(Db db, Mail mail, @Value("${application.base-url}") String baseUrl) {
     this.db = db;
     this.mail = mail;
     this.baseUrl = baseUrl;
@@ -137,7 +138,7 @@ public class ActivationCodes {
   private Optional<Cid> holdValid(String token) {
     return this.db.find(
         "SELECT cid FROM g_user_activation WHERE " + VALID + " FOR SHARE",
-        ActivationCodes::cid,
+        ActivationLinks::cid,
         Tokens.hash(token),
         VALIDITY.toSeconds());
   }
@@ -164,7 +165,7 @@ public class ActivationCodes {
             SELECT l.cid FROM g_allow_list l JOIN g_user_activation a ON a.cid=l.cid
             WHERE a.token=? FOR UPDATE OF l
             """,
-            ActivationCodes::cid,
+            ActivationLinks::cid,
             Tokens.hash(token));
     return cid.filter(owner ->
         this.db.update(

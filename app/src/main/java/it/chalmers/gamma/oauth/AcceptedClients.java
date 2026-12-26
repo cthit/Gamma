@@ -19,12 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
  * of any other client has to be asked by the person, who is reminded of that until they dismiss it.
  */
 @Service
-public class AcceptedClients {
+class AcceptedClients {
 
-  /** Either approved, or a reminder to contact the owner. */
-  record Accepted(UUID clientUid, String name, String description, boolean approved) {
-    private static Accepted read(Row row) {
-      return new Accepted(
+  /** On the page of the person: approved, or else a reminder to contact the owner. */
+  record Listed(UUID clientUid, String name, String description, boolean approved) {
+    private static Listed read(Row row) {
+      return new Listed(
           row.uuid("client_uid"),
           row.text("pretty_name"),
           row.text("description"),
@@ -47,14 +47,14 @@ public class AcceptedClients {
     this.grants = grants;
   }
 
-  List<Accepted> list() {
+  List<Listed> list() {
     return this.db.list(
         """
         SELECT c.client_uid,c.pretty_name,c.description,a.approved
         FROM g_consent_contact a JOIN g_client_summary c USING(client_uid)
         WHERE a.user_id=?
         """,
-        Accepted::read,
+        Listed::read,
         Caller.me());
   }
 

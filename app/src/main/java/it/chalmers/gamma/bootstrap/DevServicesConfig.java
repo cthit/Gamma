@@ -30,7 +30,7 @@ import org.testcontainers.utility.DockerImageName;
     name = "gamma.dev-services.enabled",
     havingValue = "true",
     matchIfMissing = true)
-public class DevServicesConfig {
+class DevServicesConfig {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(DevServicesConfig.class);
   private static final DockerImageName POSTGRES_IMAGE = DockerImageName.parse("postgres:16");

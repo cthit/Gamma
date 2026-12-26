@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 
 /** The cids that may create an account. A cid leaves the list when it has one. */
 @Service
-public class AllowList {
+class AllowList {
   record Allowed(String cid, boolean hasActivationCode) {}
 
   private final Db db;

@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Allow(Who.ADMIN)
-public class GdprTrainingRpc implements GdprTrainingServiceRpc {
+class GdprTrainingRpc implements GdprTrainingServiceRpc {
   private final GdprTraining training;
   private final Yearbook yearbook;
 

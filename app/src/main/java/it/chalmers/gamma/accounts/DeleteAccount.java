@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** People delete their own account, with their password or a recent sign-in. */
 @Service
-public class DeleteAccount {
+class DeleteAccount {
   private final Db db;
   private final Credentials credentials;
   private final RecentSignIn recentSignIn;

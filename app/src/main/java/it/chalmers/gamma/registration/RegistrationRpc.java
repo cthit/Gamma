@@ -4,7 +4,6 @@ import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.SignInSetupAuthentication;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.people.Cid;
-import it.chalmers.gamma.people.Language;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.people.PersonRules;
@@ -50,7 +49,7 @@ import org.springframework.web.util.UriComponentsBuilder;
  */
 @Component
 @Allow(Who.SIGNED_OUT)
-public class RegistrationRpc implements RegistrationServiceRpc {
+class RegistrationRpc implements RegistrationServiceRpc {
 
   private static final String START_URL = "/activate-cid";
   private static final String CONFIRM_EMAIL_URL = "/register/confirm-email";
@@ -186,15 +185,17 @@ public class RegistrationRpc implements RegistrationServiceRpc {
     if (!begun.get().emailConfirmed()) return goTo(CONFIRM_EMAIL_URL);
 
     boolean withPassword = request.getSignInMethod().equals("password");
-    check(request, withPassword);
+    var profile =
+        Person.Profile.of(
+            request.getNick(),
+            request.getFirstName(),
+            request.getLastName(),
+            request.getLanguage());
+    check(request, profile, withPassword);
     var outcome =
         this.registration.createAccount(
             begun.get().id(),
-            new Person.Profile(
-                request.getNick(),
-                request.getFirstName(),
-                request.getLastName(),
-                Language.orNull(request.getLanguage())),
+            profile,
             request.getAcceptanceYear(),
             withPassword ? new NewPassword(request.getPassword()) : null);
     forgetId();
@@ -209,17 +210,15 @@ public class RegistrationRpc implements RegistrationServiceRpc {
     };
   }
 
-  private static void check(CreateAccountRequest request, boolean withPassword) {
+  private static void check(
+      CreateAccountRequest request, Person.Profile profile, boolean withPassword) {
     var errors =
-        new FieldErrors()
-            .check("nick", PersonRules.NAME, request.getNick())
-            .check("firstName", PersonRules.NAME, request.getFirstName())
-            .check("lastName", PersonRules.NAME, request.getLastName())
+        profile
+            .check(new FieldErrors())
             .check(
                 "acceptanceYear",
                 PersonRules.ACCEPTANCE_YEAR,
-                String.valueOf(request.getAcceptanceYear()))
-            .check("language", PersonRules.LANGUAGE, request.getLanguage());
+                String.valueOf(request.getAcceptanceYear()));
     if (withPassword) {
       errors
           .check("password", NewPassword.RULE, request.getPassword())

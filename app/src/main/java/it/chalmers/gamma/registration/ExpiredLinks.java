@@ -13,20 +13,20 @@ import org.springframework.stereotype.Service;
 public class ExpiredLinks {
   private static final Logger LOGGER = LoggerFactory.getLogger(ExpiredLinks.class);
 
-  private final ActivationCodes activationCodes;
+  private final ActivationLinks activationLinks;
   private final PasswordResets passwordResets;
   private final EmailChanges emailChanges;
 
   ExpiredLinks(
-      ActivationCodes activationCodes, PasswordResets passwordResets, EmailChanges emailChanges) {
-    this.activationCodes = activationCodes;
+      ActivationLinks activationLinks, PasswordResets passwordResets, EmailChanges emailChanges) {
+    this.activationLinks = activationLinks;
     this.passwordResets = passwordResets;
     this.emailChanges = emailChanges;
   }
 
   @Scheduled(timeUnit = TimeUnit.MINUTES, fixedRate = 15)
   public void remove() {
-    int activations = this.activationCodes.removeExpired();
+    int activations = this.activationLinks.removeExpired();
     int resets = this.passwordResets.removeExpired();
     int changes = this.emailChanges.removeExpired();
     if (activations + resets + changes > 0) {

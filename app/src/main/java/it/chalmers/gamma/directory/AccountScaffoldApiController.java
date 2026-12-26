@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 /** {@link AccountScaffoldApi} over HTTP. */
 @PublicApi
 @RequestMapping("/api/account-scaffold/v1")
-public class AccountScaffoldApiController {
+class AccountScaffoldApiController {
 
   private final AccountScaffoldApi accounts;
 

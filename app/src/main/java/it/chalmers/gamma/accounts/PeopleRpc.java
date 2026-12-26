@@ -7,7 +7,6 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.groups.SuperGroupTypes;
 import it.chalmers.gamma.groups.Yearbook;
 import it.chalmers.gamma.people.Cid;
-import it.chalmers.gamma.people.Language;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.NewPerson;
 import it.chalmers.gamma.people.People;
@@ -46,11 +45,10 @@ import it.chalmers.gamma.rpc.v1.UpdateUserResponse;
 import it.chalmers.gamma.signin.SignInSettings;
 import it.chalmers.gamma.signin.methods.AdminRecovery;
 import java.util.Optional;
-import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
-public class PeopleRpc implements PeopleServiceRpc {
+class PeopleRpc implements PeopleServiceRpc {
 
   private final Accounts accounts;
   private final People people;
@@ -103,9 +101,8 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public GetPersonResponse getPerson(GetPersonRequest request) {
-    UUID id = Person.id(request.getId()).value();
-    Yearbook.History history = this.yearbook.history(id).orElseThrow(Person::notFound);
-    PublicProfile user = history.user();
+    var history = this.yearbook.history(Person.id(request.getId())).orElseThrow(Person::notFound);
+    var user = history.user();
     return GetPersonResponse.newBuilder()
         .setId(user.id().toString())
         .setNick(user.nick())
@@ -186,10 +183,14 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Override
   @Allow(Who.ADMIN)
   public CreateUserResponse createUser(CreateUserRequest request) {
-    new FieldErrors()
-        .check("firstName", PersonRules.NAME, request.getFirstName())
-        .check("lastName", PersonRules.NAME, request.getLastName())
-        .check("nick", PersonRules.NAME, request.getNick())
+    var profile =
+        Person.Profile.of(
+            request.getNick(),
+            request.getFirstName(),
+            request.getLastName(),
+            request.getLanguage());
+    profile
+        .check(new FieldErrors())
         .check("cid", Cid.RULE, request.getCid())
         .check("email", Email.RULE, request.getEmail())
         .check("password", NewPassword.RULE, request.getPassword())
@@ -197,18 +198,13 @@ public class PeopleRpc implements PeopleServiceRpc {
             "acceptanceYear",
             PersonRules.ACCEPTANCE_YEAR,
             String.valueOf(request.getAcceptanceYear()))
-        .check("language", PersonRules.LANGUAGE, request.getLanguage())
         .throwIfAny();
     var id = UserId.generate();
     this.accounts.create(
         new NewPerson(
             id,
             new Cid(request.getCid()),
-            new Person.Profile(
-                request.getNick(),
-                request.getFirstName(),
-                request.getLastName(),
-                Language.orNull(request.getLanguage())),
+            profile,
             request.getAcceptanceYear(),
             new Email(request.getEmail())),
         new NewPassword(request.getPassword()));
@@ -219,36 +215,32 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Allow(Who.RECENT_ADMIN)
   public UpdateUserResponse updateUser(UpdateUserRequest request) {
     var id = Person.id(request.getId());
-    new FieldErrors()
-        .check("nick", PersonRules.NAME, request.getNick())
-        .check("firstName", PersonRules.NAME, request.getFirstName())
-        .check("lastName", PersonRules.NAME, request.getLastName())
+    var profile =
+        Person.Profile.of(
+            request.getNick(),
+            request.getFirstName(),
+            request.getLastName(),
+            request.getLanguage());
+    profile
+        .check(new FieldErrors())
         .check("email", Email.RULE, request.getEmail())
         .check(
             "acceptanceYear",
             PersonRules.ACCEPTANCE_YEAR,
             String.valueOf(request.getAcceptanceYear()))
-        .check("language", PersonRules.LANGUAGE, request.getLanguage())
         .throwIfAny();
     var loaded = request.getLoaded();
     this.accounts.change(
         id,
-        new Accounts.Details(
-            new Person.Profile(
-                request.getNick(),
-                request.getFirstName(),
-                request.getLastName(),
-                Language.orNull(request.getLanguage())),
-            request.getEmail(),
-            request.getAcceptanceYear()),
+        new Accounts.Details(profile, request.getEmail(), request.getAcceptanceYear()),
         request.hasLoaded()
             ? Optional.of(
                 new Accounts.Details(
-                    new Person.Profile(
+                    Person.Profile.of(
                         loaded.getNick(),
                         loaded.getFirstName(),
                         loaded.getLastName(),
-                        Language.orNull(loaded.getLanguage())),
+                        loaded.getLanguage()),
                     loaded.getEmail(),
                     loaded.getAcceptanceYear()))
             : Optional.empty());

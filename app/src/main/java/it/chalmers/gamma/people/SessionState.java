@@ -4,8 +4,8 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Which sessions of an account still count. Revoking them raises the generation, see {@link
- * People}.
+ * Which sessions of an account still count. Revoking them, which {@code signin.Credentials} does,
+ * raises the generation.
  *
  * @param revokedAt the last time, or null
  */

@@ -38,7 +38,7 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 
 @Component
-public class ApiKeysRpc implements ApiKeysServiceRpc {
+class ApiKeysRpc implements ApiKeysServiceRpc {
 
   private final ApiKeys keys;
   private final ApiKeySettings settings;

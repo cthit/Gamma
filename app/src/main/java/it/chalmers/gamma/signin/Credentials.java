@@ -124,10 +124,6 @@ public class Credentials {
     change(id, "password=?", null);
   }
 
-  public boolean isEmailRecoveryEnabled(UserId id) {
-    return is(id, "email_recovery AND NOT email_recovery_requires_verification");
-  }
-
   public void setEmailRecoveryEnabled(UserId id, boolean enabled) {
     change(id, "email_recovery=?", enabled);
   }

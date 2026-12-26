@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
  * with the same names of its groups. An administrator connects the two or keeps them separate.
  */
 @Service
-public class AlumniLinks {
+class AlumniLinks {
   record Group(SuperGroupId id, String prettyName, int version) {}
 
   record Entry(Group alumni, Status status) {}

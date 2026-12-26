@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
  */
 @PublicApi
 @RequestMapping("/api/allow-list/v1")
-public class AllowListApiController {
+class AllowListApiController {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(AllowListApiController.class);
 

@@ -22,7 +22,7 @@ import org.springframework.util.unit.DataSize;
 /** What every page needs to know: who is signed in, and what a form must send to be accepted. */
 @Component
 @Allow(Who.ANYONE)
-public class SessionRpc implements SessionServiceRpc {
+class SessionRpc implements SessionServiceRpc {
 
   private final Credentials credentials;
   private final Profiles profiles;

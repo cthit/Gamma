@@ -55,7 +55,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
-public class GroupsRpc implements GroupsServiceRpc {
+class GroupsRpc implements GroupsServiceRpc {
 
   private final Groups groups;
   private final GroupImages groupImages;
@@ -137,8 +137,7 @@ public class GroupsRpc implements GroupsServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public GetGroupResponse getGroup(GetGroupRequest request) {
-    var roster =
-        this.yearbook.group(Groups.id(request.getId()).value()).orElseThrow(Groups::notFound);
+    var roster = this.yearbook.group(Groups.id(request.getId())).orElseThrow(Groups::notFound);
     var group = roster.group();
     var myPosts =
         roster.members().stream()

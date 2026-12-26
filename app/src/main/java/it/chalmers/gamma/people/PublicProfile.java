@@ -18,6 +18,12 @@ public record PublicProfile(
   public static final String COLUMNS =
       "u.user_id,u.cid,u.nick,u.first_name,u.last_name,u.acceptance_year,u.avatar_uri AS user_avatar";
 
+  /**
+   * Which rows of {@code g_public_profile u} someone may see. The argument is whether they are an
+   * administrator, since nobody else sees locked accounts. Every query that lists people has this.
+   */
+  public static final String VISIBLE = "(NOT u.locked OR ?)";
+
   public static PublicProfile read(Row row) {
     return new PublicProfile(
         row.text("cid"),

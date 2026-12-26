@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Replaces a password by someone who knows it, and ends every session. */
 @Service
-public class PasswordChange {
+class PasswordChange {
   private final Credentials credentials;
   private final RecentSignIn recentSignIn;
   private final AccountRevocations revocations;

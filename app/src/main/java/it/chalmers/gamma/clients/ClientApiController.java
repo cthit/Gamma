@@ -28,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @PublicApi
 @RequestMapping("/api/client/v1")
-public class ClientApiController {
+class ClientApiController {
 
   record ApiSuperGroup(
       UUID id,

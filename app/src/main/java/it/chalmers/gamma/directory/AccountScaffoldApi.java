@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
  * <p>The records are the public JSON, with these names in this order.
  */
 @Service
-public class AccountScaffoldApi {
+class AccountScaffoldApi {
 
   record SuperGroup(
       String name, String prettyName, String type, List<Group> groups, boolean useManagedAccount) {}

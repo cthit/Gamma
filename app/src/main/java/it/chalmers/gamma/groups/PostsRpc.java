@@ -27,7 +27,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 @Component
-public class PostsRpc implements PostServiceRpc {
+class PostsRpc implements PostServiceRpc {
 
   private final Posts posts;
   private final Yearbook yearbook;
@@ -68,7 +68,7 @@ public class PostsRpc implements PostServiceRpc {
     if (Caller.isAdmin()) {
       response.setEmailPrefix(orEmpty(post.emailPrefix()));
     }
-    for (Yearbook.PostHolders row : this.yearbook.holders(post.id())) {
+    for (Yearbook.PostHolders row : this.yearbook.holders(new PostId(post.id()))) {
       response.addHolders(
           PostHolderGroup.newBuilder()
               .setSuperGroupId(row.newest().superGroup().id().toString())

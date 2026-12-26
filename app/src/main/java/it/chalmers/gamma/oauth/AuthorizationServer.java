@@ -82,7 +82,10 @@ public class AuthorizationServer {
     };
   }
 
-  /** What programs can read about this server. Spring lists all that it can do, Gamma does less. */
+  /**
+   * What programs can read about this server. Spring lists all that it can do. What Gamma does not
+   * promise is left out, also revoking a token at {@code /oauth2/revoke}, although that works.
+   */
   private static void describe(Map<String, Object> metadata) {
     metadata.put(
         OAuth2AuthorizationServerMetadataClaimNames.GRANT_TYPES_SUPPORTED,

@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Allow(Who.ADMIN)
-public class AllowListRpc implements AllowListServiceRpc {
+class AllowListRpc implements AllowListServiceRpc {
 
   private final AllowList allowList;
 

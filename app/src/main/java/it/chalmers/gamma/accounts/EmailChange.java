@@ -31,7 +31,7 @@ import org.springframework.transaction.support.TransactionOperations;
  * those who have none.
  */
 @Service
-public class EmailChange {
+class EmailChange {
   private static final Logger LOGGER = LoggerFactory.getLogger(EmailChange.class);
   private static final int MAX_ATTEMPTS_PER_DAY = 10;
   private static final int MAX_REQUESTS_PER_DAY = 5;

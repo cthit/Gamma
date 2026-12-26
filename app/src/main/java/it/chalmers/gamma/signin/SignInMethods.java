@@ -16,6 +16,9 @@ import java.util.Set;
  *   <li>Administrators need a passkey. While they have none, their password lets them add one, and
  *       nothing else.
  * </ul>
+ *
+ * @param emailRecovery whether it is on, also for an administrator. Ask {@link
+ *     #allowsRecoveryByEmail} whether it helps them.
  */
 public record SignInMethods(
     UserId user,

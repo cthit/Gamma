@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 /** The page where the link is asked for, and the one behind it. */
 @Controller
 @Allow(Who.SIGNED_OUT)
-public class ForgottenPasswordRpc implements PasswordResetServiceRpc {
+class ForgottenPasswordRpc implements PasswordResetServiceRpc {
 
   private final ForgottenPassword forgottenPassword;
   private final TrustedBrowsers trustedBrowsers;

@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Allow(Who.ADMIN)
-public class DataDeletionRpc implements DataDeletionServiceRpc {
+class DataDeletionRpc implements DataDeletionServiceRpc {
 
   private final DeletionRequests requests;
   private final DeletionMail mail;

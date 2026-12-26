@@ -14,10 +14,11 @@ public enum Lock {
   GDPR_TRAINED(7102464),
   /** Super groups and their links from an alumni group to a current one. */
   SUPER_GROUPS(7102466),
-  /** Mail of the same kind to the same person. Taken for one of them at a time. */
-  MAIL(7102467),
   /** The order of the posts has no gaps. */
-  POSTS(7102468);
+  POSTS(7102468),
+
+  /** Mail of the same kind to the same person. Taken for one of them at a time. */
+  MAIL(7102467);
 
   private final int number;
 

@@ -14,19 +14,19 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Allow(Who.ADMIN)
-public class ActivationCodesRpc implements ActivationCodeServiceRpc {
+class ActivationLinksRpc implements ActivationCodeServiceRpc {
 
-  private final ActivationCodes codes;
+  private final ActivationLinks links;
 
-  ActivationCodesRpc(ActivationCodes codes) {
-    this.codes = codes;
+  ActivationLinksRpc(ActivationLinks links) {
+    this.links = links;
   }
 
   @Override
   public ListActivationCodesResponse listActivationCodes(ListActivationCodesRequest request) {
     return ListActivationCodesResponse.newBuilder()
         .addAllActivationCodes(
-            this.codes.list().stream()
+            this.links.list().stream()
                 .map(issued ->
                     ActivationCode.newBuilder()
                         .setCid(issued.cid())
@@ -41,7 +41,7 @@ public class ActivationCodesRpc implements ActivationCodeServiceRpc {
     if (Cid.RULE.problemWith(request.getCid()) != null) {
       throw Refusal.notFound("There is no activation code for this cid.");
     }
-    this.codes.delete(new Cid(request.getCid()));
+    this.links.delete(new Cid(request.getCid()));
     return DeleteActivationCodeResponse.getDefaultInstance();
   }
 }

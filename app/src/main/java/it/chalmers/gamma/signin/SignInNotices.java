@@ -1,8 +1,6 @@
 package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.mail.Challenge;
-import it.chalmers.gamma.mail.Challenge.Flow;
 import it.chalmers.gamma.mail.Mail;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.platform.Email;
@@ -58,7 +56,6 @@ public class SignInNotices {
 
   /** Both the old and the new address are told. */
   public void emailChangedByAdmin(UserId user, Email previous) {
-    this.mail.withdraw(new Challenge(Flow.PASSWORD_RESET, user.value().toString()));
     this.people
         .find(user)
         .ifPresent(person -> {

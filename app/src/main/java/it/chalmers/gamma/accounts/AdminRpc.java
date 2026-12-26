@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Allow(Who.RECENT_ADMIN)
-public class AdminRpc implements AdminServiceRpc {
+class AdminRpc implements AdminServiceRpc {
   private final AdminList admins;
   private final Yearbook yearbook;
 

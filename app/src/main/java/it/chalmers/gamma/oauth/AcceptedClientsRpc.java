@@ -17,7 +17,7 @@ import it.chalmers.gamma.rpc.v1.RetractApprovalResponse;
 import org.springframework.stereotype.Component;
 
 @Component
-public class AcceptedClientsRpc implements AcceptedClientsServiceRpc {
+class AcceptedClientsRpc implements AcceptedClientsServiceRpc {
 
   private final AcceptedClients clients;
   private final DataHolders dataHolders;

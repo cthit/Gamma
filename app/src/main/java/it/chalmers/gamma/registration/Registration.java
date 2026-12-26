@@ -44,14 +44,14 @@ import org.springframework.transaction.support.TransactionOperations;
  * pending registration is deleted after the account is saved.
  */
 @Service
-public class Registration {
+class Registration {
   private static final Logger LOGGER = LoggerFactory.getLogger(Registration.class);
   private static final int MAX_LINKS_PER_DAY = 3;
   private static final int MAX_CODES_PER_LINK = 5;
   private static final int MAX_WRONG_CODES_PER_LINK = 10;
 
   private final AllowList allowList;
-  private final ActivationCodes activationCodes;
+  private final ActivationLinks activationLinks;
   private final PendingRegistrations pending;
   private final People people;
   private final DailyCounters limits;
@@ -61,7 +61,7 @@ public class Registration {
 
   Registration(
       AllowList allowList,
-      ActivationCodes activationCodes,
+      ActivationLinks activationLinks,
       PendingRegistrations pending,
       People people,
       DailyCounters limits,
@@ -69,7 +69,7 @@ public class Registration {
       EvenTiming timing,
       TransactionOperations transactions) {
     this.allowList = allowList;
-    this.activationCodes = activationCodes;
+    this.activationLinks = activationLinks;
     this.pending = pending;
     this.people = people;
     this.limits = limits;
@@ -85,12 +85,12 @@ public class Registration {
         LOGGER.info("Throttling an activation and its email...");
         return;
       }
-      if (this.allowList.has(cid) && this.linkLimit.countLink()) this.activationCodes.mailLink(cid);
+      if (this.allowList.has(cid) && this.linkLimit.countLink()) this.activationLinks.mailLink(cid);
     });
   }
 
   boolean isLinkValid(String token) {
-    return this.activationCodes.validUntil(token).isPresent();
+    return this.activationLinks.validUntil(token).isPresent();
   }
 
   /** If it can still be finished. Changes nothing in the database, so that a page can ask. */
@@ -105,7 +105,7 @@ public class Registration {
    * @return the id of the new one, or empty if the link is not valid
    */
   Optional<String> start(String token, Email email, Optional<String> replaced) {
-    var linkValidUntil = this.activationCodes.validUntil(token);
+    var linkValidUntil = this.activationLinks.validUntil(token);
     if (linkValidUntil.isEmpty()) return Optional.empty();
     if (this.people.findId(email).isPresent()) {
       LOGGER.info("An email in use was given when registering");
@@ -128,7 +128,7 @@ public class Registration {
             false,
             linkValidUntil.get());
     this.pending.save(registration);
-    if (this.activationCodes.mailEmailCode(registration)) return Optional.of(registration.id());
+    if (this.activationLinks.mailEmailCode(registration)) return Optional.of(registration.id());
     this.pending.delete(registration.id());
     return Optional.empty();
   }
@@ -155,7 +155,7 @@ public class Registration {
       this.limits.uncount(codesKey(registration.token()));
       return this.pending.find(id).isPresent() ? Resent.SENT : Resent.NO_REGISTRATION;
     }
-    if (this.activationCodes.mailEmailCode(registration.withCode(code))) return Resent.SENT;
+    if (this.activationLinks.mailEmailCode(registration.withCode(code))) return Resent.SENT;
     this.pending.delete(id);
     return Resent.NO_REGISTRATION;
   }
@@ -240,13 +240,13 @@ public class Registration {
       Person.Profile profile,
       int acceptanceYear,
       @Nullable NewPassword password) {
-    return this.activationCodes
+    return this.activationLinks
         .use(registration.token())
         .map(cid -> {
           var user = UserId.generate();
           this.people.create(
               new NewPerson(user, cid, profile, acceptanceYear, registration.email()), password);
-          this.activationCodes.withdrawMail(cid);
+          this.activationLinks.withdrawMail(cid);
           this.allowList.remove(cid.value());
           return user;
         });
@@ -258,7 +258,7 @@ public class Registration {
   }
 
   private void end(PendingRegistration registration) {
-    this.activationCodes.end(registration.token());
+    this.activationLinks.end(registration.token());
     deleteNoLongerUsable(registration.id());
   }
 
@@ -266,7 +266,7 @@ public class Registration {
   void giveUp(String id) {
     this.pending
         .find(id)
-        .ifPresent(registration -> this.activationCodes.withdrawEmailCode(registration.token()));
+        .ifPresent(registration -> this.activationLinks.withdrawEmailCode(registration.token()));
     this.pending.delete(id);
   }
 

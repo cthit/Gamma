@@ -23,7 +23,9 @@ class RpcExceptionAdvice {
   }
 
   @ExceptionHandler
-  void refused(Refusal refusal, HttpServletResponse response) throws IOException {
+  void refused(Refusal refusal, HttpServletRequest request, HttpServletResponse response)
+      throws IOException {
+    LOGGER.info("{}: {} by {}", RpcPath.of(request), refusal.kind(), refusal.where());
     RpcErrors.write(response, RpcException.of(refusal));
   }
 

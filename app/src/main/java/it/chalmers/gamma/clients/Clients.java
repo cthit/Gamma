@@ -100,7 +100,10 @@ public class Clients {
     return client.orElseThrow(Client::notFound);
   }
 
-  /** Until the transaction ends, the client can be neither changed nor deleted. */
+  /**
+   * Until the transaction ends, the client can be neither changed nor deleted, also not by this
+   * transaction: others can hold the same lock, and would then wait for it as it waits for them.
+   */
   @Transactional(propagation = Propagation.MANDATORY)
   public Optional<Client> lock(ClientUid uid) {
     return this.db.find(SELECT + "WHERE c.client_uid=? FOR SHARE OF c", Client::read, uid);

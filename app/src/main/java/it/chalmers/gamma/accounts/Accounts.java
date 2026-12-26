@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
  * still are signed in. They may have been removed or locked while the request waited.
  */
 @Service
-public class Accounts {
+class Accounts {
   private static final Logger LOGGER = LoggerFactory.getLogger(Accounts.class);
 
   /** What an administrator can edit. */
@@ -42,7 +42,7 @@ public class Accounts {
   private final AccountRevocations revocations;
   private final RecentSignIn recentSignIn;
   private final SignInNotices notices;
-  private final UsableAdminGuard admins;
+  private final UsableAdminGuard usableAdmins;
 
   Accounts(
       People people,
@@ -51,19 +51,19 @@ public class Accounts {
       AccountRevocations revocations,
       RecentSignIn recentSignIn,
       SignInNotices notices,
-      UsableAdminGuard admins) {
+      UsableAdminGuard usableAdmins) {
     this.people = people;
     this.credentials = credentials;
     this.removal = removal;
     this.revocations = revocations;
     this.recentSignIn = recentSignIn;
     this.notices = notices;
-    this.admins = admins;
+    this.usableAdmins = usableAdmins;
   }
 
   @Transactional
   public void create(NewPerson person, NewPassword password) {
-    this.admins.lockAdminActor();
+    this.usableAdmins.lockAdminActor();
     requireCurrentSession();
     if (this.people.findId(person.email()).isPresent()) throw emailTaken();
     try {
@@ -81,7 +81,7 @@ public class Accounts {
    */
   @Transactional
   public void change(UserId id, Details changed, Optional<Details> loaded) {
-    var admin = this.admins.lockAdminActor();
+    var admin = this.usableAdmins.lockAdminActor();
     var before = this.people.lockExisting(id);
     if (loaded.isPresent() && !loaded.get().equals(Details.of(before))) throw Refusal.changed();
 
@@ -116,7 +116,7 @@ public class Accounts {
 
   @Transactional
   public void setLocked(UserId id, boolean locked) {
-    var usableAdmin = lockForRemoval();
+    var usableAdmin = lockAdmins();
     if (locked && Caller.isMe(id)) throw Refusal.notPossible("You cannot lock your own account");
     this.revocations.setLocked(id, locked);
     usableAdmin.assertUsableAdminRemains();
@@ -124,12 +124,13 @@ public class Accounts {
 
   @Transactional
   public void delete(UserId id) {
-    lockForRemoval().assertUsableAdminRemainsWithout(id);
+    lockAdmins().assertUsableAdminRemainsWithout(id);
     this.removal.remove(id);
   }
 
-  private UsableAdminGuard.Check lockForRemoval() {
-    var usableAdmin = this.admins.lockAsAdmin();
+  /** For changes that could leave Gamma without an administrator who can sign in. */
+  private UsableAdminGuard.Check lockAdmins() {
+    var usableAdmin = this.usableAdmins.lockAsAdmin();
     requireCurrentSession();
     return usableAdmin;
   }

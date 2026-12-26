@@ -5,6 +5,7 @@ import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
 import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.db.Db;
 import it.chalmers.gamma.platform.db.Row;
@@ -31,7 +32,11 @@ import org.springframework.stereotype.Service;
 public class Yearbook {
   /** The first argument is whether to include locked accounts. */
   private static final String PEOPLE =
-      "SELECT " + PublicProfile.COLUMNS + " FROM g_public_profile u WHERE (NOT u.locked OR ?) ";
+      "SELECT "
+          + PublicProfile.COLUMNS
+          + " FROM g_public_profile u WHERE "
+          + PublicProfile.VISIBLE
+          + " ";
 
   /** A row for each member, and one without a member for a group where the caller sees nobody. */
   private static final String ROSTERS =
@@ -45,10 +50,11 @@ public class Yearbook {
           + GroupSummary.TABLES
           + """
           LEFT JOIN g_membership m ON m.group_id=g.group_id
-          LEFT JOIN g_public_profile u ON u.user_id=m.user_id AND (NOT u.locked OR ?)
+          LEFT JOIN g_public_profile u ON u.user_id=m.user_id AND %s
           LEFT JOIN g_post p ON p.post_id=m.post_id
           LEFT JOIN g_text pt ON pt.text_id=p.post_name
-          """;
+          """
+              .formatted(PublicProfile.VISIBLE);
 
   private static final String NEWEST_OF_EACH_SUPER_GROUP =
       """
@@ -70,7 +76,7 @@ public class Yearbook {
     return this.db.list(PEOPLE, PublicProfile::read, Caller.isAdmin());
   }
 
-  Optional<GroupRoster> group(UUID id) {
+  Optional<GroupRoster> group(GroupId id) {
     return rosters("WHERE g.group_id=?", id).stream().findFirst();
   }
 
@@ -121,8 +127,9 @@ public class Yearbook {
         FROM g_membership m
         JOIN g_public_profile u ON u.user_id=m.user_id
         JOIN g_post p ON p.post_id=m.post_id
-        WHERE (NOT u.locked OR ?) ORDER BY p.post_order
-        """,
+        WHERE %s ORDER BY p.post_order
+        """
+            .formatted(PublicProfile.VISIBLE),
         row ->
             new Assignment(
                 row.uuid("group_id"),
@@ -169,7 +176,7 @@ public class Yearbook {
   public record Mate(PublicProfile user, GroupSummary group) {}
 
   /** Empty if there is no such person, or if the caller may not know that there is. */
-  public Optional<History> history(UUID person) {
+  public Optional<History> history(UserId person) {
     return this.db
         .find(PEOPLE + "AND u.user_id=?", PublicProfile::read, Caller.isAdmin(), person)
         .map(this::history);
@@ -211,7 +218,7 @@ public class Yearbook {
 
   record Archive(SuperGroupSummary owner, List<Term> groups) {}
 
-  Edition edition(UUID superGroup) {
+  Edition edition(SuperGroupId superGroup) {
     var terms = new HashMap<UUID, List<Term>>();
     int position = 0;
     for (var roster : rosters("WHERE ? IN (g.super_group_id,s.alumni_of)", superGroup)) {
@@ -228,11 +235,11 @@ public class Yearbook {
         alumniOf = Optional.of(linked);
       }
     }
-    return new Edition(terms.getOrDefault(superGroup, List.of()), alumniOf, alumni);
+    return new Edition(terms.getOrDefault(superGroup.value(), List.of()), alumniOf, alumni);
   }
 
   /** Its alumni, or the one super group that it has the alumni of. */
-  private List<SuperGroupSummary> linkedTo(UUID superGroup) {
+  private List<SuperGroupSummary> linkedTo(SuperGroupId superGroup) {
     return this.db.list(
         SuperGroupSummary.SELECT
             + """
@@ -254,7 +261,7 @@ public class Yearbook {
 
   record Holder(PublicProfile user, GroupSummary group) {}
 
-  List<PostHolders> holders(UUID post) {
+  List<PostHolders> holders(PostId post) {
     var holders = new LinkedHashMap<UUID, List<Holder>>();
     for (var roster : rosters("WHERE m.post_id=?", post)) {
       var ofSuperGroup =

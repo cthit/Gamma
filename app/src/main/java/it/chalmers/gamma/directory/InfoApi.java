@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
  * <p>The records are the public JSON, with these names in this order.
  */
 @Service
-public class InfoApi {
+class InfoApi {
 
   record SuperGroupType(String type, List<SuperGroupWithMembers> superGroups) {}
 

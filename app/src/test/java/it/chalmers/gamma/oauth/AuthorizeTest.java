@@ -101,6 +101,18 @@ class AuthorizeTest extends OAuthTest {
     assertRefusedWithoutRedirect(answer);
   }
 
+  /** Version 18 let people save such addresses. */
+  @Test
+  void aClientWithAnAddressThatOAuthDoesNotAllowIsAsIfItWasUnknown() {
+    var client = given.officialClient("Wiki");
+    db.update("UPDATE g_client SET redirect_uri='https://wiki.example/#login'");
+
+    var answer = app(client).authorize(signIn(given.member("alice")));
+
+    assertThat(answer.status()).isEqualTo(400);
+    assertThat(answer.location()).isNull();
+  }
+
   @Test
   void codesAreOnlySentToTheRegisteredAddress() {
     var alice = given.member("alice");

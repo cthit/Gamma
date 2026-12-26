@@ -61,7 +61,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
-public class ClientsRpc implements ClientsServiceRpc {
+class ClientsRpc implements ClientsServiceRpc {
   private final Clients clients;
   private final Authorities authorities;
   private final Approvals approvals;

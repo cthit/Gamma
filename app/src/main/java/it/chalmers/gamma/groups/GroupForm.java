@@ -15,6 +15,9 @@ import java.util.UUID;
 /** Reads the form of a group. If something is wrong, it is refused with every problem at once. */
 final class GroupForm {
 
+  /** What a group or a super group may be called. */
+  static final Rule PRETTY_NAME = Rule.all(Rule.NOT_EMPTY, Rule.NO_HTML, Rule.between(2, 50));
+
   private GroupForm() {}
 
   static Groups.Details read(GroupFields fields) {
@@ -23,7 +26,7 @@ final class GroupForm {
     var errors =
         new FieldErrors()
             .check("name", Groups.NAME, name)
-            .check("prettyName", Rule.PRETTY_NAME, prettyName);
+            .check("prettyName", PRETTY_NAME, prettyName);
     var years = years(fields, errors);
     var superGroup = Id.read(fields.getSuperGroupId()).map(SuperGroupId::new);
     if (superGroup.isEmpty()) errors.add("superGroupId", "Choose a super group");

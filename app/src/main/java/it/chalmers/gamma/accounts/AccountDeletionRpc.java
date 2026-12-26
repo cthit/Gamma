@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Allow(Who.RECENT_MEMBER_IF_PASSWORDLESS)
-public class AccountDeletionRpc implements AccountDeletionServiceRpc {
+class AccountDeletionRpc implements AccountDeletionServiceRpc {
 
   private final DeleteAccount deleteAccount;
   private final DataHolders dataHolders;
