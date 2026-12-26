@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
-import java.util.TreeMap;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -122,7 +121,7 @@ public abstract class GammaTest {
     this.jobs = new Jobs(this.context);
     Servers.MAIL.clear();
     Servers.emptyUploads();
-    this.db.execute("TRUNCATE " + String.join(",", tables()));
+    new TestTables(this.db).clearWithoutRunningTriggers();
     try (var connection = this.redisConnections.getConnection()) {
       connection.serverCommands().flushDb();
     }
@@ -297,19 +296,7 @@ public abstract class GammaTest {
   }
 
   protected final Map<String, String> everythingStored() {
-    String rowsOfEachTable =
-        tables().stream()
-            .map(table ->
-                "SELECT '%1$s',(SELECT coalesce(json_agg(r ORDER BY r::text)::text,'') FROM %1$s r)"
-                    .formatted(table))
-            .collect(Collectors.joining(" UNION ALL "));
-    var rows = new TreeMap<String, String>();
-    this.db.query(
-        rowsOfEachTable,
-        row -> {
-          rows.put(row.getString(1), row.getString(2));
-        });
-    return rows;
+    return new TestTables(this.db).contents();
   }
 
   protected final Set<String> tablesWith(String text) {
@@ -317,15 +304,6 @@ public abstract class GammaTest {
         .filter(table -> table.getValue().contains(text))
         .map(Map.Entry::getKey)
         .collect(Collectors.toSet());
-  }
-
-  private List<String> tables() {
-    return this.db.queryForList(
-        """
-        SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname='public'
-        AND tablename NOT IN ('flyway_schema_history','g_application_secret')
-        """,
-        String.class);
   }
 
   protected static String json(String readable, Object... values) {
