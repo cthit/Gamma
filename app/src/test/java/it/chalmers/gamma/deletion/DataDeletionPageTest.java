@@ -46,7 +46,7 @@ class DataDeletionPageTest extends GammaTest {
   @Test
   void openRequestsAreShownOldestFirst() {
     var newer = requests.open(daysAgo(1), "bruno", "Newer");
-    var older = requests.open(daysAgo(2), "alice", "Older");
+    var older = requests.open(daysAgo(2), "Ali.1", "Older");
 
     var open = shown().getOpenRequestsList();
 
@@ -54,7 +54,7 @@ class DataDeletionPageTest extends GammaTest {
         .extracting(OpenDataDeletionRequest::getId)
         .containsExactly(older.toString(), newer.toString());
     var first = open.getFirst();
-    assertThat(first.getCid()).isEqualTo("alice");
+    assertThat(first.getCid()).as("even a cid from before today's rules").isEqualTo("Ali.1");
     assertThat(first.getClientName()).isEqualTo("Older");
     assertThat(first.getReason())
         .isEqualTo(DataDeletionReason.DATA_DELETION_REASON_APPROVAL_RETRACTED);

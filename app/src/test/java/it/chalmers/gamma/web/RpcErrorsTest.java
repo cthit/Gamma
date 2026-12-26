@@ -3,6 +3,7 @@ package it.chalmers.gamma.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.rpc.v1.AdminServiceRpc;
+import it.chalmers.gamma.rpc.v1.AllowCidRequest;
 import it.chalmers.gamma.rpc.v1.LoadedProfile;
 import it.chalmers.gamma.rpc.v1.MeServiceRpc;
 import it.chalmers.gamma.rpc.v1.PeopleServiceRpc;
@@ -19,26 +20,21 @@ class RpcErrorsTest extends GammaTest {
   @Test
   void anUnexpectedFailureTellsNothingAboutItself() {
     var admin = signIn(given.admin("root"));
-    admin.csrf();
-    db.update(
-        """
-        INSERT INTO g_data_deletion_request(data_deletion_request_id,user_id,client_uid,cid,client_name,reason,created_at)
-        VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'?','Corrupt','ACCOUNT_DELETED',now())
-        """);
+    var cid = AllowCidRequest.newBuilder().setCid("alice").build();
+    var request =
+        admin
+            .rpcRequest(
+                "gamma.web.v1.AllowListService/AllowCid", cid.toByteArray(), "application/proto")
+            .build();
 
-    var answer =
-        admin.send(
-            admin
-                .rpcRequest(
-                    "gamma.web.v1.DataDeletionService/GetDataDeletion",
-                    new byte[0],
-                    "application/proto")
-                .build());
+    try (var _ = failing("INSERT ON g_allow_list")) {
+      var answer = admin.send(request);
 
-    assertThat(answer.status()).isEqualTo(500);
-    assertThat(answer.header("Content-Type")).startsWith("application/json");
-    assertThat(answer.body())
-        .isEqualTo("{\"code\":\"internal\",\"message\":\"Something went wrong. Try again.\"}");
+      assertThat(answer.status()).isEqualTo(500);
+      assertThat(answer.header("Content-Type")).startsWith("application/json");
+      assertThat(answer.body())
+          .isEqualTo("{\"code\":\"internal\",\"message\":\"Something went wrong. Try again.\"}");
+    }
   }
 
   @Test
