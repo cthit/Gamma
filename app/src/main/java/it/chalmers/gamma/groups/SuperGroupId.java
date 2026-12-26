@@ -13,8 +13,4 @@ public record SuperGroupId(UUID value) implements Id<UUID> {
   public static SuperGroupId generate() {
     return new SuperGroupId(UUID.randomUUID());
   }
-
-  public static SuperGroupId valueOf(String value) {
-    return new SuperGroupId(UUID.fromString(value));
-  }
 }

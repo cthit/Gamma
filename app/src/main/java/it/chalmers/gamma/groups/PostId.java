@@ -13,8 +13,4 @@ public record PostId(UUID value) implements Id<UUID> {
   public static PostId generate() {
     return new PostId(UUID.randomUUID());
   }
-
-  public static PostId valueOf(String value) {
-    return new PostId(UUID.fromString(value));
-  }
 }

@@ -5,10 +5,6 @@ import java.util.List;
 import java.util.Optional;
 
 public interface GroupQueries {
-  boolean exists(GroupId id);
-
-  Optional<GroupId> named(Name name);
-
   List<GroupSummary> groups();
 
   List<Term> terms(SuperGroupId parent);

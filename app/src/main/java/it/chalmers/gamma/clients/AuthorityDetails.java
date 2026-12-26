@@ -2,11 +2,12 @@ package it.chalmers.gamma.clients;
 
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.clients.ClientAuthorityFacade.*;
-import it.chalmers.gamma.groups.DirectoryReferences;
 import it.chalmers.gamma.groups.Post;
 import it.chalmers.gamma.groups.PostId;
+import it.chalmers.gamma.groups.Posts;
 import it.chalmers.gamma.groups.SuperGroupId;
 import it.chalmers.gamma.groups.SuperGroupSummary;
+import it.chalmers.gamma.groups.SuperGroups;
 import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
 import java.util.Comparator;
@@ -19,7 +20,7 @@ record AuthorityDetails(
     Map<PostId, Post> posts,
     Map<UserId, PublicProfile> people) {
   static AuthorityDetails load(
-      List<Authority> authorities, DirectoryReferences directory, Profiles profiles) {
+      List<Authority> authorities, SuperGroups superGroups, Posts posts, Profiles profiles) {
     var groupIds = new HashSet<SuperGroupId>();
     var postIds = new HashSet<PostId>();
     var userIds = new HashSet<UserId>();
@@ -32,7 +33,7 @@ record AuthorityDetails(
       }
     }
     return new AuthorityDetails(
-        directory.superGroups(groupIds), directory.posts(postIds), profiles.find(userIds));
+        superGroups.find(groupIds), posts.find(postIds), profiles.find(userIds));
   }
 
   void validate(Authority authority) throws MemberNotFoundException {

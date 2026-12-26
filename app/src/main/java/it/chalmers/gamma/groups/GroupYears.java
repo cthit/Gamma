@@ -6,11 +6,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
-public record GroupYears(int start, Integer end) {
+/** The one or two years of a group, such as 2025 or 2025/2026. Some groups have none. */
+public record GroupYears(int start, @Nullable Integer end) {
 
-  public static final int MIN_YEAR = 1990;
-  public static final int MAX_YEAR = 2200;
+  static final int MIN_YEAR = 1990;
+  static final int MAX_YEAR = 2200;
 
   public GroupYears {
     if (start < MIN_YEAR || start > MAX_YEAR) {
@@ -25,11 +27,11 @@ public record GroupYears(int start, Integer end) {
     return new GroupYears(year, null);
   }
 
-  public static GroupYears span(int firstYear) {
+  static GroupYears span(int firstYear) {
     return new GroupYears(firstYear, firstYear + 1);
   }
 
-  public static Optional<GroupYears> of(Integer start, Integer end) {
+  static Optional<GroupYears> of(@Nullable Integer start, @Nullable Integer end) {
     if (start == null) {
       if (end != null) {
         throw new IllegalArgumentException("A second year needs a first year");
@@ -39,35 +41,39 @@ public record GroupYears(int start, Integer end) {
     return Optional.of(new GroupYears(start, end));
   }
 
-  public boolean isSpan() {
+  private boolean isSpan() {
     return end != null;
   }
 
-  public String label() {
+  /** Such as 25 or 25/26. */
+  String label() {
     if (end == null) {
       return "%02d".formatted(start % 100);
     }
     return "%02d/%02d".formatted(start % 100, end % 100);
   }
 
-  public GroupYears next() {
+  GroupYears next() {
     return end == null ? single(start + 1) : span(start + 1);
   }
 
-  public static String displayName(String baseName, Optional<GroupYears> years) {
+  static String displayName(String baseName, Optional<GroupYears> years) {
     return years.map(y -> baseName + " " + y.label()).orElse(baseName);
   }
 
-  public static GroupYears suggestedYears(GroupYears like, List<GroupYears> taken, int thisYear) {
+  /** This year, or the next if that is taken, for a group with as many years as {@code like}. */
+  static GroupYears suggestedYears(GroupYears like, List<GroupYears> taken, int thisYear) {
     GroupYears current = like.isSpan() ? GroupYears.span(thisYear) : GroupYears.single(thisYear);
     return taken.contains(current) ? current.next() : current;
   }
 
-  public static int yearOf(Integer yearStart, Instant createdAt) {
+  /** What groups are ordered by. Those without years have the year they were created. */
+  public static int yearOf(@Nullable Integer yearStart, Instant createdAt) {
     return yearStart != null ? yearStart : createdAt.atZone(ZoneOffset.UTC).getYear();
   }
 
-  public static String nextName(String name, GroupYears years, GroupYears next) {
+  /** The same name with the next years instead, or null if it does not end with the years. */
+  static @Nullable String nextName(String name, GroupYears years, GroupYears next) {
     List<Pair> candidates = new ArrayList<>();
     if (years.isSpan()) {
       candidates.add(

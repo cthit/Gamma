@@ -5,11 +5,12 @@ import static it.chalmers.gamma.access.AccessGuard.*;
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.groups.DirectoryReferences;
 import it.chalmers.gamma.groups.Post;
 import it.chalmers.gamma.groups.PostId;
+import it.chalmers.gamma.groups.Posts;
 import it.chalmers.gamma.groups.SuperGroupId;
 import it.chalmers.gamma.groups.SuperGroupSummary;
+import it.chalmers.gamma.groups.SuperGroups;
 import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.StaleDomainObjectException;
@@ -28,17 +29,20 @@ public class ClientAuthorityFacade {
   private final AccessGuard accessGuard;
   private final ClientAuthorityRepository clientAuthorityRepository;
   private final Profiles profiles;
-  private final DirectoryReferences directory;
+  private final SuperGroups superGroups;
+  private final Posts posts;
 
   public ClientAuthorityFacade(
       AccessGuard accessGuard,
       ClientAuthorityRepository clientAuthorityRepository,
       Profiles profiles,
-      DirectoryReferences directory) {
+      SuperGroups superGroups,
+      Posts posts) {
     this.accessGuard = accessGuard;
     this.clientAuthorityRepository = clientAuthorityRepository;
     this.profiles = profiles;
-    this.directory = directory;
+    this.superGroups = superGroups;
+    this.posts = posts;
   }
 
   @Transactional(rollbackFor = Exception.class)
@@ -90,7 +94,7 @@ public class ClientAuthorityFacade {
   }
 
   private AuthorityDetails details(List<Authority> authorities) {
-    return AuthorityDetails.load(authorities, directory, profiles);
+    return AuthorityDetails.load(authorities, superGroups, posts, profiles);
   }
 
   private static <T> List<T> distinct(List<T> values) {

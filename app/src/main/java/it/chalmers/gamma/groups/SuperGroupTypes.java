@@ -10,7 +10,7 @@ public final class SuperGroupTypes {
   public static final Comparator<GroupRoster> NEWEST_LAST = Yearbook.NEWEST_LAST;
 
   public static boolean isAlumni(String type) {
-    return Yearbook.isAlumni(type);
+    return "alumni".equalsIgnoreCase(type);
   }
 
   public static int rank(String type) {

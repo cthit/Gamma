@@ -13,8 +13,4 @@ public record GroupId(UUID value) implements Id<UUID> {
   public static GroupId generate() {
     return new GroupId(UUID.randomUUID());
   }
-
-  public static GroupId valueOf(String value) {
-    return new GroupId(UUID.fromString(value));
-  }
 }
