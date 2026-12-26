@@ -111,7 +111,7 @@ public class Clients {
    * transaction: others can hold the same lock, and would then wait for it as it waits for them.
    */
   @Transactional(propagation = Propagation.MANDATORY)
-  public Optional<Client> lock(ClientUid uid) {
+  public Optional<Client> lockForSharedRead(ClientUid uid) {
     return this.db.find(SELECT + "WHERE c.client_uid=? FOR SHARE OF c", Client::read, uid);
   }
 

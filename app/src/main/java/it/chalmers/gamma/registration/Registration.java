@@ -113,12 +113,12 @@ class Registration {
       throw Refusal.notPossible(
           "Please double check what you have entered. Contact IT support if the problem persists.");
     }
-    if (!countCode(token)) {
+    if (!reserveCodeDelivery(token)) {
       throw Refusal.notPossible(
           "No more codes can be mailed for this registration link. Request a new registration link"
               + " to try again, or contact IT support for help.");
     }
-    replaced.ifPresent(this::giveUp);
+    replaced.ifPresent(this::discardPendingEmail);
     var registration =
         new PendingRegistration(
             Tokens.generate(64, UPPERCASE, LOWERCASE, NUMBERS),
@@ -147,10 +147,10 @@ class Registration {
     var registration = found.get();
     if (registration.emailConfirmed()) return Resent.SENT;
     if (!registration.code().canResend(Instant.now())) return Resent.TOO_SOON;
-    if (!countCode(registration.token())) return Resent.TOO_MANY;
+    if (!reserveCodeDelivery(registration.token())) return Resent.TOO_MANY;
 
     var code = SentCode.generate();
-    if (!this.pending.replaceCode(registration, code)) {
+    if (!this.pending.replaceCodeIfCurrent(registration, code)) {
       // Another click was faster. Its code is the one that counts, and ours is not mailed.
       this.limits.uncount(codesKey(registration.token()));
       return this.pending.find(id).isPresent() ? Resent.SENT : Resent.NO_REGISTRATION;
@@ -160,7 +160,7 @@ class Registration {
     return Resent.NO_REGISTRATION;
   }
 
-  private boolean countCode(String token) {
+  private boolean reserveCodeDelivery(String token) {
     if (this.limits.countUpTo(MAX_CODES_PER_LINK, codesKey(token))) return true;
     LOGGER.info("Throttled the codes mailed for a registration");
     return false;
@@ -186,21 +186,24 @@ class Registration {
     if (registration.emailConfirmed()) return CodeCheck.CONFIRMED;
 
     // Counted before the code is compared, so that guesses sent at once can't share a count.
-    String wrongCodes = "register-email-code:" + Tokens.hash(registration.token());
-    if (!this.limits.countUpTo(MAX_WRONG_CODES_PER_LINK, wrongCodes)) {
-      this.limits.uncount(wrongCodes);
-      end(registration);
+    String attemptCounter = "register-email-code:" + Tokens.hash(registration.token());
+    if (!this.limits.countUpTo(MAX_WRONG_CODES_PER_LINK, attemptCounter)) {
+      this.limits.uncount(attemptCounter);
+      invalidateLinkAndRegistration(registration);
       return CodeCheck.TOO_MANY_WRONG;
     }
     if (registration.code().isExpired(Instant.now())) {
-      this.limits.uncount(wrongCodes);
+      this.limits.uncount(attemptCounter);
       return CodeCheck.EXPIRED;
     }
     if (!registration.code().matches(typedCode)) return CodeCheck.WRONG;
-    this.limits.uncount(wrongCodes);
+    this.limits.uncount(attemptCounter);
 
-    if (this.pending.confirmEmail(registration)) return CodeCheck.CONFIRMED;
-    // Changed since we read it. The same code may have been sent twice, or replaced by a new one.
+    if (this.pending.confirmEmailIfCodeMatches(registration)) return CodeCheck.CONFIRMED;
+    return resultAfterConcurrentCodeChange(id);
+  }
+
+  private CodeCheck resultAfterConcurrentCodeChange(String id) {
     return this.pending
         .find(id)
         .map(latest -> latest.emailConfirmed() ? CodeCheck.CONFIRMED : CodeCheck.WRONG)
@@ -224,10 +227,10 @@ class Registration {
     if (registration.isEmpty()) return new Outcome.NoRegistration();
     try {
       var user =
-          this.transactions.execute(
-              transaction -> create(registration.get(), profile, acceptanceYear, password));
+          this.transactions.execute(transaction ->
+              createFromActivationLink(registration.get(), profile, acceptanceYear, password));
       if (user.isEmpty()) return new Outcome.NoRegistration();
-      deleteNoLongerUsable(id);
+      deleteAfterLinkConsumed(id);
       return new Outcome.Created(user.get());
     } catch (People.CidTaken | People.EmailTaken e) {
       LOGGER.info("Some property wasn't unique when a user tried to create an account");
@@ -235,13 +238,13 @@ class Registration {
     }
   }
 
-  private Optional<UserId> create(
+  private Optional<UserId> createFromActivationLink(
       PendingRegistration registration,
       Person.Profile profile,
       int acceptanceYear,
       @Nullable NewPassword password) {
     return this.activationLinks
-        .use(registration.token())
+        .consumeIfValid(registration.token())
         .map(cid -> {
           var user = UserId.generate();
           this.people.create(
@@ -254,16 +257,16 @@ class Registration {
 
   /** The person changed their mind. The link no longer works either. */
   void cancel(String id) {
-    this.pending.find(id).ifPresent(this::end);
+    this.pending.find(id).ifPresent(this::invalidateLinkAndRegistration);
   }
 
-  private void end(PendingRegistration registration) {
-    this.activationLinks.end(registration.token());
-    deleteNoLongerUsable(registration.id());
+  private void invalidateLinkAndRegistration(PendingRegistration registration) {
+    this.activationLinks.cancel(registration.token());
+    deleteAfterLinkConsumed(registration.id());
   }
 
   /** Forgets the address, but the link can be used to start again. */
-  void giveUp(String id) {
+  void discardPendingEmail(String id) {
     this.pending
         .find(id)
         .ifPresent(registration -> this.activationLinks.withdrawEmailCode(registration.token()));
@@ -272,7 +275,7 @@ class Registration {
 
   private Optional<PendingRegistration> findOrForget(String id) {
     var registration = find(id);
-    if (registration.isEmpty()) giveUp(id);
+    if (registration.isEmpty()) discardPendingEmail(id);
     return registration;
   }
 
@@ -280,7 +283,7 @@ class Registration {
    * The link is already used up, so nothing can be done with the registration even if it stays.
    * Redis removes it when it expires.
    */
-  private void deleteNoLongerUsable(String id) {
+  private void deleteAfterLinkConsumed(String id) {
     try {
       this.pending.delete(id);
     } catch (DataAccessException unavailable) {

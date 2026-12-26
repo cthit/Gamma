@@ -100,19 +100,21 @@ class ForgottenPassword {
    *
    * @param typed the address that was typed, if it was not a cid. It must still be the account's.
    */
-  private void requestLink(UserId owner, Optional<Email> typed) {
+  private void requestLink(UserId owner, Optional<Email> requestedAddress) {
     if (!this.limits.countUpTo(MAX_LINKS_PER_DAY, owner.value() + "-password-reset")) return;
-    if (this.people.find(owner).filter(person -> mayGetLink(person, typed)).isEmpty()) return;
+    if (this.people.find(owner).filter(person -> mayGetLink(person, requestedAddress)).isEmpty())
+      return;
     if (!this.linkLimit.countLink()) return;
     this.transactions.executeWithoutResult(transaction ->
         this.people
             .lock(owner)
-            .filter(person -> mayGetLink(person, typed))
+            .filter(person -> mayGetLink(person, requestedAddress))
             .ifPresent(this::mailLink));
   }
 
-  private boolean mayGetLink(Person person, Optional<Email> typed) {
-    return canRecoverByEmail(person.id()) && typed.map(person.email()::sameAddress).orElse(true);
+  private boolean mayGetLink(Person person, Optional<Email> requestedAddress) {
+    return canRecoverByEmail(person.id())
+        && requestedAddress.map(person.email()::sameAddress).orElse(true);
   }
 
   private boolean canRecoverByEmail(UserId user) {
@@ -149,7 +151,7 @@ class ForgottenPassword {
   @Transactional
   public SessionStart setPassword(String token, NewPassword password) {
     var owner =
-        lockOwner(token)
+        lockAndRecheckRecoveryEligibility(token)
             .filter(user -> this.links.use(token, Purpose.EMAIL))
             .orElseThrow(
                 () -> Refusal.notPossible("Token has expired, please restart the reset flow."));
@@ -170,7 +172,7 @@ class ForgottenPassword {
   @Transactional
   public Optional<SessionStart> startOver(String token) {
     var usable =
-        lockOwner(token)
+        lockAndRecheckRecoveryEligibility(token)
             .filter(this::canSetUpPasskey)
             .filter(user -> this.links.use(token, Purpose.EMAIL));
     if (usable.isEmpty()) return Optional.empty();
@@ -184,7 +186,7 @@ class ForgottenPassword {
   }
 
   /** What the owner may do can have changed while we waited for the lock. */
-  private Optional<UserId> lockOwner(String token) {
+  private Optional<UserId> lockAndRecheckRecoveryEligibility(String token) {
     var owner = this.links.owner(token, Purpose.EMAIL);
     owner.ifPresent(this.credentials::lock);
     return owner.filter(this::canRecoverByEmail);

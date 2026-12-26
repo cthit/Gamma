@@ -18,6 +18,8 @@ final class GroupForm {
   /** What a group or a super group may be called. */
   static final Rule PRETTY_NAME = Rule.all(Rule.NOT_EMPTY, Rule.NO_HTML, Rule.between(2, 50));
 
+  private static final int LAST_START_YEAR = GroupYears.MAX_YEAR - 1;
+
   private GroupForm() {}
 
   static Groups.Details read(GroupFields fields) {
@@ -36,18 +38,17 @@ final class GroupForm {
   }
 
   private static Optional<GroupYears> years(GroupFields fields, FieldErrors errors) {
-    boolean one = fields.getYearKind() == YearKind.YEAR_KIND_ONE;
-    boolean two = fields.getYearKind() == YearKind.YEAR_KIND_TWO;
-    if (!one && !two) return Optional.empty();
+    boolean singleYear = fields.getYearKind() == YearKind.YEAR_KIND_ONE;
+    boolean twoYears = fields.getYearKind() == YearKind.YEAR_KIND_TWO;
+    if (!singleYear && !twoYears) return Optional.empty();
     int first = fields.getYearStart();
     // The year after the first one must be allowed too.
-    if (first < GroupYears.MIN_YEAR || first >= GroupYears.MAX_YEAR) {
+    if (first < GroupYears.MIN_YEAR || first > LAST_START_YEAR) {
       errors.add(
-          "yearStart",
-          "Enter a year between " + GroupYears.MIN_YEAR + " and " + (GroupYears.MAX_YEAR - 1));
+          "yearStart", "Enter a year between " + GroupYears.MIN_YEAR + " and " + LAST_START_YEAR);
       return Optional.empty();
     }
-    return Optional.of(two ? GroupYears.span(first) : GroupYears.single(first));
+    return Optional.of(twoYears ? GroupYears.span(first) : GroupYears.single(first));
   }
 
   private static List<Groups.Member> members(GroupFields fields, FieldErrors errors) {

@@ -195,7 +195,8 @@ class RegistrationRacesTest extends RegistrationSteps {
     giveEmail(browser, given.activationLink("newbie"), EMAIL);
     String code = currentCode();
 
-    var answer = confirmWhile(browser, code, () -> pending().put("code", not(code)));
+    var answer =
+        confirmWhilePendingCodeChanges(browser, code, () -> pending().put("code", not(code)));
 
     assertThat(answer).isEqualTo(RESULT_WRONG_CODE);
     assertThat(pending().get("emailConfirmed")).isEqualTo("false");
@@ -209,7 +210,9 @@ class RegistrationRacesTest extends RegistrationSteps {
     giveEmail(browser, given.activationLink("newbie"), EMAIL);
     String later = Long.toString(Instant.now().plusSeconds(1).toEpochMilli());
 
-    var answer = confirmWhile(browser, currentCode(), () -> pending().put("sentAt", later));
+    var answer =
+        confirmWhilePendingCodeChanges(
+            browser, currentCode(), () -> pending().put("sentAt", later));
 
     assertThat(answer).isEqualTo(RESULT_WRONG_CODE);
     assertThat(pending().get("emailConfirmed")).isEqualTo("false");
@@ -220,7 +223,9 @@ class RegistrationRacesTest extends RegistrationSteps {
     var browser = browser();
     giveEmail(browser, given.activationLink("newbie"), EMAIL);
 
-    var answer = confirmWhile(browser, currentCode(), () -> redis.delete(pending().getKey()));
+    var answer =
+        confirmWhilePendingCodeChanges(
+            browser, currentCode(), () -> redis.delete(pending().getKey()));
 
     assertThat(answer).isEqualTo(RESULT_BAD_LINK);
     assertThat(pendingRegistrations()).isZero();
@@ -232,7 +237,8 @@ class RegistrationRacesTest extends RegistrationSteps {
     giveEmail(browser, given.activationLink("newbie"), EMAIL);
 
     var answer =
-        confirmWhile(browser, currentCode(), () -> pending().put("emailConfirmed", "true"));
+        confirmWhilePendingCodeChanges(
+            browser, currentCode(), () -> pending().put("emailConfirmed", "true"));
 
     assertThat(answer).isEqualTo(RESULT_CONFIRMED);
   }
@@ -261,19 +267,21 @@ class RegistrationRacesTest extends RegistrationSteps {
    * that the address is confirmed. Gamma looks at the link two times, the second time after it read
    * the registration for the last time.
    */
-  private ConfirmRegistrationEmailResponse.Result confirmWhile(
+  private ConfirmRegistrationEmailResponse.Result confirmWhilePendingCodeChanges(
       Browser browser, String code, Runnable change) {
-    try (var firstLook = holdTable("g_user_activation");
-        var secondLook = hold("SELECT 1")) {
-      var answer = firstLook.next(() -> confirm(browser, code).getResult());
+    try (var initialLinkCheck = holdTable("g_user_activation");
+        var linkCheckAfterReadingCode = hold("SELECT 1")) {
+      var answer = initialLinkCheck.next(() -> confirm(browser, code).getResult());
       var locked =
-          firstLook.next(() ->
-              secondLook.db().execute("LOCK TABLE g_user_activation IN ACCESS EXCLUSIVE MODE"));
-      firstLook.commit();
+          initialLinkCheck.next(() ->
+              linkCheckAfterReadingCode
+                  .db()
+                  .execute("LOCK TABLE g_user_activation IN ACCESS EXCLUSIVE MODE"));
+      initialLinkCheck.commit();
       locked.answer();
-      secondLook.awaitWaiter();
+      linkCheckAfterReadingCode.awaitWaiter();
       change.run();
-      secondLook.commit();
+      linkCheckAfterReadingCode.commit();
       return answer.answer();
     }
   }

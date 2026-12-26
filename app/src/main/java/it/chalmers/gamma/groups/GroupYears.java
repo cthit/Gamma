@@ -67,23 +67,24 @@ public record GroupYears(int start, @Nullable Integer end) {
 
   /** The same name with the next years instead, or null if it does not end with the years. */
   static @Nullable String nextName(String name, GroupYears years, GroupYears next) {
-    List<Pair> candidates = new ArrayList<>();
+    List<YearSuffix> candidates = new ArrayList<>();
     if (years.isSpan()) {
       candidates.add(
-          new Pair(
+          new YearSuffix(
               "%d%d".formatted(years.start(), years.end()),
               "%d%d".formatted(next.start(), next.end())));
       candidates.add(
-          new Pair(
+          new YearSuffix(
               "%02d%02d".formatted(years.start() % 100, years.end() % 100),
               "%02d%02d".formatted(next.start() % 100, next.end() % 100)));
     }
-    candidates.add(new Pair(String.valueOf(years.start()), String.valueOf(next.start())));
+    candidates.add(new YearSuffix(String.valueOf(years.start()), String.valueOf(next.start())));
     candidates.add(
-        new Pair("%02d".formatted(years.start() % 100), "%02d".formatted(next.start() % 100)));
+        new YearSuffix(
+            "%02d".formatted(years.start() % 100), "%02d".formatted(next.start() % 100)));
 
     String lower = name.toLowerCase(Locale.ROOT);
-    for (Pair candidate : candidates) {
+    for (YearSuffix candidate : candidates) {
       if (lower.endsWith(candidate.from)) {
         return name.substring(0, name.length() - candidate.from.length()) + candidate.to;
       }
@@ -91,5 +92,5 @@ public record GroupYears(int start, @Nullable Integer end) {
     return null;
   }
 
-  private record Pair(String from, String to) {}
+  private record YearSuffix(String from, String to) {}
 }

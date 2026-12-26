@@ -99,7 +99,7 @@ class DeletingOwnAccountTest extends GammaTest {
   void theAccountIsNotHeldWhileTheDeletionWaitsForAChangeByAnAdmin() {
     var refused =
         refused(() ->
-            hold("SELECT pg_advisory_xact_lock(7102463)")
+            holdAdminChanges()
                 .during(
                     () -> deletion.delete(Given.PASSWORD),
                     other ->

@@ -2,6 +2,7 @@ package it.chalmers.gamma.mail;
 
 import it.chalmers.gamma.platform.EncryptedText;
 import it.chalmers.gamma.platform.MasterSecret;
+import it.chalmers.gamma.platform.RetryBackoff;
 import it.chalmers.gamma.platform.db.Db;
 import it.chalmers.gamma.platform.db.Lock;
 import it.chalmers.gamma.platform.db.Row;
@@ -21,8 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 class MailOutbox {
 
-  private static final int LONGEST_WAIT_SECONDS = 900;
-
   private final Db db;
   private final EncryptedText cipher;
 
@@ -33,7 +32,7 @@ class MailOutbox {
 
   /** False if mail with this id was already added. */
   @Transactional
-  public boolean add(UUID id, String content, Duration lifetime) {
+  public boolean enqueueOnce(UUID id, String content, Duration lifetime) {
     return this.db.update(
             """
             INSERT INTO g_notification_outbox (delivery_id, payload, expires_at)
@@ -48,10 +47,10 @@ class MailOutbox {
 
   /** Keeps what is there if it has the same id. */
   @Transactional
-  public void replace(UUID challenge, UUID id, String content, Duration lifetime) {
+  public void replacePendingChallenge(
+      UUID challenge, UUID deliveryId, String content, Duration lifetime) {
     this.db.lock(Lock.MAIL, challenge.toString());
-    // Not left to ON CONFLICT, which can miss a row that is being delivered and then fail.
-    if (this.db.exists("SELECT 1 FROM g_notification_outbox WHERE delivery_id = ?", id)) return;
+    if (alreadyQueuedOrDelivered(deliveryId)) return;
     this.db.update(
         """
         INSERT INTO g_notification_outbox (challenge_id, delivery_id, payload, expires_at)
@@ -61,13 +60,17 @@ class MailOutbox {
           expires_at = excluded.expires_at, attempts = 0, retry_after = clock_timestamp()
         """,
         challenge,
-        id,
-        this.cipher.encrypt(id, content),
+        deliveryId,
+        this.cipher.encrypt(deliveryId, content),
         seconds(lifetime));
   }
 
+  private boolean alreadyQueuedOrDelivered(UUID deliveryId) {
+    return this.db.exists("SELECT 1 FROM g_notification_outbox WHERE delivery_id = ?", deliveryId);
+  }
+
   @Transactional
-  public void remove(UUID challenge) {
+  public void withdrawChallenge(UUID challenge) {
     this.db.update("DELETE FROM g_notification_outbox WHERE challenge_id = ?", challenge);
   }
 
@@ -78,24 +81,25 @@ class MailOutbox {
   }
 
   /** Mail that is being delivered. Others can take it again after two minutes. */
-  record Taken(UUID id, int attempt, String encrypted) {
+  record DeliveryAttempt(UUID id, int attempt, String encrypted) {
 
-    static Taken read(Row row) {
-      return new Taken(row.uuid("delivery_id"), row.number("attempts"), row.text("payload"));
+    static DeliveryAttempt read(Row row) {
+      return new DeliveryAttempt(
+          row.uuid("delivery_id"), row.number("attempts"), row.text("payload"));
     }
 
     @Override
     public String toString() {
-      return "Taken[" + this.id + ", attempt=" + this.attempt + "]";
+      return "DeliveryAttempt[" + this.id + ", attempt=" + this.attempt + "]";
     }
   }
 
-  Optional<Taken> takeNext() {
-    return take(null);
+  Optional<DeliveryAttempt> claimNext() {
+    return claim(null);
   }
 
   /** Empty if it is already delivered, or taken by another. */
-  Optional<Taken> take(@Nullable UUID id) {
+  Optional<DeliveryAttempt> claim(@Nullable UUID id) {
     return this.db.find(
         """
         WITH due AS (
@@ -109,17 +113,17 @@ class MailOutbox {
         FROM due WHERE o.delivery_id = due.delivery_id
         RETURNING o.delivery_id, o.attempts, o.payload
         """,
-        Taken::read,
+        DeliveryAttempt::read,
         id,
         id);
   }
 
-  String content(Taken mail) {
+  String content(DeliveryAttempt mail) {
     return this.cipher.decrypt(mail.id(), mail.encrypted());
   }
 
   /** False if it was withdrawn, replaced or taken again since. */
-  boolean isStillWanted(Taken mail) {
+  boolean isCurrentAttempt(DeliveryAttempt mail) {
     return this.db.exists(
         """
         SELECT 1 FROM g_notification_outbox
@@ -130,7 +134,7 @@ class MailOutbox {
         mail.attempt());
   }
 
-  void delivered(Taken mail) {
+  void markDelivered(DeliveryAttempt mail) {
     this.db.update(
         """
         UPDATE g_notification_outbox SET payload = NULL
@@ -141,14 +145,13 @@ class MailOutbox {
   }
 
   /** Waits twice as long after each attempt: 5 seconds, 10, 20 and so on. */
-  void tryLater(Taken mail) {
-    int wait = Math.min(LONGEST_WAIT_SECONDS, 5 << Math.min(8, mail.attempt() - 1));
+  void scheduleRetry(DeliveryAttempt mail) {
     this.db.update(
         """
         UPDATE g_notification_outbox SET retry_after = now() + ? * INTERVAL '1 second'
         WHERE delivery_id = ? AND attempts = ? AND payload IS NOT NULL
         """,
-        wait,
+        RetryBackoff.secondsAfterFailure(mail.attempt()),
         mail.id(),
         mail.attempt());
   }

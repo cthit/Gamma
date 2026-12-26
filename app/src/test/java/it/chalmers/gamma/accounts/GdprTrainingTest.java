@@ -148,7 +148,7 @@ class GdprTrainingTest extends GammaTest {
     var loaded = list().getRevision();
 
     var changes =
-        hold("SELECT pg_advisory_xact_lock(7102464)")
+        holdGdprTrainingChanges()
             .inOrder(
                 () -> change(loaded, List.of(alice), List.of()),
                 () -> change(loaded, List.of(carol), List.of()));
@@ -160,7 +160,7 @@ class GdprTrainingTest extends GammaTest {
   @Test
   void ofTwoWholeListsSavedAtTheSameTimeOneIsRefused() {
     var saves =
-        hold("SELECT pg_advisory_xact_lock(7102464)")
+        holdGdprTrainingChanges()
             .inOrder(
                 () -> replace(List.of(bob), bob, alice), () -> replace(List.of(bob), bob, carol));
 

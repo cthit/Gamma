@@ -22,23 +22,23 @@ public class UsableAdminGuard {
   }
 
   /** For changes people make to their own account. */
-  public Check lock() {
-    this.admins.lockChanges();
+  public Check lockForOwnChange() {
+    this.admins.lockAdminChanges();
     return new Check(this.admins.countUsable() > 0);
   }
 
   /** For changes that only administrators make. */
-  public Check lockAsAdmin() {
-    lockAdminActor();
+  public Check lockForAdminChange() {
+    lockAndVerifyAdmin();
     return new Check(this.admins.countUsable() > 0);
   }
 
   /** The caller, who is still an administrator now that nobody else can change that. */
-  public UserId lockAdminActor() {
+  public UserId lockAndVerifyAdmin() {
     if (!Caller.isAdmin()) throw Refusal.denied();
-    this.admins.lockChanges();
+    this.admins.lockAdminChanges();
     var me = Caller.me();
-    if (!this.admins.lockActive(me)) throw Refusal.denied();
+    if (!this.admins.lockIfActiveAdmin(me)) throw Refusal.denied();
     return me;
   }
 

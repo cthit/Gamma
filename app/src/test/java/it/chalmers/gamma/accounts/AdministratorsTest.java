@@ -113,7 +113,7 @@ class AdministratorsTest extends GammaTest {
     var ofCarol = new Admins(signIn(carol));
 
     var saves =
-        hold("SELECT pg_advisory_xact_lock(7102463)")
+        holdAdminChanges()
             .inOrder(
                 () -> admins.replace(List.of(alice, carol), alice, carol, bob),
                 () -> ofCarol.replace(List.of(alice, carol), carol, alice, dave));

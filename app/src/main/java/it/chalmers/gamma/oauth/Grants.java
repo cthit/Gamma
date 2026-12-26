@@ -70,7 +70,7 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
   public void save(OAuth2Authorization grant) {
     this.people.lock(person(grant));
     if (isRevoked(grant)) {
-      saveRevoked(grant);
+      saveRevocationIfUnchanged(grant);
       return;
     }
     this.policy.requireMayStore(grant);
@@ -90,7 +90,7 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
    * Always allowed. Does nothing if the grant changed since it was read, so that one which was
    * removed meanwhile does not come back.
    */
-  private void saveRevoked(OAuth2Authorization grant) {
+  private void saveRevocationIfUnchanged(OAuth2Authorization grant) {
     var revision = UUID.randomUUID();
     this.db.update(
         """
@@ -109,14 +109,14 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
 
   /** False if the grant changed since it was read. */
   private boolean store(OAuth2Authorization grant) {
-    UUID read = grant.getAttribute(REVISION);
-    if (read != null) return replace(grant, read);
-    // Tokens are only given for a code, which is stored.
-    return grant.getAccessToken() == null && add(grant, LIFETIME);
+    UUID expectedRevision = grant.getAttribute(REVISION);
+    if (expectedRevision != null) return replaceIfUnchanged(grant, expectedRevision);
+    if (grant.getAccessToken() != null) return false;
+    return insertIfAbsent(grant, LIFETIME);
   }
 
   /** False if there already is one with its id. */
-  boolean add(OAuth2Authorization grant, Duration lifetime) {
+  boolean insertIfAbsent(OAuth2Authorization grant, Duration lifetime) {
     var revision = UUID.randomUUID();
     return this.db.update(
             """
@@ -135,7 +135,7 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
         == 1;
   }
 
-  private boolean replace(OAuth2Authorization grant, UUID read) {
+  private boolean replaceIfUnchanged(OAuth2Authorization grant, UUID expectedRevision) {
     var revision = UUID.randomUUID();
     return this.db.update(
             """
@@ -149,7 +149,7 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
             this.format.write(revision, grant),
             LIFETIME.toMillis(),
             grant.getId(),
-            read,
+            expectedRevision,
             person(grant),
             client(grant))
         == 1;
@@ -162,7 +162,7 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
     return this.db
         .find(SELECT + "authorization_id=?", Stored::read, id)
         .flatMap(this::open)
-        .filter(this.policy::stillCounts)
+        .filter(this.policy::isStillAuthorized)
         .orElse(null);
   }
 
@@ -176,7 +176,7 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
     if (found.size() != 1) return null;
     return open(found.getFirst())
         .filter(grant -> GrantFormat.has(grant, token, type))
-        .filter(this.policy::stillCounts)
+        .filter(this.policy::isStillAuthorized)
         .orElse(null);
   }
 
@@ -211,7 +211,7 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
    * Whether this person is asked to approve this client, on the consent page with this state. The
    * grant loses its state with the answer.
    */
-  boolean isBeingAsked(UserId person, ClientUid client, String state) {
+  boolean hasPendingConsent(UserId person, ClientUid client, String state) {
     var grant = findByToken(state, new OAuth2TokenType(OAuth2ParameterNames.STATE));
     return grant != null && person(grant).equals(person) && client(grant).equals(client);
   }

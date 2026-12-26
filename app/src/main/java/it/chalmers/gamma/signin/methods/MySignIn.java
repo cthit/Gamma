@@ -119,7 +119,7 @@ class MySignIn {
   /** False if there would be no way left to sign in. */
   @Transactional
   public boolean removePasskey(String credentialId) {
-    var usableAdmin = this.usableAdmins.lock();
+    var usableAdmin = this.usableAdmins.lockForOwnChange();
     var methods = lockMine();
     var me = methods.user();
     var all = this.passkeys.of(me);
@@ -136,7 +136,7 @@ class MySignIn {
   /** Empty if this is not their only passkey, or if they may not have a password. */
   @Transactional
   public Optional<SessionStart> replaceLastPasskey(String credentialId, NewPassword password) {
-    var usableAdmin = this.usableAdmins.lock();
+    var usableAdmin = this.usableAdmins.lockForOwnChange();
     var methods = lockMine();
     var me = methods.user();
     var all = this.passkeys.of(me);

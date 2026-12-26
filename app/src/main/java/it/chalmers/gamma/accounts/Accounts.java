@@ -63,7 +63,7 @@ class Accounts {
 
   @Transactional
   public void create(NewPerson person, NewPassword password) {
-    this.usableAdmins.lockAdminActor();
+    this.usableAdmins.lockAndVerifyAdmin();
     requireCurrentSession();
     if (this.people.findId(person.email()).isPresent()) throw emailTaken();
     try {
@@ -81,7 +81,7 @@ class Accounts {
    */
   @Transactional
   public void change(UserId id, Details changed, Optional<Details> loaded) {
-    var admin = this.usableAdmins.lockAdminActor();
+    var admin = this.usableAdmins.lockAndVerifyAdmin();
     var before = this.people.lockExisting(id);
     if (loaded.isPresent() && !loaded.get().equals(Details.of(before))) throw Refusal.changed();
 
@@ -99,15 +99,18 @@ class Accounts {
       throw emailTaken();
     }
     if (!email.equals(before.email())) this.revocations.withdrawMail(id);
-    if (newAddress) {
-      this.revocations.withdrawEmailChange(id);
-      this.credentials.requireEmailRecoveryVerification(id);
-      LOGGER.warn(
-          "Admin {} changed the email of the user {}; email recovery is off until it is verified",
-          admin.value(),
-          id.value());
-      this.notices.emailChangedByAdmin(id, before.email());
-    }
+    if (newAddress) requireVerificationAndNotifyBothAddresses(admin, before);
+  }
+
+  private void requireVerificationAndNotifyBothAddresses(UserId admin, Person before) {
+    var id = before.id();
+    this.revocations.withdrawEmailChange(id);
+    this.credentials.requireEmailRecoveryVerification(id);
+    LOGGER.warn(
+        "Admin {} changed the email of the user {}; email recovery is off until it is verified",
+        admin.value(),
+        id.value());
+    this.notices.emailChangedByAdmin(id, before.email());
   }
 
   private static Refusal emailTaken() {
@@ -116,7 +119,7 @@ class Accounts {
 
   @Transactional
   public void setLocked(UserId id, boolean locked) {
-    var usableAdmin = lockAdmins();
+    var usableAdmin = lockAdminsAndVerifySession();
     if (locked && Caller.isMe(id)) throw Refusal.notPossible("You cannot lock your own account");
     this.revocations.setLocked(id, locked);
     usableAdmin.assertUsableAdminRemains();
@@ -124,13 +127,13 @@ class Accounts {
 
   @Transactional
   public void delete(UserId id) {
-    lockAdmins().assertUsableAdminRemainsWithout(id);
+    lockAdminsAndVerifySession().assertUsableAdminRemainsWithout(id);
     this.removal.remove(id);
   }
 
   /** For changes that could leave Gamma without an administrator who can sign in. */
-  private UsableAdminGuard.Check lockAdmins() {
-    var usableAdmin = this.usableAdmins.lockAsAdmin();
+  private UsableAdminGuard.Check lockAdminsAndVerifySession() {
+    var usableAdmin = this.usableAdmins.lockForAdminChange();
     requireCurrentSession();
     return usableAdmin;
   }

@@ -44,7 +44,7 @@ public record GroupSummary(
           ) ON s.super_group_id=g.super_group_id
           LEFT JOIN %s i ON i.group_id=g.group_id
           """
-              .formatted(GroupImages.CURRENT);
+              .formatted(GroupImages.LATEST_PAIR_PER_GROUP);
 
   static final String SELECT = "SELECT " + COLUMNS + " FROM " + TABLES;
 

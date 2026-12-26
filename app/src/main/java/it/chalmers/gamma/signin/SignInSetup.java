@@ -73,7 +73,7 @@ public class SignInSetup {
     if (progress.isDone()) throw alreadyDone();
     if (!progress.mayChooseNow()) throw Refusal.notPossible("Save a new recovery key first.");
     this.credentials.setPassword(user, password);
-    removeUsedKey(setup);
+    removeKeyUsedToStartRecovery(setup);
     this.notices.changed(user, "A password was set for your account.");
     LOGGER.info("User {} set a password while setting up how they sign in", user.value());
     return switch (setup.reason()) {
@@ -110,9 +110,13 @@ public class SignInSetup {
             new Progress(
                 methods.hasPassword(),
                 methods.hasPassword() || methods.hasPasskey(),
-                // A passkey would replace the app, which a mailed link is not enough for.
-                setup.reason() != Reason.EMAIL || !methods.hasTotp(),
-                methods.needsRecoveryKey() && !hasNewKey(setup, methods.user())));
+                mayReplaceAuthenticatorWithPasskey(setup, methods),
+                methods.needsRecoveryKey() && !hasReplacementKey(setup, methods.user())));
+  }
+
+  private static boolean mayReplaceAuthenticatorWithPasskey(
+      SignInSetupAuthentication setup, SignInMethods methods) {
+    return setup.reason() != Reason.EMAIL || !methods.hasTotp();
   }
 
   private Optional<SignInMethods> methods(SignInSetupAuthentication setup) {
@@ -124,15 +128,21 @@ public class SignInSetup {
         .filter(methods -> setup.reason() != Reason.EMAIL || methods.emailRecovery());
   }
 
-  private boolean hasNewKey(SignInSetupAuthentication setup, UserId user) {
-    return this.recoveryKeys.find(user).filter(key -> !isUsedKey(setup, key)).isPresent();
+  private boolean hasReplacementKey(SignInSetupAuthentication setup, UserId user) {
+    return this.recoveryKeys
+        .find(user)
+        .filter(key -> !keyUsedToStartRecovery(setup, key))
+        .isPresent();
   }
 
   /** When the setup is done, the key that started it can't be used again. */
-  void removeUsedKey(SignInSetupAuthentication setup) {
+  void removeKeyUsedToStartRecovery(SignInSetupAuthentication setup) {
     if (setup.reason() != Reason.RECOVERY_KEY) return;
     var user = new UserId(setup.userId());
-    if (this.recoveryKeys.find(user).filter(key -> isUsedKey(setup, key)).isPresent()) {
+    if (this.recoveryKeys
+        .find(user)
+        .filter(key -> keyUsedToStartRecovery(setup, key))
+        .isPresent()) {
       this.recoveryKeys.remove(user);
     }
   }
@@ -140,7 +150,8 @@ public class SignInSetup {
   /**
    * Using a key moves the generation of the account on, so a key that is as new was saved after.
    */
-  private static boolean isUsedKey(SignInSetupAuthentication setup, RecoveryKeys.Saved key) {
+  private static boolean keyUsedToStartRecovery(
+      SignInSetupAuthentication setup, RecoveryKeys.Saved key) {
     if (setup.reason() != Reason.RECOVERY_KEY) return false;
     boolean isLegacy = setup.generation() == 0;
     return isLegacy

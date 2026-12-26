@@ -39,7 +39,7 @@ class SignInLimits {
 
   /** The owner is told when the codes run out. Someone else then probably has their password. */
   Answer checkAppCode(UserId user, BooleanSupplier isRight) {
-    return check(
+    return countAttemptAndCheck(
         appCodes(user),
         isRight,
         () -> {
@@ -49,10 +49,11 @@ class SignInLimits {
   }
 
   Answer checkMailedCode(UserId user, BooleanSupplier isRight) {
-    return check(mailedCodes(user), isRight, () -> {});
+    return countAttemptAndCheck(mailedCodes(user), isRight, () -> {});
   }
 
-  private Answer check(String counter, BooleanSupplier isRight, Runnable whenLastIsWrong) {
+  private Answer countAttemptAndCheck(
+      String counter, BooleanSupplier isRight, Runnable whenLastIsWrong) {
     long number = this.counters.count(counter);
     if (number > PER_DAY) {
       this.counters.uncount(counter);
@@ -83,13 +84,13 @@ class SignInLimits {
         new TransactionSynchronization() {
           @Override
           public void afterCommit() {
-            reset(user, counters::reset);
+            resetEachCounter(user, counters::reset);
           }
         });
   }
 
   /** A transient failure on one counter must not prevent resetting the others. */
-  static void reset(UserId user, Consumer<String> resetCounter) {
+  static void resetEachCounter(UserId user, Consumer<String> resetCounter) {
     for (String counter : List.of(appCodes(user), mailedCodes(user), mails(user))) {
       try {
         resetCounter.accept(counter);

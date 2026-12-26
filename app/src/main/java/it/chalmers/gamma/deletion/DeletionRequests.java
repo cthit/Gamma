@@ -28,7 +28,7 @@ public class DeletionRequests {
       "SELECT " + DeletionRequest.COLUMNS + " FROM g_data_deletion_request";
 
   /** One for each official client that a person has approved. */
-  private static final String RECORD =
+  private static final String RECORD_APPROVED_OFFICIAL_CLIENTS =
       """
       INSERT INTO g_data_deletion_request(
         data_deletion_request_id,user_id,cid,client_uid,client_name,reason,created_at)
@@ -46,13 +46,17 @@ public class DeletionRequests {
   }
 
   /** Before the account is deleted, as its approvals are then deleted too. */
-  public void recordAccountDeletion(UserId user) {
-    this.db.update(RECORD, Reason.ACCOUNT_DELETED, user);
+  public void recordBeforeAccountDeletion(UserId user) {
+    this.db.update(RECORD_APPROVED_OFFICIAL_CLIENTS, Reason.ACCOUNT_DELETED, user);
   }
 
   /** Before the approval is deleted. */
-  public void recordApprovalRevoked(UserId user, ClientUid client) {
-    this.db.update(RECORD + " AND c.client_uid=?", Reason.APPROVAL_REVOKED, user, client);
+  public void recordBeforeApprovalRemoval(UserId user, ClientUid client) {
+    this.db.update(
+        RECORD_APPROVED_OFFICIAL_CLIENTS + " AND c.client_uid=?",
+        Reason.APPROVAL_REVOKED,
+        user,
+        client);
   }
 
   /** The client must still delete the data from before, so this is only noted. */

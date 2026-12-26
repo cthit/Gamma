@@ -35,14 +35,16 @@ public record SignInMethods(
     PASSWORD_AND_TOTP,
     PASSWORD_AND_EMAIL,
     /** For an administrator who adds their first passkey. */
-    PASSWORD
+    PASSWORD_FOR_FIRST_ADMIN_PASSKEY
   }
 
   Requirement requirement(boolean addingPasskey) {
     boolean addingFirstPasskey = addingPasskey && !this.hasPasskey;
     if (!this.hasPassword || (this.admin && !addingFirstPasskey)) return Requirement.PASSKEY;
     if (this.hasTotp) return Requirement.PASSWORD_AND_TOTP;
-    return this.admin ? Requirement.PASSWORD : Requirement.PASSWORD_AND_EMAIL;
+    return this.admin
+        ? Requirement.PASSWORD_FOR_FIRST_ADMIN_PASSKEY
+        : Requirement.PASSWORD_AND_EMAIL;
   }
 
   boolean needsEmailCode() {
@@ -55,25 +57,26 @@ public record SignInMethods(
    * <p>The first one decides which step someone who lacks something is sent to. It is the one they
    * have begun, or else the passkey if they have one.
    */
-  List<List<Factor>> accepts(boolean addingPasskey, Set<Factor> shown) {
+  List<List<Factor>> factorsInPromptOrder(boolean addingPasskey, Set<Factor> shown) {
     var withPasskey = List.of(Factor.PASSKEY);
-    var withPassword = new ArrayList<List<Factor>>();
+    var options = new ArrayList<List<Factor>>();
     switch (requirement(addingPasskey)) {
       case PASSKEY -> {
         return List.of(withPasskey);
       }
-      case PASSWORD -> withPassword.add(List.of(Factor.PASSWORD));
-      case PASSWORD_AND_TOTP -> withPassword.add(List.of(Factor.PASSWORD, Factor.TOTP));
+      case PASSWORD_FOR_FIRST_ADMIN_PASSKEY -> options.add(List.of(Factor.PASSWORD));
+      case PASSWORD_AND_TOTP -> options.add(List.of(Factor.PASSWORD, Factor.TOTP));
       case PASSWORD_AND_EMAIL -> {
-        withPassword.add(List.of(Factor.PASSWORD, Factor.EMAIL));
+        options.add(List.of(Factor.PASSWORD, Factor.EMAIL));
         // A session that was confirmed with an app still counts after the app is gone.
-        if (shown.contains(Factor.TOTP)) withPassword.add(List.of(Factor.PASSWORD, Factor.TOTP));
+        if (shown.contains(Factor.TOTP)) options.add(List.of(Factor.PASSWORD, Factor.TOTP));
       }
     }
     boolean passwordFirst =
         shown.contains(Factor.PASSWORD) || (!shown.contains(Factor.PASSKEY) && !this.hasPasskey);
-    withPassword.add(passwordFirst ? withPassword.size() : 0, withPasskey);
-    return withPassword;
+    if (passwordFirst) options.addLast(withPasskey);
+    else options.addFirst(withPasskey);
+    return options;
   }
 
   /** Whether a recovery key or an administrator can let them in again. */

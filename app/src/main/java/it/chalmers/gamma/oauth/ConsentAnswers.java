@@ -48,6 +48,10 @@ record ConsentAnswers(AuthenticationProvider spring, TransactionOperations trans
   @Override
   public @Nullable Authentication authenticate(Authentication answer) {
     if (isDeclined(answer)) return this.spring.authenticate(answer);
+    return saveApprovalAndCodeTogether(answer);
+  }
+
+  private @Nullable Authentication saveApprovalAndCodeTogether(Authentication answer) {
     return this.transactions.execute(transaction -> this.spring.authenticate(answer));
   }
 

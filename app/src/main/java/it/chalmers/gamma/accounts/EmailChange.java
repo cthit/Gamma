@@ -79,9 +79,7 @@ class EmailChange {
     if (hasPassword && !this.credentials.isPassword(me.id(), currentPassword)) {
       throw Refusal.field("currentPassword", "Password is not correct");
     }
-    // Someone whose address was set by an administrator verifies it by changing to the same one.
-    if (newEmail.sameAddress(me.email())
-        && !this.credentials.emailRecoveryRequiresVerification(me.id())) {
+    if (isAlreadyVerified(me, newEmail)) {
       throw Refusal.field("newEmail", "This is already your email");
     }
     if (this.people.isUsedByAnother(newEmail, me.id())) {
@@ -93,6 +91,11 @@ class EmailChange {
       if (lockMe().version() != me.version()) throw Refusal.denied();
       mailLink(me.id(), newEmail, this.pending.create(me.id(), newEmail));
     });
+  }
+
+  private boolean isAlreadyVerified(Person me, Email email) {
+    return email.sameAddress(me.email())
+        && !this.credentials.emailRecoveryRequiresVerification(me.id());
   }
 
   private void limit(String key, int perDay) {

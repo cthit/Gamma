@@ -32,7 +32,7 @@ class PendingRegistrations {
           Long.class);
 
   /** Changes a registration if its address still waits for the same code. */
-  private static final RedisScript<Long> CHANGE =
+  private static final RedisScript<Long> UPDATE_IF_CODE_STILL_PENDING =
       RedisScript.of(
           """
           local current = redis.call('HMGET', KEYS[1], 'emailConfirmed', 'code', 'sentAt')
@@ -70,14 +70,20 @@ class PendingRegistrations {
   Optional<PendingRegistration> find(String id) {
     Map<String, String> fields = this.redis.<String, String>opsForHash().entries(key(id));
     if (fields.isEmpty()) return Optional.empty();
+    var registration = readIfValid(id, fields);
+    if (registration.isEmpty()) delete(id);
+    return registration;
+  }
+
+  private static Optional<PendingRegistration> readIfValid(String id, Map<String, String> fields) {
     try {
       var registration = read(id, fields);
-      if (Instant.now().isBefore(registration.expiresAt())) return Optional.of(registration);
+      return Instant.now().isBefore(registration.expiresAt())
+          ? Optional.of(registration)
+          : Optional.empty();
     } catch (RuntimeException unreadable) {
-      // Deleted below, like one that expired.
+      return Optional.empty();
     }
-    delete(id);
-    return Optional.empty();
   }
 
   private static PendingRegistration read(String id, Map<String, String> fields) {
@@ -101,21 +107,25 @@ class PendingRegistrations {
   }
 
   /** False if it was meanwhile confirmed, given another code or forgotten. */
-  boolean replaceCode(PendingRegistration registration, SentCode replacement) {
-    return change(
+  boolean replaceCodeIfCurrent(PendingRegistration registration, SentCode replacement) {
+    return updateIfCodeStillPending(
         registration, Map.of("code", replacement.code(), "sentAt", millis(replacement.sentAt())));
   }
 
   /** False if it was meanwhile confirmed, given another code or forgotten. */
-  boolean confirmEmail(PendingRegistration registration) {
-    return change(registration, Map.of("emailConfirmed", "true"));
+  boolean confirmEmailIfCodeMatches(PendingRegistration registration) {
+    return updateIfCodeStillPending(registration, Map.of("emailConfirmed", "true"));
   }
 
-  private boolean change(PendingRegistration registration, Map<String, String> fields) {
+  private boolean updateIfCodeStillPending(
+      PendingRegistration registration, Map<String, String> fields) {
     var code = registration.code();
     var expected = List.of(code.code(), millis(code.sentAt()));
     Long changed =
-        this.redis.execute(CHANGE, List.of(key(registration.id())), arguments(expected, fields));
+        this.redis.execute(
+            UPDATE_IF_CODE_STILL_PENDING,
+            List.of(key(registration.id())),
+            arguments(expected, fields));
     return Long.valueOf(1).equals(changed);
   }
 

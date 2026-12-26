@@ -77,7 +77,7 @@ class InfoApi {
       WINDOW one_super_group AS (PARTITION BY s.super_group_id)
       ORDER BY t.super_group_type_name,s.e_name,p.post_order,u.cid,g.group_id
       """
-          .formatted(PublicProfile.COLUMNS, GroupImages.CURRENT);
+          .formatted(PublicProfile.COLUMNS, GroupImages.LATEST_PAIR_PER_GROUP);
 
   private final Db db;
 

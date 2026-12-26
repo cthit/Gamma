@@ -99,13 +99,13 @@ public class Db {
       case Enum<?> constant -> constant.name();
       case Instant time -> Timestamp.from(time);
       case Optional<?> optional -> value(optional.orElse(null));
-      case Collection<?> many -> array(many);
+      case Collection<?> many -> postgresArrayLiteral(many);
       default -> argument;
     };
   }
 
   /** PostgreSQL finds the type of the elements from where the array is used. */
-  private static SqlParameterValue array(Collection<?> many) {
+  private static SqlParameterValue postgresArrayLiteral(Collection<?> many) {
     return new SqlParameterValue(
         Types.OTHER,
         many.stream()

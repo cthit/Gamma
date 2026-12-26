@@ -26,7 +26,7 @@ public class GroupImages {
   /**
    * One pair per group, even when older data has several rows. Use it for files and their versions.
    */
-  public static final String CURRENT =
+  public static final String LATEST_PAIR_PER_GROUP =
       """
       (SELECT DISTINCT ON (group_id) group_id, avatar_uri, banner_uri
        FROM g_group_images_uri
@@ -70,7 +70,7 @@ public class GroupImages {
             FROM g_group g LEFT JOIN %s i USING (group_id)
             WHERE g.group_id=?
             """
-                .formatted(kind.column, CURRENT),
+                .formatted(kind.column, LATEST_PAIR_PER_GROUP),
             row -> row.text("image") == null ? kind.fallback : new ImageUri(row.text("image")),
             group);
     return this.images.read(image.orElseThrow());
@@ -86,7 +86,7 @@ public class GroupImages {
             WHERE g.super_group_id=? AND i.%1$s IS NOT NULL
             ORDER BY random() LIMIT 1
             """
-                .formatted(kind.column, CURRENT),
+                .formatted(kind.column, LATEST_PAIR_PER_GROUP),
             row -> new ImageUri(row.text("image")),
             superGroup);
     return this.images.read(image.orElse(kind.fallback));
@@ -94,22 +94,19 @@ public class GroupImages {
 
   /** The file is saved before the transaction starts, so that nobody waits for it. */
   Changed set(GroupId group, Kind kind, byte[] file) {
-    requireMayChange(group);
+    requireAdminOrMember(group);
     var image = this.images.save(file);
     try {
-      return this.transactions.execute(transaction -> change(group, kind, image));
+      return this.transactions.execute(transaction -> replaceImage(group, kind, image));
     } catch (Refusal refusal) {
-      removeFile(image);
+      discardRejectedUpload(image);
       throw refusal;
     }
   }
 
   Changed remove(GroupId group, Kind kind) {
     return this.transactions.execute(transaction -> {
-      // Even a no-op removal must distinguish a deleted group from one with no image.
-      this.db
-          .find("SELECT 1 FROM g_group WHERE group_id=? FOR NO KEY UPDATE", row -> true, group)
-          .orElseThrow(Groups::notFound);
+      this.groups.lockVersion(group).orElseThrow(Groups::notFound);
       boolean hasImage =
           this.db.exists(
               "SELECT 1 FROM g_group_images_uri WHERE group_id=? AND "
@@ -117,22 +114,22 @@ public class GroupImages {
                   + " IS NOT NULL",
               group);
       if (!hasImage) {
-        requireMayChange(group);
+        requireAdminOrMember(group);
         return new Changed(kind.fallback.version(), OptionalInt.empty());
       }
-      return change(group, kind, null);
+      return replaceImage(group, kind, null);
     });
   }
 
-  private Changed change(GroupId group, Kind kind, @Nullable ImageUri image) {
-    int version = this.groups.countChange(group);
+  private Changed replaceImage(GroupId group, Kind kind, @Nullable ImageUri image) {
+    int version = this.groups.lockAndIncrementVersion(group);
     // The caller may have been removed from the group while an upload waited for another change.
-    requireMayChange(group);
+    requireAdminOrMember(group);
     store(group, kind, image);
     return new Changed((image == null ? kind.fallback : image).version(), OptionalInt.of(version));
   }
 
-  private void requireMayChange(GroupId group) {
+  private void requireAdminOrMember(GroupId group) {
     if (Caller.isAdmin()) return;
     boolean isMember =
         this.db.exists(
@@ -163,7 +160,7 @@ public class GroupImages {
         uri);
   }
 
-  private void removeFile(ImageUri image) {
+  private void discardRejectedUpload(ImageUri image) {
     try {
       this.images.remove(image);
     } catch (IOException e) {

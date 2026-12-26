@@ -36,7 +36,7 @@ class AdminList {
   /** {@code loaded} is who the page showed as administrators before it was edited. */
   @Transactional
   public void replace(Set<UserId> loaded, Set<UserId> after) {
-    var usableAdmin = this.usableAdmins.lockAsAdmin();
+    var usableAdmin = this.usableAdmins.lockForAdminChange();
     if (!this.recentSignIn.isRecent()) throw Refusal.denied();
     if (after.isEmpty()) throw Refusal.notPossible("There must be at least one admin.");
     var before = get();
@@ -46,14 +46,16 @@ class AdminList {
               + " Reload the page to see who is an admin now, then make your changes again.");
     }
     for (var user : after) {
-      if (before.contains(user)) continue;
-      this.admins.set(user, true);
-      // A recovery key would be a way around the passkey that administrators need.
-      this.recoveryKeys.remove(user);
+      if (!before.contains(user)) promoteAndRevokeRecoveryKey(user);
     }
     for (var user : before) {
       if (!after.contains(user)) this.admins.set(user, false);
     }
     usableAdmin.assertUsableAdminRemains();
+  }
+
+  private void promoteAndRevokeRecoveryKey(UserId user) {
+    this.admins.set(user, true);
+    this.recoveryKeys.remove(user);
   }
 }

@@ -39,7 +39,7 @@ class DeleteAccount {
   @Transactional
   public void deleteMe(String password, boolean clientDataDeleted) {
     var me = Caller.me();
-    var usableAdmin = this.admins.lock();
+    var usableAdmin = this.admins.lockForOwnChange();
     this.credentials.lock(me);
     if (!this.recentSignIn.isCurrent()) throw Refusal.denied();
     if (this.credentials.hasPassword(me)) {

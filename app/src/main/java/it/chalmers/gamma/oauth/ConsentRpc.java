@@ -74,7 +74,7 @@ class ConsentRpc implements ConsentServiceRpc {
     owner.ifPresent(member -> {
       var shown = ConsentClientOwner.newBuilder().setName(member.fullName());
       // Otherwise any member could look up the address with an invented state.
-      if (this.grants.isBeingAsked(Caller.me(), uid, request.getState())) {
+      if (this.grants.hasPendingConsent(Caller.me(), uid, request.getState())) {
         shown.setEmail(member.email()).setMailto(MailtoLink.href(member.email()));
       }
       consent.setOwner(shown);

@@ -77,7 +77,7 @@ class WhoMayCallTest extends GammaTest {
     this.given.admin("someadmin");
     var lines = new ArrayList<String>();
     lines.add("RPC");
-    var methods = methods();
+    var methods = rpcMethodsFromDescriptorSet();
     String prefix = "gamma.web.v1.";
     for (String method : methods) {
       lines.add(method.startsWith(prefix) ? method.substring(prefix.length()) : method);
@@ -89,7 +89,7 @@ class WhoMayCallTest extends GammaTest {
       var browser = caller.arrive.apply(this);
       for (int i = 1; i < lines.size(); i++) {
         String method = methods.get(i - 1);
-        String answer = answer(browser, method);
+        String answer = accessResult(browser, method);
         lines.set(i, lines.get(i) + pad(answer, WIDTH));
         boolean mayHaveChangedTheSession = answer.equals("yes") || answer.startsWith("/login?");
         if (mayHaveChangedTheSession) browser = caller.arrive.apply(this);
@@ -102,7 +102,7 @@ class WhoMayCallTest extends GammaTest {
         .isEqualTo(Files.readAllLines(EXPECTED));
   }
 
-  private static String answer(Browser browser, String method) {
+  private static String accessResult(Browser browser, String method) {
     try {
       browser.call(method, Empty.getDefaultInstance(), Empty.getDefaultInstance());
       return "yes";
@@ -113,22 +113,22 @@ class WhoMayCallTest extends GammaTest {
         return refused.location().replaceAll("return-to=.*", "...");
       }
       if (refused.status() == 403 && refused.code().equals("permission_denied")) return "no";
-      // An empty request can reach the handler and fail validation or refer to missing data.
-      boolean reachedHandler =
-          switch (refused.status()) {
-            case 400 ->
-                refused.code().equals("invalid_argument")
-                    || refused.code().equals("failed_precondition");
-            case 404 -> refused.code().equals("not_found");
-            case 409 -> refused.code().equals("aborted");
-            default -> false;
-          };
-      if (reachedHandler) return "yes";
+      if (handlerRejectedEmptyRequest(refused)) return "yes";
       throw new AssertionError("Unexpected response from " + method, refused);
     }
   }
 
-  private static List<String> methods() throws IOException {
+  private static boolean handlerRejectedEmptyRequest(Refused refused) {
+    return switch (refused.status()) {
+      case 400 ->
+          refused.code().equals("invalid_argument") || refused.code().equals("failed_precondition");
+      case 404 -> refused.code().equals("not_found");
+      case 409 -> refused.code().equals("aborted");
+      default -> false;
+    };
+  }
+
+  private static List<String> rpcMethodsFromDescriptorSet() throws IOException {
     var names = new ArrayList<String>();
     try (var input = WhoMayCallTest.class.getResourceAsStream("/descriptor-set.binpb")) {
       assertThat(input).as("Protobuf descriptor set from generateProto").isNotNull();

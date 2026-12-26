@@ -62,7 +62,7 @@ public class AdminRecovery {
   /** Nothing they had before works after this, in case they lost it to someone else. */
   @Transactional
   public String issueLink(UserId user) {
-    var admin = this.admins.lockAdminActor();
+    var admin = this.admins.lockAndVerifyAdmin();
     if (user.equals(admin)) {
       throw Refusal.notPossible("Admins can't reset how they sign in themselves.");
     }

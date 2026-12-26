@@ -205,8 +205,11 @@ class OldGrantsTest {
     try (var gamma = start()) {
       assertThat(movedGrants()).isEqualTo(2);
       assertRedisHasNoGrants();
-      // Two keys for each of 2404 ids, at most 512 at a time.
-      assertThat(unlinkCalls()).isBetween(10, 30);
+      int keysPerId = 2;
+      int maxKeysPerBatch = 512;
+      int grantAndTokenIds = 2 * (expired.length + 2);
+      int minimumBatches = Math.ceilDiv(grantAndTokenIds * keysPerId, maxKeysPerBatch);
+      assertThat(unlinkCalls()).isBetween(minimumBatches, 30);
     }
   }
 

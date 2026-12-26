@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import it.chalmers.gamma.access.SignInSetupAuthentication;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
@@ -28,6 +29,8 @@ import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -221,7 +224,7 @@ class SessionStorageConfigTest {
 
   /** If Gamma has to go back to that version, it answers 500 to sessions that it can't read. */
   @Test
-  void sessionsAreWrittenWithTheNamesOfTheClassesBeforeTheyMoved() throws Exception {
+  void rollbackCanReadNewSessionsUnderTheOriginalClassNames() throws Exception {
     for (var session : storedSessions().entrySet()) {
       if (session.getKey().startsWith("SPRING_SECURITY_LAST_EXCEPTION/")) continue;
       byte[] written = serializer.serialize(serializer.deserialize(session.getValue()));
@@ -237,12 +240,22 @@ class SessionStorageConfigTest {
         .collect(Collectors.toSet());
   }
 
-  @Test
-  void classNamesInApplicationDataAreKeptAsTheyAre() {
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "it.chalmers.gamma.security.signin.PendingEmailCode",
+        "it.chalmers.gamma.signin.PendingEmailCode"
+      })
+  void classNamesAreTranslatedOnlyInDescriptorsAndNeverInApplicationData(String className)
+      throws Exception {
     var text = new SessionText();
-    text.value = "it.chalmers.gamma.security.signin.PendingEmailCode";
-    var copy = (SessionText) serializer.deserialize(serializer.serialize(text));
-    assertEquals(text.value, copy.value);
+    text.value = className;
+    var stored = serializer.serialize(text);
+    try (var plainJava = new ObjectInputStream(new ByteArrayInputStream(stored))) {
+      assertEquals(className, ((SessionText) plainJava.readObject()).value);
+    }
+    var copy = (SessionText) serializer.deserialize(stored);
+    assertEquals(className, copy.value);
   }
 
   private static final class SessionText implements Serializable {

@@ -191,7 +191,7 @@ public class Authorities {
       throw Refusal.field(
           "name", "An authority with the name '" + name + "' already exists for this client");
     }
-    requireExisting(members);
+    requireVisibleMembers(members);
     save(client, name, Set.of(), members);
   }
 
@@ -203,20 +203,21 @@ public class Authorities {
   @Transactional
   public void setMembers(
       ClientUid client, String name, AuthorityMembers loaded, AuthorityMembers members) {
-    lock(client, name);
+    lockExistingAuthority(client, name);
     var before = stored(client, name).orElseThrow(Authorities::notFound).members();
     var visible = this.profiles.find(before.people()).keySet();
-    if (!new AuthorityMembers(before.superGroups(), before.posts(), visible).equals(loaded)) {
+    var visibleBefore = new AuthorityMembers(before.superGroups(), before.posts(), visible);
+    if (!visibleBefore.equals(loaded)) {
       throw Refusal.changed(
           "Someone else changed who has this authority since you started editing it, so nothing was"
               + " saved. Reload the page to see who has it now, then make your changes again.");
     }
-    requireExisting(members);
+    requireVisibleMembers(members);
     save(client, name, visible, members);
   }
 
   /** Waits for others who change it. What is read after this is what they left. */
-  private void lock(ClientUid client, String name) {
+  private void lockExistingAuthority(ClientUid client, String name) {
     var locked =
         this.db.list(
             "SELECT 1 FROM g_client_authority WHERE client_uid=? AND authority_name=? FOR UPDATE",
@@ -227,7 +228,7 @@ public class Authorities {
     if (locked.isEmpty()) throw notFound();
   }
 
-  private void requireExisting(AuthorityMembers members) {
+  private void requireVisibleMembers(AuthorityMembers members) {
     var superGroups = members.allSuperGroups();
     if (this.superGroups.find(superGroups).size() < superGroups.size()) {
       throw unknownMember("A super group was not found.");
@@ -247,7 +248,7 @@ public class Authorities {
   }
 
   private void save(
-      ClientUid client, String name, Set<UserId> peopleBefore, AuthorityMembers members) {
+      ClientUid client, String name, Set<UserId> visiblePeopleBefore, AuthorityMembers members) {
     this.db.update(
         """
         DELETE FROM g_client_authority_user
@@ -255,7 +256,7 @@ public class Authorities {
         """,
         client,
         name,
-        without(peopleBefore, members.people()));
+        without(visiblePeopleBefore, members.people()));
     // Someone the caller could not see until now may have it already.
     this.db.update(
         """
@@ -265,7 +266,7 @@ public class Authorities {
         """,
         client,
         name,
-        without(members.people(), peopleBefore));
+        without(members.people(), visiblePeopleBefore));
 
     this.db.update(
         "DELETE FROM g_client_authority_super_group WHERE client_uid=? AND authority_name=?",

@@ -53,21 +53,22 @@ class OldGrantsImport implements SmartInitializingSingleton {
   @Override
   public void afterSingletonsInstantiated() {
     if (!this.db.exists("SELECT 1 FROM g_oauth_upgrade WHERE pending")) return;
-    boolean inTime = this.db.exists("SELECT 1 FROM g_oauth_upgrade WHERE deadline > now()");
-    clear(GRANTS, inTime);
-    clear(TOKENS, false);
+    boolean importWindowOpen =
+        this.db.exists("SELECT 1 FROM g_oauth_upgrade WHERE deadline > now()");
+    removeLegacyEntries(GRANTS, importWindowOpen);
+    removeLegacyEntries(TOKENS, false);
     this.redis.unlink(List.of(GRANTS, TOKENS));
     this.db.update("DELETE FROM g_oauth_upgrade WHERE pending");
   }
 
   /** Goes through a set, a batch at a time, and removes the hashes that belong to it. */
-  private void clear(String set, boolean moveGrants) {
+  private void removeLegacyEntries(String set, boolean moveGrants) {
     try (var ids =
         this.redis.opsForSet().scan(set, ScanOptions.scanOptions().count(BATCH).build())) {
       while (ids.hasNext()) {
         var batch = new ArrayList<String>(BATCH);
         while (batch.size() < BATCH && ids.hasNext()) batch.add(ids.next());
-        if (moveGrants) move(batch);
+        if (moveGrants) importUnexpiredGrants(batch);
         var keys = new ArrayList<String>(2 * batch.size());
         for (String id : batch) {
           keys.add(set + ":" + id);
@@ -78,13 +79,13 @@ class OldGrantsImport implements SmartInitializingSingleton {
     }
   }
 
-  private void move(List<String> ids) {
+  private void importUnexpiredGrants(List<String> ids) {
     var now = Instant.now();
     var lifetimes = lifetimes(ids);
     for (int i = 0; i < ids.size(); i++) {
       // Negative if the grant is gone, or never expires, which no real one did.
       if (lifetimes.get(i) instanceof Long millis && millis > 0) {
-        move(ids.get(i), now.plusMillis(Math.min(millis, LONGEST_LIFETIME.toMillis())));
+        importGrant(ids.get(i), now.plusMillis(Math.min(millis, LONGEST_LIFETIME.toMillis())));
       }
     }
   }
@@ -100,7 +101,7 @@ class OldGrantsImport implements SmartInitializingSingleton {
             });
   }
 
-  private void move(String id, Instant expiry) {
+  private void importGrant(String id, Instant expiry) {
     var stored = this.redis.opsForHash().get(GRANTS + ":" + id, "authorization");
     if (stored == null) return;
     OAuth2Authorization grant;
@@ -114,14 +115,14 @@ class OldGrantsImport implements SmartInitializingSingleton {
       return;
     }
     this.transactions.executeWithoutResult(transaction -> {
-      if (!isInTime() || !isUsable(grant)) return;
+      if (!lockOpenImportWindow() || !isUsable(grant)) return;
       var remaining = Duration.between(Instant.now(), expiry);
-      if (remaining.isPositive()) this.grants.add(grant, remaining);
+      if (remaining.isPositive()) this.grants.insertIfAbsent(grant, remaining);
     });
   }
 
   /** Asked again for each grant. The lock keeps the answer true until the grant is stored. */
-  private boolean isInTime() {
+  private boolean lockOpenImportWindow() {
     return this.db
         .find("SELECT 1 FROM g_oauth_upgrade WHERE deadline > now() FOR SHARE", row -> true)
         .isPresent();
@@ -138,6 +139,6 @@ class OldGrantsImport implements SmartInitializingSingleton {
         """,
         GrantPolicy.person(grant),
         GrantPolicy.client(grant),
-        GrantPolicy.isBeingAsked(grant));
+        GrantPolicy.isAwaitingConsent(grant));
   }
 }

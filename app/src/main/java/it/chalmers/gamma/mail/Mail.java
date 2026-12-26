@@ -72,41 +72,42 @@ public class Mail {
       withdraw(challenge);
       return;
     }
-    var slot = slot(challenge);
+    var slot = challengeSlot(challenge);
     var id =
         challenge.attempt() == null
             ? UUID.randomUUID()
-            : id(this.challengeKey, slot + "|" + challenge.attempt());
-    this.outbox.replace(id(this.challengeKey, slot), id, content(to, subject, body), lifetime);
-    deliverNow(id);
+            : stableId(this.challengeKey, slot + "|" + challenge.attempt());
+    this.outbox.replacePendingChallenge(
+        stableId(this.challengeKey, slot), id, content(to, subject, body), lifetime);
+    deliverIfOutsideTransaction(id);
   }
 
   /** Does not send a link or code that is no longer valid, if it is still waiting. */
   public void withdraw(Challenge challenge) {
-    this.outbox.remove(id(this.challengeKey, slot(challenge)));
+    this.outbox.withdrawChallenge(stableId(this.challengeKey, challengeSlot(challenge)));
   }
 
   /** Tells people about something that happened to their account. */
   public void sendNotice(Email to, String subject, String body) {
     var id = UUID.randomUUID();
-    this.outbox.add(id, content(to, subject, body), LONGEST_DELIVERY);
-    deliverNow(id);
+    this.outbox.enqueueOnce(id, content(to, subject, body), LONGEST_DELIVERY);
+    deliverIfOutsideTransaction(id);
   }
 
   /** At most one a day to each address. False if today's is already sent. */
   public boolean sendDigest(Email to, String subject, String body) {
-    var id = id(this.digestKey, LocalDate.now(this.digestZone) + "|" + to.value());
-    if (!this.outbox.add(id, content(to, subject, body), LONGEST_DELIVERY)) return false;
-    deliverNow(id);
+    var id = stableId(this.digestKey, LocalDate.now(this.digestZone) + "|" + to.value());
+    if (!this.outbox.enqueueOnce(id, content(to, subject, body), LONGEST_DELIVERY)) return false;
+    deliverIfOutsideTransaction(id);
     return true;
   }
 
-  private static String slot(Challenge challenge) {
+  private static String challengeSlot(Challenge challenge) {
     return challenge.flow().name() + "|" + challenge.owner();
   }
 
   /** The same mail always gets the same id, which does not tell who it is to. */
-  private static UUID id(SecretKey key, String identity) {
+  private static UUID stableId(SecretKey key, String identity) {
     try {
       var mac = Mac.getInstance("HmacSHA256");
       mac.init(key);
@@ -129,15 +130,15 @@ public class Mail {
     return this.json.writeValueAsString(new Content(to.value(), subject, body));
   }
 
-  private void deliverNow(UUID id) {
+  private void deliverIfOutsideTransaction(UUID id) {
     if (TransactionSynchronizationManager.isActualTransactionActive()) return;
-    this.outbox.take(id).ifPresent(this::deliver);
+    this.outbox.claim(id).ifPresent(this::deliver);
   }
 
   @Scheduled(fixedDelay = 500, scheduler = "notificationScheduler")
   public void deliverWaiting() {
     for (int i = 0; i < BATCH; i++) {
-      var next = this.outbox.takeNext();
+      var next = this.outbox.claimNext();
       if (next.isEmpty()) return;
       deliver(next.get());
     }
@@ -148,17 +149,17 @@ public class Mail {
     this.outbox.removeExpired();
   }
 
-  private void deliver(MailOutbox.Taken mail) {
+  private void deliver(MailOutbox.DeliveryAttempt mail) {
     try {
       var content = this.json.readValue(this.outbox.content(mail), Content.class);
-      if (!this.outbox.isStillWanted(mail)) return;
+      if (!this.outbox.isCurrentAttempt(mail)) return;
       if (this.server.send(mail.id(), content.email(), content.subject(), content.body())) {
-        this.outbox.delivered(mail);
+        this.outbox.markDelivered(mail);
         return;
       }
     } catch (RuntimeException failure) {
       LOGGER.warn("Could not deliver notification {} on attempt {}", mail.id(), mail.attempt());
     }
-    this.outbox.tryLater(mail);
+    this.outbox.scheduleRetry(mail);
   }
 }

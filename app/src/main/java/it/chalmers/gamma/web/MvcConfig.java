@@ -18,6 +18,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 @EnableWebMvc
 class MvcConfig implements WebMvcConfigurer {
+  private static final int BEFORE_SPRING_SECURITY =
+      SecurityFilterProperties.DEFAULT_FILTER_ORDER - 10;
+  private static final int BEFORE_SPA_FALLBACK = -1;
 
   /** Before Spring Security, so that a call from another site gets no further. */
   @Bean
@@ -25,14 +28,14 @@ class MvcConfig implements WebMvcConfigurer {
       @Value("${application.base-url}") String baseUrl) {
     var registration = new FilterRegistrationBean<>(new RpcOriginFilter(baseUrl));
     registration.setUrlPatterns(List.of(RpcPath.PREFIX + "*"));
-    registration.setOrder(SecurityFilterProperties.DEFAULT_FILTER_ORDER - 10);
+    registration.setOrder(BEFORE_SPRING_SECURITY);
     return registration;
   }
 
   @Override
   public void addResourceHandlers(ResourceHandlerRegistry registry) {
     // Before SpaController, which takes every path.
-    registry.setOrder(-1);
+    registry.setOrder(BEFORE_SPA_FALLBACK);
 
     // The name of an asset changes with its content.
     registry

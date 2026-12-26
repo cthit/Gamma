@@ -278,7 +278,7 @@ class GroupsRpc implements GroupsServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public SetGroupImageResponse setGroupImage(SetGroupImageRequest request) {
-    var group = this.groups.existing(request.getGroupId());
+    var group = this.groups.requireExistingId(request.getGroupId());
     var kind = kind(request.getKind());
     var file = request.getImage().toByteArray();
     if (file.length > this.images.maxSize().toBytes()) {
@@ -315,7 +315,7 @@ class GroupsRpc implements GroupsServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public RemoveGroupImageResponse removeGroupImage(RemoveGroupImageRequest request) {
-    var group = this.groups.existing(request.getGroupId());
+    var group = this.groups.requireExistingId(request.getGroupId());
     var changed = this.groupImages.remove(group, kind(request.getKind()));
     var response = RemoveGroupImageResponse.newBuilder().setVersion(changed.imageVersion());
     changed.groupVersion().ifPresent(response::setGroupVersion);

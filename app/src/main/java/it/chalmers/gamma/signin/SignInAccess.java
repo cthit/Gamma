@@ -120,7 +120,7 @@ public class SignInAccess {
     return decision(
         isPerson(session)
             && Factor.PASSWORD.isShownIn(session)
-            && methods(session, subject).filter(may).isPresent());
+            && methodsForRequest(session, subject).filter(may).isPresent());
   }
 
   private AuthorizationResult check(
@@ -131,7 +131,7 @@ public class SignInAccess {
     if (session == null || !TRUST.isAuthenticated(session)) return no();
     if (session instanceof SignInSetupAuthenticationToken) return no();
     if (!isPerson(session)) return new AuthorizationDecision(true);
-    var methods = methods(session, subject);
+    var methods = methodsForRequest(session, subject);
     if (methods.isEmpty()) return no();
     return AllRequiredFactorsAuthorizationManager.anyOf(
             options(session, methods.get(), addingPasskey, mustBeRecent.test(methods.get())))
@@ -142,7 +142,7 @@ public class SignInAccess {
   @SuppressWarnings("unchecked")
   private static AllRequiredFactorsAuthorizationManager<Object>[] options(
       Authentication session, SignInMethods methods, boolean addingPasskey, boolean recent) {
-    return methods.accepts(addingPasskey, Factor.shownIn(session)).stream()
+    return methods.factorsInPromptOrder(addingPasskey, Factor.shownIn(session)).stream()
         .map(factors -> require(factors, recent ? Factor.RECENT : null))
         .toArray(AllRequiredFactorsAuthorizationManager[]::new);
   }
@@ -175,14 +175,15 @@ public class SignInAccess {
   /** Empty if the session is over: it was revoked, or its account is locked or deleted. */
   Optional<Opened> open(Authentication stored, HttpServletRequest request) {
     var opened =
-        methods(stored)
+        loadActiveMethods(stored)
             .map(methods -> new Opened(SessionGeneration.withGeneration(stored), methods));
     request.setAttribute(Opened.ATTRIBUTE, opened.orElse(null));
     return opened;
   }
 
   /** Reads the account again if the subject is not a request, such as after waiting for a lock. */
-  private Optional<SignInMethods> methods(Authentication session, @Nullable Object subject) {
+  private Optional<SignInMethods> methodsForRequest(
+      Authentication session, @Nullable Object subject) {
     var request =
         switch (subject) {
           case RequestAuthorizationContext context -> context.getRequest();
@@ -193,10 +194,10 @@ public class SignInAccess {
             && request.getAttribute(Opened.ATTRIBUTE) instanceof Opened opened
             && opened.session() == session
         ? Optional.of(opened.methods())
-        : methods(session);
+        : loadActiveMethods(session);
   }
 
-  private Optional<SignInMethods> methods(Authentication session) {
+  private Optional<SignInMethods> loadActiveMethods(Authentication session) {
     return this.credentials
         .methods(session.getName())
         .filter(account ->

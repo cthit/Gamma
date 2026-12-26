@@ -101,8 +101,8 @@ interface GivenGroups {
   }
 
   default UUID post(String name, String emailPrefix) {
-    long before = db().queryForObject("SELECT count(*) FROM g_post", Long.class);
-    var id = new UUID(before + 1, UUID.randomUUID().getLeastSignificantBits());
+    long nextSortKey = db().queryForObject("SELECT count(*) FROM g_post", Long.class) + 1;
+    var id = new UUID(nextSortKey, UUID.randomUUID().getLeastSignificantBits());
     db().update(
             """
             INSERT INTO g_post(post_id,post_name,email_prefix,post_order,version,created_at,updated_at)

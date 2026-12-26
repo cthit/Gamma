@@ -124,13 +124,12 @@ public final class Browser {
 
   /** Sends a form of a page: name, value, name, value and so on. A name may come twice. */
   public Page post(String path, String... fields) {
-    // A new browser gets its session with the token, so this comes before the cookies are written.
-    String token = csrf();
+    String csrfToken = csrf();
     return page(
         request(path)
             .header("Accept", "text/html")
             .header("Content-Type", "application/x-www-form-urlencoded")
-            .POST(BodyPublishers.ofString(form(fields) + "&_csrf=" + token)));
+            .POST(BodyPublishers.ofString(form(fields) + "&_csrf=" + csrfToken)));
   }
 
   /** Fields the way a form sends them. */

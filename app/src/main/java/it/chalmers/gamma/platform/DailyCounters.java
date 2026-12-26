@@ -71,7 +71,7 @@ public class DailyCounters {
   public record Counter(String key, String value) {}
 
   public List<Counter> list() {
-    var keys = keys();
+    var keys = distinctCounterKeys();
     var counters = new ArrayList<Counter>(keys.size());
     for (int i = 0; i < keys.size(); i += BATCH) {
       var batch = keys.subList(i, Math.min(i + BATCH, keys.size()));
@@ -86,7 +86,7 @@ public class DailyCounters {
   }
 
   /** Redis may find a key more than once. */
-  private List<String> keys() {
+  private List<String> distinctCounterKeys() {
     var unique = new HashSet<String>();
     try (var found =
         this.redis.scan(ScanOptions.scanOptions().match(PREFIX + "*").count(BATCH).build())) {

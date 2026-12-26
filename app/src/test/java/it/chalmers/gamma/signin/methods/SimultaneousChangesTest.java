@@ -75,7 +75,7 @@ class SimultaneousChangesTest extends SignInMethodsFixture {
     String passkeyOfBruno = stored(bruno).passkeys().getFirst();
 
     var calls =
-        hold("SELECT pg_advisory_xact_lock(7102463)")
+        holdAdminChanges()
             .inOrder(
                 () -> refused(() -> pageOfAlice.removePasskey(passkeyOfAlice)),
                 () -> refused(() -> pageOfBruno.removePasskey(passkeyOfBruno)));
@@ -95,7 +95,7 @@ class SimultaneousChangesTest extends SignInMethodsFixture {
     String passkey = stored(alice).passkeys().getFirst();
 
     var call =
-        hold("SELECT pg_advisory_xact_lock(7102463)")
+        holdAdminChanges()
             .during(
                 () -> refused(() -> page.removePasskey(passkey)),
                 other ->
@@ -115,7 +115,7 @@ class SimultaneousChangesTest extends SignInMethodsFixture {
     var removing = securityPage(alice);
     var replacing = securityPage(alice);
 
-    try (var lock = hold("SELECT pg_advisory_xact_lock(7102463)")) {
+    try (var lock = holdAdminChanges()) {
       var removal = lock.next(() -> refused(() -> removing.removePasskey(passkey)));
       var replacement =
           lock.next(() -> refused(() -> replacing.replaceLastPasskey(passkey, PASSWORD)));

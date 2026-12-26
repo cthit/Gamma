@@ -47,11 +47,12 @@ public class GrantPolicy {
   @Transactional(propagation = Propagation.MANDATORY)
   public void requireMayStore(OAuth2Authorization grant) {
     if (!isSignedIn(grant)) throw refused();
-    var client = this.clients.lock(client(grant)).orElseThrow(GrantPolicy::refused);
+    var client = this.clients.lockForSharedRead(client(grant)).orElseThrow(GrantPolicy::refused);
     if (!isApprovedIfNeeded(grant)) throw refused();
     if (isOpenTo(client, person(grant))) return;
     // With tokens it is the client that asks, from its own server, and not the person.
-    throw grant.getAccessToken() == null ? new MembershipRequired() : refused();
+    boolean requestFromClient = grant.getAccessToken() != null;
+    throw requestFromClient ? refused() : new MembershipRequired();
   }
 
   private boolean isOpenTo(Client client, UserId person) {
@@ -62,7 +63,7 @@ public class GrantPolicy {
   /**
    * Whether a stored grant still counts. Leaving a group does not end what a client already has.
    */
-  boolean stillCounts(OAuth2Authorization grant) {
+  boolean isStillAuthorized(OAuth2Authorization grant) {
     return isSignedIn(grant) && isApprovedIfNeeded(grant);
   }
 
@@ -75,11 +76,11 @@ public class GrantPolicy {
   }
 
   private boolean isApprovedIfNeeded(OAuth2Authorization grant) {
-    return isBeingAsked(grant) || this.approvals.has(person(grant), client(grant));
+    return isAwaitingConsent(grant) || this.approvals.has(person(grant), client(grant));
   }
 
   /** Whether the client has got nothing yet, because the person first has to approve it. */
-  static boolean isBeingAsked(OAuth2Authorization grant) {
+  static boolean isAwaitingConsent(OAuth2Authorization grant) {
     return grant.getToken(OAuth2AuthorizationCode.class) == null && grant.getAccessToken() == null;
   }
 

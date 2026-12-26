@@ -11,15 +11,15 @@ import java.nio.charset.StandardCharsets;
 /** A password that someone chose, as they typed it, and that is good enough to use. */
 public record NewPassword(String value) {
   /** bcrypt ignores everything after this. */
-  private static final int MAX_BYTES = 72;
+  private static final int BCRYPT_MAX_BYTES = 72;
 
   public static final Rule RULE =
       all(
           NOT_EMPTY,
           atLeast(12),
           that(
-              password -> password.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES,
-              "Must be at most " + MAX_BYTES + " bytes"));
+              password -> password.getBytes(StandardCharsets.UTF_8).length <= BCRYPT_MAX_BYTES,
+              "Must be at most " + BCRYPT_MAX_BYTES + " bytes"));
 
   public NewPassword {
     RULE.require(value);

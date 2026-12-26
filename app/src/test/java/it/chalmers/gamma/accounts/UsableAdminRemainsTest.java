@@ -110,7 +110,7 @@ class UsableAdminRemainsTest extends GammaTest {
     var alice = signIn(given.admin("alice"));
     var bob = signIn(given.admin("bobby"));
 
-    var answers = together(() -> deleteOwnAccount(alice), () -> deleteOwnAccount(bob));
+    var answers = queueBehindAdminLock(() -> deleteOwnAccount(alice), () -> deleteOwnAccount(bob));
 
     assertThat(answers).containsExactlyInAnyOrder("done", "failed_precondition");
     assertThat(count("g_admin_user")).isOne();
@@ -126,7 +126,8 @@ class UsableAdminRemainsTest extends GammaTest {
     var asBob = signIn(bob);
 
     var answers =
-        together(() -> removePasskey(asAlice, ofAlice), () -> removePasskey(asBob, ofBob));
+        queueBehindAdminLock(
+            () -> removePasskey(asAlice, ofAlice), () -> removePasskey(asBob, ofBob));
 
     assertThat(answers).containsExactlyInAnyOrder("done", "failed_precondition");
     assertThat(count("user_credentials")).isOne();
@@ -139,7 +140,7 @@ class UsableAdminRemainsTest extends GammaTest {
     var ofAlice = Users.of(signIn(alice));
     var ofBob = Users.of(signIn(bob));
 
-    var answers = together(() -> ofAlice.lock(bob), () -> ofBob.lock(alice));
+    var answers = queueBehindAdminLock(() -> ofAlice.lock(bob), () -> ofBob.lock(alice));
 
     assertThat(answers).containsExactlyInAnyOrder("done", "permission_denied");
     assertThat(count("g_user WHERE NOT locked")).isOne();
@@ -156,10 +157,8 @@ class UsableAdminRemainsTest extends GammaTest {
   }
 
   /** Makes all changes wait for the lock of the admins, so that none sees another one's result. */
-  private List<String> together(Runnable... changes) {
-    return hold("SELECT pg_advisory_xact_lock(7102463)").inOrder(changes).stream()
-        .map(Background::outcome)
-        .toList();
+  private List<String> queueBehindAdminLock(Runnable... changes) {
+    return holdAdminChanges().inOrder(changes).stream().map(Background::outcome).toList();
   }
 
   private Person adminWithoutPasskey(String cid) {

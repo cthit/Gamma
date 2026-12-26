@@ -50,12 +50,12 @@ public class Admins {
   }
 
   /** Before anything that could leave Gamma without a usable administrator. */
-  public void lockChanges() {
+  public void lockAdminChanges() {
     this.db.lock(Lock.ADMINS);
   }
 
   /** False if they are no longer an administrator, or are locked. */
-  public boolean lockActive(UserId id) {
+  public boolean lockIfActiveAdmin(UserId id) {
     return !this.db
         .list(
             """

@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ImageRemovalJob {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(ImageRemovalJob.class);
-  private static final int BATCH = 500;
+  private static final int ORPHAN_BATCH_SIZE = 500;
 
   private final Db db;
   private final ImageStore images;
@@ -34,26 +34,30 @@ public class ImageRemovalJob {
   }
 
   /** {@code retryAfter} tells whether another run took the image since. */
-  private record Queued(String uri, Instant retryAfter) {}
+  private record RemovalLease(String uri, Instant expiresAt) {}
 
   /** Not in a transaction, so that an image that is removed leaves the queue whatever follows. */
   @Scheduled(fixedDelay = 10000, initialDelay = 1000, scheduler = "imageScheduler")
   @Transactional(propagation = Propagation.NEVER)
   public void removeQueued() {
-    for (var image : takeQueued()) {
+    for (var image : claimDueImages()) {
       try {
         if (!isUsed(image.uri())) this.images.remove(new ImageUri(image.uri()));
-        this.db.update(
-            "DELETE FROM g_image_removal WHERE image_uri = ? AND retry_after = ?",
-            image.uri(),
-            image.retryAfter());
+        finishIfStillClaimed(image);
       } catch (IOException | IllegalArgumentException e) {
         LOGGER.warn("An image could not be removed and remains queued for retry");
       }
     }
   }
 
-  private List<Queued> takeQueued() {
+  private void finishIfStillClaimed(RemovalLease image) {
+    this.db.update(
+        "DELETE FROM g_image_removal WHERE image_uri = ? AND retry_after = ?",
+        image.uri(),
+        image.expiresAt());
+  }
+
+  private List<RemovalLease> claimDueImages() {
     return this.db.list(
         """
         WITH due AS (
@@ -64,7 +68,7 @@ public class ImageRemovalJob {
         FROM due WHERE r.image_uri = due.image_uri
         RETURNING r.image_uri, r.retry_after
         """,
-        row -> new Queued(row.text("image_uri"), row.time("retry_after")));
+        row -> new RemovalLease(row.text("image_uri"), row.time("retry_after")));
   }
 
   private boolean isUsed(String uri) {
@@ -75,10 +79,10 @@ public class ImageRemovalJob {
   @Scheduled(fixedDelay = 3600000, initialDelay = 60000, scheduler = "imageScheduler")
   public void queueOrphans() {
     try (var uploads = this.images.uploadsBefore(Instant.now().minus(1, ChronoUnit.DAYS))) {
-      var batch = new ArrayList<String>(BATCH);
+      var batch = new ArrayList<String>(ORPHAN_BATCH_SIZE);
       for (var upload = uploads.iterator(); upload.hasNext(); ) {
         batch.add(upload.next());
-        if (batch.size() == BATCH) queueUnused(batch);
+        if (batch.size() == ORPHAN_BATCH_SIZE) queueUnused(batch);
       }
       queueUnused(batch);
     } catch (IOException | UncheckedIOException e) {

@@ -63,8 +63,11 @@ class ImageRemovalTest extends GammaTest {
     String avatar = upload();
     given.avatar(alice, avatar);
 
-    try (var _ = hold("DELETE FROM g_user_avatar_uri")) {
-      // The change is not committed, so closing takes it back.
+    try (var uncommitted = hold("DELETE FROM g_user_avatar_uri")) {
+      assertThat(
+              uncommitted.db().queryForList("SELECT image_uri FROM g_image_removal", String.class))
+          .containsExactly(avatar);
+      assertThat(queued()).isEmpty();
     }
 
     assertThat(queued()).isEmpty();

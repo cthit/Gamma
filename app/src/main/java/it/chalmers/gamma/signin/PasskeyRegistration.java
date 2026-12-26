@@ -60,7 +60,7 @@ class PasskeyRegistration {
     if (methods.admin() || methods.emailRecovery()) this.recoveryKeys.remove(owner);
     this.notices.changed(owner, "A passkey was added to your account.");
     if (Caller.current() instanceof SignInSetupAuthentication started) {
-      this.setup.removeUsedKey(started);
+      this.setup.removeKeyUsedToStartRecovery(started);
     }
   }
 

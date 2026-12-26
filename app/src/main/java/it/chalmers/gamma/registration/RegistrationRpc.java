@@ -55,7 +55,7 @@ class RegistrationRpc implements RegistrationServiceRpc {
   private static final String CONFIRM_EMAIL_URL = "/register/confirm-email";
 
   /** Sessions that began before an update have it by this name, which was once a class. */
-  private static final String ID_IN_SESSION =
+  private static final String PENDING_REGISTRATION_SESSION_KEY =
       "it.chalmers.gamma.adapter.primary.rpc.signin.RegistrationRpc.PENDING";
 
   private final Registration registration;
@@ -82,7 +82,7 @@ class RegistrationRpc implements RegistrationServiceRpc {
     if (!this.registration.isLinkValid(request.getToken())) {
       return response.setBadLink(BadRegistrationLink.getDefaultInstance()).build();
     }
-    var begun = begun().filter(pending -> pending.token().equals(request.getToken()));
+    var begun = pendingForLink(request.getToken());
     if (begun.isEmpty() || request.getChangeEmail()) {
       String email = begun.map(pending -> pending.email().value()).orElse("");
       return response.setEmail(RegistrationEmailStep.newBuilder().setEmail(email)).build();
@@ -103,14 +103,14 @@ class RegistrationRpc implements RegistrationServiceRpc {
     var id =
         this.registration.start(request.getToken(), new Email(request.getEmail()), idInSession());
     if (id.isEmpty()) return StartRegistrationResponse.newBuilder().setBadLink(true).build();
-    RpcContext.request().getSession().setAttribute(ID_IN_SESSION, id.get());
+    RpcContext.request().getSession().setAttribute(PENDING_REGISTRATION_SESSION_KEY, id.get());
     return StartRegistrationResponse.getDefaultInstance();
   }
 
   @Override
   public GetEmailConfirmationResponse getEmailConfirmation(GetEmailConfirmationRequest request) {
     var response = GetEmailConfirmationResponse.newBuilder();
-    var begun = begun();
+    var begun = pendingInSession();
     if (begun.isEmpty()) return response.setLocation(START_URL).build();
     if (begun.get().emailConfirmed()) return response.setLocation(detailsUrl(begun.get())).build();
     return response.setEmail(begun.get().email().value()).setToken(begun.get().token()).build();
@@ -120,7 +120,7 @@ class RegistrationRpc implements RegistrationServiceRpc {
   public ConfirmRegistrationEmailResponse confirmRegistrationEmail(
       ConfirmRegistrationEmailRequest request) {
     var response = ConfirmRegistrationEmailResponse.newBuilder();
-    var begun = begun();
+    var begun = pendingInSession();
     if (begun.isEmpty()) {
       return response
           .setResult(ConfirmRegistrationEmailResponse.Result.RESULT_NO_REGISTRATION)
@@ -175,10 +175,10 @@ class RegistrationRpc implements RegistrationServiceRpc {
   @Override
   public CreateAccountResponse createAccount(CreateAccountRequest request) {
     var id = idInSession();
-    var begun = begun().filter(pending -> pending.token().equals(request.getToken()));
+    var begun = pendingForLink(request.getToken());
     if (begun.isEmpty()) {
       // Perhaps the form of another link. The address was confirmed for one cid only.
-      id.ifPresent(this.registration::giveUp);
+      id.ifPresent(this.registration::discardPendingEmail);
       forgetId();
       return badLink();
     }
@@ -266,7 +266,11 @@ class RegistrationRpc implements RegistrationServiceRpc {
   }
 
   /** The registration this browser has begun, if it can still be finished. */
-  private Optional<PendingRegistration> begun() {
+  private Optional<PendingRegistration> pendingForLink(String token) {
+    return pendingInSession().filter(pending -> pending.token().equals(token));
+  }
+
+  private Optional<PendingRegistration> pendingInSession() {
     var begun = idInSession().flatMap(this.registration::find);
     if (begun.isEmpty()) forgetId();
     return begun;
@@ -274,13 +278,14 @@ class RegistrationRpc implements RegistrationServiceRpc {
 
   private static Optional<String> idInSession() {
     var session = RpcContext.request().getSession(false);
-    return session != null && session.getAttribute(ID_IN_SESSION) instanceof String id
+    return session != null
+            && session.getAttribute(PENDING_REGISTRATION_SESSION_KEY) instanceof String id
         ? Optional.of(id)
         : Optional.empty();
   }
 
   private static void forgetId() {
     var session = RpcContext.request().getSession(false);
-    if (session != null) session.removeAttribute(ID_IN_SESSION);
+    if (session != null) session.removeAttribute(PENDING_REGISTRATION_SESSION_KEY);
   }
 }

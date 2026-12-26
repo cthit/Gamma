@@ -101,7 +101,7 @@ class ActivationLinks {
   /** False, and nothing is mailed, if the link no longer works. */
   @Transactional
   public boolean mailEmailCode(PendingRegistration registration) {
-    var cid = holdValid(registration.token());
+    var cid = lockValidLinkForReading(registration.token());
     if (cid.isEmpty()) return false;
     var now = Instant.now();
     var untilLinkExpires = Duration.between(now, registration.expiresAt());
@@ -130,12 +130,12 @@ class ActivationLinks {
 
   @Transactional
   public void withdrawEmailCode(String token) {
-    holdValid(token)
+    lockValidLinkForReading(token)
         .ifPresent(cid -> this.mail.withdraw(new Challenge(Flow.REGISTRATION, cid.value())));
   }
 
   /** Whoever deletes the activation code now has to wait, and then withdraws our mail too. */
-  private Optional<Cid> holdValid(String token) {
+  private Optional<Cid> lockValidLinkForReading(String token) {
     return this.db.find(
         "SELECT cid FROM g_user_activation WHERE " + VALID + " FOR SHARE",
         ActivationLinks::cid,
@@ -149,8 +149,8 @@ class ActivationLinks {
 
   /** Uses the link up without creating an account. */
   @Transactional
-  public void end(String token) {
-    use(token).ifPresent(this::withdrawMail);
+  public void cancel(String token) {
+    consumeIfValid(token).ifPresent(this::withdrawMail);
   }
 
   /**
@@ -158,25 +158,29 @@ class ActivationLinks {
    * locked first, as when a new link is made, so that the two can't happen at once.
    */
   @Transactional(propagation = Propagation.MANDATORY)
-  public Optional<Cid> use(String token) {
-    var cid =
-        this.db.find(
-            """
-            SELECT l.cid FROM g_allow_list l JOIN g_user_activation a ON a.cid=l.cid
-            WHERE a.token=? FOR UPDATE OF l
-            """,
-            ActivationLinks::cid,
-            Tokens.hash(token));
-    return cid.filter(owner ->
-        this.db.update(
-                """
-                DELETE FROM g_user_activation WHERE cid=? AND token=?
-                  AND created_at>clock_timestamp()-? * INTERVAL '1 second'
-                """,
-                owner,
-                Tokens.hash(token),
-                VALIDITY.toSeconds())
-            == 1);
+  public Optional<Cid> consumeIfValid(String token) {
+    var tokenHash = Tokens.hash(token);
+    return lockAllowListEntry(tokenHash)
+        .filter(owner ->
+            this.db.update(
+                    """
+                    DELETE FROM g_user_activation WHERE cid=? AND token=?
+                      AND created_at>clock_timestamp()-? * INTERVAL '1 second'
+                    """,
+                    owner,
+                    tokenHash,
+                    VALIDITY.toSeconds())
+                == 1);
+  }
+
+  private Optional<Cid> lockAllowListEntry(String tokenHash) {
+    return this.db.find(
+        """
+        SELECT l.cid FROM g_allow_list l JOIN g_user_activation a ON a.cid=l.cid
+        WHERE a.token=? FOR UPDATE OF l
+        """,
+        ActivationLinks::cid,
+        tokenHash);
   }
 
   void withdrawMail(Cid cid) {

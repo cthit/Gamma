@@ -14,8 +14,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 /** The session says who is an admin, but the database decides at the moment of the change. */
 class AdminRightsAreCheckedAgainTest extends GammaTest {
 
-  private static final String ADMIN_CHANGES = "SELECT pg_advisory_xact_lock(7102463)";
-
   enum Work {
     CREATE((admin, target) -> Users.of(admin).create(Users.form("ninan"))),
     UPDATE((admin, target) -> {
@@ -82,7 +80,7 @@ class AdminRightsAreCheckedAgainTest extends GammaTest {
     var admin = signIn(alice);
     var refused =
         refused(() ->
-            hold(ADMIN_CHANGES)
+            holdAdminChanges()
                 .during(
                     () -> work.call.as(admin, bob), other -> other.update(change, alice.uuid())));
     assertThat(refused.code()).isEqualTo("permission_denied");

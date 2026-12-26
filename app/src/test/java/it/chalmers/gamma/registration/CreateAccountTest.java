@@ -213,7 +213,7 @@ class CreateAccountTest extends RegistrationSteps {
 
   /** An address that was confirmed for one invitation is not used for another. */
   @Test
-  void theFormOfAnotherLinkGivesUpTheRegistrationOfThisBrowser() {
+  void aConfirmedEmailCannotBeReusedWithAnotherRegistrationLink() {
     String token = given.activationLink("newbie");
     String other = given.activationLink("other");
     var browser = confirmed(token, EMAIL);

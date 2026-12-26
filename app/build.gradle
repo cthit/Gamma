@@ -155,7 +155,9 @@ spotless {
 tasks.named("processTestResources") {
     dependsOn tasks.named("generateProto")
     from(rpcDescriptorSet)
-    from(rootProject.file("operations/check-email-identities.sql"))
+    from(rootProject.file("operations")) {
+        include "check-email-identities.sql", "recover-admin.sql", "restore-admin.sql"
+    }
     from("${webDir}/public") {
         into "web"
     }

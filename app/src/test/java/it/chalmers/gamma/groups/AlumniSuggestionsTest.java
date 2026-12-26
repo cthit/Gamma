@@ -244,21 +244,21 @@ class AlumniSuggestionsTest extends GammaTest {
     var third = signIn(alice).rpc(SuperGroupsServiceRpc.class);
 
     // Holding the description stops the rename half way, after it has changed the super group.
-    try (var lock =
+    try (var descriptionLock =
         hold(
             "SELECT 1 FROM g_text WHERE text_id=(SELECT description FROM g_super_group WHERE super_group_id=?) FOR UPDATE",
             digit)) {
       var rename =
-          lock.next(() ->
+          descriptionLock.next(() ->
               superGroups.updateSuperGroup(
                   update(
                       digit, 1, superGroupFields("digit", "committee").setPrettyName("New name"))));
       var approval =
-          lock.next(() ->
+          descriptionLock.next(() ->
               second.reviewAlumniSuggestion(
                   review(didit, 1, digit, 1, AlumniDecision.ALUMNI_DECISION_CONNECT).build()));
       var linking =
-          lock.next(() ->
+          descriptionLock.next(() ->
               third.updateSuperGroup(
                   update(
                       didit,
@@ -272,7 +272,7 @@ class AlumniSuggestionsTest extends GammaTest {
           .as("someone who waits for the current group does not hold the alumni group")
           .hasSize(1);
 
-      lock.commit();
+      descriptionLock.commit();
       rename.answer();
       assertThat(refused(approval::answer).text()).isEqualTo(STALE);
       assertThat(refused(linking::answer).text()).isEqualTo(STALE);

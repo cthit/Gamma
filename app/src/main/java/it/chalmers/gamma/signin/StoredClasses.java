@@ -28,7 +28,7 @@ import org.springframework.util.ClassUtils;
 final class StoredClasses implements Serializer<Object>, Deserializer<Object> {
 
   /** The stored names of the classes that have another name now. */
-  private static final Map<String, String> STORED_NAMES =
+  private static final Map<String, String> STORED_NAME_BY_CLASS =
       Map.ofEntries(
           stored(
               "signin.SignInSetupAuthenticationToken",
@@ -53,8 +53,9 @@ final class StoredClasses implements Serializer<Object>, Deserializer<Object> {
               "signin.methods.PendingRecoveryKey$Purpose",
               "adapter.primary.rpc.security.PendingRecoveryKey$Purpose"));
 
-  private static final Map<String, String> NAMES =
-      STORED_NAMES.entrySet().stream().collect(toMap(Map.Entry::getValue, Map.Entry::getKey));
+  private static final Map<String, String> CLASS_BY_STORED_NAME =
+      STORED_NAME_BY_CLASS.entrySet().stream()
+          .collect(toMap(Map.Entry::getValue, Map.Entry::getKey));
 
   private static Map.Entry<String, String> stored(String name, String storedName) {
     return entry("it.chalmers.gamma." + name, "it.chalmers.gamma." + storedName);
@@ -72,18 +73,19 @@ final class StoredClasses implements Serializer<Object>, Deserializer<Object> {
         new ObjectOutputStream(target) {
           // The first UTF string in a descriptor is its class name. Leave field names and
           // application data alone, even when they happen to match a name in the map.
-          private boolean className;
+          private boolean nextUtfIsClassName;
 
           @Override
           protected void writeClassDescriptor(ObjectStreamClass descriptor) throws IOException {
-            className = true;
+            nextUtfIsClassName = true;
             super.writeClassDescriptor(descriptor);
           }
 
           @Override
           public void writeUTF(String text) throws IOException {
-            super.writeUTF(className ? STORED_NAMES.getOrDefault(text, text) : text);
-            className = false;
+            super.writeUTF(
+                nextUtfIsClassName ? STORED_NAME_BY_CLASS.getOrDefault(text, text) : text);
+            nextUtfIsClassName = false;
           }
         };
     objects.writeObject(value);
@@ -94,21 +96,21 @@ final class StoredClasses implements Serializer<Object>, Deserializer<Object> {
   public Object deserialize(InputStream stored) throws IOException {
     try (var objects =
         new ObjectInputStream(stored) {
-          private boolean className;
+          private boolean nextUtfIsClassName;
 
           @Override
           protected ObjectStreamClass readClassDescriptor()
               throws IOException, ClassNotFoundException {
-            className = true;
+            nextUtfIsClassName = true;
             return super.readClassDescriptor();
           }
 
           @Override
           public String readUTF() throws IOException {
             String text = super.readUTF();
-            if (!className) return text;
-            className = false;
-            return NAMES.getOrDefault(text, text);
+            if (!nextUtfIsClassName) return text;
+            nextUtfIsClassName = false;
+            return CLASS_BY_STORED_NAME.getOrDefault(text, text);
           }
 
           @Override

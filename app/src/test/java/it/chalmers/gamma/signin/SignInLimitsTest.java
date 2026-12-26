@@ -15,7 +15,7 @@ class SignInLimitsTest {
     var user = UserId.generate();
     var attempted = new ArrayList<String>();
 
-    SignInLimits.reset(
+    SignInLimits.resetEachCounter(
         user,
         counter -> {
           attempted.add(counter);

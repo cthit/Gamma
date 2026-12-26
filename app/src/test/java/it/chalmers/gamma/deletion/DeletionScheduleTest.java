@@ -21,17 +21,17 @@ class DeletionScheduleTest {
 
   @ParameterizedTest
   @CsvSource({"2026-01-15,02:00,07:00", "2026-07-15,01:00,06:00"})
-  void theHoursFollowSwedishTimeEvenOnAServerInUtc(String day, String cleanup, String digest)
+  void cleanupAtThreeAndDigestAtEightFollowStockholmTime(String day, String cleanup, String digest)
       throws Exception {
     var midnight = Clock.fixed(Instant.parse(day + "T00:00:00Z"), ZoneOffset.UTC);
 
-    assertThat(next(DeletionRequests.class, "removeOldCleared", midnight))
+    assertThat(nextWithShippedDefaults(DeletionRequests.class, "removeOldCleared", midnight))
         .isEqualTo(Instant.parse(day + "T" + cleanup + ":00Z"));
-    assertThat(next(DeletionMail.class, "send", midnight))
+    assertThat(nextWithShippedDefaults(DeletionMail.class, "send", midnight))
         .isEqualTo(Instant.parse(day + "T" + digest + ":00Z"));
   }
 
-  private static Instant next(Class<?> job, String method, Clock clock)
+  private static Instant nextWithShippedDefaults(Class<?> job, String method, Clock clock)
       throws NoSuchMethodException, IOException {
     var scheduled = job.getMethod(method).getAnnotation(Scheduled.class);
     // Read the shipped defaults without any overrides from the developer's environment.

@@ -155,12 +155,12 @@ class ApiKeysRpc implements ApiKeysServiceRpc {
   public SetApiKeyAccountScaffoldSettingsResponse setApiKeyAccountScaffoldSettings(
       SetApiKeyAccountScaffoldSettingsRequest request) {
     // Of a type that is there twice the first counts.
-    var types = new LinkedHashMap<String, ReadableType>();
+    var firstSettingByType = new LinkedHashMap<String, ReadableType>();
     for (var type : request.getSuperGroupTypesList()) {
-      types.putIfAbsent(
+      firstSettingByType.putIfAbsent(
           type.getType(), new ReadableType(type.getType(), type.getRequiresManaged()));
     }
-    var edited = new Settings(request.getVersion(), List.copyOf(types.values()));
+    var edited = new Settings(request.getVersion(), List.copyOf(firstSettingByType.values()));
     var saved = this.settings.replace(idOf(ApiKeyType.ACCOUNT_SCAFFOLD, request.getId()), edited);
     return SetApiKeyAccountScaffoldSettingsResponse.newBuilder()
         .setSettings(scaffoldSettings(saved))

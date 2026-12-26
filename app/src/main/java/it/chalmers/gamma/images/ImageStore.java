@@ -64,7 +64,7 @@ public class ImageStore {
     checkReadable(file);
     var uri = new ImageUri(UUID.randomUUID() + "/file." + type.extension());
     try {
-      var target = stored(uri);
+      var target = pathWithConfiguredPrefix(uri);
       Files.createDirectories(target.getParent());
       Files.write(target, file, StandardOpenOption.CREATE_NEW);
     } catch (IOException e) {
@@ -84,7 +84,8 @@ public class ImageStore {
 
   public StoredImage read(ImageUri uri) {
     try {
-      return new StoredImage(Files.readAllBytes(stored(uri)), uri.extension(), uri.version());
+      return new StoredImage(
+          Files.readAllBytes(pathWithConfiguredPrefix(uri)), uri.extension(), uri.version());
     } catch (IOException e) {
       throw new IllegalStateException("Could not read image " + uri.value(), e);
     }
@@ -92,7 +93,7 @@ public class ImageStore {
 
   /** Does nothing if it is already removed. */
   public void remove(ImageUri uri) throws IOException {
-    var file = inside(uri.value());
+    var file = resolveInsideUploadDirectory(uri.value());
     Files.deleteIfExists(file);
     if (file.getParent().equals(this.directory)) return;
     try {
@@ -104,7 +105,7 @@ public class ImageStore {
 
   /** Writes a file that comes with Gamma, unless there already is one with its name. */
   void addDefault(String name, InputStream content) throws IOException {
-    var file = inside(name);
+    var file = resolveInsideUploadDirectory(name);
     if (Files.exists(file)) return;
     LOGGER.info("Creating missing default image {}", file);
     Files.createDirectories(file.getParent());
@@ -134,7 +135,7 @@ public class ImageStore {
     }
   }
 
-  private Path inside(String name) throws IOException {
+  private Path resolveInsideUploadDirectory(String name) throws IOException {
     var file = this.directory.resolve(name).normalize();
     if (!file.startsWith(this.directory) || file.equals(this.directory)) {
       throw new IOException("Invalid image path");
@@ -146,8 +147,8 @@ public class ImageStore {
    * The configured path is put before the name as it is. Without a slash at its end, the images are
    * beside that directory, and existing installations may have theirs there.
    */
-  private Path stored(ImageUri uri) throws IOException {
-    inside(uri.value());
+  private Path pathWithConfiguredPrefix(ImageUri uri) throws IOException {
+    resolveInsideUploadDirectory(uri.value());
     return Path.of(this.prefix + uri.value());
   }
 }

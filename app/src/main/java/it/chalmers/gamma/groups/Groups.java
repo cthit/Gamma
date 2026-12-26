@@ -43,7 +43,7 @@ public class Groups {
   static final Rule UNOFFICIAL_POST_NAME = all(NO_HTML, atMost(50));
 
   /** The form saves the details and the members, which counts as two changes. */
-  private static final int CHANGES_BY_FORM = 2;
+  private static final int DETAILS_AND_ROSTER_VERSION_INCREMENT = 2;
 
   /** What an administrator decides about a group. */
   public record Details(
@@ -72,7 +72,7 @@ public class Groups {
   }
 
   /** The id in a request, of a group that exists. */
-  GroupId existing(String text) {
+  GroupId requireExistingId(String text) {
     var id = id(text);
     if (!exists(id)) throw notFound();
     return id;
@@ -94,7 +94,7 @@ public class Groups {
 
   @Transactional
   public void create(GroupId id, Details group) {
-    save(id, 0, group, CHANGES_BY_FORM);
+    save(id, 0, group, DETAILS_AND_ROSTER_VERSION_INCREMENT);
   }
 
   /** Adds one of the groups that Gamma starts with when it runs on a developer's computer. */
@@ -110,17 +110,13 @@ public class Groups {
       throw nameTaken();
     }
     if (!exists(id)) throw notFound();
-    save(id, version, group, CHANGES_BY_FORM);
+    save(id, version, group, DETAILS_AND_ROSTER_VERSION_INCREMENT);
   }
 
   /** {@code version} is what the caller believes is stored, and 0 for one that is new. */
-  private void save(GroupId id, int version, Details group, int changes) {
-    var stored =
-        this.db.find(
-            "SELECT version FROM g_group WHERE group_id=? FOR NO KEY UPDATE",
-            row -> row.number("version"),
-            id);
-    if (stored.orElse(0) != version) throw Refusal.changed();
+  private void save(GroupId id, int expectedVersion, Details group, int versionIncrement) {
+    var stored = lockVersion(id);
+    if (stored.orElse(0) != expectedVersion) throw Refusal.changed();
     var firstYear = group.years().map(GroupYears::start);
     var secondYear = group.years().map(GroupYears::end);
     try {
@@ -137,7 +133,7 @@ public class Groups {
             firstYear,
             secondYear,
             group.superGroup(),
-            changes);
+            versionIncrement);
       } else {
         this.db.update(
             """
@@ -150,17 +146,24 @@ public class Groups {
             firstYear,
             secondYear,
             group.superGroup(),
-            changes,
+            versionIncrement,
             id);
       }
-      saveMembers(id, group.members());
+      applyRosterChanges(id, group.members());
     } catch (DataIntegrityViolationException e) {
       throw refusalOf(e);
     }
   }
 
+  Optional<Integer> lockVersion(GroupId id) {
+    return this.db.find(
+        "SELECT version FROM g_group WHERE group_id=? FOR NO KEY UPDATE",
+        row -> row.number("version"),
+        id);
+  }
+
   /** Memberships that stay the same are not touched. */
-  private void saveMembers(GroupId group, List<Member> members) {
+  private void applyRosterChanges(GroupId group, List<Member> members) {
     var users = members.stream().map(Member::user).toList();
     var posts = members.stream().map(Member::post).toList();
     var names = members.stream().map(Member::unofficialPostName).toList();
@@ -222,7 +225,7 @@ public class Groups {
   @Transactional
   public OptionalInt nameMyPosts(GroupId group, List<PostName> names) {
     if (names.isEmpty()) return OptionalInt.empty();
-    int version = countChange(group);
+    int version = lockAndIncrementVersion(group);
     var posts = names.stream().map(PostName::post).toList();
     int changed =
         this.db.update(
@@ -261,7 +264,7 @@ public class Groups {
 
   /** Others who want to change the group then wait until this transaction ends. */
   @Transactional(propagation = Propagation.MANDATORY)
-  public int countChange(GroupId id) {
+  public int lockAndIncrementVersion(GroupId id) {
     return this.db
         .find(
             """

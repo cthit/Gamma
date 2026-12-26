@@ -307,6 +307,14 @@ public abstract class GammaTest {
     return new HeldLock(this.source, work);
   }
 
+  protected final HeldLock holdAdminChanges() {
+    return hold("SELECT pg_advisory_xact_lock(7102463)");
+  }
+
+  protected final HeldLock holdGdprTrainingChanges() {
+    return hold("SELECT pg_advisory_xact_lock(7102464)");
+  }
+
   /** Makes everything wait that changes the account. */
   protected final HeldLock hold(Person person) {
     return hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", person.uuid());

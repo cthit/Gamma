@@ -23,12 +23,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 class StoredPasskeys implements UserCredentialRepository {
 
-  private final UserCredentialRepository springs;
+  private final UserCredentialRepository credentials;
   private final Db db;
   private final PasskeyRegistration registration;
 
   StoredPasskeys(JdbcOperations jdbc, Db db, PasskeyRegistration registration) {
-    this.springs = new JdbcUserCredentialRepository(jdbc);
+    this.credentials = new JdbcUserCredentialRepository(jdbc);
     this.db = db;
     this.registration = registration;
   }
@@ -37,7 +37,7 @@ class StoredPasskeys implements UserCredentialRepository {
   public void save(CredentialRecord passkey) {
     boolean isNew = Objects.equals(passkey.getCreated(), passkey.getLastUsed());
     if (isNew) add(passkey);
-    else saveUse(passkey);
+    else updateExistingPasskeyUsage(passkey);
   }
 
   private void add(CredentialRecord passkey) {
@@ -47,11 +47,11 @@ class StoredPasskeys implements UserCredentialRepository {
             "SELECT name FROM user_entities WHERE id = ?",
             row -> UserId.valueOf(row.text("name")),
             passkey.getUserEntityUserId().toBase64UrlString());
-    this.registration.register(owner, () -> this.springs.save(passkey));
+    this.registration.register(owner, () -> this.credentials.save(passkey));
   }
 
   /** A passkey counts its uses. If the count does not go up, someone may have copied it. */
-  private void saveUse(CredentialRecord passkey) {
+  private void updateExistingPasskeyUsage(CredentialRecord passkey) {
     int updated =
         this.db.update(
             """
@@ -75,16 +75,16 @@ class StoredPasskeys implements UserCredentialRepository {
 
   @Override
   public void delete(Bytes credentialId) {
-    this.springs.delete(credentialId);
+    this.credentials.delete(credentialId);
   }
 
   @Override
   public @Nullable CredentialRecord findByCredentialId(Bytes credentialId) {
-    return this.springs.findByCredentialId(credentialId);
+    return this.credentials.findByCredentialId(credentialId);
   }
 
   @Override
   public List<CredentialRecord> findByUserId(Bytes userId) {
-    return this.springs.findByUserId(userId);
+    return this.credentials.findByUserId(userId);
   }
 }

@@ -33,9 +33,9 @@ class AccountRemoval {
   void remove(UserId id) {
     if (this.people.lock(id).isEmpty()) return;
     // The clients to notify are found through approvals that go with the account.
-    this.deletion.recordAccountDeletion(id);
+    this.deletion.recordBeforeAccountDeletion(id);
     this.people.delete(id);
-    this.sessions.queue(id);
+    this.sessions.queueDeletedAccount(id);
     this.revocations.withdrawMail(id);
   }
 }

@@ -305,7 +305,7 @@ class ResettingAUsersSignInTest extends SignInMethodsFixture {
   private void assertDeniedAfter(String change, Person admin, Person person) {
     var browser = signIn(admin);
     var call =
-        hold("SELECT pg_advisory_xact_lock(7102463)")
+        holdAdminChanges()
             .during(
                 () -> refused(() -> reset(browser, person)),
                 other -> other.update(change, admin.uuid()));

@@ -63,7 +63,7 @@ class AcceptedClients {
     var me = Caller.me();
     this.people.lock(me);
     // This looks at the approval, so it comes before it is removed.
-    this.deletionRequests.recordApprovalRevoked(me, client);
+    this.deletionRequests.recordBeforeApprovalRemoval(me, client);
     this.approvals.remove(me, client);
     this.grants.revoke(me, client);
   }

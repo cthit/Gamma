@@ -90,6 +90,6 @@ class RequiredFactorsTest {
             false,
             false,
             new SessionState(0, null));
-    return methods.accepts(this.addingPasskey, Set.of(shown));
+    return methods.factorsInPromptOrder(this.addingPasskey, Set.of(shown));
   }
 }
