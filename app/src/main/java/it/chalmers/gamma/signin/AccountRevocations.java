@@ -5,6 +5,7 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.mail.Challenge;
 import it.chalmers.gamma.mail.Challenge.Flow;
 import it.chalmers.gamma.mail.Mail;
+import it.chalmers.gamma.people.Credentials;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

@@ -3,16 +3,17 @@ package it.chalmers.gamma.signin.methods;
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.people.Credentials;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.signin.AccountRevocations;
 import it.chalmers.gamma.signin.AuthenticatorApps;
-import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.Passkeys;
 import it.chalmers.gamma.signin.RecentSignIn;
 import it.chalmers.gamma.signin.RecoveryKey;
 import it.chalmers.gamma.signin.RecoveryKeys;
+import it.chalmers.gamma.signin.SignInLookup;
 import it.chalmers.gamma.signin.SignInMethods;
 import it.chalmers.gamma.signin.SignInNotices;
 import it.chalmers.gamma.signin.TotpSecret;
@@ -30,6 +31,7 @@ class MySignIn {
   private static final Logger LOGGER = LoggerFactory.getLogger(MySignIn.class);
 
   private final Credentials credentials;
+  private final SignInLookup signIn;
   private final Passkeys passkeys;
   private final AuthenticatorApps apps;
   private final RecoveryKeys recoveryKeys;
@@ -40,6 +42,7 @@ class MySignIn {
 
   MySignIn(
       Credentials credentials,
+      SignInLookup signIn,
       Passkeys passkeys,
       AuthenticatorApps apps,
       RecoveryKeys recoveryKeys,
@@ -48,6 +51,7 @@ class MySignIn {
       AccountRevocations revocations,
       SignInNotices notices) {
     this.credentials = credentials;
+    this.signIn = signIn;
     this.passkeys = passkeys;
     this.apps = apps;
     this.recoveryKeys = recoveryKeys;
@@ -195,7 +199,7 @@ class MySignIn {
   }
 
   private SignInMethods mine() {
-    return this.credentials.methods(Caller.me()).orElseThrow(Person::notFound);
+    return this.signIn.methods(Caller.me()).orElseThrow(Person::notFound);
   }
 
   private void changed(UserId me, String whatChanged) {

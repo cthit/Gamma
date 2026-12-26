@@ -21,21 +21,18 @@ class ConfirmStep {
       boolean adminConfirmsPassword)
       implements Next {}
 
-  private final Credentials credentials;
+  private final SignInLookup signIn;
   private final Profiles profiles;
 
-  ConfirmStep(Credentials credentials, Profiles profiles) {
-    this.credentials = credentials;
+  ConfirmStep(SignInLookup signIn, Profiles profiles) {
+    this.signIn = signIn;
     this.profiles = profiles;
   }
 
   Next next() {
     var user = SignInPages.whoSignsIn();
     var methods =
-        this.credentials
-            .methods(user)
-            .filter(account -> !account.locked())
-            .orElseThrow(Refusal::denied);
+        this.signIn.methods(user).filter(account -> !account.locked()).orElseThrow(Refusal::denied);
     var session = SecurityContextHolder.getContext().getAuthentication();
     boolean addsFirstPasskey = methods.admin() && !methods.hasPasskey();
     if (needsAppCode(session, methods, addsFirstPasskey)) return new OtherStep(SignInPages.TOTP);

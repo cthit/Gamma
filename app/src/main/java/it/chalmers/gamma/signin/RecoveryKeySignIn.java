@@ -18,19 +18,19 @@ class RecoveryKeySignIn {
   private static final Logger LOGGER = LoggerFactory.getLogger(RecoveryKeySignIn.class);
 
   private final People people;
-  private final Credentials credentials;
+  private final SignInLookup signIn;
   private final RecoveryKeys recoveryKeys;
   private final SignInReset reset;
   private final SignInNotices notices;
 
   RecoveryKeySignIn(
       People people,
-      Credentials credentials,
+      SignInLookup signIn,
       RecoveryKeys recoveryKeys,
       SignInReset reset,
       SignInNotices notices) {
     this.people = people;
-    this.credentials = credentials;
+    this.signIn = signIn;
     this.recoveryKeys = recoveryKeys;
     this.reset = reset;
     this.notices = notices;
@@ -43,8 +43,7 @@ class RecoveryKeySignIn {
     if (found.isEmpty() || !key.isWellFormed()) return Optional.empty();
     var user = found.get();
     this.people.lock(user);
-    boolean isAllowed =
-        this.credentials.methods(user).filter(SignInMethods::allowsRecovery).isPresent();
+    boolean isAllowed = this.signIn.methods(user).filter(SignInMethods::allowsRecovery).isPresent();
     if (!isAllowed || !this.recoveryKeys.isRight(user, key)) return Optional.empty();
     var start = this.reset.byOwner(user);
     this.notices.changed(

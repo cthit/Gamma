@@ -45,7 +45,7 @@ g_session_cleanup                             signin
 g_super_group                                 groups           directory
 g_super_group_type                            groups           directory
 g_text                                        platform         clients,directory,groups
-g_user                                        people,signin    accounts,directory
+g_user                                        people           accounts,directory,signin
 g_user_activation                             registration
 g_user_approval                               clients          oauth,people
 g_user_avatar_uri                             people

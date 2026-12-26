@@ -23,11 +23,11 @@ public class SignInAccess {
 
   private static final AuthenticationTrustResolver TRUST = new AuthenticationTrustResolverImpl();
 
-  private final Credentials credentials;
+  private final SignInLookup signIn;
   private final SignInSetup setup;
 
-  SignInAccess(Credentials credentials, SignInSetup setup) {
-    this.credentials = credentials;
+  SignInAccess(SignInLookup signIn, SignInSetup setup) {
+    this.signIn = signIn;
     this.setup = setup;
   }
 
@@ -178,7 +178,7 @@ public class SignInAccess {
   }
 
   private Optional<SignInMethods> loadActiveMethods(Authentication session) {
-    return this.credentials
+    return this.signIn
         .methods(session.getName())
         .filter(account ->
             !account.locked() && !SessionGeneration.isRevoked(session, account.sessions()));

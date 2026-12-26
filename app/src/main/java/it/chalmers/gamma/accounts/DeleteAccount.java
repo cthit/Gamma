@@ -2,8 +2,8 @@ package it.chalmers.gamma.accounts;
 
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.deletion.DataHolders;
+import it.chalmers.gamma.people.Credentials;
 import it.chalmers.gamma.platform.Refusal;
-import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.PageRedirects;
 import it.chalmers.gamma.signin.RecentSignIn;
 import it.chalmers.gamma.signin.UsableAdminGuard;

@@ -5,10 +5,10 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.platform.Refusal;
-import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.PasswordResets;
 import it.chalmers.gamma.signin.PasswordResets.Purpose;
 import it.chalmers.gamma.signin.RecentSignIn;
+import it.chalmers.gamma.signin.SignInLookup;
 import it.chalmers.gamma.signin.SignInMethods;
 import it.chalmers.gamma.signin.SignInNotices;
 import it.chalmers.gamma.signin.SignInReset;
@@ -28,7 +28,7 @@ public class AdminRecovery {
   private final UsableAdminGuard admins;
   private final RecentSignIn recentSignIn;
   private final People people;
-  private final Credentials credentials;
+  private final SignInLookup signIn;
   private final PasswordResets links;
   private final SignInReset reset;
   private final SignInNotices notices;
@@ -38,7 +38,7 @@ public class AdminRecovery {
       UsableAdminGuard admins,
       RecentSignIn recentSignIn,
       People people,
-      Credentials credentials,
+      SignInLookup signIn,
       PasswordResets links,
       SignInReset reset,
       SignInNotices notices,
@@ -46,7 +46,7 @@ public class AdminRecovery {
     this.admins = admins;
     this.recentSignIn = recentSignIn;
     this.people = people;
-    this.credentials = credentials;
+    this.signIn = signIn;
     this.links = links;
     this.reset = reset;
     this.notices = notices;
@@ -61,7 +61,7 @@ public class AdminRecovery {
     }
     this.people.lock(user);
     if (!this.recentSignIn.isRecent()) throw Refusal.denied();
-    var methods = this.credentials.methods(user).orElseThrow(Person::notFound);
+    var methods = this.signIn.methods(user).orElseThrow(Person::notFound);
     if (methods.admin()) {
       throw Refusal.notPossible(
           "Remove this user's admin rights first, recover their account, and give the rights back"
@@ -105,6 +105,6 @@ public class AdminRecovery {
   }
 
   private boolean allowsRecovery(UserId user) {
-    return this.credentials.methods(user).filter(SignInMethods::allowsRecovery).isPresent();
+    return this.signIn.methods(user).filter(SignInMethods::allowsRecovery).isPresent();
   }
 }

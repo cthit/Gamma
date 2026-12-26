@@ -5,6 +5,7 @@ import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.SignInSetupAuthentication;
 import it.chalmers.gamma.access.SignInSetupAuthentication.Reason;
 import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.people.Credentials;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.platform.Refusal;
@@ -36,13 +37,19 @@ public class SignInSetup {
   public record Page(String cid, String nick, Reason reason, Progress progress) {}
 
   private final Credentials credentials;
+  private final SignInLookup signIn;
   private final RecoveryKeys recoveryKeys;
   private final People people;
   private final SignInNotices notices;
 
   SignInSetup(
-      Credentials credentials, RecoveryKeys recoveryKeys, People people, SignInNotices notices) {
+      Credentials credentials,
+      SignInLookup signIn,
+      RecoveryKeys recoveryKeys,
+      People people,
+      SignInNotices notices) {
     this.credentials = credentials;
+    this.signIn = signIn;
     this.recoveryKeys = recoveryKeys;
     this.people = people;
     this.notices = notices;
@@ -111,7 +118,7 @@ public class SignInSetup {
 
   private Optional<SignInMethods> methods(SignInSetupAuthentication setup) {
     if (setup.isExpired()) return Optional.empty();
-    return this.credentials
+    return this.signIn
         .methods(new UserId(setup.userId()))
         .filter(SignInMethods::allowsRecovery)
         .filter(methods -> methods.sessions().accepts(setup.generation(), setup.startedAt()))

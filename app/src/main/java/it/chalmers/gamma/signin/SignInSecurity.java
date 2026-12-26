@@ -33,7 +33,7 @@ public class SignInSecurity {
 
   private final SignInAccess access;
   private final SignInSessions sessions;
-  private final Credentials credentials;
+  private final SignInLookup signIn;
   private final PasswordEncoder passwords;
   private final Passkeys passkeys;
   private final PublicKeyCredentialUserEntityRepository passkeyUsers;
@@ -43,7 +43,7 @@ public class SignInSecurity {
   SignInSecurity(
       SignInAccess access,
       SignInSessions sessions,
-      Credentials credentials,
+      SignInLookup signIn,
       PasswordEncoder passwords,
       Passkeys passkeys,
       PublicKeyCredentialUserEntityRepository passkeyUsers,
@@ -51,7 +51,7 @@ public class SignInSecurity {
       DailyCounters counters) {
     this.access = access;
     this.sessions = sessions;
-    this.credentials = credentials;
+    this.signIn = signIn;
     this.passwords = passwords;
     this.passkeys = passkeys;
     this.passkeyUsers = passkeyUsers;
@@ -118,7 +118,7 @@ public class SignInSecurity {
 
   private UserDetails passwordOf(String cidOrEmail) {
     var login =
-        this.credentials
+        this.signIn
             .login(cidOrEmail)
             .orElseThrow(() -> new UsernameNotFoundException("User not found"));
     if (login.password() == null) throw new UsernameNotFoundException("User has no password");

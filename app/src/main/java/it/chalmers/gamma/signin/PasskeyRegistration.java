@@ -3,6 +3,7 @@ package it.chalmers.gamma.signin;
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.SignInSetupAuthentication;
 import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.people.Credentials;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.people.Person;
 import org.slf4j.Logger;
@@ -19,6 +20,7 @@ class PasskeyRegistration {
   private final People people;
   private final SignInAccess access;
   private final Credentials credentials;
+  private final SignInLookup signIn;
   private final AuthenticatorApps apps;
   private final RecoveryKeys recoveryKeys;
   private final SignInSetup setup;
@@ -28,6 +30,7 @@ class PasskeyRegistration {
       People people,
       SignInAccess access,
       Credentials credentials,
+      SignInLookup signIn,
       AuthenticatorApps apps,
       RecoveryKeys recoveryKeys,
       SignInSetup setup,
@@ -35,6 +38,7 @@ class PasskeyRegistration {
     this.people = people;
     this.access = access;
     this.credentials = credentials;
+    this.signIn = signIn;
     this.apps = apps;
     this.recoveryKeys = recoveryKeys;
     this.setup = setup;
@@ -46,7 +50,7 @@ class PasskeyRegistration {
     this.people.lock(owner);
     requireStillAllowed(owner);
     store.run();
-    var methods = this.credentials.methods(owner).orElseThrow(Person::notFound);
+    var methods = this.signIn.methods(owner).orElseThrow(Person::notFound);
     if (methods.hasPassword()) {
       this.credentials.removePassword(owner);
       LOGGER.info("User {} added a passkey, which replaced their password", owner.value());

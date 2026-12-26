@@ -42,6 +42,8 @@ class DatabaseUseTest extends GammaTest {
         readers.computeIfAbsent(table, ignored -> new TreeSet<>()).add(user);
       }
     }
+    writers.forEach(
+        (table, packages) -> assertThat(packages).as("Java packages writing %s", table).hasSize(1));
     var lines =
         tables.stream()
             .map(table -> {

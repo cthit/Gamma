@@ -1,10 +1,10 @@
 package it.chalmers.gamma.accounts;
 
 import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.people.Credentials;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.signin.AccountRevocations;
-import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.RecentSignIn;
 import it.chalmers.gamma.signin.SignInNotices;
 import org.springframework.stereotype.Service;

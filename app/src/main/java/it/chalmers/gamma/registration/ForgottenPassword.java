@@ -7,6 +7,7 @@ import it.chalmers.gamma.mail.Challenge.Flow;
 import it.chalmers.gamma.mail.LinkMailLimit;
 import it.chalmers.gamma.mail.Mail;
 import it.chalmers.gamma.people.Cid;
+import it.chalmers.gamma.people.Credentials;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.people.Person;
@@ -15,10 +16,10 @@ import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.EvenTiming;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.signin.AccountRevocations;
-import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.Passkeys;
 import it.chalmers.gamma.signin.PasswordResets;
 import it.chalmers.gamma.signin.PasswordResets.Purpose;
+import it.chalmers.gamma.signin.SignInLookup;
 import it.chalmers.gamma.signin.SignInMethods;
 import it.chalmers.gamma.signin.SignInNotices;
 import it.chalmers.gamma.signin.SignInReset;
@@ -34,6 +35,7 @@ class ForgottenPassword {
 
   private final People people;
   private final Credentials credentials;
+  private final SignInLookup signIn;
   private final Passkeys passkeys;
   private final PasswordResets links;
   private final AccountRevocations revocations;
@@ -49,6 +51,7 @@ class ForgottenPassword {
   ForgottenPassword(
       People people,
       Credentials credentials,
+      SignInLookup signIn,
       Passkeys passkeys,
       PasswordResets links,
       AccountRevocations revocations,
@@ -62,6 +65,7 @@ class ForgottenPassword {
       @Value("${application.base-url}") String baseUrl) {
     this.people = people;
     this.credentials = credentials;
+    this.signIn = signIn;
     this.passkeys = passkeys;
     this.links = links;
     this.revocations = revocations;
@@ -103,7 +107,7 @@ class ForgottenPassword {
   }
 
   private boolean canRecoverByEmail(UserId user) {
-    return this.credentials.methods(user).filter(SignInMethods::allowsRecoveryByEmail).isPresent();
+    return this.signIn.methods(user).filter(SignInMethods::allowsRecoveryByEmail).isPresent();
   }
 
   private void mailLink(Person person) {
@@ -128,7 +132,7 @@ class ForgottenPassword {
   }
 
   boolean canSetUpPasskey(UserId owner) {
-    return this.credentials.methods(owner).filter(methods -> !methods.hasTotp()).isPresent();
+    return this.signIn.methods(owner).filter(methods -> !methods.hasTotp()).isPresent();
   }
 
   @Transactional

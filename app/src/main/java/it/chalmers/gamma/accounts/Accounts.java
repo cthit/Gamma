@@ -2,6 +2,7 @@ package it.chalmers.gamma.accounts;
 
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.people.Credentials;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.NewPerson;
 import it.chalmers.gamma.people.People;
@@ -9,7 +10,6 @@ import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.signin.AccountRevocations;
-import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.RecentSignIn;
 import it.chalmers.gamma.signin.SignInNotices;
 import it.chalmers.gamma.signin.UsableAdminGuard;
