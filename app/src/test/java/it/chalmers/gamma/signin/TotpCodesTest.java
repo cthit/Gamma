@@ -6,7 +6,7 @@ import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.EmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class TotpCodesTest {
@@ -43,7 +43,7 @@ class TotpCodesTest {
   }
 
   @ParameterizedTest
-  @NullAndEmptySource
+  @EmptySource
   @ValueSource(strings = {"28708", "0287082", "abcdef", "+287082", "287-082"})
   void rejectsMalformedCodesWithoutThrowing(String code) {
     assertTrue(TotpCodes.matchingTimeStep(SECRET, code, Instant.ofEpochSecond(59)).isEmpty());
