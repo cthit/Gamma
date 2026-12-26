@@ -1,9 +1,9 @@
 package it.chalmers.gamma.oauth;
+
 import it.chalmers.gamma.deletion.ClientOwnerContacts;
-
-
-import it.chalmers.gamma.accounts.MeRpc;
 import it.chalmers.gamma.deletion.DeletionOverview;
+import it.chalmers.gamma.platform.Id;
+import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.rpc.v1.AcceptedClient;
@@ -53,14 +53,16 @@ public class AcceptedClientsRpc implements AcceptedClientsServiceRpc {
 
   @Override
   public RetractApprovalResponse retractApproval(RetractApprovalRequest request) {
-    this.approvals.deleteUserApproval(MeRpc.uuid(request.getClientUid()));
+    this.approvals.deleteUserApproval(
+        Id.parse(request.getClientUid(), () -> Refusal.notFound("Not found")));
     return RetractApprovalResponse.getDefaultInstance();
   }
 
   @Override
   public DismissContactReminderResponse dismissContactReminder(
       DismissContactReminderRequest request) {
-    this.approvals.dismissWithdrawnContact(MeRpc.uuid(request.getClientUid()));
+    this.approvals.dismissWithdrawnContact(
+        Id.parse(request.getClientUid(), () -> Refusal.notFound("Not found")));
     return DismissContactReminderResponse.getDefaultInstance();
   }
 }

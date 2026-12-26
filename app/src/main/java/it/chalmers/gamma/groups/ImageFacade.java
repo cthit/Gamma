@@ -9,7 +9,7 @@ import it.chalmers.gamma.groups.GroupImageQueries.Images;
 import it.chalmers.gamma.images.Image;
 import it.chalmers.gamma.images.ImageService;
 import it.chalmers.gamma.images.ImageUri;
-import it.chalmers.gamma.people.UserAvatars;
+import it.chalmers.gamma.people.People;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -29,13 +29,13 @@ public class ImageFacade {
   private final ImageService imageService;
   private final GroupRepository groupRepository;
   private final GroupImageQueries groupImages;
-  private final UserAvatars userAvatars;
+  private final People userAvatars;
 
   public ImageFacade(
       AccessGuard accessGuard,
       ImageService imageService,
       GroupRepository groupRepository,
-      UserAvatars userAvatars,
+      People userAvatars,
       GroupImageQueries groupImages) {
     this.accessGuard = accessGuard;
     this.imageService = imageService;
@@ -157,7 +157,7 @@ public class ImageFacade {
   }
 
   private ImageUri userAvatarUri(UUID userId) {
-    return this.userAvatars.getAvatarUri(new UserId(userId)).orElse(ImageUri.defaultUserAvatar());
+    return this.userAvatars.avatar(new UserId(userId)).orElse(ImageUri.defaultUserAvatar());
   }
 
   public ImageDetails getSuperGroupAvatar(UUID superGroupId) {

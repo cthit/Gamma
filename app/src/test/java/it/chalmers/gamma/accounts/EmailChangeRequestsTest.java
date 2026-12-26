@@ -1,7 +1,4 @@
 package it.chalmers.gamma.accounts;
-import it.chalmers.gamma.signin.UserEmailChangeRepositoryAdapter;
-import it.chalmers.gamma.signin.EmailChangeRepository;
-
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -12,6 +9,7 @@ import it.chalmers.gamma.mail.MailPurpose.Flow;
 import it.chalmers.gamma.mail.MailService;
 import it.chalmers.gamma.people.AccountQueries;
 import it.chalmers.gamma.people.JdbcProfileQueries;
+import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.ProfilePolicy;
 import it.chalmers.gamma.people.ProfileVisibility;
 import it.chalmers.gamma.people.UserRepository;
@@ -19,10 +17,11 @@ import it.chalmers.gamma.people.UserRepositoryAdapter;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.ThrottlingService;
 import it.chalmers.gamma.signin.CredentialRepository;
+import it.chalmers.gamma.signin.EmailChangeRepository;
 import it.chalmers.gamma.signin.JdbcAccountSecurity;
 import it.chalmers.gamma.signin.RecentSignIn;
 import it.chalmers.gamma.signin.RecoverySettings;
-import it.chalmers.gamma.people.UnencryptedPassword;
+import it.chalmers.gamma.signin.UserEmailChangeRepositoryAdapter;
 import it.chalmers.gamma.testing.PostgresTest;
 import it.chalmers.gamma.testing.TestActor;
 import java.time.Duration;
@@ -159,7 +158,7 @@ class EmailChangeRequestsTest extends PostgresTest {
         () -> {
           context
               .getBean(CredentialRepository.class)
-              .setPassword(user, new UnencryptedPassword("long enough password"));
+              .setPassword(user, new NewPassword("long enough password"));
           return true;
         };
     assertThrows(

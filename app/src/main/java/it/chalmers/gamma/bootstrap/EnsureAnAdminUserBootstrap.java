@@ -1,21 +1,17 @@
 package it.chalmers.gamma.bootstrap;
 
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.accounts.GdprTrainedRepository;
-import it.chalmers.gamma.people.AcceptanceYear;
-import it.chalmers.gamma.people.AdminRepository;
+import it.chalmers.gamma.accounts.GdprTraining;
+import it.chalmers.gamma.people.Admins;
 import it.chalmers.gamma.people.Cid;
-import it.chalmers.gamma.people.FirstName;
-import it.chalmers.gamma.people.GammaUser;
 import it.chalmers.gamma.people.Language;
-import it.chalmers.gamma.people.LastName;
-import it.chalmers.gamma.people.Nick;
-import it.chalmers.gamma.people.UserExtended;
-import it.chalmers.gamma.people.UserRepository;
+import it.chalmers.gamma.people.NewPassword;
+import it.chalmers.gamma.people.NewPerson;
+import it.chalmers.gamma.people.People;
+import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.Tokens;
-import it.chalmers.gamma.people.UnencryptedPassword;
-import java.util.List;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,21 +22,21 @@ public class EnsureAnAdminUserBootstrap {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(EnsureAnAdminUserBootstrap.class);
 
-  private final UserRepository userRepository;
-  private final AdminRepository adminRepository;
-  private final GdprTrainedRepository gdprTrainedRepository;
+  private final People userRepository;
+  private final Admins adminRepository;
+  private final GdprTraining gdprTraining;
   private final BootstrapSettings bootstrapSettings;
   private final boolean production;
 
   public EnsureAnAdminUserBootstrap(
-      UserRepository userRepository,
-      AdminRepository adminRepository,
-      GdprTrainedRepository gdprTrainedRepository,
+      People userRepository,
+      Admins adminRepository,
+      GdprTraining gdprTraining,
       BootstrapSettings bootstrapSettings,
       @Value("${application.production}") boolean production) {
     this.userRepository = userRepository;
     this.adminRepository = adminRepository;
-    this.gdprTrainedRepository = gdprTrainedRepository;
+    this.gdprTraining = gdprTraining;
     this.bootstrapSettings = bootstrapSettings;
     this.production = production;
   }
@@ -53,7 +49,7 @@ public class EnsureAnAdminUserBootstrap {
       return;
     }
 
-    if (adminRepository.hasAdminOrPendingRecovery()) {
+    if (adminRepository.anyOrRecovering()) {
       LOGGER.info("An administrator already exists or is recovering access.");
       return;
     }
@@ -82,27 +78,23 @@ public class EnsureAnAdminUserBootstrap {
     UserId adminId = UserId.generate();
     String name = "admin";
 
-    GammaUser adminUser =
-        new GammaUser(
+    var adminUser =
+        new NewPerson(
             adminId,
             new Cid(name),
-            new Nick(name),
-            new FirstName(name),
-            new LastName(name),
-            new AcceptanceYear(2018),
-            Language.EN,
-            new UserExtended(new Email(name + "@chalmers.it"), 0, false, null));
+            new Person.Profile(name, name, name, Language.EN),
+            2018,
+            new Email(name + "@chalmers.it"));
 
     try {
-      this.userRepository.create(adminUser, new UnencryptedPassword(password));
-    } catch (UserRepository.CidAlreadyInUseException
-        | UserRepository.EmailAlreadyInUseException e) {
+      this.userRepository.create(adminUser, new NewPassword(password));
+    } catch (People.CidTaken | People.EmailTaken e) {
       LOGGER.error(e.getMessage());
       return;
     }
 
-    this.adminRepository.setAdmin(adminUser.id(), true);
-    this.gdprTrainedRepository.train(List.of(adminUser.id()));
+    this.adminRepository.set(adminUser.id(), true);
+    this.gdprTraining.train(Set.of(adminUser.id()));
 
     LOGGER.info("Admin user created -> cid:" + name + ",password:" + password);
 

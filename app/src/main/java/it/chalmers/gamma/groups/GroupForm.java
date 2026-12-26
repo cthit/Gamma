@@ -1,9 +1,7 @@
 package it.chalmers.gamma.groups;
 
-import it.chalmers.gamma.groups.UnofficialPostName.UnofficialPostNameValidator;
-import it.chalmers.gamma.people.Name.NameValidator;
-import it.chalmers.gamma.platform.PrettyName.PrettyNameValidator;
-import it.chalmers.gamma.platform.rpc.FieldErrors;
+import it.chalmers.gamma.platform.FieldErrors;
+import it.chalmers.gamma.platform.PrettyName;
 import it.chalmers.gamma.rpc.v1.GroupFields;
 import it.chalmers.gamma.rpc.v1.MemberFields;
 import it.chalmers.gamma.rpc.v1.YearKind;
@@ -27,8 +25,8 @@ record GroupForm(
 
     String name = fields.getName().strip();
     String prettyName = fields.getPrettyName().strip();
-    errors.check("name", new NameValidator(), name);
-    errors.check("prettyName", new PrettyNameValidator(), prettyName);
+    errors.check("name", Name.RULE, name);
+    errors.check("prettyName", PrettyName.RULE, prettyName);
 
     YearKind kind =
         switch (fields.getYearKind()) {
@@ -65,8 +63,7 @@ record GroupForm(
       } else if (!seen.add(List.of(userId, postId))) {
         errors.add(field, "Duplicate user/post entry");
       }
-      errors.check(
-          field + ".unofficialPostName", new UnofficialPostNameValidator(), unofficialPostName);
+      errors.check(field + ".unofficialPostName", UnofficialPostName.RULE, unofficialPostName);
       members.add(new GroupFacade.ShallowMember(userId, postId, unofficialPostName));
     }
 

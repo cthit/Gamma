@@ -1,25 +1,21 @@
 package it.chalmers.gamma.registration;
-import it.chalmers.gamma.signin.PasswordResetToken;
-import it.chalmers.gamma.signin.PasswordResetRepository;
-
 
 import static it.chalmers.gamma.access.AccessGuard.isNotSignedIn;
 
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.AdminRepository;
-import it.chalmers.gamma.people.UserRepository;
+import it.chalmers.gamma.people.Admins;
+import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.signin.AccountRevocations;
-import it.chalmers.gamma.signin.CredentialRepository;
+import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.PasskeyRepository;
-import it.chalmers.gamma.signin.RecoverySettings;
-import it.chalmers.gamma.signin.SignInChanged;
+import it.chalmers.gamma.signin.PasswordResetRepository;
+import it.chalmers.gamma.signin.PasswordResetToken;
+import it.chalmers.gamma.signin.SignInNotices;
 import it.chalmers.gamma.signin.SignInState;
 import it.chalmers.gamma.signin.TotpRepository;
-import it.chalmers.gamma.people.UnencryptedPassword;
 import java.util.Optional;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,31 +23,31 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserResetPasswordFacade {
 
   private final AccessGuard accessGuard;
-  private final CredentialRepository credentials;
-  private final RecoverySettings recoverySettings;
+  private final Credentials credentials;
+  private final Credentials recoverySettings;
   private final PasswordResetRepository passwordResetRepository;
-  private final AdminRepository adminRepository;
+  private final Admins adminRepository;
   private final TotpRepository totpRepository;
   private final PasskeyRepository passkeyRepository;
-  private final ApplicationEventPublisher events;
+  private final SignInNotices notices;
   private final AccountRevocations revocations;
 
   public UserResetPasswordFacade(
       AccessGuard accessGuard,
-      CredentialRepository credentials,
-      RecoverySettings recoverySettings,
+      Credentials credentials,
+      Credentials recoverySettings,
       PasswordResetRepository passwordResetRepository,
-      AdminRepository adminRepository,
+      Admins adminRepository,
       TotpRepository totpRepository,
       PasskeyRepository passkeyRepository,
-      ApplicationEventPublisher events,
+      SignInNotices notices,
       AccountRevocations revocations) {
     this.accessGuard = accessGuard;
     this.revocations = revocations;
     this.adminRepository = adminRepository;
     this.totpRepository = totpRepository;
     this.passkeyRepository = passkeyRepository;
-    this.events = events;
+    this.notices = notices;
     this.credentials = credentials;
     this.recoverySettings = recoverySettings;
     this.passwordResetRepository = passwordResetRepository;
@@ -66,7 +62,7 @@ public class UserResetPasswordFacade {
       throw new IllegalArgumentException("Please properly confirm password");
     }
 
-    UnencryptedPassword unencryptedPassword = new UnencryptedPassword(newPassword);
+    NewPassword unencryptedPassword = new NewPassword(newPassword);
 
     PasswordResetToken token = new PasswordResetToken(inputToken);
     UserId userId = lockRecoverableOwner(token);
@@ -75,10 +71,9 @@ public class UserResetPasswordFacade {
     this.credentials.setPassword(userId, unencryptedPassword);
     this.passkeyRepository.deleteAll(userId);
     var start = revocations.resetSignIn(userId);
-    this.events.publishEvent(
-        new SignInChanged(
-            userId,
-            "Your password was reset through email. Old passkeys and sessions were revoked. An existing authenticator app is still required."));
+    this.notices.changed(
+        userId,
+        "Your password was reset through email. Old passkeys and sessions were revoked. An existing authenticator app is still required.");
     return start;
   }
 
@@ -105,10 +100,9 @@ public class UserResetPasswordFacade {
     this.passkeyRepository.deleteAll(owner);
     this.credentials.removePassword(owner);
     var start = revocations.resetSignIn(owner);
-    this.events.publishEvent(
-        new SignInChanged(
-            owner,
-            "Email recovery was used to set up a new sign-in method. Your old credentials and sessions were revoked."));
+    this.notices.changed(
+        owner,
+        "Email recovery was used to set up a new sign-in method. Your old credentials and sessions were revoked.");
     return start;
   }
 
@@ -117,12 +111,8 @@ public class UserResetPasswordFacade {
   }
 
   private boolean canRecoverByEmail(UserId userId) {
-    try {
-      return !this.adminRepository.isAdmin(userId)
-          && this.recoverySettings.isEmailRecoveryEnabled(userId);
-    } catch (UserRepository.UserNotFoundException e) {
-      return false;
-    }
+    return !this.adminRepository.isAdmin(userId)
+        && this.recoverySettings.isEmailRecoveryEnabled(userId);
   }
 
   private UserId lockRecoverableOwner(PasswordResetToken token) {
@@ -130,7 +120,7 @@ public class UserResetPasswordFacade {
         this.passwordResetRepository
             .getUserOfValidToken(token)
             .orElseThrow(PasswordResetRepository.TokenNotFoundRuntimeException::new);
-    this.credentials.lockSignInMethods(owner);
+    this.credentials.lock(owner);
     if (!canRecoverByEmail(owner)) {
       throw new PasswordResetRepository.TokenNotFoundRuntimeException();
     }

@@ -2,11 +2,9 @@ package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.signin.EmailChangeRepository;
 import it.chalmers.gamma.mail.MailPurpose.Challenge;
 import it.chalmers.gamma.mail.MailPurpose.Flow;
 import it.chalmers.gamma.mail.MailService;
-import it.chalmers.gamma.signin.PasswordResetRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class AccountRevocations {
-  private final CredentialRepository credentials;
+  private final Credentials credentials;
   private final EmailChangeRepository emailChanges;
   private final PasswordResetRepository resets;
   private final AuthorizationRevocations authorizations;
@@ -22,7 +20,7 @@ public class AccountRevocations {
   private final ApplicationEventPublisher events;
 
   public AccountRevocations(
-      CredentialRepository credentials,
+      Credentials credentials,
       EmailChangeRepository emailChanges,
       PasswordResetRepository resets,
       AuthorizationRevocations authorizations,

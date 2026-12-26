@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import org.jspecify.annotations.Nullable;
 
 public record ImageUri(String value) implements Serializable {
 
@@ -17,6 +18,10 @@ public record ImageUri(String value) implements Serializable {
         || value.endsWith(".jpeg"))) {
       throw new IllegalArgumentException("Image uri must end with .png, .jpg, .jpeg or .gif");
     }
+  }
+
+  public static @Nullable ImageUri orNull(@Nullable String value) {
+    return value == null ? null : new ImageUri(value);
   }
 
   public String version() {

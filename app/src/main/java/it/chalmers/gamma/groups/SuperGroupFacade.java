@@ -3,7 +3,6 @@ package it.chalmers.gamma.groups;
 import static it.chalmers.gamma.access.AccessGuard.*;
 
 import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.people.Name;
 import it.chalmers.gamma.platform.PrettyName;
 import it.chalmers.gamma.platform.Text;
 import java.util.*;

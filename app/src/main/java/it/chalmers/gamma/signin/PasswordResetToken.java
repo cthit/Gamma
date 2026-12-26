@@ -1,6 +1,5 @@
 package it.chalmers.gamma.signin;
 
-
 import static it.chalmers.gamma.platform.Tokens.CharacterTypes.*;
 
 import it.chalmers.gamma.platform.Tokens;

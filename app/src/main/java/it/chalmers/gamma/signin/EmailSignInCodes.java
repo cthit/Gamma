@@ -5,8 +5,8 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.mail.MailPurpose.Challenge;
 import it.chalmers.gamma.mail.MailPurpose.Flow;
 import it.chalmers.gamma.mail.MailService;
-import it.chalmers.gamma.people.Accounts;
-import it.chalmers.gamma.people.GammaUser;
+import it.chalmers.gamma.people.People;
+import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.platform.ThrottlingService;
 import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
@@ -36,13 +36,13 @@ public class EmailSignInCodes extends WrongCodeLimit {
   private final ThrottlingService throttling;
   private final MailService mailService;
   private final IssuedCodes issuedCodes;
-  private final Accounts accounts;
+  private final People accounts;
 
   public EmailSignInCodes(
       ThrottlingService throttling,
       MailService mailService,
       IssuedCodes issuedCodes,
-      Accounts accounts) {
+      People accounts) {
     super(throttling, "sign-in-email-code", MAX_WRONG_CODES_PER_DAY);
     this.throttling = throttling;
     this.mailService = mailService;
@@ -59,7 +59,7 @@ public class EmailSignInCodes extends WrongCodeLimit {
       return Optional.empty();
     }
 
-    String email = user.get().extended().email().value();
+    String email = user.get().email().value();
     SentCode candidate = SentCode.generate();
     SentCode sent =
         this.issuedCodes.issue(
@@ -88,16 +88,14 @@ public class EmailSignInCodes extends WrongCodeLimit {
   public boolean isUsable(UserId userId, MailedCode mailed, Instant now) {
     return mailed != null
         && !mailed.code().isExpired(now)
-        && account(userId)
-            .filter(user -> mailed.wasMailedTo(user.extended().email().value()))
-            .isPresent();
+        && account(userId).filter(user -> mailed.wasMailedTo(user.email().value())).isPresent();
   }
 
   public Optional<String> maskedEmail(UserId userId) {
-    return account(userId).map(user -> mask(user.extended().email().value()));
+    return account(userId).map(user -> mask(user.email().value()));
   }
 
-  private Optional<GammaUser> account(UserId expected) {
+  private Optional<Person> account(UserId expected) {
     UserId current =
         switch (Caller.current()) {
           case Caller.SigningIn actor -> actor.userId();
@@ -106,8 +104,8 @@ public class EmailSignInCodes extends WrongCodeLimit {
         };
     return Optional.ofNullable(current)
         .filter(expected::equals)
-        .flatMap(accounts::get)
-        .filter(user -> !user.extended().locked());
+        .flatMap(accounts::find)
+        .filter(user -> !user.locked());
   }
 
   public static String mask(String email) {

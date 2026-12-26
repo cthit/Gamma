@@ -1,36 +1,22 @@
 package it.chalmers.gamma.people;
 
-import static it.chalmers.gamma.platform.ValidationHelper.*;
+import static it.chalmers.gamma.platform.Rule.NOT_EMPTY;
+import static it.chalmers.gamma.platform.Rule.all;
+import static it.chalmers.gamma.platform.Rule.matches;
 
 import it.chalmers.gamma.platform.Id;
-import it.chalmers.gamma.platform.ValidationResult;
-import it.chalmers.gamma.platform.Validator;
-import java.io.Serializable;
-import java.util.regex.Pattern;
+import it.chalmers.gamma.platform.Rule;
 
-public record Cid(String value) implements Id<String>, Serializable {
+/** The name of an account at Chalmers. */
+public record Cid(String value) implements Id<String> {
+  public static final Rule RULE =
+      all(
+          NOT_EMPTY,
+          matches(
+              "^([a-z]{4,12})$",
+              "Cid length must be between 4 and 12, and only have letters between a - z"));
 
   public Cid {
-    throwIfFailed(new CidValidator().validate(value));
-  }
-
-  public static Cid valueOf(String cid) {
-    return new Cid(cid);
-  }
-
-  public static final class CidValidator implements Validator<String> {
-
-    private static final Pattern namePattern = Pattern.compile("^([a-z]{4,12})$");
-
-    @Override
-    public ValidationResult validate(String value) {
-      return withValidators(
-              IS_NOT_EMPTY,
-              MATCHES_REGEX.apply(
-                  new RegexMatcher(
-                      namePattern,
-                      "Cid length must be between 4 and 12, and only have letters between a - z")))
-          .validate(value);
-    }
+    RULE.require(value);
   }
 }

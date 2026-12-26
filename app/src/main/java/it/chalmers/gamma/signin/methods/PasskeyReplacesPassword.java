@@ -1,15 +1,13 @@
 package it.chalmers.gamma.signin.methods;
 
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.AdminRepository;
-import it.chalmers.gamma.signin.CredentialRepository;
+import it.chalmers.gamma.people.Admins;
+import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.RecoveryKeyRepository;
-import it.chalmers.gamma.signin.RecoverySettings;
-import it.chalmers.gamma.signin.SignInChanged;
+import it.chalmers.gamma.signin.SignInNotices;
 import it.chalmers.gamma.signin.TotpRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,26 +16,26 @@ public class PasskeyReplacesPassword {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(PasskeyReplacesPassword.class);
 
-  private final CredentialRepository credentials;
-  private final RecoverySettings recoverySettings;
-  private final AdminRepository adminRepository;
+  private final Credentials credentials;
+  private final Credentials recoverySettings;
+  private final Admins adminRepository;
   private final TotpRepository totpRepository;
   private final RecoveryKeyRepository recoveryKeyRepository;
-  private final ApplicationEventPublisher events;
+  private final SignInNotices notices;
 
   public PasskeyReplacesPassword(
-      CredentialRepository credentials,
-      RecoverySettings recoverySettings,
-      AdminRepository adminRepository,
+      Credentials credentials,
+      Credentials recoverySettings,
+      Admins adminRepository,
       TotpRepository totpRepository,
       RecoveryKeyRepository recoveryKeyRepository,
-      ApplicationEventPublisher events) {
+      SignInNotices notices) {
     this.credentials = credentials;
     this.recoverySettings = recoverySettings;
     this.adminRepository = adminRepository;
     this.totpRepository = totpRepository;
     this.recoveryKeyRepository = recoveryKeyRepository;
-    this.events = events;
+    this.notices = notices;
   }
 
   @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
@@ -51,6 +49,6 @@ public class PasskeyReplacesPassword {
     if (adminRepository.isAdmin(userId) || recoverySettings.isEmailRecoveryEnabled(userId)) {
       this.recoveryKeyRepository.delete(userId);
     }
-    this.events.publishEvent(new SignInChanged(userId, "A passkey was added to your account."));
+    this.notices.changed(userId, "A passkey was added to your account.");
   }
 }

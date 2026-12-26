@@ -4,7 +4,6 @@ import static it.chalmers.gamma.access.AccessGuard.*;
 
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.Name;
 import it.chalmers.gamma.platform.PrettyName;
 import java.util.List;
 import java.util.OptionalInt;

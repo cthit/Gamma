@@ -3,8 +3,8 @@ package it.chalmers.gamma.signin;
 import static it.chalmers.gamma.platform.db.JdbcRows.*;
 
 import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.people.SessionState;
-import it.chalmers.gamma.people.UserRepository.UserNotFoundException;
 import it.chalmers.gamma.signin.methods.SignInSetupFacade;
 import java.util.ArrayList;
 import java.util.Optional;
@@ -78,7 +78,7 @@ public class JdbcSignInRequirements
             ORDER BY c.created NULLS FIRST,c.credential_id
             """,
         row -> {
-          if (!row.next()) throw new UserNotFoundException();
+          if (!row.next()) throw Person.notFound();
           var password = row.getBoolean("has_password");
           var admin = row.getBoolean("admin");
           var totp = row.getBoolean("has_totp");

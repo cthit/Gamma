@@ -2,44 +2,41 @@ package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.AccountLock;
+import it.chalmers.gamma.people.People;
 import java.util.Optional;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class RecoveryKeyUse {
-  private final AccountLock accounts;
+  private final People accounts;
   private final SignInRequirements requirements;
   private final RecoveryKeyRepository keys;
   private final RecoveryCredentials credentials;
-  private final ApplicationEventPublisher events;
+  private final SignInNotices notices;
 
   RecoveryKeyUse(
-      AccountLock accounts,
+      People accounts,
       SignInRequirements requirements,
       RecoveryKeyRepository keys,
       RecoveryCredentials credentials,
-      ApplicationEventPublisher events) {
+      SignInNotices notices) {
     this.accounts = accounts;
     this.requirements = requirements;
     this.keys = keys;
     this.credentials = credentials;
-    this.events = events;
+    this.notices = notices;
   }
 
   @Transactional
   public Optional<SessionStart> use(UserId user, RecoveryKey key) {
     if (!key.isWellFormed()) return Optional.empty();
-    accounts.lockForUpdate(user);
+    accounts.lock(user);
     var recovery = requirements.find(user).flatMap(SignInRequirements.UserSignInMethods::recovery);
     if (recovery.isEmpty() || !keys.matches(user, key)) return Optional.empty();
     var start = credentials.clearSignInMethods(recovery.orElseThrow());
-    events.publishEvent(
-        new SignInChanged(
-            user,
-            "Your recovery key was used. Your sign-in credentials and sessions were revoked."));
+    notices.changed(
+        user, "Your recovery key was used. Your sign-in credentials and sessions were revoked.");
     return Optional.of(start);
   }
 }

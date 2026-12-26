@@ -5,7 +5,7 @@ import static it.chalmers.gamma.platform.db.JdbcRows.uuid;
 
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.ProfileVisibility;
+import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.PrettyName;
 import java.sql.ResultSet;
@@ -24,11 +24,11 @@ public class JdbcDeletionClients implements DeletionClients {
        WHERE a.user_id=? AND a.approved AND c.official
       """;
   private final JdbcTemplate db;
-  private final ProfileVisibility visibility;
+  private final Profiles profiles;
 
-  public JdbcDeletionClients(JdbcTemplate db, ProfileVisibility visibility) {
+  public JdbcDeletionClients(JdbcTemplate db, Profiles profiles) {
     this.db = db;
-    this.visibility = visibility;
+    this.profiles = profiles;
   }
 
   private static Official official(ResultSet row, int index) throws SQLException {
@@ -56,7 +56,7 @@ public class JdbcDeletionClients implements DeletionClients {
     return db.query(
         """
         WITH shared AS (SELECT DISTINCT client_uid FROM g_consent_contact WHERE user_id=?)
-        SELECT c.pretty_name,c.official,u.user_id,u.email,u.first_name,u.nick,u.last_name,u.locked
+        SELECT c.pretty_name,c.official,u.user_id,u.email
           FROM shared JOIN g_client_summary c USING(client_uid)
           LEFT JOIN g_client_owner_contact u USING(client_uid)
          WHERE c.official OR u.email IS NOT NULL
@@ -69,17 +69,12 @@ public class JdbcDeletionClients implements DeletionClients {
   }
 
   private Owner owner(ResultSet row) throws SQLException {
-    UserId id = new UserId(uuid(row, "user_id"));
-    Email email = new Email(row.getString("email"));
-    if (!visibility.visible(id, row.getBoolean("locked"))) {
-      return new Owner(id, email, null, email.value());
-    }
-    String first = row.getString("first_name");
-    return new Owner(
-        id,
-        email,
-        first,
-        "%s '%s' %s".formatted(first, row.getString("nick"), row.getString("last_name")));
+    var id = new UserId(uuid(row, "user_id"));
+    var email = new Email(row.getString("email"));
+    return this.profiles
+        .find(id)
+        .map(profile -> new Owner(id, email, profile.firstName(), profile.fullName()))
+        .orElseGet(() -> new Owner(id, email, null, email.value()));
   }
 
   @Override

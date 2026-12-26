@@ -1,31 +1,21 @@
 package it.chalmers.gamma.groups;
 
-import static it.chalmers.gamma.platform.ValidationHelper.*;
-import static it.chalmers.gamma.platform.ValidationHelper.MAX_LENGTH;
+import static it.chalmers.gamma.platform.Rule.NOT_EMPTY;
+import static it.chalmers.gamma.platform.Rule.NO_HTML;
+import static it.chalmers.gamma.platform.Rule.all;
+import static it.chalmers.gamma.platform.Rule.atMost;
 
-import it.chalmers.gamma.platform.SuccessfulValidation;
-import it.chalmers.gamma.platform.ValidationResult;
-import it.chalmers.gamma.platform.Validator;
+import it.chalmers.gamma.platform.Rule;
 
 public record UnofficialPostName(String value) {
+  public static final Rule RULE =
+      name -> name == null ? null : all(NOT_EMPTY, NO_HTML, atMost(50)).problemWith(name);
 
   public UnofficialPostName {
-    throwIfFailed(new UnofficialPostNameValidator().validate(value));
+    RULE.require(value);
   }
 
   public static UnofficialPostName none() {
     return new UnofficialPostName(null);
-  }
-
-  public static final class UnofficialPostNameValidator implements Validator<String> {
-
-    @Override
-    public ValidationResult validate(String value) {
-      if (value != null) {
-        return withValidators(IS_NOT_EMPTY, SANITIZED_HTML, MAX_LENGTH.apply(50)).validate(value);
-      }
-
-      return new SuccessfulValidation();
-    }
   }
 }

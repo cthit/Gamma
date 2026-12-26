@@ -2,9 +2,9 @@ package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.AccountStatus;
+import it.chalmers.gamma.people.People;
+import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.people.SessionState;
-import it.chalmers.gamma.people.UserRepository;
 import it.chalmers.gamma.platform.MasterSecret;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,17 +41,17 @@ public class TrustedBrowsers {
   private static final String ENTRY_SEPARATOR = "~";
 
   private final SecretKey key;
-  private final AccountStatus status;
+  private final People people;
   private final Clock clock;
 
   @Autowired
-  public TrustedBrowsers(MasterSecret masterSecret, AccountStatus status) {
-    this(masterSecret.deriveHmacKey(PURPOSE), status, Clock.systemUTC());
+  public TrustedBrowsers(MasterSecret masterSecret, People people) {
+    this(masterSecret.deriveHmacKey(PURPOSE), people, Clock.systemUTC());
   }
 
-  TrustedBrowsers(SecretKey key, AccountStatus status, Clock clock) {
+  TrustedBrowsers(SecretKey key, People people, Clock clock) {
     this.key = key;
-    this.status = status;
+    this.people = people;
     this.clock = clock;
   }
 
@@ -61,14 +61,12 @@ public class TrustedBrowsers {
       Authentication authentication,
       Instant confirmedAt) {
     var user = UserId.valueOf(authentication.getName());
-    try {
-      var sessions = status.sessions(user);
-      if (!SignInFactors.isRevoked(authentication, sessions)) {
-        trust(request, response, new SessionStart(user, confirmedAt, sessions.generation()));
-      }
-    } catch (UserRepository.UserNotFoundException deleted) {
-      return;
-    }
+    this.people
+        .find(user)
+        .map(Person::sessions)
+        .filter(sessions -> !SignInFactors.isRevoked(authentication, sessions))
+        .ifPresent(sessions ->
+            trust(request, response, new SessionStart(user, confirmedAt, sessions.generation())));
   }
 
   public void trust(
@@ -104,12 +102,11 @@ public class TrustedBrowsers {
             .filter(entry -> entry.isFor(userId) && !entry.isExpired(now))
             .toList();
     if (candidates.isEmpty()) return false;
-    try {
-      var sessions = status.sessions(userId);
-      return candidates.stream().anyMatch(entry -> entry.isCurrent(sessions));
-    } catch (UserRepository.UserNotFoundException deleted) {
-      return false;
-    }
+    return this.people
+        .find(userId)
+        .map(Person::sessions)
+        .filter(sessions -> candidates.stream().anyMatch(entry -> entry.isCurrent(sessions)))
+        .isPresent();
   }
 
   private List<Entry> entries(HttpServletRequest request) {

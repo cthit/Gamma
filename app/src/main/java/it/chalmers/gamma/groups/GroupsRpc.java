@@ -1,14 +1,12 @@
 package it.chalmers.gamma.groups;
 
-import it.chalmers.gamma.groups.UnofficialPostName.UnofficialPostNameValidator;
 import it.chalmers.gamma.images.ImageFile;
 import it.chalmers.gamma.images.ImageService;
 import it.chalmers.gamma.images.ImageUri;
-import it.chalmers.gamma.platform.FailedValidation;
+import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.StaleDomainObjectException;
 import it.chalmers.gamma.platform.StorableText;
 import it.chalmers.gamma.platform.rpc.Allow;
-import it.chalmers.gamma.platform.rpc.FieldErrors;
 import it.chalmers.gamma.platform.rpc.RpcCode;
 import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
@@ -353,11 +351,11 @@ public class GroupsRpc implements GroupsServiceRpc {
         throw new RpcException(RpcCode.INVALID_ARGUMENT, "Each post can only be named once.");
       }
       String name = GroupsSupport.trimToNull(post.getUnofficialPostName());
-      errors.check("posts[" + i + "].unofficialPostName", new UnofficialPostNameValidator(), name);
+      errors.check("posts[" + i + "].unofficialPostName", UnofficialPostName.RULE, name);
       String loaded = post.getLoadedUnofficialPostName();
       if (!loaded.isEmpty()
           && (!StorableText.isStorable(loaded)
-              || new UnofficialPostNameValidator().validate(loaded) instanceof FailedValidation)) {
+              || UnofficialPostName.RULE.problemWith(loaded) != null)) {
         changedMeanwhile = true;
       }
       changes.add(new GroupFacade.UnofficialPostNameChange(postId, loaded, name));

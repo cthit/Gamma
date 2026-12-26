@@ -1,15 +1,12 @@
 package it.chalmers.gamma.registration;
-import it.chalmers.gamma.signin.PasswordResetRepository;
 
+import static it.chalmers.gamma.platform.Rule.that;
 
-import it.chalmers.gamma.people.Cid.CidValidator;
-import it.chalmers.gamma.platform.Email.EmailValidator;
-import it.chalmers.gamma.platform.FailedValidation;
-import it.chalmers.gamma.platform.SuccessfulValidation;
-import it.chalmers.gamma.platform.ValidationResult;
-import it.chalmers.gamma.platform.Validator;
+import it.chalmers.gamma.people.Cid;
+import it.chalmers.gamma.platform.Email;
+import it.chalmers.gamma.platform.FieldErrors;
+import it.chalmers.gamma.platform.Rule;
 import it.chalmers.gamma.platform.rpc.Allow;
-import it.chalmers.gamma.platform.rpc.FieldErrors;
 import it.chalmers.gamma.platform.rpc.RpcContext;
 import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
@@ -20,6 +17,7 @@ import it.chalmers.gamma.rpc.v1.GetPasswordResetResponse;
 import it.chalmers.gamma.rpc.v1.PasswordResetServiceRpc;
 import it.chalmers.gamma.rpc.v1.RequestPasswordResetRequest;
 import it.chalmers.gamma.rpc.v1.RequestPasswordResetResponse;
+import it.chalmers.gamma.signin.PasswordResetRepository;
 import it.chalmers.gamma.signin.TrustedBrowsers;
 import java.util.Locale;
 import java.util.Optional;
@@ -42,22 +40,15 @@ public class PasswordResetRpc implements PasswordResetServiceRpc {
     this.trustedBrowsers = trustedBrowsers;
   }
 
-  static final class IdentifierValidator implements Validator<String> {
-
-    @Override
-    public ValidationResult validate(String value) {
-      if (new CidValidator().validate(value) instanceof SuccessfulValidation
-          || new EmailValidator().validate(value) instanceof SuccessfulValidation) {
-        return new SuccessfulValidation();
-      }
-      return new FailedValidation("Neither a valid cid or email");
-    }
-  }
+  private static final Rule CID_OR_EMAIL =
+      that(
+          value -> Cid.RULE.problemWith(value) == null || Email.RULE.problemWith(value) == null,
+          "Neither a valid cid or email");
 
   @Override
   public RequestPasswordResetResponse requestPasswordReset(RequestPasswordResetRequest request) {
     String cidOrEmail = request.getCidOrEmail().toLowerCase(Locale.ROOT);
-    new FieldErrors().check("cidOrEmail", new IdentifierValidator(), cidOrEmail).throwIfAny();
+    new FieldErrors().check("cidOrEmail", CID_OR_EMAIL, cidOrEmail).throwIfAny();
     requests.request(cidOrEmail);
     return RequestPasswordResetResponse.getDefaultInstance();
   }

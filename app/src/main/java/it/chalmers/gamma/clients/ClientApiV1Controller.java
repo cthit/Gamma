@@ -7,7 +7,6 @@ import it.chalmers.gamma.groups.GroupSummary;
 import it.chalmers.gamma.groups.PostSummary;
 import it.chalmers.gamma.groups.SuperGroupFacade;
 import it.chalmers.gamma.groups.SuperGroupSummary;
-import it.chalmers.gamma.clients.ClientApprovalFacade;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.rest.PublicApi;
 import java.util.List;

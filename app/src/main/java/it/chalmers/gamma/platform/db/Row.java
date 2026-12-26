@@ -17,6 +17,11 @@ public final class Row {
     this.row = row;
   }
 
+  /** For queries that do not use {@link Db} yet. */
+  public static Row of(ResultSet row) {
+    return new Row(row);
+  }
+
   public UUID uuid(String column) {
     return read(() -> this.row.getObject(column, UUID.class));
   }

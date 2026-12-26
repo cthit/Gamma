@@ -1,9 +1,8 @@
 package it.chalmers.gamma.clients;
 
-import it.chalmers.gamma.access.Caller;
-
 import static org.springframework.security.core.authority.AuthorityUtils.NO_AUTHORITIES;
 
+import it.chalmers.gamma.access.Caller;
 import java.util.UUID;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.Transient;

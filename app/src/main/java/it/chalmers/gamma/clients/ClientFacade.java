@@ -10,8 +10,8 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.groups.DirectoryReferences;
 import it.chalmers.gamma.groups.SuperGroupId;
 import it.chalmers.gamma.groups.SuperGroupSummary;
+import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
-import it.chalmers.gamma.people.PublicProfiles;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.PrettyName;
 import it.chalmers.gamma.platform.Text;
@@ -33,14 +33,14 @@ public class ClientFacade {
   private final AccessGuard accessGuard;
   private final ClientRepository clientRepository;
   private final DirectoryReferences directory;
-  private final PublicProfiles profiles;
+  private final Profiles profiles;
   private final PasswordEncoder passwordEncoder;
 
   public ClientFacade(
       AccessGuard accessGuard,
       ClientRepository clientRepository,
       DirectoryReferences directory,
-      PublicProfiles profiles,
+      Profiles profiles,
       PasswordEncoder passwordEncoder) {
     this.accessGuard = accessGuard;
     this.clientRepository = clientRepository;
@@ -204,7 +204,7 @@ public class ClientFacade {
     Client client = this.clientRepository.get(new ClientId(clientId)).orElseThrow();
 
     if (client.owner() instanceof ClientUserOwner(UserId userId)) {
-      return profiles.publicProfile(userId);
+      return profiles.find(userId);
     }
 
     return Optional.empty();
@@ -253,7 +253,7 @@ public class ClientFacade {
       if (client.owner() instanceof ClientUserOwner(UserId id)) ownerIds.add(id);
     }
     var groups = directory.superGroups(groupIds);
-    var owners = profiles.publicProfiles(ownerIds);
+    var owners = profiles.find(ownerIds);
     if (!groups.keySet().containsAll(groupIds)) {
       throw new ClientRepository.SuperGroupNotFoundRuntimeException();
     }

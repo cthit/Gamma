@@ -23,11 +23,7 @@ public interface Rule {
           "Cannot have illegal html characters");
 
   /** The name of a group, a super group or a client. */
-  Rule PRETTY_NAME =
-      all(
-          NOT_EMPTY,
-          NO_HTML,
-          that(value -> value.length() >= 2 && value.length() <= 50, "Must be between 2 and 50"));
+  Rule PRETTY_NAME = all(NOT_EMPTY, NO_HTML, between(2, 50));
 
   /** A description in one language. It may be empty. */
   Rule TEXT = all(NOT_NULL, NO_HTML, atMost(2048));
@@ -42,6 +38,12 @@ public interface Rule {
 
   static Rule atLeast(int characters) {
     return that(value -> value.length() >= characters, "Must be at least " + characters);
+  }
+
+  static Rule between(int least, int most) {
+    return that(
+        value -> value.length() >= least && value.length() <= most,
+        "Must be between " + least + " and " + most);
   }
 
   static Rule matches(String regex, String problem) {

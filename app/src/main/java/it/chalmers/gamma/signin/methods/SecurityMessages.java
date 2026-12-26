@@ -1,10 +1,9 @@
 package it.chalmers.gamma.signin.methods;
 
-import it.chalmers.gamma.platform.FailedValidation;
-import it.chalmers.gamma.platform.rpc.FieldErrors;
+import it.chalmers.gamma.people.NewPassword;
+import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.rpc.v1.RecoveryKeyPurpose;
 import it.chalmers.gamma.signin.Passkey;
-import it.chalmers.gamma.people.UnencryptedPassword.UnencryptedPasswordValidator;
 import it.chalmers.gamma.signin.methods.PendingRecoveryKey.Purpose;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -48,7 +47,7 @@ final class SecurityMessages {
 
   static void checkNewPassword(String newPassword, String confirmPassword) {
     FieldErrors errors = new FieldErrors();
-    if (new UnencryptedPasswordValidator().validate(newPassword) instanceof FailedValidation) {
+    if (NewPassword.RULE.problemWith(newPassword) != null) {
       errors.add(
           "newPassword",
           newPassword != null && newPassword.length() >= 12

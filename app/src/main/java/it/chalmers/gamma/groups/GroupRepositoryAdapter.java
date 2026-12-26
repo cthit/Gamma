@@ -4,7 +4,6 @@ import static it.chalmers.gamma.platform.db.JdbcRows.*;
 
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.images.ImageUri;
-import it.chalmers.gamma.people.Name;
 import it.chalmers.gamma.platform.PrettyName;
 import it.chalmers.gamma.platform.StaleDomainObjectException;
 import java.sql.ResultSet;

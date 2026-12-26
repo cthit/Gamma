@@ -1,12 +1,10 @@
 package it.chalmers.gamma.web;
 
-
 import it.chalmers.gamma.access.Caller;
-import it.chalmers.gamma.accounts.UserPasswords;
 import it.chalmers.gamma.deletion.DataDeletionFacade;
 import it.chalmers.gamma.images.ImageUri;
+import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
-import it.chalmers.gamma.people.PublicProfiles;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.RpcContext;
 import it.chalmers.gamma.platform.rpc.Who;
@@ -15,6 +13,7 @@ import it.chalmers.gamma.rpc.v1.GetSessionRequest;
 import it.chalmers.gamma.rpc.v1.GetSessionResponse;
 import it.chalmers.gamma.rpc.v1.SessionServiceRpc;
 import it.chalmers.gamma.rpc.v1.SessionUser;
+import it.chalmers.gamma.signin.Credentials;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.stereotype.Component;
@@ -24,17 +23,17 @@ import org.springframework.util.unit.DataSize;
 @Allow(Who.ANYONE)
 public class SessionRpc implements SessionServiceRpc {
 
-  private final UserPasswords passwords;
-  private final PublicProfiles profiles;
+  private final Credentials credentials;
+  private final Profiles profiles;
   private final DataDeletionFacade dataDeletionFacade;
   private final DataSize maxImageSize;
 
   public SessionRpc(
-      UserPasswords passwords,
-      PublicProfiles profiles,
+      Credentials credentials,
+      Profiles profiles,
       DataDeletionFacade dataDeletionFacade,
       @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
-    this.passwords = passwords;
+    this.credentials = credentials;
     this.profiles = profiles;
     this.dataDeletionFacade = dataDeletionFacade;
     this.maxImageSize = maxImageSize;
@@ -55,15 +54,14 @@ public class SessionRpc implements SessionServiceRpc {
     }
 
     if (Caller.current() instanceof Caller.Member signedIn
-        && this.profiles.publicProfile(signedIn.userId()).orElse(null)
-            instanceof PublicProfile user) {
+        && this.profiles.find(signedIn.userId()).orElse(null) instanceof PublicProfile user) {
       session.setUser(
           SessionUser.newBuilder()
               .setId(user.id().toString())
               .setNick(user.nick())
               .setCid(user.cid())
               .setAdmin(signedIn.isAdmin())
-              .setHasPassword(this.passwords.hasPassword())
+              .setHasPassword(this.credentials.hasPassword(signedIn.userId()))
               .setAvatarVersion(user.avatarVersion()));
 
       if (signedIn.isAdmin()) {

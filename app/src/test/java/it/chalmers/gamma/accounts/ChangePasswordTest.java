@@ -13,13 +13,13 @@ import it.chalmers.gamma.people.FirstName;
 import it.chalmers.gamma.people.GammaUser;
 import it.chalmers.gamma.people.Language;
 import it.chalmers.gamma.people.LastName;
+import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.Nick;
 import it.chalmers.gamma.people.UserExtended;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.signin.CredentialRepository;
 import it.chalmers.gamma.signin.CurrentPassword;
 import it.chalmers.gamma.signin.RecentSignIn;
-import it.chalmers.gamma.people.UnencryptedPassword;
 import it.chalmers.gamma.testing.TestActor;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -56,7 +56,7 @@ class ChangePasswordTest {
 
   @Test
   void aCurrentPasswordSetUnderOlderRulesIsCheckedAsTyped() {
-    assertThrows(IllegalArgumentException.class, () -> new UnencryptedPassword(LEGACY_PASSWORD));
+    assertThrows(IllegalArgumentException.class, () -> new NewPassword(LEGACY_PASSWORD));
 
     assertTrue(CurrentPassword.matches(users(), this.userId, LEGACY_PASSWORD));
     assertFalse(CurrentPassword.matches(users(), this.userId, LEGACY_PASSWORD + "x"));

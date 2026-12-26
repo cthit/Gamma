@@ -60,7 +60,8 @@ public class SignInSetup {
     if (keys.issued(id).filter(key -> usedForSetup(setup, key)).isPresent()) keys.delete(id);
   }
 
-  private static boolean usedForSetup(SignInSetupAuthentication setup, RecoveryKeyRepository.Issued key) {
+  private static boolean usedForSetup(
+      SignInSetupAuthentication setup, RecoveryKeyRepository.Issued key) {
     if (setup.reason() != Reason.RECOVERY_KEY) return false;
     return setup.generation() == 0
         ? key.createdAt().isBefore(setup.startedAt())

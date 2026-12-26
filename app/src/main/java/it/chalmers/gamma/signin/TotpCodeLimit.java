@@ -4,7 +4,6 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.platform.ThrottlingService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -14,16 +13,16 @@ public class TotpCodeLimit extends WrongCodeLimit {
 
   public static final int MAX_WRONG_CODES_PER_DAY = 10;
 
-  private final ApplicationEventPublisher events;
+  private final SignInNotices notices;
 
-  public TotpCodeLimit(ThrottlingService throttling, ApplicationEventPublisher events) {
+  public TotpCodeLimit(ThrottlingService throttling, SignInNotices notices) {
     super(throttling, "totp", MAX_WRONG_CODES_PER_DAY);
-    this.events = events;
+    this.notices = notices;
   }
 
   @Override
   protected void limitReached(UserId userId) {
     LOGGER.warn("User {} reached the limit of wrong authenticator codes", userId.value());
-    this.events.publishEvent(new TotpCodesGuessed(userId));
+    this.notices.totpCodesGuessed(userId);
   }
 }

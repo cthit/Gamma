@@ -1,11 +1,11 @@
 package it.chalmers.gamma.bootstrap;
 
+import it.chalmers.gamma.groups.Name;
 import it.chalmers.gamma.groups.SuperGroup;
 import it.chalmers.gamma.groups.SuperGroupId;
 import it.chalmers.gamma.groups.SuperGroupRepository;
 import it.chalmers.gamma.groups.SuperGroupType;
 import it.chalmers.gamma.groups.SuperGroupTypeRepository;
-import it.chalmers.gamma.people.Name;
 import it.chalmers.gamma.platform.PrettyName;
 import it.chalmers.gamma.platform.Text;
 import org.slf4j.Logger;

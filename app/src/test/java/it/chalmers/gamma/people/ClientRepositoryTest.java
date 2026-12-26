@@ -30,7 +30,6 @@ import it.chalmers.gamma.clients.ClientRestrictionId;
 import it.chalmers.gamma.clients.ClientSecret;
 import it.chalmers.gamma.clients.JdbcClientOwnership;
 import it.chalmers.gamma.clients.Scope;
-import it.chalmers.gamma.people.ClientGrants;
 import it.chalmers.gamma.groups.JdbcDirectoryQueries;
 import it.chalmers.gamma.groups.SuperGroupType;
 import it.chalmers.gamma.oauth.ClientGrantPolicy;

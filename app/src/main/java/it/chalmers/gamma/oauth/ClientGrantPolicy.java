@@ -2,9 +2,9 @@ package it.chalmers.gamma.oauth;
 
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.clients.ClientApprovalsRepository;
 import it.chalmers.gamma.clients.ClientRepository;
 import it.chalmers.gamma.clients.ClientRestriction;
-import it.chalmers.gamma.people.ClientGrants;
 import it.chalmers.gamma.groups.MembershipQueries;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,11 +24,13 @@ public class ClientGrantPolicy {
   }
 
   private final ClientRepository clients;
-  private final ClientGrants approvals;
+  private final ClientApprovalsRepository approvals;
   private final MembershipQueries memberships;
 
   public ClientGrantPolicy(
-      ClientRepository clients, ClientGrants approvals, MembershipQueries memberships) {
+      ClientRepository clients,
+      ClientApprovalsRepository approvals,
+      MembershipQueries memberships) {
     this.clients = clients;
     this.approvals = approvals;
     this.memberships = memberships;

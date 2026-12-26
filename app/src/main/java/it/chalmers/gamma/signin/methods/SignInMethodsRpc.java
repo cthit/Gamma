@@ -2,8 +2,8 @@ package it.chalmers.gamma.signin.methods;
 
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.SessionStart;
+import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
-import it.chalmers.gamma.people.PublicProfiles;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.RpcContext;
 import it.chalmers.gamma.platform.rpc.RpcException;
@@ -80,14 +80,14 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
   private final SignInMethodsFacade signInMethodsFacade;
   private final CurrentSignIn currentSignIn;
   private final TrustedBrowsers trustedBrowsers;
-  private final PublicProfiles profiles;
+  private final Profiles profiles;
 
   public SignInMethodsRpc(
       SignInMethodsFacade signInMethodsFacade,
       SignInSettings settings,
       CurrentSignIn currentSignIn,
       TrustedBrowsers trustedBrowsers,
-      PublicProfiles profiles) {
+      Profiles profiles) {
     this.signInMethodsFacade = signInMethodsFacade;
     this.settings = settings;
     this.currentSignIn = currentSignIn;
@@ -97,7 +97,7 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
 
   private String cid() {
     return signedInUser()
-        .flatMap(user -> this.profiles.publicProfile(user.userId()))
+        .flatMap(user -> this.profiles.find(user.userId()))
         .map(PublicProfile::cid)
         .orElse("");
   }
@@ -443,8 +443,6 @@ public class SignInMethodsRpc implements SignInMethodsServiceRpc {
   }
 
   private static Optional<Caller.Member> signedInUser() {
-    return Caller.current() instanceof Caller.Member user
-        ? Optional.of(user)
-        : Optional.empty();
+    return Caller.current() instanceof Caller.Member user ? Optional.of(user) : Optional.empty();
   }
 }

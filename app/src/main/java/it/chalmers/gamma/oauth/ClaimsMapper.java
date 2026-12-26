@@ -2,7 +2,8 @@ package it.chalmers.gamma.oauth;
 
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.ProfilePolicy.OAuthGrant;
+import it.chalmers.gamma.clients.ClientApprovalsRepository;
+import it.chalmers.gamma.people.People;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -30,44 +31,54 @@ public class ClaimsMapper {
           CID,
           StandardClaimNames.EMAIL);
 
-  private final GrantedProfiles profiles;
+  private final People people;
+  private final ClientApprovalsRepository approvals;
   private final String baseUrl;
 
-  public ClaimsMapper(GrantedProfiles profiles, @Value("${application.base-url}") String baseUrl) {
-    this.profiles = profiles;
+  ClaimsMapper(
+      People people,
+      ClientApprovalsRepository approvals,
+      @Value("${application.base-url}") String baseUrl) {
+    this.people = people;
+    this.approvals = approvals;
     this.baseUrl = baseUrl;
   }
 
+  /** What a client is told about the person who signed in to it, and still approves of it. */
   public Map<String, Object> generateClaims(OAuth2Authorization authorization, Set<String> scopes) {
-    if (!authorization.getAuthorizedScopes().containsAll(scopes))
-      throw new OAuth2AuthenticationException("invalid_token");
+    if (!authorization.getAuthorizedScopes().containsAll(scopes)) throw invalidToken();
     if (!scopes.contains("profile") && !scopes.contains("email")) return Map.of();
-    var grant =
-        new OAuthGrant(
-            UserId.valueOf(authorization.getPrincipalName()),
-            ClientUid.valueOf(authorization.getRegisteredClientId()),
-            scopes);
-    var me =
-        profiles
-            .forGrant(grant)
-            .orElseThrow(() -> new OAuth2AuthenticationException("invalid_token"));
-    Map<String, Object> claims = new HashMap<>();
+    var client = ClientUid.valueOf(authorization.getRegisteredClientId());
+    var person =
+        this.people
+            .find(UserId.valueOf(authorization.getPrincipalName()))
+            .filter(user -> !user.locked() && this.approvals.isApprovedByUser(user.id(), client))
+            .orElseThrow(ClaimsMapper::invalidToken);
+
+    var claims = new HashMap<String, Object>();
     if (scopes.contains("profile")) {
-      claims.put(
-          StandardClaimNames.NAME,
-          me.firstName().value() + " '" + me.nick().value() + "' " + me.lastName().value());
-      claims.put(StandardClaimNames.GIVEN_NAME, me.firstName().value());
-      claims.put(StandardClaimNames.FAMILY_NAME, me.lastName().value());
-      claims.put(StandardClaimNames.NICKNAME, me.nick().value());
-      if (me.language() != null)
-        claims.put(StandardClaimNames.LOCALE, me.language().toString().toLowerCase(Locale.ROOT));
+      var profile = person.profile();
+      claims.put(StandardClaimNames.NAME, profile.fullName());
+      claims.put(StandardClaimNames.GIVEN_NAME, profile.firstName());
+      claims.put(StandardClaimNames.FAMILY_NAME, profile.lastName());
+      claims.put(StandardClaimNames.NICKNAME, profile.nick());
+      if (profile.language() != null) {
+        claims.put(StandardClaimNames.LOCALE, profile.language().name().toLowerCase(Locale.ROOT));
+      }
       claims.put(
           StandardClaimNames.PICTURE,
-          baseUrl + "/images/user/avatar/" + me.id().value() + "?v=" + me.avatarVersion());
-      claims.put(CID, me.cid().value());
+          this.baseUrl
+              + "/images/user/avatar/"
+              + person.id().value()
+              + "?v="
+              + person.avatarVersion());
+      claims.put(CID, person.cid().value());
     }
-    if (scopes.contains("email"))
-      claims.put(StandardClaimNames.EMAIL, me.extended().email().value());
+    if (scopes.contains("email")) claims.put(StandardClaimNames.EMAIL, person.email().value());
     return claims;
+  }
+
+  private static OAuth2AuthenticationException invalidToken() {
+    return new OAuth2AuthenticationException("invalid_token");
   }
 }

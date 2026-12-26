@@ -1,45 +1,50 @@
 package it.chalmers.gamma.signin;
 
+import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.mail.MailPurpose.Challenge;
 import it.chalmers.gamma.mail.MailPurpose.Flow;
 import it.chalmers.gamma.mail.MailService;
-import it.chalmers.gamma.people.AccountQueries;
-import org.springframework.context.event.EventListener;
+import it.chalmers.gamma.people.People;
+import it.chalmers.gamma.platform.Email;
 import org.springframework.stereotype.Component;
 
+/**
+ * Tells people by mail when something changed about how they sign in, in case it wasn't them.
+ *
+ * <p>The mail is queued in the transaction that makes the change, so it is sent if and only if the
+ * change is saved.
+ */
 @Component
-public class SignInChangeNotifications {
-
-  private final AccountQueries users;
+public class SignInNotices {
+  private final People people;
   private final MailService mail;
 
-  public SignInChangeNotifications(AccountQueries users, MailService mail) {
-    this.users = users;
+  SignInNotices(People people, MailService mail) {
+    this.people = people;
     this.mail = mail;
   }
 
-  @EventListener
-  public void changed(SignInChanged change) {
-    this.users
-        .findById(change.userId().value())
-        .ifPresent(user ->
+  /** {@code whatChanged} is shown to the owner as it is. */
+  public void changed(UserId user, String whatChanged) {
+    this.people
+        .find(user)
+        .ifPresent(person ->
             this.mail.sendSecurityNotification(
-                user.email(),
+                person.email().value(),
                 "Your sign-in security at the IT division of Chalmers changed",
                 "The sign-in security of account "
-                    + user.cid()
+                    + person.cid().value()
                     + " changed.\n\n"
-                    + change.description()
+                    + whatChanged
                     + "\n\nIf you did not do this, contact ita@chalmers.it immediately."));
   }
 
-  @EventListener
-  public void totpCodesGuessed(TotpCodesGuessed guessed) {
-    this.users
-        .findById(guessed.userId().value())
-        .ifPresent(user ->
+  void totpCodesGuessed(UserId user) {
+    this.people
+        .find(user)
+        .ifPresent(person ->
             this.mail.sendSecurityNotification(
-                user.email(),
+                person.email().value(),
                 "Someone may know your password at the IT division of Chalmers",
                 """
                 Too many wrong authenticator app codes were entered after signing in to the account %s with its password.
@@ -48,17 +53,15 @@ public class SignInChangeNotifications {
 
                 If you need help, contact ita@chalmers.it.
                 """
-                    .formatted(user.cid())));
+                    .formatted(person.cid().value())));
   }
 
-  @EventListener
-  public void emailChangedByAdmin(EmailChangedByAdmin change) {
-    String previous = change.previousEmail().value();
-    String owner = change.userId().value().toString();
-    this.mail.cancelChallenge(new Challenge(Flow.PASSWORD_RESET, owner));
-    this.users
-        .findById(change.userId().value())
-        .ifPresent(user -> {
+  /** Both the old and the new address are told. */
+  public void emailChangedByAdmin(UserId user, Email previous) {
+    this.mail.cancelChallenge(new Challenge(Flow.PASSWORD_RESET, user.value().toString()));
+    this.people
+        .find(user)
+        .ifPresent(person -> {
           String message =
               """
               An admin changed the email address of the account %s at the IT division of Chalmers.
@@ -67,16 +70,16 @@ public class SignInChangeNotifications {
 
               If you did not ask for this, contact ita@chalmers.it immediately.
               """
-                  .formatted(user.cid());
+                  .formatted(person.cid().value());
           notifyEmailChange(previous, message);
-          if (!user.email().equalsIgnoreCase(previous)) {
-            notifyEmailChange(user.email(), message);
-          }
+          if (!person.email().sameAddress(previous)) notifyEmailChange(person.email(), message);
         });
   }
 
-  private void notifyEmailChange(String to, String message) {
+  private void notifyEmailChange(Email to, String message) {
     this.mail.sendSecurityNotification(
-        to, "The email of your account at the IT division of Chalmers was changed", message);
+        to.value(),
+        "The email of your account at the IT division of Chalmers was changed",
+        message);
   }
 }

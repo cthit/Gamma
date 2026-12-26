@@ -16,7 +16,6 @@ import it.chalmers.gamma.people.Cid;
 import it.chalmers.gamma.people.FirstName;
 import it.chalmers.gamma.people.GammaUser;
 import it.chalmers.gamma.people.LastName;
-import it.chalmers.gamma.people.Name;
 import it.chalmers.gamma.people.Nick;
 import it.chalmers.gamma.platform.PrettyName;
 import it.chalmers.gamma.rpc.v1.GroupImageKind;

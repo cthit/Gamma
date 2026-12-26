@@ -1,17 +1,13 @@
 package it.chalmers.gamma.signin;
-import it.chalmers.gamma.people.UnencryptedPassword;
-
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import it.chalmers.gamma.access.AccessGuard.AccessDeniedException;
-import it.chalmers.gamma.signin.EmailChangeRepository;
 import it.chalmers.gamma.mail.MailPurpose.Flow;
 import it.chalmers.gamma.people.AdminRepository;
+import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.platform.Email;
-import it.chalmers.gamma.signin.PasswordResetRepository;
 import it.chalmers.gamma.signin.PasswordResetRepository.TokenNotFoundRuntimeException;
-import it.chalmers.gamma.signin.PasswordResetToken;
 import it.chalmers.gamma.signin.methods.AdminRecovery;
 import it.chalmers.gamma.testing.IdentityFixture;
 import java.util.Map;
@@ -85,7 +81,7 @@ class AdminRecoveryAuthorizationTest extends IdentityFixture {
     var secret = TotpCodes.generateSecret();
     var totp = context.getBean(TotpRepository.class);
     totp.save(user, secret, 1234);
-    credentials.setPassword(user, new UnencryptedPassword("password1337"));
+    credentials.setPassword(user, new NewPassword("password1337"));
     db.update("INSERT INTO user_entities(id,name) VALUES ('owner',?)", user.value().toString());
     db.update(
         "INSERT INTO user_credentials(credential_id,user_entity_user_id,public_key,backup_eligible,backup_state,label) VALUES ('id','owner','key',false,false,'Phone')");

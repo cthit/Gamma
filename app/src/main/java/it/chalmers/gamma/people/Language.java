@@ -1,15 +1,21 @@
 package it.chalmers.gamma.people;
 
+import java.util.Arrays;
+import org.jspecify.annotations.Nullable;
+
+/** The language Gamma speaks to someone. */
 public enum Language {
   SV,
   EN;
 
-  public static boolean isLanguage(String name) {
-    for (Language language : values()) {
-      if (language.name().equals(name)) {
-        return true;
-      }
-    }
-    return false;
+  static boolean isLanguage(String name) {
+    return orNull(name) != null;
+  }
+
+  public static @Nullable Language orNull(String name) {
+    return Arrays.stream(values())
+        .filter(language -> language.name().equals(name))
+        .findFirst()
+        .orElse(null);
   }
 }

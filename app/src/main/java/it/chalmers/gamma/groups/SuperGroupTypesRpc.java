@@ -1,8 +1,7 @@
 package it.chalmers.gamma.groups;
 
-import it.chalmers.gamma.groups.SuperGroupType.SuperGroupTypeValidator;
+import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.rpc.Allow;
-import it.chalmers.gamma.platform.rpc.FieldErrors;
 import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.rpc.v1.CreateSuperGroupTypeRequest;
@@ -53,7 +52,7 @@ public class SuperGroupTypesRpc implements SuperGroupTypesServiceRpc {
   @Override
   public CreateSuperGroupTypeResponse createSuperGroupType(CreateSuperGroupTypeRequest request) {
     String type = request.getType().strip();
-    new FieldErrors().check("type", new SuperGroupTypeValidator(), type).throwIfAny();
+    new FieldErrors().check("type", SuperGroupType.RULE, type).throwIfAny();
     try {
       this.superGroupFacade.addType(type);
     } catch (SuperGroupTypeRepository.SuperGroupTypeAlreadyExistsException e) {

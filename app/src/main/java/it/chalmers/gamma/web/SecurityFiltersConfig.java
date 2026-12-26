@@ -10,10 +10,10 @@ import it.chalmers.gamma.oauth.AuthorizationServerMetadataCustomizer;
 import it.chalmers.gamma.oauth.ClaimsMapper;
 import it.chalmers.gamma.oauth.TransactionalConsentProvider;
 import it.chalmers.gamma.oauth.UserInfoMapper;
-import it.chalmers.gamma.people.AccountLookup;
-import it.chalmers.gamma.people.SessionAccounts;
+import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.platform.ThrottlingService;
 import it.chalmers.gamma.platform.rpc.RpcDispatcher;
+import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.EmailCodeAuthenticationFilter;
 import it.chalmers.gamma.signin.EmailCodeAuthenticationProvider;
 import it.chalmers.gamma.signin.EmailSignInCodes;
@@ -214,8 +214,8 @@ public class SecurityFiltersConfig {
   SecurityFilterChain webSecurityFilterChain(
       HttpSecurity http,
       PasswordEncoder passwordEncoder,
-      SessionAccounts accounts,
-      AccountLookup accountLookup,
+      Credentials credentials,
+      People accountLookup,
       TotpRepository totpRepository,
       RecoveryKeyUse recoveryKeyUse,
       ThrottlingService throttlingService,
@@ -229,7 +229,7 @@ public class SecurityFiltersConfig {
       WebAuthnRelyingPartyOperations relyingPartyOperations)
       throws Exception {
 
-    TrustedUserDetailsRepository trustedUserDetails = new TrustedUserDetailsRepository(accounts);
+    TrustedUserDetailsRepository trustedUserDetails = new TrustedUserDetailsRepository(credentials);
 
     DaoAuthenticationProvider userAuthenticationProvider =
         new DaoAuthenticationProvider(trustedUserDetails);

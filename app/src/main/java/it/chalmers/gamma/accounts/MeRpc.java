@@ -1,24 +1,22 @@
 package it.chalmers.gamma.accounts;
 
 import it.chalmers.gamma.access.Caller;
-import it.chalmers.gamma.directory.PersonalProfile;
 import it.chalmers.gamma.groups.GroupSummary;
 import it.chalmers.gamma.groups.GroupYears;
-import it.chalmers.gamma.groups.ImageFacade;
+import it.chalmers.gamma.groups.MembershipQueries;
 import it.chalmers.gamma.groups.MembershipQueries.Membership;
 import it.chalmers.gamma.images.ImageFile;
 import it.chalmers.gamma.images.ImageService;
 import it.chalmers.gamma.images.ImageUri;
-import it.chalmers.gamma.people.FirstName.FirstNameValidator;
 import it.chalmers.gamma.people.Language;
-import it.chalmers.gamma.people.LastName.LastNameValidator;
-import it.chalmers.gamma.people.Nick.NickValidator;
-import it.chalmers.gamma.platform.Email.EmailValidator;
+import it.chalmers.gamma.people.NewPassword;
+import it.chalmers.gamma.people.Person;
+import it.chalmers.gamma.people.PersonRules;
+import it.chalmers.gamma.platform.Email;
+import it.chalmers.gamma.platform.FieldErrors;
+import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.rpc.Allow;
-import it.chalmers.gamma.platform.rpc.FieldErrors;
-import it.chalmers.gamma.platform.rpc.RpcCode;
 import it.chalmers.gamma.platform.rpc.RpcContext;
-import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.rpc.v1.ChangePasswordRequest;
 import it.chalmers.gamma.rpc.v1.ChangePasswordResponse;
@@ -28,7 +26,6 @@ import it.chalmers.gamma.rpc.v1.GetEmailChangeRequest;
 import it.chalmers.gamma.rpc.v1.GetEmailChangeResponse;
 import it.chalmers.gamma.rpc.v1.GetMeRequest;
 import it.chalmers.gamma.rpc.v1.GetMeResponse;
-import it.chalmers.gamma.rpc.v1.LoadedProfile;
 import it.chalmers.gamma.rpc.v1.MeServiceRpc;
 import it.chalmers.gamma.rpc.v1.MyMembership;
 import it.chalmers.gamma.rpc.v1.PrepareChangePasswordRequest;
@@ -43,12 +40,11 @@ import it.chalmers.gamma.rpc.v1.SetAvatarRequest;
 import it.chalmers.gamma.rpc.v1.SetAvatarResponse;
 import it.chalmers.gamma.rpc.v1.UpdateMeRequest;
 import it.chalmers.gamma.rpc.v1.UpdateMeResponse;
+import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.CurrentSignIn;
-import it.chalmers.gamma.signin.PageRedirects;
-import it.chalmers.gamma.people.UnencryptedPassword.UnencryptedPasswordValidator;
+import it.chalmers.gamma.signin.EmailChangeToken;
 import java.util.Comparator;
 import java.util.Optional;
-import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
@@ -56,35 +52,36 @@ import org.springframework.util.unit.DataSize;
 @Component
 public class MeRpc implements MeServiceRpc {
 
-  private static final String CONFIRM_SIGN_IN = "/login/confirm";
-
   private static final Comparator<Membership> NEWEST_FIRST =
       Comparator.comparingInt((Membership membership) ->
               GroupYears.yearOf(membership.group().yearStart(), membership.group().createdAt()))
           .thenComparing(membership -> membership.group().createdAt())
           .reversed();
 
-  private final MeFacade meFacade;
-  private final UserPasswords passwords;
-  private final UserEmailChangeFacade userEmailChangeFacade;
-  private final UserGdprTrainingFacade userGdprTrainingFacade;
-  private final ImageFacade imageFacade;
+  private final Me me;
+  private final PasswordChange passwordChange;
+  private final EmailChange emailChange;
+  private final MembershipQueries memberships;
+  private final GdprTraining gdprTraining;
+  private final Credentials credentials;
   private final CurrentSignIn currentSignIn;
   private final DataSize maxImageSize;
 
-  public MeRpc(
-      MeFacade meFacade,
-      UserPasswords passwords,
-      UserEmailChangeFacade userEmailChangeFacade,
-      UserGdprTrainingFacade userGdprTrainingFacade,
-      ImageFacade imageFacade,
+  MeRpc(
+      Me me,
+      PasswordChange passwordChange,
+      EmailChange emailChange,
+      MembershipQueries memberships,
+      GdprTraining gdprTraining,
+      Credentials credentials,
       CurrentSignIn currentSignIn,
       @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
-    this.meFacade = meFacade;
-    this.passwords = passwords;
-    this.userEmailChangeFacade = userEmailChangeFacade;
-    this.userGdprTrainingFacade = userGdprTrainingFacade;
-    this.imageFacade = imageFacade;
+    this.me = me;
+    this.passwordChange = passwordChange;
+    this.emailChange = emailChange;
+    this.memberships = memberships;
+    this.gdprTraining = gdprTraining;
+    this.credentials = credentials;
     this.currentSignIn = currentSignIn;
     this.maxImageSize = maxImageSize;
   }
@@ -92,25 +89,22 @@ public class MeRpc implements MeServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public GetMeResponse getMe(GetMeRequest request) {
-    PersonalProfile me = this.meFacade.getMe();
-    String avatarVersion = this.imageFacade.getAvatarVersion(me.id());
-
-    GetMeResponse.Builder response =
+    var me = this.me.get();
+    var response =
         GetMeResponse.newBuilder()
-            .setId(me.id().toString())
-            .setNick(me.nick())
-            .setFirstName(me.firstName())
-            .setLastName(me.lastName())
-            .setCid(me.cid())
-            .setEmail(me.email())
+            .setId(me.id().value().toString())
+            .setNick(me.profile().nick())
+            .setFirstName(me.profile().firstName())
+            .setLastName(me.profile().lastName())
+            .setCid(me.cid().value())
+            .setEmail(me.email().value())
             .setAcceptanceYear(me.acceptanceYear())
-            .setLanguage(me.language())
-            .setAdmin(me.isAdmin())
-            .setGdprTrained(this.userGdprTrainingFacade.hasGdprTraining(me.id()))
-            .setRecoveryEmailUnverified(me.recoveryEmailUnverified())
-            .setHasAvatar(!avatarVersion.equals(ImageUri.defaultUserAvatar().version()));
-
-    me.groups().stream()
+            .setLanguage(me.profile().language().name())
+            .setAdmin(Caller.isAdmin())
+            .setGdprTrained(this.gdprTraining.has(me.id()))
+            .setRecoveryEmailUnverified(this.credentials.emailRecoveryRequiresVerification(me.id()))
+            .setHasAvatar(!me.avatarVersion().equals(ImageUri.userAvatarVersion(null)));
+    this.memberships.memberships(me.id()).stream()
         .sorted(NEWEST_FIRST)
         .forEach(membership -> {
           GroupSummary group = membership.group();
@@ -136,30 +130,26 @@ public class MeRpc implements MeServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public UpdateMeResponse updateMe(UpdateMeRequest request) {
-    FieldErrors errors =
-        new FieldErrors()
-            .check("nick", new NickValidator(), request.getNick())
-            .check("firstName", new FirstNameValidator(), request.getFirstName())
-            .check("lastName", new LastNameValidator(), request.getLastName());
-    if (!Language.isLanguage(request.getLanguage())) {
-      errors.add("language", "Choose Swedish or English");
-    }
-    errors.throwIfAny();
-
-    LoadedProfile loaded = request.getLoaded();
-    this.meFacade.updateMe(
-        new MeFacade.Profile(
+    new FieldErrors()
+        .check("nick", PersonRules.NAME, request.getNick())
+        .check("firstName", PersonRules.NAME, request.getFirstName())
+        .check("lastName", PersonRules.NAME, request.getLastName())
+        .check("language", PersonRules.LANGUAGE, request.getLanguage())
+        .throwIfAny();
+    var loaded = request.getLoaded();
+    this.me.change(
+        new Person.Profile(
             request.getNick(),
             request.getFirstName(),
             request.getLastName(),
-            request.getLanguage()),
+            Language.orNull(request.getLanguage())),
         request.hasLoaded()
             ? Optional.of(
-                new MeFacade.Profile(
+                new Person.Profile(
                     loaded.getNick(),
                     loaded.getFirstName(),
                     loaded.getLastName(),
-                    loaded.getLanguage()))
+                    Language.orNull(loaded.getLanguage())))
             : Optional.empty());
     return UpdateMeResponse.getDefaultInstance();
   }
@@ -167,21 +157,21 @@ public class MeRpc implements MeServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public SetAvatarResponse setAvatar(SetAvatarRequest request) {
-    ImageFile image = new ImageFile(request.getImage().toByteArray());
+    var image = new ImageFile(request.getImage().toByteArray());
     if (image.bytes().length > this.maxImageSize.toBytes() || image.type().isEmpty()) {
       throw avatarFailed();
     }
-    String avatarVersion;
     try {
-      avatarVersion = this.meFacade.setAvatar(image);
+      return SetAvatarResponse.newBuilder()
+          .setAvatarVersion(this.me.setAvatar(image).version())
+          .build();
     } catch (ImageService.ImageCouldNotBeSavedException e) {
       throw avatarFailed();
     }
-    return SetAvatarResponse.newBuilder().setAvatarVersion(avatarVersion).build();
   }
 
-  private RpcException avatarFailed() {
-    return RpcException.invalidField(
+  private Refusal avatarFailed() {
+    return Refusal.field(
         "avatar",
         "Failed to upload avatar. Is it a JPG, GIF or PNG of at most "
             + this.maxImageSize.toMegabytes()
@@ -191,13 +181,10 @@ public class MeRpc implements MeServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public RemoveAvatarResponse removeAvatar(RemoveAvatarRequest request) {
-    String avatarVersion;
-    try {
-      avatarVersion = this.meFacade.deleteAvatar();
-    } catch (ImageService.ImageCouldNotBeRemovedException e) {
-      throw new RpcException(RpcCode.INTERNAL, "Your avatar could not be removed. Try again.");
-    }
-    return RemoveAvatarResponse.newBuilder().setAvatarVersion(avatarVersion).build();
+    this.me.removeAvatar();
+    return RemoveAvatarResponse.newBuilder()
+        .setAvatarVersion(ImageUri.userAvatarVersion(null))
+        .build();
   }
 
   @Override
@@ -210,27 +197,14 @@ public class MeRpc implements MeServiceRpc {
   @Allow(Who.RECENT_MEMBER)
   public ChangePasswordResponse changePassword(ChangePasswordRequest request) {
     new FieldErrors()
-        .check("newPassword", new UnencryptedPasswordValidator(), request.getNewPassword())
-        .check(
-            "confirmNewPassword",
-            new UnencryptedPasswordValidator(),
-            request.getConfirmNewPassword())
+        .check("newPassword", NewPassword.RULE, request.getNewPassword())
+        .check("confirmNewPassword", NewPassword.RULE, request.getConfirmNewPassword())
         .throwIfAny();
-
-    try {
-      this.passwords.updatePassword(
-          new UserPasswords.UpdatePassword(
-              request.getCurrentPassword(),
-              request.getNewPassword(),
-              request.getConfirmNewPassword()));
-    } catch (IllegalArgumentException e) {
-      throw RpcException.invalidField("newPassword", e.getMessage());
-    } catch (UserPasswords.NewPasswordNotConfirmedException e) {
-      throw RpcException.invalidField("confirmNewPassword", "Passwords were not the same");
-    } catch (UserPasswords.PasswordIncorrectException e) {
-      throw RpcException.invalidField("currentPassword", "Passwords not correct");
+    if (!request.getNewPassword().equals(request.getConfirmNewPassword())) {
+      throw Refusal.field("confirmNewPassword", "Passwords were not the same");
     }
-
+    this.passwordChange.change(
+        request.getCurrentPassword(), new NewPassword(request.getNewPassword()));
     this.currentSignIn.end(RpcContext.request(), RpcContext.response());
     return ChangePasswordResponse.getDefaultInstance();
   }
@@ -244,36 +218,17 @@ public class MeRpc implements MeServiceRpc {
   @Override
   @Allow(Who.RECENT_MEMBER_IF_PASSWORDLESS)
   public RequestEmailChangeResponse requestEmailChange(RequestEmailChangeRequest request) {
-    new FieldErrors().check("newEmail", new EmailValidator(), request.getNewEmail()).throwIfAny();
-
-    try {
-      this.userEmailChangeFacade.requestEmailChange(
-          request.getNewEmail(), request.getCurrentPassword());
-    } catch (UserEmailChangeFacade.ConfirmationExpiredException e) {
-      throw confirmSignIn();
-    } catch (UserEmailChangeFacade.PasswordIncorrectException e) {
-      throw RpcException.invalidField("currentPassword", "Password is not correct");
-    } catch (UserEmailChangeFacade.EmailUnchangedException e) {
-      throw RpcException.invalidField("newEmail", "This is already your email");
-    } catch (UserEmailChangeFacade.EmailAlreadyInUseException e) {
-      throw RpcException.invalidField("newEmail", "Another account already uses this email");
-    } catch (UserEmailChangeFacade.TooManyRequestsException e) {
-      throw RpcException.invalidField(
-          "newEmail", "Too many email change requests, please try again tomorrow");
-    }
+    new FieldErrors().check("newEmail", Email.RULE, request.getNewEmail()).throwIfAny();
+    this.emailChange.request(new Email(request.getNewEmail()), request.getCurrentPassword());
     return RequestEmailChangeResponse.getDefaultInstance();
-  }
-
-  static RpcException confirmSignIn() {
-    return RpcException.redirect(PageRedirects.stepForRpc(RpcContext.request(), CONFIRM_SIGN_IN));
   }
 
   @Override
   @Allow(Who.MEMBER)
   public GetEmailChangeResponse getEmailChange(GetEmailChangeRequest request) {
-    return this.userEmailChangeFacade
-        .getPendingEmail(request.getToken())
-        .map(email -> GetEmailChangeResponse.newBuilder().setValid(true).setNewEmail(email))
+    return this.emailChange
+        .requested(new EmailChangeToken(request.getToken()))
+        .map(email -> GetEmailChangeResponse.newBuilder().setValid(true).setNewEmail(email.value()))
         .orElseGet(GetEmailChangeResponse::newBuilder)
         .build();
   }
@@ -281,33 +236,7 @@ public class MeRpc implements MeServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public ConfirmEmailChangeResponse confirmEmailChange(ConfirmEmailChangeRequest request) {
-    try {
-      return ConfirmEmailChangeResponse.newBuilder()
-          .setNewEmail(this.userEmailChangeFacade.confirmEmailChange(request.getToken()))
-          .build();
-    } catch (UserEmailChangeFacade.InvalidTokenException e) {
-      throw RpcException.failedPrecondition(
-          "The confirmation link is invalid, has expired or has already been used. Make sure you"
-              + " are signed in to the account that asked for the change, or ask for a new link"
-              + " from your account page.");
-    } catch (UserEmailChangeFacade.EmailAlreadyInUseException e) {
-      throw RpcException.failedPrecondition(
-          "Another account started using this email, so it could not be changed.");
-    }
-  }
-
-  static UUID signedInUserId() {
-    if (Caller.current() instanceof Caller.Member signedIn) {
-      return signedIn.userId().value();
-    }
-    throw new IllegalCallerException("Can only be called by signed in users");
-  }
-
-  public static UUID uuid(String value) {
-    try {
-      return UUID.fromString(value);
-    } catch (IllegalArgumentException e) {
-      throw RpcException.notFound("Not found");
-    }
+    var newEmail = this.emailChange.confirm(new EmailChangeToken(request.getToken()));
+    return ConfirmEmailChangeResponse.newBuilder().setNewEmail(newEmail.value()).build();
   }
 }

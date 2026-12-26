@@ -1,6 +1,5 @@
 package it.chalmers.gamma.signin;
 
-
 import static it.chalmers.gamma.platform.db.JdbcRows.*;
 
 import it.chalmers.gamma.access.UserId;

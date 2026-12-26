@@ -7,7 +7,8 @@ import it.chalmers.gamma.access.ApiKeyId;
 import it.chalmers.gamma.groups.RosterEntry;
 import it.chalmers.gamma.groups.SuperGroupSummary;
 import it.chalmers.gamma.people.DirectoryVisibility;
-import it.chalmers.gamma.people.PublicProfileRows;
+import it.chalmers.gamma.people.PublicProfile;
+import it.chalmers.gamma.platform.db.Row;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,8 +38,7 @@ public class JdbcInfoQueries implements InfoQueries {
       LEFT JOIN g_post p ON p.post_id=m.post_id
       LEFT JOIN g_text pt ON pt.text_id=p.post_name
       """
-          .formatted(
-              SUPER_GROUP, PublicProfileRows.PERSON, SUPER_FROM, PublicProfileRows.visible("u"));
+          .formatted(SUPER_GROUP, PublicProfile.COLUMNS, SUPER_FROM, "(NOT u.locked OR ?)");
   private static final String ORDER = " ORDER BY kind,s.e_name,p.post_order,u.cid,g.group_id";
   private final JdbcTemplate db;
 
@@ -74,7 +74,7 @@ public class JdbcInfoQueries implements InfoQueries {
               if (uuid(r, "user_id") != null) {
                 roster.members.add(
                     new RosterEntry(
-                        PublicProfileRows.profile(r, 0),
+                        PublicProfile.read(Row.of(r)),
                         post(r, r.getString("email_prefix")),
                         r.getString("unofficial_post_name")));
               }

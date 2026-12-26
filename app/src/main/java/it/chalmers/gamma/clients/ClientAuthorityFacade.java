@@ -10,8 +10,8 @@ import it.chalmers.gamma.groups.PostId;
 import it.chalmers.gamma.groups.PostSummary;
 import it.chalmers.gamma.groups.SuperGroupId;
 import it.chalmers.gamma.groups.SuperGroupSummary;
+import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
-import it.chalmers.gamma.people.PublicProfiles;
 import it.chalmers.gamma.platform.StaleDomainObjectException;
 import java.util.List;
 import java.util.Objects;
@@ -27,13 +27,13 @@ public class ClientAuthorityFacade {
 
   private final AccessGuard accessGuard;
   private final ClientAuthorityRepository clientAuthorityRepository;
-  private final PublicProfiles profiles;
+  private final Profiles profiles;
   private final DirectoryReferences directory;
 
   public ClientAuthorityFacade(
       AccessGuard accessGuard,
       ClientAuthorityRepository clientAuthorityRepository,
-      PublicProfiles profiles,
+      Profiles profiles,
       DirectoryReferences directory) {
     this.accessGuard = accessGuard;
     this.clientAuthorityRepository = clientAuthorityRepository;

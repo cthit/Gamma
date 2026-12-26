@@ -1,12 +1,9 @@
 package it.chalmers.gamma.signin;
 
-import static it.chalmers.gamma.access.AccessGuard.isAdmin;
-
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.UserId;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -45,8 +42,7 @@ public class SignInSettings {
     return queries.get(access.requireUser().userId());
   }
 
-  public Details forUser(UUID id) {
-    access.require(isAdmin());
-    return queries.get(new UserId(id));
+  public Details forUser(UserId id) {
+    return queries.get(id);
   }
 }

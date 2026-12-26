@@ -1,37 +1,28 @@
 package it.chalmers.gamma.groups;
 
-import static it.chalmers.gamma.platform.ValidationHelper.*;
+import static it.chalmers.gamma.platform.Rule.NOT_NULL;
+import static it.chalmers.gamma.platform.Rule.NO_HTML;
+import static it.chalmers.gamma.platform.Rule.all;
+import static it.chalmers.gamma.platform.Rule.matches;
+import static it.chalmers.gamma.platform.Rule.that;
 
-import it.chalmers.gamma.platform.ValidationHelper;
-import it.chalmers.gamma.platform.ValidationResult;
-import it.chalmers.gamma.platform.Validator;
-import java.util.regex.Pattern;
+import it.chalmers.gamma.platform.Rule;
 
 public record EmailPrefix(String value) {
+  public static final Rule RULE =
+      all(
+          NOT_NULL,
+          NO_HTML,
+          that(prefix -> prefix.length() <= 20, "Must be at most 20 characters"),
+          matches(
+              "^$|^(?:\\w+|\\w+\\.\\w+)+$",
+              "Email prefix most be letters of a - z, and each word must be seperated by a dot"));
 
   public EmailPrefix {
-    throwIfFailed(new EmailPrefixValidator().validate(value));
+    RULE.require(value);
   }
 
   public static EmailPrefix none() {
     return new EmailPrefix("");
-  }
-
-  public static final class EmailPrefixValidator implements Validator<String> {
-
-    private static final Pattern pattern = Pattern.compile("^$|^(?:\\w+|\\w+\\.\\w+)+$");
-
-    @Override
-    public ValidationResult validate(String value) {
-      return withValidators(
-              IS_NOT_NULL,
-              SANITIZED_HTML,
-              prefix -> result(prefix.length() <= 20, "Must be at most 20 characters"),
-              MATCHES_REGEX.apply(
-                  new ValidationHelper.RegexMatcher(
-                      pattern,
-                      "Email prefix most be letters of a - z, and each word must be seperated by a dot")))
-          .validate(value);
-    }
   }
 }

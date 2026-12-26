@@ -2,7 +2,6 @@ package it.chalmers.gamma.people;
 
 import it.chalmers.gamma.access.Caller;
 
-
 public enum DirectoryVisibility {
   PUBLIC,
   ADMINISTRATOR;

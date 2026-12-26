@@ -1,7 +1,4 @@
 package it.chalmers.gamma.registration;
-import it.chalmers.gamma.signin.PasswordResetToken;
-import it.chalmers.gamma.signin.PasswordResetRepository;
-
 
 import static it.chalmers.gamma.access.AccessGuard.isNotSignedIn;
 
@@ -11,13 +8,13 @@ import it.chalmers.gamma.mail.LinkDeliveryLimit;
 import it.chalmers.gamma.mail.MailPurpose.Challenge;
 import it.chalmers.gamma.mail.MailPurpose.Flow;
 import it.chalmers.gamma.mail.MailService;
-import it.chalmers.gamma.people.AccountLock;
-import it.chalmers.gamma.people.AccountLookup;
 import it.chalmers.gamma.people.Cid;
+import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.platform.Email;
-import it.chalmers.gamma.platform.SuccessfulValidation;
 import it.chalmers.gamma.platform.ThrottlingService;
 import it.chalmers.gamma.platform.TimerBlock;
+import it.chalmers.gamma.signin.PasswordResetRepository;
+import it.chalmers.gamma.signin.PasswordResetToken;
 import java.util.Locale;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,8 +24,8 @@ import org.springframework.transaction.support.TransactionOperations;
 @Service
 public class RequestPasswordReset {
   private final AccessGuard access;
-  private final AccountLookup users;
-  private final AccountLock locks;
+  private final People users;
+  private final People locks;
   private final PasswordResetRepository tokens;
   private final ThrottlingService limits;
   private final MailService mailService;
@@ -38,8 +35,8 @@ public class RequestPasswordReset {
 
   public RequestPasswordReset(
       AccessGuard access,
-      AccountLookup users,
-      AccountLock locks,
+      People users,
+      People locks,
       PasswordResetRepository tokens,
       ThrottlingService limits,
       MailService mailService,
@@ -63,10 +60,10 @@ public class RequestPasswordReset {
   }
 
   private void findRecipient(String identifier) {
-    if (new Email.EmailValidator().validate(identifier) instanceof SuccessfulValidation) {
+    if (Email.RULE.problemWith(identifier) == null) {
       var email = new Email(identifier);
       users.findId(email).ifPresent(user -> request(user, Optional.of(email)));
-    } else if (new Cid.CidValidator().validate(identifier) instanceof SuccessfulValidation) {
+    } else if (Cid.RULE.problemWith(identifier) == null) {
       users.findId(new Cid(identifier)).ifPresent(user -> request(user, Optional.empty()));
     }
   }
@@ -75,7 +72,7 @@ public class RequestPasswordReset {
     if (!limits.canProceed(user.value() + "-password-reset", 3)) return;
     if (eligibleRecipient(user, expected).isEmpty() || !deliveryLimit.reserve()) return;
     transactions.executeWithoutResult(status -> {
-      locks.lockForUpdate(user);
+      locks.lock(user);
       eligibleRecipient(user, expected)
           .ifPresent(recipient -> {
             var token = PasswordResetToken.generate();

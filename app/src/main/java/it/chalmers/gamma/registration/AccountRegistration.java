@@ -4,17 +4,12 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.mail.MailPurpose.Challenge;
 import it.chalmers.gamma.mail.MailPurpose.Flow;
 import it.chalmers.gamma.mail.MailService;
-import it.chalmers.gamma.people.AcceptanceYear;
 import it.chalmers.gamma.people.Cid;
-import it.chalmers.gamma.people.FirstName;
-import it.chalmers.gamma.people.GammaUser;
-import it.chalmers.gamma.people.Language;
-import it.chalmers.gamma.people.LastName;
-import it.chalmers.gamma.people.Nick;
-import it.chalmers.gamma.people.UserExtended;
-import it.chalmers.gamma.people.UserRepository;
+import it.chalmers.gamma.people.NewPassword;
+import it.chalmers.gamma.people.NewPerson;
+import it.chalmers.gamma.people.People;
+import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.platform.Email;
-import it.chalmers.gamma.people.UnencryptedPassword;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -27,14 +22,14 @@ public class AccountRegistration {
   private static final String MAIL_POSTFIX = "chalmers.se";
   private final UserActivationRepository userActivationRepository;
   private final AllowListRepository allowListRepository;
-  private final UserRepository userRepository;
+  private final People userRepository;
   private final MailService mailService;
   private final String baseUrl;
 
   public AccountRegistration(
       UserActivationRepository activations,
       AllowListRepository allowList,
-      UserRepository users,
+      People users,
       MailService mail,
       @Value("${application.base-url}") String baseUrl) {
     this.userActivationRepository = activations;
@@ -107,13 +102,7 @@ public class AccountRegistration {
   public Registered register(PendingRegistration pending, NewUserByCode data) {
     if (!pending.emailConfirmed() || !pending.expiresAt().isAfter(Instant.now()))
       throw new UserActivationRepository.TokenNotActivatedRuntimeException();
-    Nick nick = new Nick(data.nick);
-    FirstName firstName = new FirstName(data.firstName);
-    LastName lastName = new LastName(data.lastName);
-    AcceptanceYear acceptanceYear = new AcceptanceYear(data.acceptanceYear);
-    Language language = Language.valueOf(data.language);
-    UnencryptedPassword password =
-        data.password == null ? null : new UnencryptedPassword(data.password);
+    var password = data.password == null ? null : new NewPassword(data.password);
 
     Cid cid =
         this.userActivationRepository
@@ -122,18 +111,9 @@ public class AccountRegistration {
     UserId userId = UserId.generate();
     try {
       this.userRepository.create(
-          new GammaUser(
-              userId,
-              cid,
-              nick,
-              firstName,
-              lastName,
-              acceptanceYear,
-              language,
-              new UserExtended(new Email(pending.email()), 0, false, null)),
+          new NewPerson(userId, cid, data.profile, data.acceptanceYear, new Email(pending.email())),
           password);
-    } catch (UserRepository.CidAlreadyInUseException
-        | UserRepository.EmailAlreadyInUseException e) {
+    } catch (People.CidTaken | People.EmailTaken e) {
       throw new RegistrationConflictException();
     }
 
@@ -166,13 +146,7 @@ public class AccountRegistration {
         UserActivation.LIFETIME);
   }
 
-  public record NewUserByCode(
-      String password,
-      String nick,
-      String firstName,
-      String lastName,
-      int acceptanceYear,
-      String language) {}
+  public record NewUserByCode(String password, Person.Profile profile, int acceptanceYear) {}
 
   public record Registered(UUID userId, boolean withPassword) {}
 

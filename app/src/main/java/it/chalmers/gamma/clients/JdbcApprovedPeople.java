@@ -1,10 +1,9 @@
 package it.chalmers.gamma.clients;
 
-
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.people.DirectoryVisibility;
 import it.chalmers.gamma.people.PublicProfile;
-import it.chalmers.gamma.people.PublicProfileRows;
+import it.chalmers.gamma.platform.db.Row;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -26,8 +25,8 @@ public class JdbcApprovedPeople implements ApprovedPeople {
         JOIN g_public_profile u ON u.user_id=ua.user_id
         WHERE ua.client_uid=? AND %s
         """
-            .formatted(PublicProfileRows.PERSON, PublicProfileRows.visible("u")),
-        PublicProfileRows::profile,
+            .formatted(PublicProfile.COLUMNS, "(NOT u.locked OR ?)"),
+        (r, n) -> PublicProfile.read(Row.of(r)),
         id.value(),
         visibility.includesLockedAccounts());
   }

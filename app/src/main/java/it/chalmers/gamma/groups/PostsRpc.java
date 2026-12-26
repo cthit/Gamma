@@ -1,16 +1,16 @@
 package it.chalmers.gamma.groups;
 
-import it.chalmers.gamma.access.Caller;
-import static it.chalmers.gamma.platform.ValidationHelper.IS_NOT_EMPTY;
-import static it.chalmers.gamma.platform.ValidationHelper.MAX_LENGTH;
-import static it.chalmers.gamma.platform.ValidationHelper.SANITIZED_HTML;
-import static it.chalmers.gamma.platform.ValidationHelper.withValidators;
+import static it.chalmers.gamma.platform.Rule.NOT_EMPTY;
+import static it.chalmers.gamma.platform.Rule.NO_HTML;
+import static it.chalmers.gamma.platform.Rule.all;
+import static it.chalmers.gamma.platform.Rule.atMost;
 
-import it.chalmers.gamma.groups.EmailPrefix.EmailPrefixValidator;
-import it.chalmers.gamma.platform.UUIDValidator;
-import it.chalmers.gamma.platform.Validator;
+import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.platform.FieldErrors;
+import it.chalmers.gamma.platform.Id;
+import it.chalmers.gamma.platform.Refusal;
+import it.chalmers.gamma.platform.Rule;
 import it.chalmers.gamma.platform.rpc.Allow;
-import it.chalmers.gamma.platform.rpc.FieldErrors;
 import it.chalmers.gamma.platform.rpc.RpcCode;
 import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
@@ -39,8 +39,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class PostsRpc implements PostServiceRpc {
 
-  static final Validator<String> NAME =
-      withValidators(IS_NOT_EMPTY, SANITIZED_HTML, MAX_LENGTH.apply(2048));
+  static final Rule NAME = all(NOT_EMPTY, NO_HTML, atMost(2048));
 
   private final PostFacade postFacade;
   private final Yearbook yearbook;
@@ -168,15 +167,12 @@ public class PostsRpc implements PostServiceRpc {
     new FieldErrors()
         .check("svName", NAME, svName)
         .check("enName", NAME, enName)
-        .check("emailPrefix", new EmailPrefixValidator(), emailPrefix)
+        .check("emailPrefix", EmailPrefix.RULE, emailPrefix)
         .throwIfAny();
   }
 
   private static UUID postId(String id) {
-    if (!UUIDValidator.isValidUUID(id)) {
-      throw postNotFound();
-    }
-    return UUID.fromString(id);
+    return Id.parse(id, () -> Refusal.notFound("The post was not found."));
   }
 
   private static RpcException postNotFound() {
@@ -184,8 +180,7 @@ public class PostsRpc implements PostServiceRpc {
   }
 
   private static boolean isAdmin() {
-    return Caller.current() instanceof Caller.Member signedIn
-        && signedIn.isAdmin();
+    return Caller.current() instanceof Caller.Member signedIn && signedIn.isAdmin();
   }
 
   private static String nullToEmpty(String value) {

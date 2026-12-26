@@ -1,12 +1,11 @@
 package it.chalmers.gamma.oauth;
-import it.chalmers.gamma.clients.ClientApprovalsRepository;
-
 
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.clients.ClientApprovalsRepository;
 import it.chalmers.gamma.deletion.DataDeletionRecorder;
-import it.chalmers.gamma.people.AccountLock;
+import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.signin.AuthorizationRevocations;
 import java.util.List;
 import java.util.Locale;
@@ -21,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ClientApprovals {
 
-  private final AccountLock users;
+  private final People users;
   private final AccessGuard accessGuard;
   private final ApprovedClients clients;
   private final ClientApprovalsRepository approvals;
@@ -29,7 +28,7 @@ public class ClientApprovals {
   private final AuthorizationRevocations authorizations;
 
   public ClientApprovals(
-      AccountLock users,
+      People users,
       AccessGuard accessGuard,
       ApprovedClients clients,
       ClientApprovalsRepository approvals,
@@ -45,7 +44,7 @@ public class ClientApprovals {
 
   @Transactional
   public void grant(UserId user, ClientUid client, Set<String> requestedScopes) {
-    users.lockForUpdate(user);
+    users.lock(user);
     var terms = clients.terms(client).orElseThrow(ConsentDeniedException::new);
     if (terms.ownerLocked()) throw new ConsentDeniedException();
     var requested =
@@ -75,7 +74,7 @@ public class ClientApprovals {
   public void deleteUserApproval(UUID clientUid) {
     UserId me = accessGuard.requireUser().userId();
     ClientUid uid = new ClientUid(clientUid);
-    users.lockForUpdate(me);
+    users.lock(me);
     this.dataDeletionRecorder.recordApprovalRevoked(me, uid);
     this.approvals.rememberWithdrawnContact(me, uid);
     this.approvals.deleteUserApproval(uid, me);

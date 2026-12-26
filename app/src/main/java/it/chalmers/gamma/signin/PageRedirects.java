@@ -2,8 +2,10 @@ package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.platform.rpc.PageRedirectsSupport;
 import it.chalmers.gamma.platform.rpc.RpcCode;
+import it.chalmers.gamma.platform.rpc.RpcContext;
 import it.chalmers.gamma.platform.rpc.RpcDispatcher;
 import it.chalmers.gamma.platform.rpc.RpcErrors;
+import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.rpc.v1.Redirect;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
@@ -138,6 +140,11 @@ public final class PageRedirects {
   }
 
   private record Continuation(String page, Instant expiresAt) implements Serializable {}
+
+  /** Sends the caller to confirm that it is them, and then back to the page they are on. */
+  public static RpcException confirmSignIn() {
+    return RpcException.redirect(stepForRpc(RpcContext.request(), "/login/confirm"));
+  }
 
   public static String stepForRpc(HttpServletRequest request, String step) {
     String page = pageOfRpc(request).map(URI::toString).orElse("");

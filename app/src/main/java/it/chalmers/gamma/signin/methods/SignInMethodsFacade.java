@@ -3,21 +3,20 @@ package it.chalmers.gamma.signin.methods;
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.AdminRepository;
+import it.chalmers.gamma.people.Admins;
+import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.signin.AccountRevocations;
-import it.chalmers.gamma.signin.CredentialRepository;
+import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.Passkey;
 import it.chalmers.gamma.signin.PasskeyRepository;
 import it.chalmers.gamma.signin.RecentSignIn;
 import it.chalmers.gamma.signin.RecoveryKey;
 import it.chalmers.gamma.signin.RecoveryKeyRepository;
-import it.chalmers.gamma.signin.RecoverySettings;
-import it.chalmers.gamma.signin.SignInChanged;
+import it.chalmers.gamma.signin.SignInNotices;
 import it.chalmers.gamma.signin.SignInState;
 import it.chalmers.gamma.signin.TotpCodes;
 import it.chalmers.gamma.signin.TotpRepository;
 import it.chalmers.gamma.signin.TotpSecret;
-import it.chalmers.gamma.people.UnencryptedPassword;
 import it.chalmers.gamma.signin.UsableAdminGuard;
 import java.time.Instant;
 import java.util.List;
@@ -25,7 +24,6 @@ import java.util.Objects;
 import java.util.OptionalLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,27 +33,27 @@ public class SignInMethodsFacade {
   private static final Logger LOGGER = LoggerFactory.getLogger(SignInMethodsFacade.class);
 
   private final AccessGuard accessGuard;
-  private final CredentialRepository credentials;
-  private final RecoverySettings recoverySettings;
-  private final AdminRepository adminRepository;
+  private final Credentials credentials;
+  private final Credentials recoverySettings;
+  private final Admins adminRepository;
   private final PasskeyRepository passkeyRepository;
   private final TotpRepository totpRepository;
   private final RecoveryKeyRepository recoveryKeyRepository;
   private final RecentSignIn recentSignIn;
-  private final ApplicationEventPublisher events;
+  private final SignInNotices notices;
   private final AccountRevocations revocations;
   private final UsableAdminGuard usableAdminGuard;
 
   public SignInMethodsFacade(
       AccessGuard accessGuard,
-      CredentialRepository credentials,
-      RecoverySettings recoverySettings,
-      AdminRepository adminRepository,
+      Credentials credentials,
+      Credentials recoverySettings,
+      Admins adminRepository,
       PasskeyRepository passkeyRepository,
       TotpRepository totpRepository,
       RecoveryKeyRepository recoveryKeyRepository,
       RecentSignIn recentSignIn,
-      ApplicationEventPublisher events,
+      SignInNotices notices,
       AccountRevocations revocations,
       UsableAdminGuard usableAdminGuard) {
     this.accessGuard = accessGuard;
@@ -66,7 +64,7 @@ public class SignInMethodsFacade {
     this.passkeyRepository = passkeyRepository;
     this.totpRepository = totpRepository;
     this.recoveryKeyRepository = recoveryKeyRepository;
-    this.events = events;
+    this.notices = notices;
     this.revocations = revocations;
     this.usableAdminGuard = usableAdminGuard;
   }
@@ -160,7 +158,7 @@ public class SignInMethodsFacade {
     List<Passkey> passkeys = this.passkeyRepository.getAll(me);
     if (!SignInState.isLastPasskey(passkeys, credentialId)) throw new NotLastPasskeyException();
 
-    this.credentials.setPassword(me, new UnencryptedPassword(newPassword));
+    this.credentials.setPassword(me, new NewPassword(newPassword));
     this.passkeyRepository.delete(me, credentialId);
     usableAdmin.assertUsableAdminRemains();
     var start = revocations.revokeSessions(me);
@@ -227,14 +225,14 @@ public class SignInMethodsFacade {
   }
 
   private void lockAndRecheck(UserId userId) {
-    this.credentials.lockSignInMethods(userId);
+    this.credentials.lock(userId);
     if (!this.recentSignIn.isRecent()) {
       throw new AccessGuard.AccessDeniedException();
     }
   }
 
   private void changed(UserId userId, String description) {
-    this.events.publishEvent(new SignInChanged(userId, description));
+    this.notices.changed(userId, description);
   }
 
   private boolean userIsAdmin(UserId userId) {

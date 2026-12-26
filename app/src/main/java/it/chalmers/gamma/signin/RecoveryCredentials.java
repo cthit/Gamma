@@ -9,19 +9,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 public class RecoveryCredentials {
-  private final CredentialRepository passwords;
+  private final Credentials passwords;
   private final PasskeyRepository passkeys;
   private final TotpRepository totp;
   private final RecoveryKeyRepository keys;
-  private final RecoverySettings settings;
+  private final Credentials settings;
   private final AccountRevocations revocations;
 
   RecoveryCredentials(
-      CredentialRepository passwords,
+      Credentials passwords,
       PasskeyRepository passkeys,
       TotpRepository totp,
       RecoveryKeyRepository keys,
-      RecoverySettings settings,
+      Credentials settings,
       AccountRevocations revocations) {
     this.passwords = passwords;
     this.passkeys = passkeys;

@@ -1,6 +1,5 @@
 package it.chalmers.gamma.signin;
 
-import it.chalmers.gamma.people.SessionAccounts;
 import java.util.List;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -9,17 +8,17 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 public class TrustedUserDetailsRepository implements UserDetailsService {
 
-  private final SessionAccounts accounts;
+  private final Credentials credentials;
 
-  public TrustedUserDetailsRepository(SessionAccounts accounts) {
-    this.accounts = accounts;
+  public TrustedUserDetailsRepository(Credentials credentials) {
+    this.credentials = credentials;
   }
 
   @Override
   public UserDetails loadUserByUsername(String userIdentifier) throws UsernameNotFoundException {
     var account =
-        accounts
-            .credentials(userIdentifier)
+        this.credentials
+            .login(userIdentifier)
             .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
     if (account.password() == null) {

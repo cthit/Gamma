@@ -5,8 +5,8 @@ import static it.chalmers.gamma.access.AccessGuard.isApi;
 
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.ApiKeyType;
-import it.chalmers.gamma.people.AccountLookup;
 import it.chalmers.gamma.people.Cid;
+import it.chalmers.gamma.people.People;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
@@ -15,10 +15,10 @@ public class AllowListFacade {
 
   private final AccessGuard accessGuard;
   private final AllowListRepository allowListRepository;
-  private final AccountLookup accounts;
+  private final People accounts;
 
   public AllowListFacade(
-      AccessGuard accessGuard, AllowListRepository allowListRepository, AccountLookup accounts) {
+      AccessGuard accessGuard, AllowListRepository allowListRepository, People accounts) {
     this.accessGuard = accessGuard;
     this.allowListRepository = allowListRepository;
     this.accounts = accounts;

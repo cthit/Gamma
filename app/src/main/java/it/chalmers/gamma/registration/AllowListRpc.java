@@ -1,7 +1,7 @@
 package it.chalmers.gamma.registration;
 
 import it.chalmers.gamma.people.Cid;
-import it.chalmers.gamma.platform.FailedValidation;
+import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
@@ -52,9 +52,7 @@ public class AllowListRpc implements AllowListServiceRpc {
   @Override
   public AllowCidResponse allowCid(AllowCidRequest request) {
     String cid = request.getCid().trim();
-    if (new Cid.CidValidator().validate(cid) instanceof FailedValidation failed) {
-      throw RpcException.invalidField("cid", failed.message());
-    }
+    new FieldErrors().check("cid", Cid.RULE, cid).throwIfAny();
     try {
       this.allowListFacade.allow(cid);
     } catch (AllowListRepository.AlreadyAllowedException e) {

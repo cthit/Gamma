@@ -1,26 +1,21 @@
 package it.chalmers.gamma.accounts;
 
 import it.chalmers.gamma.access.Caller;
-import it.chalmers.gamma.directory.UserProfiles;
+import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.groups.SuperGroupTypes;
 import it.chalmers.gamma.groups.Yearbook;
-import it.chalmers.gamma.people.AcceptanceYear.AcceptanceYearValidator;
-import it.chalmers.gamma.people.AdminProfile;
-import it.chalmers.gamma.people.Cid.CidValidator;
-import it.chalmers.gamma.people.FirstName.FirstNameValidator;
+import it.chalmers.gamma.people.Cid;
 import it.chalmers.gamma.people.Language;
-import it.chalmers.gamma.people.LastName.LastNameValidator;
-import it.chalmers.gamma.people.Nick.NickValidator;
+import it.chalmers.gamma.people.NewPassword;
+import it.chalmers.gamma.people.NewPerson;
+import it.chalmers.gamma.people.People;
+import it.chalmers.gamma.people.Person;
+import it.chalmers.gamma.people.PersonRules;
 import it.chalmers.gamma.people.PublicProfile;
-import it.chalmers.gamma.platform.Email.EmailValidator;
-import it.chalmers.gamma.platform.UUIDValidator;
-import it.chalmers.gamma.platform.ValidationHelper;
-import it.chalmers.gamma.platform.ValidationResult;
+import it.chalmers.gamma.platform.Email;
+import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.rpc.Allow;
-import it.chalmers.gamma.platform.rpc.FieldErrors;
-import it.chalmers.gamma.platform.rpc.RpcCode;
 import it.chalmers.gamma.platform.rpc.RpcContext;
-import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.rpc.v1.AccountSignInMethods;
 import it.chalmers.gamma.rpc.v1.CreateUserRequest;
@@ -36,7 +31,6 @@ import it.chalmers.gamma.rpc.v1.GetUserForEditResponse;
 import it.chalmers.gamma.rpc.v1.ListPeopleRequest;
 import it.chalmers.gamma.rpc.v1.ListPeopleResponse;
 import it.chalmers.gamma.rpc.v1.ListedPerson;
-import it.chalmers.gamma.rpc.v1.LoadedUser;
 import it.chalmers.gamma.rpc.v1.PeopleServiceRpc;
 import it.chalmers.gamma.rpc.v1.PersonMate;
 import it.chalmers.gamma.rpc.v1.PersonMembership;
@@ -48,10 +42,7 @@ import it.chalmers.gamma.rpc.v1.SetUserLockedResponse;
 import it.chalmers.gamma.rpc.v1.UpdateUserRequest;
 import it.chalmers.gamma.rpc.v1.UpdateUserResponse;
 import it.chalmers.gamma.signin.SignInSettings;
-import it.chalmers.gamma.people.UnencryptedPassword.UnencryptedPasswordValidator;
 import it.chalmers.gamma.signin.methods.AdminRecovery;
-import jakarta.servlet.http.HttpServletResponse;
-import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -59,31 +50,23 @@ import org.springframework.stereotype.Component;
 @Component
 public class PeopleRpc implements PeopleServiceRpc {
 
-  static final String LOCK_YOURSELF = "You cannot lock your own account";
-  static final String RESET_ADMIN =
-      "Remove this user's admin rights first, recover their account, and give the rights back once"
-          + " they have set up a new passkey.";
-  static final String RESET_LOCKED = "Unlock this user before resetting how they sign in.";
-  static final String RESET_YOURSELF = "Admins can't reset how they sign in themselves.";
-  static final String CHOOSE_LANGUAGE = "Choose Swedish or English";
-
-  private final UserAdministration administration;
-  private final UserProfiles profiles;
-  private final UserGdprTrainingFacade userGdprTrainingFacade;
+  private final Accounts accounts;
+  private final People people;
+  private final GdprTraining gdprTraining;
   private final SignInSettings signInSettings;
   private final AdminRecovery adminRecovery;
   private final Yearbook yearbook;
 
-  public PeopleRpc(
-      UserAdministration administration,
-      UserProfiles profiles,
-      UserGdprTrainingFacade userGdprTrainingFacade,
+  PeopleRpc(
+      Accounts accounts,
+      People people,
+      GdprTraining gdprTraining,
       SignInSettings signInSettings,
       AdminRecovery adminRecovery,
       Yearbook yearbook) {
-    this.administration = administration;
-    this.profiles = profiles;
-    this.userGdprTrainingFacade = userGdprTrainingFacade;
+    this.accounts = accounts;
+    this.people = people;
+    this.gdprTraining = gdprTraining;
     this.signInSettings = signInSettings;
     this.adminRecovery = adminRecovery;
     this.yearbook = yearbook;
@@ -118,8 +101,8 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public GetPersonResponse getPerson(GetPersonRequest request) {
-    UUID id = userId(request.getId());
-    PublicProfile user = this.yearbook.person(id).orElseThrow(PeopleRpc::userNotFound);
+    UUID id = Person.id(request.getId()).value();
+    PublicProfile user = this.yearbook.person(id).orElseThrow(Person::notFound);
 
     Yearbook.History history = this.yearbook.history(id);
     return GetPersonResponse.newBuilder()
@@ -164,18 +147,17 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Override
   @Allow(Who.ADMIN)
   public GetUserAccountResponse getUserAccount(GetUserAccountRequest request) {
-    UUID id = userId(request.getId());
-    AdminProfile user = profiles.getExtendedAsAdmin(id).orElseThrow(PeopleRpc::userNotFound);
-    var signInMethods = this.signInSettings.forUser(id);
+    var user = this.people.get(Person.id(request.getId()));
+    var signInMethods = this.signInSettings.forUser(user.id());
     return GetUserAccountResponse.newBuilder()
-        .setId(user.id().toString())
-        .setName(user.firstName() + " '" + user.nick() + "' " + user.lastName())
-        .setCid(user.cid())
+        .setId(user.id().value().toString())
+        .setName(user.fullName())
+        .setCid(user.cid().value())
         .setAcceptanceYear(user.acceptanceYear())
-        .setEmail(user.email())
-        .setGdprTrained(this.userGdprTrainingFacade.hasGdprTraining(id))
+        .setEmail(user.email().value())
+        .setGdprTrained(this.gdprTraining.has(user.id()))
         .setLocked(user.locked())
-        .setSelf(isSignedInUser(id))
+        .setSelf(Caller.isMe(user.id()))
         .setSignInMethods(
             AccountSignInMethods.newBuilder()
                 .setHasPassword(signInMethods.hasPassword())
@@ -190,15 +172,14 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Override
   @Allow(Who.RECENT_ADMIN)
   public GetUserForEditResponse getUserForEdit(GetUserForEditRequest request) {
-    AdminProfile user =
-        profiles.getExtendedAsAdmin(userId(request.getId())).orElseThrow(PeopleRpc::userNotFound);
+    var user = this.people.get(Person.id(request.getId()));
     return GetUserForEditResponse.newBuilder()
-        .setNick(user.nick())
-        .setFirstName(user.firstName())
-        .setLastName(user.lastName())
-        .setEmail(user.email())
+        .setNick(user.profile().nick())
+        .setFirstName(user.profile().firstName())
+        .setLastName(user.profile().lastName())
+        .setEmail(user.email().value())
         .setAcceptanceYear(user.acceptanceYear())
-        .setLanguage(user.language())
+        .setLanguage(user.profile().language().name())
         .build();
   }
 
@@ -206,137 +187,98 @@ public class PeopleRpc implements PeopleServiceRpc {
   @Allow(Who.ADMIN)
   public CreateUserResponse createUser(CreateUserRequest request) {
     new FieldErrors()
-        .check("firstName", new FirstNameValidator(), request.getFirstName())
-        .check("lastName", new LastNameValidator(), request.getLastName())
-        .check("nick", new NickValidator(), request.getNick())
-        .check("cid", new CidValidator(), request.getCid())
-        .check("email", new EmailValidator(), request.getEmail())
-        .check("password", new UnencryptedPasswordValidator(), request.getPassword())
-        .check("acceptanceYear", new AcceptanceYearValidator(), request.getAcceptanceYear())
-        .check("language", PeopleRpc::validateLanguage, request.getLanguage())
+        .check("firstName", PersonRules.NAME, request.getFirstName())
+        .check("lastName", PersonRules.NAME, request.getLastName())
+        .check("nick", PersonRules.NAME, request.getNick())
+        .check("cid", Cid.RULE, request.getCid())
+        .check("email", Email.RULE, request.getEmail())
+        .check("password", NewPassword.RULE, request.getPassword())
+        .check(
+            "acceptanceYear",
+            PersonRules.ACCEPTANCE_YEAR,
+            String.valueOf(request.getAcceptanceYear()))
+        .check("language", PersonRules.LANGUAGE, request.getLanguage())
         .throwIfAny();
-
-    try {
-      UUID id =
-          this.administration.createUser(
-              new UserAdministration.NewUser(
-                  request.getPassword(),
-                  request.getNick(),
-                  request.getFirstName(),
-                  request.getLastName(),
-                  request.getEmail(),
-                  request.getAcceptanceYear(),
-                  request.getCid(),
-                  request.getLanguage()));
-      return CreateUserResponse.newBuilder().setId(id.toString()).build();
-    } catch (UserAdministration.CidNotUniqueException e) {
-      throw RpcException.invalidField("cid", "Cid is already in use");
-    } catch (UserAdministration.EmailNotUniqueException e) {
-      throw RpcException.invalidField("email", "Email is already in use");
-    } catch (IllegalArgumentException e) {
-      throw new RpcException(RpcCode.INVALID_ARGUMENT, e.getMessage());
-    }
+    var id = UserId.generate();
+    this.accounts.create(
+        new NewPerson(
+            id,
+            new Cid(request.getCid()),
+            new Person.Profile(
+                request.getNick(),
+                request.getFirstName(),
+                request.getLastName(),
+                Language.orNull(request.getLanguage())),
+            request.getAcceptanceYear(),
+            new Email(request.getEmail())),
+        new NewPassword(request.getPassword()));
+    return CreateUserResponse.newBuilder().setId(id.value().toString()).build();
   }
 
   @Override
   @Allow(Who.RECENT_ADMIN)
   public UpdateUserResponse updateUser(UpdateUserRequest request) {
-    UUID id = userId(request.getId());
+    var id = Person.id(request.getId());
     new FieldErrors()
-        .check("nick", new NickValidator(), request.getNick())
-        .check("firstName", new FirstNameValidator(), request.getFirstName())
-        .check("lastName", new LastNameValidator(), request.getLastName())
-        .check("email", new EmailValidator(), request.getEmail())
-        .check("acceptanceYear", new AcceptanceYearValidator(), request.getAcceptanceYear())
-        .check("language", PeopleRpc::validateLanguage, request.getLanguage())
+        .check("nick", PersonRules.NAME, request.getNick())
+        .check("firstName", PersonRules.NAME, request.getFirstName())
+        .check("lastName", PersonRules.NAME, request.getLastName())
+        .check("email", Email.RULE, request.getEmail())
+        .check(
+            "acceptanceYear",
+            PersonRules.ACCEPTANCE_YEAR,
+            String.valueOf(request.getAcceptanceYear()))
+        .check("language", PersonRules.LANGUAGE, request.getLanguage())
         .throwIfAny();
-
-    LoadedUser loaded = request.getLoaded();
-    try {
-      this.administration.updateUser(
-          new UserAdministration.UpdateUser(
-              id,
-              request.getNick(),
-              request.getFirstName(),
-              request.getLastName(),
-              request.getEmail(),
-              request.getLanguage(),
-              request.getAcceptanceYear(),
-              request.hasLoaded()
-                  ? Optional.of(
-                      new UserAdministration.Details(
-                          loaded.getNick(),
-                          loaded.getFirstName(),
-                          loaded.getLastName(),
-                          loaded.getEmail(),
-                          loaded.getLanguage(),
-                          loaded.getAcceptanceYear()))
-                  : Optional.empty()));
-    } catch (UserAdministration.EmailNotUniqueException e) {
-      throw RpcException.invalidField("email", "Email is already in use");
-    } catch (IllegalArgumentException e) {
-      throw new RpcException(RpcCode.INVALID_ARGUMENT, e.getMessage());
-    }
+    var loaded = request.getLoaded();
+    this.accounts.change(
+        id,
+        new Accounts.Details(
+            new Person.Profile(
+                request.getNick(),
+                request.getFirstName(),
+                request.getLastName(),
+                Language.orNull(request.getLanguage())),
+            request.getEmail(),
+            request.getAcceptanceYear()),
+        request.hasLoaded()
+            ? Optional.of(
+                new Accounts.Details(
+                    new Person.Profile(
+                        loaded.getNick(),
+                        loaded.getFirstName(),
+                        loaded.getLastName(),
+                        Language.orNull(loaded.getLanguage())),
+                    loaded.getEmail(),
+                    loaded.getAcceptanceYear()))
+            : Optional.empty());
     return UpdateUserResponse.getDefaultInstance();
   }
 
   @Override
   @Allow(Who.ADMIN)
   public SetUserLockedResponse setUserLocked(SetUserLockedRequest request) {
-    UUID id = userId(request.getId());
-    try {
-      this.administration.setLocked(id, request.getLocked());
-    } catch (UserAdministration.CannotLockYourselfException e) {
-      throw RpcException.failedPrecondition(LOCK_YOURSELF);
-    }
+    this.accounts.setLocked(Person.id(request.getId()), request.getLocked());
     return SetUserLockedResponse.getDefaultInstance();
   }
 
   @Override
   @Allow(Who.ADMIN)
   public DeleteUserResponse deleteUser(DeleteUserRequest request) {
-    this.administration.deleteUser(userId(request.getId()));
+    this.accounts.delete(Person.id(request.getId()));
     return DeleteUserResponse.getDefaultInstance();
   }
 
   @Override
   @Allow(Who.RECENT_ADMIN)
   public ResetSignInResponse resetSignIn(ResetSignInRequest request) {
-    UUID id = userId(request.getId());
-    HttpServletResponse response = RpcContext.response();
+    var id = Person.id(request.getId());
+    var response = RpcContext.response();
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Referrer-Policy", "no-referrer");
-    try {
-      return ResetSignInResponse.newBuilder().setRecoveryLink(adminRecovery.issueLink(id)).build();
-    } catch (AdminRecovery.RequiresDemotionException e) {
-      throw RpcException.failedPrecondition(RESET_ADMIN);
-    } catch (AdminRecovery.UserLockedException e) {
-      throw RpcException.failedPrecondition(RESET_LOCKED);
-    } catch (AdminRecovery.SelfRecoveryException e) {
-      throw RpcException.failedPrecondition(RESET_YOURSELF);
-    }
-  }
-
-  private static ValidationResult validateLanguage(String language) {
-    return ValidationHelper.result(
-        Arrays.stream(Language.values()).anyMatch(value -> value.name().equals(language)),
-        CHOOSE_LANGUAGE);
-  }
-
-  static UUID userId(String id) {
-    if (!UUIDValidator.isValidUUID(id)) {
-      throw userNotFound();
-    }
-    return UUID.fromString(id);
-  }
-
-  private static RpcException userNotFound() {
-    return RpcException.notFound("The user was not found.");
-  }
-
-  private static boolean isSignedInUser(UUID userId) {
-    return Caller.current() instanceof Caller.Member signedIn
-        && signedIn.userId().value().equals(userId);
+    return ResetSignInResponse.newBuilder()
+        .setRecoveryLink(this.adminRecovery.issueLink(id))
+        .build();
   }
 
   private static String nullToEmpty(String value) {

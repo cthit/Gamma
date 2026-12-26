@@ -1,6 +1,4 @@
 package it.chalmers.gamma.registration;
-import it.chalmers.gamma.signin.PasswordResetRepository;
-
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -8,6 +6,7 @@ import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.mail.MailService;
 import it.chalmers.gamma.platform.ThrottlingService;
+import it.chalmers.gamma.signin.PasswordResetRepository;
 import it.chalmers.gamma.testing.AccountStub;
 import it.chalmers.gamma.testing.TestActor;
 import java.lang.reflect.Proxy;

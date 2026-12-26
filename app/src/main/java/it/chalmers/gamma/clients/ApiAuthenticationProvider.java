@@ -1,9 +1,8 @@
 package it.chalmers.gamma.clients;
 
-import it.chalmers.gamma.access.Caller;
-
 import it.chalmers.gamma.access.ApiKeyId;
 import it.chalmers.gamma.access.ApiKeyType;
+import it.chalmers.gamma.access.Caller;
 import java.util.Optional;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.core.Authentication;

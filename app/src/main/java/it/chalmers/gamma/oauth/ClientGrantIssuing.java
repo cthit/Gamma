@@ -4,7 +4,7 @@ import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.oauth.ClientGrantPolicy.Issuance;
 import it.chalmers.gamma.oauth.ClientGrantPolicy.Stage;
-import it.chalmers.gamma.people.AccountLock;
+import it.chalmers.gamma.people.People;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,17 +28,17 @@ public class ClientGrantIssuing {
 
   public static final class MembershipRequiredException extends RuntimeException {}
 
-  private final AccountLock accounts;
+  private final People accounts;
   private final ClientGrantPolicy policy;
 
-  public ClientGrantIssuing(AccountLock accounts, ClientGrantPolicy policy) {
+  public ClientGrantIssuing(People accounts, ClientGrantPolicy policy) {
     this.accounts = accounts;
     this.policy = policy;
   }
 
   @Transactional
   public void record(UserId user, ClientUid client, Grant grant) {
-    accounts.lockForUpdate(user);
+    accounts.lock(user);
     if (grant.withdrawsAccess()) {
       grant.withdraw();
       return;

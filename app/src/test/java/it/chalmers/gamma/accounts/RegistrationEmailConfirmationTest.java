@@ -12,6 +12,7 @@ import it.chalmers.gamma.mail.MailPurpose.Flow;
 import it.chalmers.gamma.mail.MailService;
 import it.chalmers.gamma.people.Cid;
 import it.chalmers.gamma.people.GammaUser;
+import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.UserRepository;
 import it.chalmers.gamma.platform.ThrottlingService;
 import it.chalmers.gamma.registration.AccountRegistration;
@@ -21,7 +22,6 @@ import it.chalmers.gamma.registration.PendingRegistrationRepository;
 import it.chalmers.gamma.registration.RegistrationFacade;
 import it.chalmers.gamma.registration.UserActivationRepository;
 import it.chalmers.gamma.signin.EmailSignInCodes.SentCode;
-import it.chalmers.gamma.people.UnencryptedPassword;
 import it.chalmers.gamma.testing.TestActor;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
@@ -293,7 +293,7 @@ class RegistrationEmailConfirmationTest {
     assertEquals(EMAIL, user.extended().email().value());
     assertEquals(new Cid("newcid"), user.cid());
     assertEquals("newbie", user.nick().value());
-    assertEquals(new UnencryptedPassword(PASSWORD), this.created.getFirst()[1]);
+    assertEquals(new NewPassword(PASSWORD), this.created.getFirst()[1]);
     assertEquals(1, this.usedTokens.size());
     assertEquals(
         List.of(

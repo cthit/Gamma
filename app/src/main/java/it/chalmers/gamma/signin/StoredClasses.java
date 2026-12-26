@@ -1,7 +1,5 @@
 package it.chalmers.gamma.signin;
 
-import it.chalmers.gamma.access.SignInSetupAuthentication;
-
 import static java.util.Map.entry;
 
 import java.io.IOException;

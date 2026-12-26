@@ -3,7 +3,6 @@ package it.chalmers.gamma.groups;
 import static it.chalmers.gamma.groups.DirectoryRows.*;
 import static it.chalmers.gamma.platform.db.JdbcRows.*;
 
-import it.chalmers.gamma.people.Name;
 import it.chalmers.gamma.platform.db.JdbcRows;
 import java.util.List;
 import java.util.Optional;

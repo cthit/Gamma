@@ -1,6 +1,4 @@
 package it.chalmers.gamma.signin;
-import it.chalmers.gamma.web.SessionRpc;
-
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -10,6 +8,7 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.images.ImageUri;
 import it.chalmers.gamma.rpc.v1.GetSessionRequest;
 import it.chalmers.gamma.rpc.v1.GetSessionResponse;
+import it.chalmers.gamma.web.SessionRpc;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

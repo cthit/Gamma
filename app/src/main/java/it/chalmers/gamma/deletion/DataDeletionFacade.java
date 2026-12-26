@@ -3,8 +3,8 @@ package it.chalmers.gamma.deletion;
 import static it.chalmers.gamma.access.AccessGuard.isAdmin;
 
 import it.chalmers.gamma.access.AccessGuard;
+import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
-import it.chalmers.gamma.people.PublicProfiles;
 import it.chalmers.gamma.platform.Email;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -27,13 +27,13 @@ public class DataDeletionFacade {
   private final AccessGuard accessGuard;
   private final DataDeletionRequestRepository dataDeletionRequestRepository;
   private final DataDeletionRecipientRepository dataDeletionRecipientRepository;
-  private final PublicProfiles profiles;
+  private final Profiles profiles;
 
   public DataDeletionFacade(
       AccessGuard accessGuard,
       DataDeletionRequestRepository dataDeletionRequestRepository,
       DataDeletionRecipientRepository dataDeletionRecipientRepository,
-      PublicProfiles profiles) {
+      Profiles profiles) {
     this.accessGuard = accessGuard;
     this.dataDeletionRequestRepository = dataDeletionRequestRepository;
     this.dataDeletionRecipientRepository = dataDeletionRecipientRepository;
@@ -60,7 +60,7 @@ public class DataDeletionFacade {
             .map(DataDeletionRequest::clearedBy)
             .filter(Objects::nonNull)
             .collect(Collectors.toSet());
-    var people = profiles.publicProfiles(administrators);
+    var people = profiles.find(administrators);
     return requests.stream()
         .sorted(Comparator.comparing(DataDeletionRequest::clearedAt).reversed())
         .map(request ->

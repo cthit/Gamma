@@ -1,15 +1,12 @@
 package it.chalmers.gamma.signin;
-import it.chalmers.gamma.people.UnencryptedPassword;
-
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.mail.MailPurpose.Flow;
 import it.chalmers.gamma.people.JdbcProfileQueries;
+import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.SessionState;
-import it.chalmers.gamma.signin.PasswordResetRepository;
-import it.chalmers.gamma.signin.PasswordResetToken;
 import it.chalmers.gamma.signin.SignInConfirmation.Verification;
 import it.chalmers.gamma.signin.methods.SignInMethodsFacade;
 import it.chalmers.gamma.testing.IdentityFixture;
@@ -42,9 +39,7 @@ class SignInSettingsTest extends IdentityFixture {
 
   @Test
   void totpRequiresAStoredOrNewRecoveryKey() {
-    context
-        .getBean(CredentialRepository.class)
-        .setPassword(user, new UnencryptedPassword("password1337"));
+    context.getBean(CredentialRepository.class).setPassword(user, new NewPassword("password1337"));
     assertThrows(
         SignInMethodsFacade.RecoveryKeyRequiredException.class,
         () -> facade.enableTotp(TotpCodes.generateSecret(), 1, null));
@@ -52,9 +47,7 @@ class SignInSettingsTest extends IdentityFixture {
 
   @Test
   void anAdminCanNotSetUpAnAuthenticatorAppOrRecoveryKey() {
-    context
-        .getBean(CredentialRepository.class)
-        .setPassword(admin, new UnencryptedPassword("password1337"));
+    context.getBean(CredentialRepository.class).setPassword(admin, new NewPassword("password1337"));
     signIn(admin);
     assertUnavailable();
     assertThrows(

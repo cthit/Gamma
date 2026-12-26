@@ -1,6 +1,4 @@
 package it.chalmers.gamma.registration;
-import it.chalmers.gamma.signin.PasswordResetRepository;
-
 
 import static it.chalmers.gamma.testing.RpcTestSupport.invalidFields;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -15,6 +13,7 @@ import it.chalmers.gamma.rpc.v1.FinishPasswordResetRequest;
 import it.chalmers.gamma.rpc.v1.GetAdminRecoveryRequest;
 import it.chalmers.gamma.rpc.v1.GetPasswordResetRequest;
 import it.chalmers.gamma.rpc.v1.RequestPasswordResetRequest;
+import it.chalmers.gamma.signin.PasswordResetRepository;
 import it.chalmers.gamma.signin.methods.AdminRecovery;
 import it.chalmers.gamma.signin.methods.AdminRecoveryRpc;
 import java.util.ArrayList;

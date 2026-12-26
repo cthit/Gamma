@@ -7,8 +7,8 @@ import static it.chalmers.gamma.platform.Tokens.CharacterTypes.UPPERCASE;
 
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.mail.LinkDeliveryLimit;
-import it.chalmers.gamma.people.AccountLookup;
 import it.chalmers.gamma.people.Cid;
+import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.ThrottlingService;
 import it.chalmers.gamma.platform.TimerBlock;
@@ -37,7 +37,7 @@ public class RegistrationFacade {
   private static final Logger LOGGER = LoggerFactory.getLogger(RegistrationFacade.class);
   private final AccessGuard accessGuard;
   private final UserActivationRepository userActivationRepository;
-  private final AccountLookup accounts;
+  private final People accounts;
   private final ThrottlingService throttlingService;
   private final AccountRegistration registration;
   private final LinkDeliveryLimit deliveryLimit;
@@ -46,7 +46,7 @@ public class RegistrationFacade {
   public RegistrationFacade(
       AccessGuard accessGuard,
       UserActivationRepository userActivationRepository,
-      AccountLookup accounts,
+      People accounts,
       ThrottlingService throttlingService,
       AccountRegistration registration,
       PendingRegistrationRepository pendingRegistrations,

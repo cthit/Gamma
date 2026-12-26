@@ -1,21 +1,19 @@
 package it.chalmers.gamma.clients;
 
+import static it.chalmers.gamma.platform.Rule.all;
+import static it.chalmers.gamma.platform.Rule.that;
+
 import it.chalmers.gamma.access.Caller;
-import it.chalmers.gamma.clients.AuthorityName.AuthorityNameValidator;
-import it.chalmers.gamma.clients.ClientRedirectUrl.ClientRedirectUrlValidator;
 import it.chalmers.gamma.groups.PostFacade;
 import it.chalmers.gamma.groups.PostSummary;
 import it.chalmers.gamma.groups.SuperGroupFacade;
 import it.chalmers.gamma.groups.SuperGroupSummary;
-import it.chalmers.gamma.clients.ClientApprovalFacade;
 import it.chalmers.gamma.people.PublicProfile;
+import it.chalmers.gamma.platform.FieldErrors;
+import it.chalmers.gamma.platform.Rule;
 import it.chalmers.gamma.platform.StaleDomainObjectException;
-import it.chalmers.gamma.platform.SuccessfulValidation;
-import it.chalmers.gamma.platform.TextValue.TextValueValidator;
-import it.chalmers.gamma.platform.ValidationHelper;
-import it.chalmers.gamma.platform.Validator;
+import it.chalmers.gamma.platform.TextValue;
 import it.chalmers.gamma.platform.rpc.Allow;
-import it.chalmers.gamma.platform.rpc.FieldErrors;
 import it.chalmers.gamma.platform.rpc.MailtoLink;
 import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
@@ -229,7 +227,7 @@ public class ClientsRpc implements ClientsServiceRpc {
                   request.getEmailScope(),
                   new ClientFacade.NewClientRestrictions(restrictions)));
     } catch (ClientRepository.SuperGroupNotFoundRuntimeException e) {
-      throw errors.add("restrictions", NO_SUCH_SUPER_GROUP).failure();
+      throw RpcException.invalidField("restrictions", NO_SUCH_SUPER_GROUP);
     }
 
     return CreateOfficialClientResponse.newBuilder()
@@ -296,7 +294,7 @@ public class ClientsRpc implements ClientsServiceRpc {
   public CreateClientAuthorityResponse createClientAuthority(CreateClientAuthorityRequest request) {
     UUID uid = requireClient(request.getClient()).clientUid();
     String name = request.getName();
-    new FieldErrors().check("name", new AuthorityNameValidator(), name).throwIfAny();
+    new FieldErrors().check("name", AuthorityName.RULE, name).throwIfAny();
     ClientAuthorityFacade.AuthorityMembers members = members(request.getMembers());
 
     try {
@@ -354,7 +352,7 @@ public class ClientsRpc implements ClientsServiceRpc {
   }
 
   private static String requireAuthorityName(String name) {
-    if (!(new AuthorityNameValidator().validate(name) instanceof SuccessfulValidation)) {
+    if (AuthorityName.RULE.problemWith(name) != null) {
       throw RpcException.notFound(AUTHORITY_NOT_FOUND);
     }
     return name;
@@ -390,12 +388,12 @@ public class ClientsRpc implements ClientsServiceRpc {
         .orElseThrow(() -> RpcException.invalidField("members", "Choose who has the authority."));
   }
 
-  private static final Validator<String> REDIRECT_URL =
-      ValidationHelper.withValidators(
-          new ClientRedirectUrlValidator(),
-          url -> ValidationHelper.result(url.length() <= 256, "Must be at most 256 characters"),
-          url -> ValidationHelper.result(url.indexOf('#') < 0, "Cannot contain a fragment (#)"),
-          url -> ValidationHelper.result(isUri(url), "Must be a valid URL"));
+  private static final Rule REDIRECT_URL =
+      all(
+          ClientRedirectUrl.RULE,
+          that(url -> url.length() <= 256, "Must be at most 256 characters"),
+          that(url -> url.indexOf('#') < 0, "Cannot contain a fragment (#)"),
+          that(ClientsRpc::isUri, "Must be a valid URL"));
 
   private static boolean isUri(String url) {
     try {
@@ -409,9 +407,9 @@ public class ClientsRpc implements ClientsServiceRpc {
   private static FieldErrors validateClient(
       String prettyName, String svDescription, String enDescription, String redirectUrl) {
     return new FieldErrors()
-        .check("prettyName", CredentialNames.VALIDATOR, prettyName)
-        .check("svDescription", new TextValueValidator(), svDescription)
-        .check("enDescription", new TextValueValidator(), enDescription)
+        .check("prettyName", CredentialNames.RULE, prettyName)
+        .check("svDescription", TextValue.RULE, svDescription)
+        .check("enDescription", TextValue.RULE, enDescription)
         .check("redirectUrl", REDIRECT_URL, redirectUrl);
   }
 

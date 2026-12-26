@@ -1,7 +1,5 @@
 package it.chalmers.gamma.deletion;
 
-
-import it.chalmers.gamma.deletion.DeletionOverview;
 import it.chalmers.gamma.platform.rpc.MailtoLink;
 import it.chalmers.gamma.rpc.v1.ClientOwnerContact;
 import java.util.List;

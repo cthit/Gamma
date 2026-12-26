@@ -5,21 +5,20 @@ import static it.chalmers.gamma.access.AccessGuard.isNotSignedIn;
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.AccountLock;
-import it.chalmers.gamma.people.UserRepository.UserNotFoundException;
+import it.chalmers.gamma.people.People;
+import it.chalmers.gamma.people.Person;
+import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.signin.PasswordResetRepository;
 import it.chalmers.gamma.signin.PasswordResetRepository.TokenNotFoundRuntimeException;
 import it.chalmers.gamma.signin.PasswordResetToken;
 import it.chalmers.gamma.signin.RecentSignIn;
 import it.chalmers.gamma.signin.RecoveryCredentials;
-import it.chalmers.gamma.signin.SignInChanged;
+import it.chalmers.gamma.signin.SignInNotices;
 import it.chalmers.gamma.signin.SignInRequirements;
 import it.chalmers.gamma.signin.UsableAdminGuard;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,22 +28,22 @@ public class AdminRecovery {
   private final AccessGuard access;
   private final UsableAdminGuard admins;
   private final RecentSignIn recent;
-  private final AccountLock accounts;
+  private final People accounts;
   private final SignInRequirements requirements;
   private final PasswordResetRepository tokens;
   private final RecoveryCredentials credentials;
-  private final ApplicationEventPublisher events;
+  private final SignInNotices notices;
   private final String baseUrl;
 
   public AdminRecovery(
       AccessGuard access,
       UsableAdminGuard admins,
       RecentSignIn recent,
-      AccountLock accounts,
+      People accounts,
       SignInRequirements requirements,
       PasswordResetRepository tokens,
       RecoveryCredentials credentials,
-      ApplicationEventPublisher events,
+      SignInNotices notices,
       @Value("${application.base-url}") String baseUrl) {
     this.access = access;
     this.admins = admins;
@@ -53,29 +52,37 @@ public class AdminRecovery {
     this.requirements = requirements;
     this.tokens = tokens;
     this.credentials = credentials;
-    this.events = events;
+    this.notices = notices;
     this.baseUrl = baseUrl;
   }
 
   @Transactional
-  public String issueLink(UUID id)
-      throws RequiresDemotionException, UserLockedException, SelfRecoveryException {
+  public String issueLink(UserId user) {
     var actor = admins.lockAdminActor();
-    var user = new UserId(id);
-    if (user.equals(actor)) throw new SelfRecoveryException();
-    accounts.lockForUpdate(user);
+    if (user.equals(actor))
+      throw Refusal.notPossible("Admins can't reset how they sign in themselves.");
+    accounts.lock(user);
     if (!recent.isRecent()) throw new AccessGuard.AccessDeniedException();
-    var target = requirements.find(user).orElseThrow(UserNotFoundException::new);
-    if (target.admin()) throw new RequiresDemotionException();
-    credentials.resetByAdmin(target.recovery().orElseThrow(UserLockedException::new));
+    var target = requirements.find(user).orElseThrow(Person::notFound);
+    if (target.admin()) {
+      throw Refusal.notPossible(
+          "Remove this user's admin rights first, recover their account, and give the rights back once"
+              + " they have set up a new passkey.");
+    }
+    credentials.resetByAdmin(
+        target
+            .recovery()
+            .orElseThrow(
+                () -> Refusal.notPossible("Unlock this user before resetting how they sign in.")));
     var token = PasswordResetToken.generate();
     tokens.issue(user, token, PasswordResetRepository.Purpose.ADMIN_RECOVERY);
-    events.publishEvent(
-        new SignInChanged(
-            user,
-            "An admin reset how you sign in. Your old credentials and sessions were revoked. Email recovery is off until you verify a current email address."));
+    notices.changed(
+        user,
+        "An admin reset how you sign in. Your old credentials and sessions were revoked. Email recovery is off until you verify a current email address.");
     LOGGER.warn(
-        "Admin {} reset how the user {} signs in and issued a recovery link", actor.value(), id);
+        "Admin {} reset how the user {} signs in and issued a recovery link",
+        actor.value(),
+        user.value());
     return baseUrl + "/admin-recovery?token=" + token.value();
   }
 
@@ -96,7 +103,7 @@ public class AdminRecovery {
         tokens
             .getUserOfValidAdminRecoveryToken(token)
             .orElseThrow(TokenNotFoundRuntimeException::new);
-    accounts.lockForUpdate(user);
+    accounts.lock(user);
     var recovery =
         requirements
             .find(user)
@@ -104,16 +111,9 @@ public class AdminRecovery {
             .orElseThrow(TokenNotFoundRuntimeException::new);
     tokens.useAdminRecoveryToken(token);
     var start = credentials.resetByAdmin(recovery);
-    events.publishEvent(
-        new SignInChanged(
-            user,
-            "An admin-issued recovery link was used to set up new sign-in credentials. Email recovery remains off."));
+    notices.changed(
+        user,
+        "An admin-issued recovery link was used to set up new sign-in credentials. Email recovery remains off.");
     return start;
   }
-
-  public static final class RequiresDemotionException extends Exception {}
-
-  public static final class UserLockedException extends Exception {}
-
-  public static final class SelfRecoveryException extends Exception {}
 }

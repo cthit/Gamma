@@ -19,6 +19,10 @@ public final class FieldErrors {
     return this;
   }
 
+  public boolean isEmpty() {
+    return this.fields.isEmpty();
+  }
+
   public void throwIfAny() {
     if (!this.fields.isEmpty()) throw Refusal.fields(this.fields);
   }

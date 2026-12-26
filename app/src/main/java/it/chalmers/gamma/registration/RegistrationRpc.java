@@ -3,15 +3,14 @@ package it.chalmers.gamma.registration;
 import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.SignInSetupAuthentication;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.AcceptanceYear.AcceptanceYearValidator;
-import it.chalmers.gamma.people.Cid.CidValidator;
-import it.chalmers.gamma.people.FirstName.FirstNameValidator;
+import it.chalmers.gamma.people.Cid;
 import it.chalmers.gamma.people.Language;
-import it.chalmers.gamma.people.LastName.LastNameValidator;
-import it.chalmers.gamma.people.Nick.NickValidator;
-import it.chalmers.gamma.platform.Email.EmailValidator;
+import it.chalmers.gamma.people.NewPassword;
+import it.chalmers.gamma.people.Person;
+import it.chalmers.gamma.people.PersonRules;
+import it.chalmers.gamma.platform.Email;
+import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.rpc.Allow;
-import it.chalmers.gamma.platform.rpc.FieldErrors;
 import it.chalmers.gamma.platform.rpc.RpcContext;
 import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
@@ -38,7 +37,6 @@ import it.chalmers.gamma.rpc.v1.StartRegistrationRequest;
 import it.chalmers.gamma.rpc.v1.StartRegistrationResponse;
 import it.chalmers.gamma.signin.SignInSetupSessions;
 import it.chalmers.gamma.signin.TrustedBrowsers;
-import it.chalmers.gamma.people.UnencryptedPassword.UnencryptedPasswordValidator;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.time.Year;
@@ -79,7 +77,7 @@ public class RegistrationRpc implements RegistrationServiceRpc {
 
   @Override
   public ActivateCidResponse activateCid(ActivateCidRequest request) {
-    new FieldErrors().check("cid", new CidValidator(), request.getCid()).throwIfAny();
+    new FieldErrors().check("cid", Cid.RULE, request.getCid()).throwIfAny();
     this.registrations.tryToActivateUser(request.getCid());
     return ActivateCidResponse.getDefaultInstance();
   }
@@ -115,7 +113,7 @@ public class RegistrationRpc implements RegistrationServiceRpc {
 
   @Override
   public StartRegistrationResponse startRegistration(StartRegistrationRequest request) {
-    new FieldErrors().check("email", new EmailValidator(), request.getEmail()).throwIfAny();
+    new FieldErrors().check("email", Email.RULE, request.getEmail()).throwIfAny();
 
     HttpServletRequest http = RpcContext.request();
     String id;
@@ -234,18 +232,18 @@ public class RegistrationRpc implements RegistrationServiceRpc {
     boolean withPasskey = !SIGN_IN_WITH_PASSWORD.equals(request.getSignInMethod());
     FieldErrors errors =
         new FieldErrors()
-            .check("nick", new NickValidator(), request.getNick())
-            .check("firstName", new FirstNameValidator(), request.getFirstName())
-            .check("lastName", new LastNameValidator(), request.getLastName())
-            .check("acceptanceYear", new AcceptanceYearValidator(), request.getAcceptanceYear());
-    if (!Language.isLanguage(request.getLanguage())) {
-      errors.add("language", "Choose Swedish or English");
-    }
+            .check("nick", PersonRules.NAME, request.getNick())
+            .check("firstName", PersonRules.NAME, request.getFirstName())
+            .check("lastName", PersonRules.NAME, request.getLastName())
+            .check(
+                "acceptanceYear",
+                PersonRules.ACCEPTANCE_YEAR,
+                String.valueOf(request.getAcceptanceYear()));
+    errors.check("language", PersonRules.LANGUAGE, request.getLanguage());
     if (!withPasskey) {
       errors
-          .check("password", new UnencryptedPasswordValidator(), request.getPassword())
-          .check(
-              "confirmPassword", new UnencryptedPasswordValidator(), request.getConfirmPassword());
+          .check("password", NewPassword.RULE, request.getPassword())
+          .check("confirmPassword", NewPassword.RULE, request.getConfirmPassword());
     }
     errors.throwIfAny();
 
@@ -256,11 +254,12 @@ public class RegistrationRpc implements RegistrationServiceRpc {
               id.get(),
               new AccountRegistration.NewUserByCode(
                   withPasskey ? null : request.getPassword(),
-                  request.getNick(),
-                  request.getFirstName(),
-                  request.getLastName(),
-                  request.getAcceptanceYear(),
-                  request.getLanguage()),
+                  new Person.Profile(
+                      request.getNick(),
+                      request.getFirstName(),
+                      request.getLastName(),
+                      Language.orNull(request.getLanguage())),
+                  request.getAcceptanceYear()),
               request.getConfirmPassword(),
               request.getAcceptUserAgreement());
     } catch (IllegalArgumentException e) {

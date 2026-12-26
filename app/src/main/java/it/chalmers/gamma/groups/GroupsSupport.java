@@ -21,8 +21,7 @@ final class GroupsSupport {
   }
 
   static boolean isAdmin() {
-    return Caller.current() instanceof Caller.Member user
-        && user.isAdmin();
+    return Caller.current() instanceof Caller.Member user && user.isAdmin();
   }
 
   static void requireAdmin() {
@@ -32,9 +31,7 @@ final class GroupsSupport {
   }
 
   static UUID signedInUserId() {
-    return Caller.current() instanceof Caller.Member user
-        ? user.userId().value()
-        : null;
+    return Caller.current() instanceof Caller.Member user ? user.userId().value() : null;
   }
 
   static GroupMember member(RosterEntry member) {

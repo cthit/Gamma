@@ -1,8 +1,7 @@
 package it.chalmers.gamma.registration;
-import it.chalmers.gamma.signin.PasswordResetRepository;
-
 
 import it.chalmers.gamma.signin.EmailChangeRepository;
+import it.chalmers.gamma.signin.PasswordResetRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;

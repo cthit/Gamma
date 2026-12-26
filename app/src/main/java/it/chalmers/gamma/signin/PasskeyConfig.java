@@ -1,7 +1,7 @@
 package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.SessionAccounts;
+import it.chalmers.gamma.people.People;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Set;
@@ -29,7 +29,7 @@ public class PasskeyConfig {
   public WebAuthnRelyingPartyOperations webAuthnRelyingPartyOperations(
       PublicKeyCredentialUserEntityRepository userEntities,
       UserCredentialRepository userCredentials,
-      SessionAccounts accounts,
+      People accounts,
       @Value("${application.base-url}") String baseUrl) {
     URI base = URI.create(baseUrl);
     Webauthn4JRelyingPartyOperations operations =
@@ -71,7 +71,7 @@ public class PasskeyConfig {
 
   private static PublicKeyCredentialUserEntity shownUser(
       PublicKeyCredentialUserEntityRepository userEntities,
-      SessionAccounts accounts,
+      People accounts,
       Authentication authentication) {
     if (authentication == null) {
       return null;
@@ -92,18 +92,12 @@ public class PasskeyConfig {
 
     return accounts
         .find(new UserId(userId))
-        .map(SessionAccounts.Owner::user)
         .map(user ->
             (PublicKeyCredentialUserEntity)
                 ImmutablePublicKeyCredentialUserEntity.builder()
                     .id(userEntity.getId())
                     .name(user.cid().value())
-                    .displayName(
-                        user.firstName().value()
-                            + " '"
-                            + user.nick().value()
-                            + "' "
-                            + user.lastName().value())
+                    .displayName(user.fullName())
                     .build())
         .orElse(null);
   }

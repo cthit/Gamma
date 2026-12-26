@@ -4,7 +4,6 @@ import static it.chalmers.gamma.access.AccessGuard.*;
 
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.groups.GroupQueries.Term;
-import it.chalmers.gamma.people.Name;
 import java.time.Year;
 import java.time.ZoneId;
 import java.util.Comparator;

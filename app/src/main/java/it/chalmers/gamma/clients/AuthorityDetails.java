@@ -7,8 +7,9 @@ import it.chalmers.gamma.groups.PostId;
 import it.chalmers.gamma.groups.PostSummary;
 import it.chalmers.gamma.groups.SuperGroupId;
 import it.chalmers.gamma.groups.SuperGroupSummary;
+import it.chalmers.gamma.people.Person;
+import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
-import it.chalmers.gamma.people.PublicProfiles;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -19,7 +20,7 @@ record AuthorityDetails(
     Map<PostId, PostSummary> posts,
     Map<UserId, PublicProfile> people) {
   static AuthorityDetails load(
-      List<Authority> authorities, DirectoryReferences directory, PublicProfiles profiles) {
+      List<Authority> authorities, DirectoryReferences directory, Profiles profiles) {
     var groupIds = new HashSet<SuperGroupId>();
     var postIds = new HashSet<PostId>();
     var userIds = new HashSet<UserId>();
@@ -32,9 +33,7 @@ record AuthorityDetails(
       }
     }
     return new AuthorityDetails(
-        directory.superGroups(groupIds),
-        directory.posts(postIds),
-        profiles.publicProfiles(userIds));
+        directory.superGroups(groupIds), directory.posts(postIds), profiles.find(userIds));
   }
 
   void validate(Authority authority) throws MemberNotFoundException {
@@ -44,7 +43,7 @@ record AuthorityDetails(
       if (!groups.containsKey(pair.superGroup())) throw new SuperGroupNotFoundException();
       if (!posts.containsKey(pair.post())) throw new PostNotFoundException();
     }
-    if (!people.keySet().containsAll(authority.users())) throw new UserNotFoundException();
+    if (!people.keySet().containsAll(authority.users())) throw Person.notFound();
   }
 
   List<UserId> visibleUsers(Authority authority) {

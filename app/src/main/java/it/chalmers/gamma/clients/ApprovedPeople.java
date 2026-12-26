@@ -1,6 +1,5 @@
 package it.chalmers.gamma.clients;
 
-
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.people.DirectoryVisibility;
 import it.chalmers.gamma.people.PublicProfile;

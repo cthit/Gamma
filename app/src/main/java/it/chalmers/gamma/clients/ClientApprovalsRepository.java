@@ -1,11 +1,11 @@
 package it.chalmers.gamma.clients;
 
-
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.ClientGrants;
 
-public interface ClientApprovalsRepository extends ClientGrants {
+public interface ClientApprovalsRepository {
+
+  boolean isApprovedByUser(UserId user, ClientUid client);
 
   void addClientApproval(UserId userId, ClientUid clientUid);
 

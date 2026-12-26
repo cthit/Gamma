@@ -2,10 +2,9 @@ package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.SignInSetupAuthentication;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.AccountLookup;
 import it.chalmers.gamma.people.Cid;
+import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.platform.Email;
-import it.chalmers.gamma.platform.SuccessfulValidation;
 import java.util.Locale;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -20,11 +19,10 @@ public class RecoveryKeyAuthenticationProvider implements AuthenticationProvider
   private static final Logger LOGGER =
       LoggerFactory.getLogger(RecoveryKeyAuthenticationProvider.class);
 
-  private final AccountLookup accountLookup;
+  private final People accountLookup;
   private final RecoveryKeyUse recoveryKeyUse;
 
-  public RecoveryKeyAuthenticationProvider(
-      AccountLookup accountLookup, RecoveryKeyUse recoveryKeyUse) {
+  public RecoveryKeyAuthenticationProvider(People accountLookup, RecoveryKeyUse recoveryKeyUse) {
     this.accountLookup = accountLookup;
     this.recoveryKeyUse = recoveryKeyUse;
   }
@@ -55,10 +53,10 @@ public class RecoveryKeyAuthenticationProvider implements AuthenticationProvider
     }
 
     String identifier = username.trim().toLowerCase(Locale.ROOT);
-    if (new Email.EmailValidator().validate(identifier) instanceof SuccessfulValidation) {
+    if (Email.RULE.problemWith(identifier) == null) {
       return this.accountLookup.findId(new Email(identifier));
     }
-    if (new Cid.CidValidator().validate(identifier) instanceof SuccessfulValidation) {
+    if (Cid.RULE.problemWith(identifier) == null) {
       return this.accountLookup.findId(new Cid(identifier));
     }
     return Optional.empty();

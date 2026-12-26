@@ -7,7 +7,7 @@ import it.chalmers.gamma.access.ApiKeyId;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.people.DirectoryVisibility;
 import it.chalmers.gamma.people.PublicProfile;
-import it.chalmers.gamma.people.PublicProfileRows;
+import it.chalmers.gamma.platform.db.Row;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
@@ -25,10 +25,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
   }
 
   private static final String PEOPLE =
-      "SELECT "
-          + PublicProfileRows.PERSON
-          + " FROM g_public_profile u WHERE "
-          + PublicProfileRows.visible("u");
+      "SELECT " + PublicProfile.COLUMNS + " FROM g_public_profile u WHERE " + "(NOT u.locked OR ?)";
   private static final String NEWEST =
       """
       COALESCE(g.year_start,EXTRACT(YEAR FROM g.created_at AT TIME ZONE 'UTC')) DESC,
@@ -38,7 +35,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
       "SELECT "
           + HEADER
           + ", "
-          + PublicProfileRows.PERSON
+          + PublicProfile.COLUMNS
           + """
           ,m.unofficial_post_name,p.post_id,p.version AS post_version,p.post_order,pt.sv AS post_sv,pt.en AS post_en
           """
@@ -49,7 +46,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
           LEFT JOIN g_post p ON p.post_id=m.post_id
           LEFT JOIN g_text pt ON pt.text_id=p.post_name
           """
-              .formatted(PublicProfileRows.visible("u"));
+              .formatted("(NOT u.locked OR ?)");
 
   @Override
   public List<Membership> memberships(UserId user) {
@@ -100,7 +97,8 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
 
   @Override
   public List<PublicProfile> people(DirectoryVisibility visibility) {
-    return db.query(PEOPLE, PublicProfileRows::profile, visibility.includesLockedAccounts());
+    return db.query(
+        PEOPLE, (r, n) -> PublicProfile.read(Row.of(r)), visibility.includesLockedAccounts());
   }
 
   @Override
@@ -108,7 +106,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
     return one(
         db,
         PEOPLE + " AND u.user_id=?",
-        PublicProfileRows::profile,
+        (r, n) -> PublicProfile.read(Row.of(r)),
         visibility.includesLockedAccounts(),
         id);
   }
@@ -146,7 +144,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
           WHERE own.user_id=? AND %s
         ))
         """
-            .formatted(PublicProfileRows.visible("person")),
+            .formatted("(NOT person.locked OR ?)"),
         visibility.includesLockedAccounts(),
         user,
         visibility.includesLockedAccounts());
@@ -226,7 +224,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
                     .members()
                     .add(
                         new RosterEntry(
-                            PublicProfileRows.profile(r, 0),
+                            PublicProfile.read(Row.of(r)),
                             post,
                             r.getString("unofficial_post_name")));
               }
@@ -245,7 +243,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
         FROM g_membership m JOIN g_public_profile u ON u.user_id=m.user_id JOIN g_post p ON p.post_id=m.post_id
         WHERE %s ORDER BY p.post_order
         """
-            .formatted(PublicProfileRows.visible("u")),
+            .formatted("(NOT u.locked OR ?)"),
         (RowCallbackHandler)
             r ->
                 assignments

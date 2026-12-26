@@ -2,12 +2,10 @@ package it.chalmers.gamma.groups;
 
 import it.chalmers.gamma.groups.SuperGroup.InvalidAlumniLinkException;
 import it.chalmers.gamma.groups.SuperGroupFacade.AlumniEdit;
-import it.chalmers.gamma.groups.SuperGroupType.SuperGroupTypeValidator;
-import it.chalmers.gamma.people.Name.NameValidator;
-import it.chalmers.gamma.platform.PrettyName.PrettyNameValidator;
-import it.chalmers.gamma.platform.TextValue.TextValueValidator;
+import it.chalmers.gamma.platform.FieldErrors;
+import it.chalmers.gamma.platform.PrettyName;
+import it.chalmers.gamma.platform.TextValue;
 import it.chalmers.gamma.platform.rpc.Allow;
-import it.chalmers.gamma.platform.rpc.FieldErrors;
 import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.rpc.v1.AlumniLink;
@@ -275,11 +273,11 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
             .setEnDescription(fields.getEnDescription().strip())
             .build();
     new FieldErrors()
-        .check("name", new NameValidator(), trimmed.getName())
-        .check("prettyName", new PrettyNameValidator(), trimmed.getPrettyName())
-        .check("svDescription", new TextValueValidator(), trimmed.getSvDescription())
-        .check("enDescription", new TextValueValidator(), trimmed.getEnDescription())
-        .check("type", new SuperGroupTypeValidator(), trimmed.getType())
+        .check("name", Name.RULE, trimmed.getName())
+        .check("prettyName", PrettyName.RULE, trimmed.getPrettyName())
+        .check("svDescription", TextValue.RULE, trimmed.getSvDescription())
+        .check("enDescription", TextValue.RULE, trimmed.getEnDescription())
+        .check("type", SuperGroupType.RULE, trimmed.getType())
         .throwIfAny();
     return trimmed;
   }

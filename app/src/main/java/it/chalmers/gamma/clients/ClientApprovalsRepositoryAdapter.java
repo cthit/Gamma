@@ -1,11 +1,8 @@
 package it.chalmers.gamma.clients;
 
-
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.platform.db.JdbcRows;
-import java.util.Set;
-import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,14 +25,12 @@ public class ClientApprovalsRepositoryAdapter implements ClientApprovalsReposito
   }
 
   @Override
-  public Set<UserId> approvedUsers(Set<UserId> users, ClientUid client) {
-    if (users.isEmpty()) return Set.of();
-    return Set.copyOf(
-        db.query(
-            "SELECT user_id FROM g_user_approval WHERE client_uid=? AND user_id=ANY(?)",
-            (r, n) -> new UserId(JdbcRows.uuid(r, "user_id")),
-            client.value(),
-            users.stream().map(UserId::value).toArray(UUID[]::new)));
+  public boolean isApprovedByUser(UserId user, ClientUid client) {
+    return JdbcRows.exists(
+        db,
+        "SELECT 1 FROM g_user_approval WHERE user_id=? AND client_uid=?",
+        user.value(),
+        client.value());
   }
 
   @Override

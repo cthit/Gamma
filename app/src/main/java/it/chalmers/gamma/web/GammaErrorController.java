@@ -111,7 +111,6 @@ public class GammaErrorController implements ErrorController {
   }
 
   private static boolean isAdmin() {
-    return Caller.current() instanceof Caller.Member userAuth
-        && userAuth.isAdmin();
+    return Caller.current() instanceof Caller.Member userAuth && userAuth.isAdmin();
   }
 }

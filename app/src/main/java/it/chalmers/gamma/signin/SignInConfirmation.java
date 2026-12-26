@@ -1,8 +1,8 @@
 package it.chalmers.gamma.signin;
 
-import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.people.PublicProfiles;
+import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.signin.SignInRequirements.UserSignInMethods;
 import it.chalmers.gamma.signin.SignInState.Requirement;
 import org.springframework.stereotype.Service;
@@ -34,10 +34,10 @@ public class SignInConfirmation {
 
   private final AccessGuard access;
   private final SignInRequirements requirements;
-  private final PublicProfiles profiles;
+  private final Profiles profiles;
 
   public SignInConfirmation(
-      AccessGuard access, SignInRequirements requirements, PublicProfiles profiles) {
+      AccessGuard access, SignInRequirements requirements, Profiles profiles) {
     this.access = access;
     this.requirements = requirements;
     this.profiles = profiles;
@@ -55,7 +55,7 @@ public class SignInConfirmation {
             .find(user)
             .filter(account -> !account.locked())
             .orElseThrow(AccessGuard.AccessDeniedException::new);
-    var profile = profiles.publicProfile(user).orElseThrow(AccessGuard.AccessDeniedException::new);
+    var profile = profiles.find(user).orElseThrow(AccessGuard.AccessDeniedException::new);
     return decide(profile.cid(), methods, factors);
   }
 

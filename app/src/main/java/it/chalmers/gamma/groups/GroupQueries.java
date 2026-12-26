@@ -1,6 +1,5 @@
 package it.chalmers.gamma.groups;
 
-import it.chalmers.gamma.people.Name;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

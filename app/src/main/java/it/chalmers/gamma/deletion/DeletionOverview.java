@@ -3,8 +3,8 @@ package it.chalmers.gamma.deletion;
 import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.deletion.DeletionClients.Owner;
+import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
-import it.chalmers.gamma.people.PublicProfiles;
 import it.chalmers.gamma.platform.PrettyName;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -24,13 +24,13 @@ public class DeletionOverview {
   private final AccessGuard accessGuard;
   private final DeletionClients clients;
   private final DataDeletionRequestRepository requests;
-  private final PublicProfiles profiles;
+  private final Profiles profiles;
 
   public DeletionOverview(
       AccessGuard accessGuard,
       DeletionClients clients,
       DataDeletionRequestRepository requests,
-      PublicProfiles profiles) {
+      Profiles profiles) {
     this.accessGuard = accessGuard;
     this.clients = clients;
     this.requests = requests;
@@ -40,8 +40,7 @@ public class DeletionOverview {
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Overview forCurrentUser() {
     UserId me = accessGuard.requireUser().userId();
-    PublicProfile profile =
-        profiles.publicProfile(me).orElseThrow(AccessGuard.AccessDeniedException::new);
+    PublicProfile profile = profiles.find(me).orElseThrow(AccessGuard.AccessDeniedException::new);
     List<String> officialClients = new ArrayList<>();
     Map<Owner, List<String>> owners = new LinkedHashMap<>();
     for (var client : clients.sharedWith(me)) {
