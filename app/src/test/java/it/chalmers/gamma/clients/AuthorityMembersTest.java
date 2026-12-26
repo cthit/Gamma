@@ -247,7 +247,8 @@ class AuthorityMembersTest extends GammaTest {
             hold(this.alice)
                 .during(
                     () -> save(this.owner, people(this.bruno), people(this.alice)),
-                    other -> other.update("DELETE FROM g_user WHERE user_id=?", this.alice.uuid())));
+                    other ->
+                        other.update("DELETE FROM g_user WHERE user_id=?", this.alice.uuid())));
 
     assertThat(refused.code()).isEqualTo("not_found");
     assertThat(refused.text()).isEqualTo("This authority was not found.");
@@ -305,7 +306,8 @@ class AuthorityMembersTest extends GammaTest {
             hold("SELECT 1 FROM g_super_group WHERE super_group_id=? FOR UPDATE", digit)
                 .during(
                     () -> save(this.owner, loaded, post(digit, chairman)),
-                    other -> other.update("DELETE FROM g_super_group WHERE super_group_id=?", digit)));
+                    other ->
+                        other.update("DELETE FROM g_super_group WHERE super_group_id=?", digit)));
 
     assertThat(refused.code()).isEqualTo("invalid_argument");
     assertThat(refused.fields()).isEqualTo(Map.of("members", "A super group was not found."));

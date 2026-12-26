@@ -135,7 +135,8 @@ class ClientAuthoritiesTest extends GammaTest {
             hold(this.alice)
                 .during(
                     () -> this.owner.createClientAuthority(request),
-                    other -> other.update("DELETE FROM g_user WHERE user_id=?", this.alice.uuid())));
+                    other ->
+                        other.update("DELETE FROM g_user WHERE user_id=?", this.alice.uuid())));
 
     assertThat(refused.code()).isEqualTo("not_found");
     assertThat(refused.text()).isEqualTo("This client was not found.");

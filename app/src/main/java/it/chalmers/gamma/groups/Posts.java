@@ -81,7 +81,8 @@ public class Posts {
 
   @Transactional(propagation = Propagation.MANDATORY)
   public boolean lockAllReferences(Set<PostId> ids) {
-    return this.db.lockReferences("SELECT 1 FROM g_post WHERE post_id = ANY (?) ORDER BY post_id", ids)
+    return this.db.lockReferences(
+            "SELECT 1 FROM g_post WHERE post_id = ANY (?) ORDER BY post_id", ids)
         == ids.size();
   }
 

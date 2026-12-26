@@ -51,7 +51,8 @@ class ClientCredentialsTest extends GammaTest {
   @Test
   void bothCredentialsUseTheCurrentEncoding(@Autowired PasswordEncoder passwords) {
     var credentials =
-        clients(this.owner).createMyClient(myClient("Calendar").setGenerateApiKey(true).build())
+        clients(this.owner)
+            .createMyClient(myClient("Calendar").setGenerateApiKey(true).build())
             .getCredentials();
 
     String secret = db.queryForObject("SELECT client_secret FROM g_client", String.class);

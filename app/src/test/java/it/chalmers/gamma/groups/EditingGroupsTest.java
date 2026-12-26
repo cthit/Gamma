@@ -228,7 +228,9 @@ class EditingGroupsTest extends GammaTest {
         refused(() ->
             hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", digit25)
                 .during(
-                    () -> groups.updateGroup(update(digit25, version, groupFields("digit-26", digit))),
+                    () ->
+                        groups.updateGroup(
+                            update(digit25, version, groupFields("digit-26", digit))),
                     other -> other.update("DELETE FROM g_group WHERE group_id=?", digit25)));
 
     assertThat(refused.code()).isEqualTo("aborted");

@@ -161,9 +161,11 @@ class CodeExchangeTest extends OAuthTest {
         hold("SELECT 1 FROM g_client WHERE client_uid=? FOR UPDATE", this.wiki.uuid())
             .during(
                 () -> this.app.exchange(code),
-                other -> other.update(
-                    "UPDATE g_client SET client_secret=? WHERE client_uid=?",
-                    replacement, this.wiki.uuid()));
+                other ->
+                    other.update(
+                        "UPDATE g_client SET client_secret=? WHERE client_uid=?",
+                        replacement,
+                        this.wiki.uuid()));
 
     assertThat(storedSecret()).isEqualTo(replacement);
     assertThat(answer.status()).isEqualTo(401);

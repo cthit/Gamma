@@ -70,14 +70,19 @@ class QueuedMailCompatibilityTest extends GammaTest {
     var challenge = new Challenge(flow, "alice", "first");
     queue(challenge);
 
-    String payload = db.queryForObject(
-        "SELECT payload FROM g_notification_outbox WHERE challenge_id=? AND delivery_id=?",
-        String.class, slot, delivery);
+    String payload =
+        db.queryForObject(
+            "SELECT payload FROM g_notification_outbox WHERE challenge_id=? AND delivery_id=?",
+            String.class,
+            slot,
+            delivery);
     var reader = new EncryptedText(TEST_KEY, "Gamma notification payload v1");
     assertThat(this.json.readTree(reader.decrypt(delivery, payload)))
-        .isEqualTo(this.json.readTree("""
-            {"email":"alice@example.org","subject":"Subject","body":"Message"}
-            """));
+        .isEqualTo(
+            this.json.readTree(
+                """
+                {"email":"alice@example.org","subject":"Subject","body":"Message"}
+                """));
 
     this.mail.withdraw(challenge);
     assertThat(count("g_notification_outbox")).isZero();
