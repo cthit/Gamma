@@ -88,6 +88,21 @@ reads attributes from before the rewrite and checks the names written back. An i
 test also exercised the two application versions in both orders on the same PostgreSQL database,
 Redis and upload directory. The checked flows agreed, including pending setup and queued mail.
 
+The side-by-side account checks used 9,852 requests across 392 combinations of old and new
+versions. They covered setup, registration, password reset and email changes. One reported
+expiry difference came from rounding to the nearest two minutes. Across 74 measurements the
+Redis expiry was within four milliseconds of the stored deadline. A registration cancellation
+also raced mail delivery. Both versions agreed in 37 runs with the mail already delivered and
+37 with delivery unavailable.
+
+## Verification of the combined branch
+
+- `./gradlew check` and `./gradlew -PskipWeb :app:test` each passed all 1,751 tests.
+- 346 of 347 browser tests passed on the first run. Docker timed out starting PostgreSQL for
+  the remaining test, which passed on its own with the same application image.
+- All 11 upgrade and rollback tests from version 18 passed.
+- The protocol compatibility check passed against the starting commit `152f8008`.
+
 ## Test coverage
 
 About 1,350 deliberate changes helped identify missing assertions. The suite now checks the
