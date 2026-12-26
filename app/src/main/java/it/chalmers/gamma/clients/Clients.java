@@ -19,6 +19,7 @@ import it.chalmers.gamma.platform.StorableText;
 import it.chalmers.gamma.platform.Text;
 import it.chalmers.gamma.platform.Tokens;
 import it.chalmers.gamma.platform.db.Db;
+import it.chalmers.gamma.platform.db.Lock;
 import it.chalmers.gamma.platform.db.Texts;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -241,8 +242,10 @@ public class Clients {
     return Tokens.generate(32, LOWERCASE, UPPERCASE, NUMBERS);
   }
 
+  @Transactional
   void delete(ClientUid uid) {
     getToManage(uid);
+    this.db.lockShared(Lock.ACCOUNT_AND_CLIENT_DELETION);
     if (this.db.update("DELETE FROM g_client WHERE client_uid=?", uid) == 0) {
       throw Client.notFound();
     }

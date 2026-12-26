@@ -16,6 +16,8 @@ class DbTest extends GammaTest {
     var database = new Db(db);
 
     assertThatThrownBy(() -> database.lock(Lock.ADMINS)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> database.lockShared(Lock.ACCOUNT_AND_CLIENT_DELETION))
+        .isInstanceOf(IllegalStateException.class);
     assertThatThrownBy(() -> database.lock(Lock.MAIL, "challenge"))
         .isInstanceOf(IllegalStateException.class);
   }
@@ -29,6 +31,7 @@ class DbTest extends GammaTest {
       database.lock(Lock.GDPR_TRAINED);
       database.lock(Lock.SUPER_GROUPS);
       database.lock(Lock.POSTS);
+      database.lockShared(Lock.ACCOUNT_AND_CLIENT_DELETION);
       database.lock(Lock.MAIL, "challenge");
       database.lock(Lock.ADMINS);
     });

@@ -149,6 +149,21 @@ class ClientOwnershipTest extends GammaTest {
   }
 
   @Test
+  void aClientWaitingToBeDeletedDoesNotHoldUpDeletingAnotherClient() {
+    var owner = clients(signIn(this.alice));
+    var bruno = given.member("bruno");
+    var other = given.clientOf(bruno, "other");
+    var otherOwner = clients(signIn(bruno));
+
+    hold("SELECT 1 FROM g_client WHERE client_uid=? FOR UPDATE", this.client.uuid())
+        .during(
+            () -> owner.deleteClient(delete(this.client.id())),
+            held -> otherOwner.deleteClient(delete(other.id())));
+
+    assertThat(count("g_client")).isZero();
+  }
+
+  @Test
   void anAdminManagesTheClientOfAMember() {
     var admin = signIn(given.admin("admin"));
     String id = this.client.id();

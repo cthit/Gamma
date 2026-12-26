@@ -68,6 +68,11 @@ public class Db {
     this.jdbc.query("SELECT pg_advisory_xact_lock(?)", row -> {}, (long) lock.number());
   }
 
+  public void lockShared(Lock lock) {
+    lock.registerInOrder();
+    this.jdbc.query("SELECT pg_advisory_xact_lock_shared(?)", row -> {}, (long) lock.number());
+  }
+
   public void lock(Lock lock, String key) {
     lock.registerInOrder();
     this.jdbc.query("SELECT pg_advisory_xact_lock(?, hashtext(?))", row -> {}, lock.number(), key);

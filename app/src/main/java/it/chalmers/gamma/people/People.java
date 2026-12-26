@@ -6,6 +6,7 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.images.ImageUri;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.db.Db;
+import it.chalmers.gamma.platform.db.Lock;
 import it.chalmers.gamma.platform.db.Row;
 import java.util.Collection;
 import java.util.Optional;
@@ -163,6 +164,7 @@ public class People {
   }
 
   public void delete(UserId id) {
+    this.db.lock(Lock.ACCOUNT_AND_CLIENT_DELETION);
     if (this.db.update("DELETE FROM g_user WHERE user_id=?", id) == 0) throw Person.notFound();
   }
 

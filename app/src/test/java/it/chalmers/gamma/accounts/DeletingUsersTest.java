@@ -2,6 +2,9 @@ package it.chalmers.gamma.accounts;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import it.chalmers.gamma.rpc.v1.ClientsServiceRpc;
+import it.chalmers.gamma.rpc.v1.DeleteClientRequest;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
@@ -73,6 +76,42 @@ class DeletingUsersTest extends GammaTest {
     assertThat(tablesWith(client.id())).isEmpty();
     assertThat(tablesWith(key.id())).isEmpty();
     assertThat(count("g_text")).isEqualTo(texts - 2);
+  }
+
+  @Test
+  void deletingAnAuthorityMemberWhileDeletingTheClientRemovesTheirContactReminder() {
+    var client = given.clientOf(alice, "Calendar");
+    given.contactReminder(bob, client);
+
+    deleteMemberAndClientTogether(client);
+
+    assertThat(count("g_withdrawn_client_contact")).isZero();
+  }
+
+  @Test
+  void deletingAnAuthorityMemberWhileDeletingTheClientRemovesTheirGrant() {
+    var client = given.officialClient("Wiki");
+    given.grant(bob, client);
+
+    deleteMemberAndClientTogether(client);
+
+    assertThat(count("g_oauth_authorization")).isZero();
+  }
+
+  private void deleteMemberAndClientTogether(Given.Client client) {
+    given.authority(client, "staff", bob);
+    given.emailChangeLink(bob, "new@example.org");
+    var clients = signIn(alice).rpc(ClientsServiceRpc.class);
+    var delete = DeleteClientRequest.newBuilder().setId(client.id()).build();
+
+    var removals =
+        hold("SELECT 1 FROM g_email_change WHERE user_id=? FOR UPDATE", bob.uuid())
+            .inOrder(() -> users.delete(bob), () -> clients.deleteClient(delete));
+
+    assertThat(removals).extracting(Background::outcome).containsExactly("done", "done");
+    assertThat(count("g_user WHERE user_id=?", bob.uuid())).isZero();
+    assertThat(count("g_client")).isZero();
+    assertThat(count("g_client_authority_user")).isZero();
   }
 
   @Test

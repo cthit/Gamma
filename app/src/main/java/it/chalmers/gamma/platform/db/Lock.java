@@ -8,6 +8,7 @@ public enum Lock {
   GDPR_TRAINED(7102464),
   SUPER_GROUPS(7102466),
   POSTS(7102468),
+  ACCOUNT_AND_CLIENT_DELETION(7102469),
   MAIL(7102467);
 
   private final int number;
