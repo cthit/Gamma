@@ -26,6 +26,7 @@ import org.springframework.util.ClassUtils;
 
 class DatabaseUseTest extends GammaTest {
 
+  private static final Set<String> MANAGED_BY_OPERATIONS = Set.of("g_admin_recovery");
   private static final Pattern NAME = Pattern.compile("\\b(\\w+)\\b");
   private static final Pattern WRITE =
       Pattern.compile(
@@ -48,6 +49,10 @@ class DatabaseUseTest extends GammaTest {
         readers.computeIfAbsent(table, ignored -> new TreeSet<>()).add(user);
       }
     }
+    var owned = relations("BASE TABLE");
+    assertThat(owned).containsAll(MANAGED_BY_OPERATIONS);
+    owned.removeAll(MANAGED_BY_OPERATIONS);
+    assertThat(writers.keySet()).as("Tables with a Java writer").containsExactlyElementsOf(owned);
     writers.forEach((table, packages) -> {
       assertThat(packages).as("Java packages writing %s", table).hasSize(1);
       var owner = packages.iterator().next();
@@ -95,7 +100,7 @@ class DatabaseUseTest extends GammaTest {
   }
 
   @Test
-  void foreignKeysTriggersAndViewsMakeIndirectDependenciesExplicit() throws IOException {
+  void databaseEffectsIncludeCascadesTriggersViewsAndOperations() throws IOException {
     var lines = new ArrayList<String>();
     lines.add("FOREIGN KEYS");
     lines.addAll(
@@ -142,7 +147,27 @@ class DatabaseUseTest extends GammaTest {
             GROUP BY view_name ORDER BY view_name COLLATE "C"
             """,
             String.class));
+    lines.add("");
+    lines.add("OPERATIONS SCRIPT WRITES");
+    lines.addAll(operationWrites(tables));
     verify("database-effects.txt", lines);
+  }
+
+  private static List<String> operationWrites(Set<String> tables) throws IOException {
+    var directory = Path.of("..", "operations");
+    var lines = new ArrayList<String>();
+    try (var files = Files.walk(directory)) {
+      for (var script : files.filter(file -> file.toString().endsWith(".sql")).sorted().toList()) {
+        var writes = matches(WRITE, Files.readString(script).toLowerCase(Locale.ROOT), tables);
+        if (script.getFileName().toString().startsWith("check-")) {
+          assertThat(writes).as("Writes by pre-upgrade check %s", script).isEmpty();
+        }
+        if (!writes.isEmpty()) {
+          lines.add(directory.relativize(script) + " -> " + String.join(", ", writes));
+        }
+      }
+    }
+    return lines;
   }
 
   private static void verify(String file, List<String> lines) throws IOException {
@@ -178,13 +203,20 @@ class DatabaseUseTest extends GammaTest {
   }
 
   private Set<String> tablesAndViews() {
-    var names =
-        new TreeSet<>(
-            db.queryForList(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema()",
-                String.class));
-    names.remove("flyway_schema_history");
-    return names;
+    var all = relations("BASE TABLE");
+    all.addAll(relations("VIEW"));
+    return all;
+  }
+
+  private Set<String> relations(String type) {
+    return new TreeSet<>(
+        db.queryForList(
+            """
+            SELECT table_name FROM information_schema.tables
+            WHERE table_schema=current_schema() AND table_type=? AND table_name<>'flyway_schema_history'
+            """,
+            String.class,
+            type));
   }
 
   @Test

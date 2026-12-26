@@ -86,6 +86,9 @@ tasks.named("test", Test) {
     inputs.files(fileTree("src/main/java"), fileTree("src/test/java"), generateRpcServices)
             .withPropertyName("javaSources")
             .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.file("operations"))
+            .withPropertyName("operations")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 def pnpm = OperatingSystem.current().isWindows() ? ["cmd", "/c", "pnpm"] : ["pnpm"]

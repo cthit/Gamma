@@ -77,3 +77,7 @@ g_image_reference <- g_group_images_uri, g_user_avatar_uri
 g_key_group_type <- g_api_key, g_api_key_account_scaffold_requires_managed, g_api_key_settings, g_api_key_to_super_group_type
 g_passkey_holder <- user_credentials, user_entities
 g_public_profile <- g_user, g_user_avatar_uri
+
+OPERATIONS SCRIPT WRITES
+recover-admin.sql -> g_admin_recovery, g_admin_user, g_email_change, g_oauth_authorization, g_password_reset, g_user, g_user_recovery_key, g_user_totp, user_entities
+restore-admin.sql -> g_admin_recovery, g_admin_user, g_user_recovery_key
