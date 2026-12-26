@@ -4,6 +4,7 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.platform.db.Db;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -48,6 +49,11 @@ public class RecoveryKeys {
   }
 
   public void remove(UserId user) {
-    this.db.update("DELETE FROM g_user_recovery_key WHERE user_id = ?", user);
+    removeAll(Set.of(user));
+  }
+
+  public void removeAll(Set<UserId> users) {
+    if (users.isEmpty()) return;
+    this.db.update("DELETE FROM g_user_recovery_key WHERE user_id = ANY (?)", users);
   }
 }

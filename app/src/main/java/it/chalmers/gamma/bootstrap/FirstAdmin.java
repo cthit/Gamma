@@ -69,7 +69,7 @@ class FirstAdmin {
     this.people.create(
         new NewPerson(id, new Cid(NAME), new Person.Profile(NAME, NAME, NAME, "EN"), 2018, email),
         new NewPassword(password));
-    this.admins.set(id, true);
+    this.admins.change(Set.of(id), Set.of());
     this.gdprTraining.train(Set.of(id));
 
     LOGGER.info("Admin user created -> cid:{},password:{}", NAME, password);

@@ -6,6 +6,7 @@ import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.signin.RecentSignIn;
 import it.chalmers.gamma.signin.RecoveryKeys;
 import it.chalmers.gamma.signin.UsableAdminGuard;
+import java.util.HashSet;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,17 +44,12 @@ class AdminList {
           "Someone else changed who is an admin since this page was loaded, so nothing was saved."
               + " Reload the page to see who is an admin now, then make your changes again.");
     }
-    for (var user : after) {
-      if (!before.contains(user)) promoteAndRevokeRecoveryKey(user);
-    }
-    for (var user : before) {
-      if (!after.contains(user)) this.admins.set(user, false);
-    }
+    var promoted = new HashSet<>(after);
+    promoted.removeAll(before);
+    var demoted = new HashSet<>(before);
+    demoted.removeAll(after);
+    this.admins.change(promoted, demoted);
+    this.recoveryKeys.removeAll(promoted);
     usableAdmin.assertUsableAdminRemains();
-  }
-
-  private void promoteAndRevokeRecoveryKey(UserId user) {
-    this.admins.set(user, true);
-    this.recoveryKeys.remove(user);
   }
 }

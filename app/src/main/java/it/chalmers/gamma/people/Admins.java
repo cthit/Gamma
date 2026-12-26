@@ -4,7 +4,9 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.platform.db.Db;
 import it.chalmers.gamma.platform.db.Lock;
 import it.chalmers.gamma.platform.db.Row;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,11 +21,9 @@ public class Admins {
       """;
 
   private final Db db;
-  private final People people;
 
-  Admins(Db db, People people) {
+  Admins(Db db) {
     this.db = db;
-    this.people = people;
   }
 
   public boolean isAdmin(UserId id) {
@@ -34,13 +34,28 @@ public class Admins {
     return this.db.list("SELECT user_id FROM g_admin_user", row -> new UserId(row.uuid("user_id")));
   }
 
-  public void set(UserId id, boolean admin) {
-    this.people.lockExisting(id);
-    this.db.update(
-        admin
-            ? "INSERT INTO g_admin_user(user_id,created_at) VALUES(?,now()) ON CONFLICT DO NOTHING"
-            : "DELETE FROM g_admin_user WHERE user_id=?",
-        id);
+  public void change(Set<UserId> promoted, Set<UserId> demoted) {
+    var changed = new HashSet<>(promoted);
+    changed.addAll(demoted);
+    if (changed.isEmpty()) return;
+    var locked =
+        this.db.list(
+            "SELECT 1 FROM g_user WHERE user_id = ANY (?) ORDER BY user_id FOR UPDATE",
+            row -> 1,
+            changed);
+    if (locked.size() != changed.size()) throw Person.notFound();
+    if (!promoted.isEmpty()) {
+      this.db.update(
+          """
+          INSERT INTO g_admin_user(user_id,created_at)
+          SELECT user_id,now() FROM unnest(?::uuid[]) AS added(user_id)
+          ON CONFLICT DO NOTHING
+          """,
+          promoted);
+    }
+    if (!demoted.isEmpty()) {
+      this.db.update("DELETE FROM g_admin_user WHERE user_id = ANY (?)", demoted);
+    }
   }
 
   public void lockAdminChanges() {

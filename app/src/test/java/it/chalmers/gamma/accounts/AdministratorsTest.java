@@ -9,6 +9,7 @@ import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Person;
 import it.chalmers.gamma.testing.Refused;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -120,6 +121,25 @@ class AdministratorsTest extends GammaTest {
 
     assertThat(saves).extracting(Background::outcome).containsExactly("done", "aborted");
     assertThat(admins.cids()).containsExactly("alice", "bobby", "carol");
+  }
+
+  @Test
+  void aHandoverLocksAccountsInTheSameOrderAsARosterSave() {
+    var accounts =
+        List.of(bob, given.member("carol")).stream()
+            .sorted(Comparator.comparing(Person::id))
+            .toList();
+    var outgoing = accounts.getFirst();
+    var incoming = accounts.getLast();
+    given.adminRights(outgoing);
+
+    String reference = "SELECT 1 FROM g_user WHERE user_id=? FOR KEY SHARE";
+    hold(reference, outgoing.uuid())
+        .during(
+            () -> admins.replace(List.of(alice, outgoing), alice, incoming),
+            other -> other.queryForObject(reference, Integer.class, incoming.uuid()));
+
+    assertThat(admins.cids()).containsExactlyInAnyOrder(alice.cid(), incoming.cid());
   }
 
   @Test
