@@ -266,9 +266,51 @@ class AuthorityMembersTest extends GammaTest {
             hold("DELETE FROM g_post WHERE post_id=? RETURNING post_id", chairman)
                 .during(() -> save(this.owner, people(this.alice), post(digit, chairman))));
 
-    assertThat(refused.code()).isEqualTo("internal");
-    assertThat(refused.text()).isEqualTo("Something went wrong. Try again.");
+    assertThat(refused.code()).isEqualTo("invalid_argument");
+    assertThat(refused.fields()).isEqualTo(Map.of("members", "A post was not found."));
     assertThat(this.authorities.people("staff")).containsExactly("alice");
+  }
+
+  @Test
+  void deletingAPostWhileKeepingItInAnAuthorityOnlyRemovesThePost() {
+    var digit = given.committee("digit");
+    var chairman = given.post("Chairman");
+    given.authority(this.client, "staff", this.alice);
+    given.authorityOfPost(this.client, "staff", digit, chairman);
+    var loaded = all(people(this.alice), post(digit, chairman));
+
+    var refused =
+        refused(() ->
+            hold("SELECT 1 FROM g_post WHERE post_id=? FOR UPDATE", chairman)
+                .during(
+                    () -> save(this.owner, loaded, post(digit, chairman)),
+                    other -> other.update("DELETE FROM g_post WHERE post_id=?", chairman)));
+
+    assertThat(refused.code()).isEqualTo("invalid_argument");
+    assertThat(refused.fields()).isEqualTo(Map.of("members", "A post was not found."));
+    assertThat(this.authorities.people("staff")).containsExactly("alice");
+    assertThat(count("g_client_authority_super_group_post")).isZero();
+  }
+
+  @Test
+  void deletingASuperGroupWhileKeepingItsPostInAnAuthorityOnlyRemovesThePost() {
+    var digit = given.committee("digit");
+    var chairman = given.post("Chairman");
+    given.authority(this.client, "staff", this.alice);
+    given.authorityOfPost(this.client, "staff", digit, chairman);
+    var loaded = all(people(this.alice), post(digit, chairman));
+
+    var refused =
+        refused(() ->
+            hold("SELECT 1 FROM g_super_group WHERE super_group_id=? FOR UPDATE", digit)
+                .during(
+                    () -> save(this.owner, loaded, post(digit, chairman)),
+                    other -> other.update("DELETE FROM g_super_group WHERE super_group_id=?", digit)));
+
+    assertThat(refused.code()).isEqualTo("invalid_argument");
+    assertThat(refused.fields()).isEqualTo(Map.of("members", "A super group was not found."));
+    assertThat(this.authorities.people("staff")).containsExactly("alice");
+    assertThat(count("g_client_authority_super_group_post")).isZero();
   }
 
   private HeldLock holdStaff() {

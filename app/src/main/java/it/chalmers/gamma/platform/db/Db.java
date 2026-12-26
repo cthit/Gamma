@@ -47,6 +47,14 @@ public class Db {
     return get("SELECT EXISTS (" + sql + ") AS found", row -> row.is("found"), arguments);
   }
 
+  public int lockReferences(String orderedRows, Collection<? extends Id<?>> ids) {
+    if (ids.isEmpty()) return 0;
+    return get(
+        "SELECT count(*) AS locked FROM (" + orderedRows + " FOR KEY SHARE) refs",
+        row -> row.number("locked"),
+        ids);
+  }
+
   public int update(String sql, Object... arguments) {
     return this.jdbc.update(sql, values(arguments));
   }

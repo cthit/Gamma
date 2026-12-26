@@ -13,9 +13,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -76,6 +78,17 @@ public class SuperGroups {
             ids)
         .stream()
         .collect(toUnmodifiableMap(found -> new SuperGroupId(found.id()), Function.identity()));
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public boolean lockAllReferences(Set<SuperGroupId> ids) {
+    return this.db.lockReferences(
+            """
+            SELECT 1 FROM g_super_group
+            WHERE super_group_id = ANY (?) AND description IS NOT NULL ORDER BY super_group_id
+            """,
+            ids)
+        == ids.size();
   }
 
   @Transactional

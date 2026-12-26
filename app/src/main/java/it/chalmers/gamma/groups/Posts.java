@@ -20,9 +20,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -75,6 +77,12 @@ public class Posts {
         id,
         this.texts.add(name),
         emailPrefix);
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public boolean lockAllReferences(Set<PostId> ids) {
+    return this.db.lockReferences("SELECT 1 FROM g_post WHERE post_id = ANY (?) ORDER BY post_id", ids)
+        == ids.size();
   }
 
   @Transactional

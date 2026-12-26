@@ -193,7 +193,7 @@ public class Authorities {
       throw Refusal.field(
           "name", "An authority with the name '" + name + "' already exists for this client");
     }
-    requireVisibleMembers(members);
+    lockAndCheckMembers(members);
     save(client, name, Set.of(), members);
   }
 
@@ -210,7 +210,7 @@ public class Authorities {
           "Someone else changed who has this authority since you started editing it, so nothing was"
               + " saved. Reload the page to see who has it now, then make your changes again.");
     }
-    requireVisibleMembers(members);
+    lockAndCheckMembers(members);
     save(client, name, visible, members);
   }
 
@@ -224,13 +224,11 @@ public class Authorities {
     if (locked.isEmpty()) throw notFound();
   }
 
-  private void requireVisibleMembers(AuthorityMembers members) {
-    var superGroups = members.allSuperGroups();
-    if (this.superGroups.find(superGroups).size() < superGroups.size()) {
+  private void lockAndCheckMembers(AuthorityMembers members) {
+    if (!this.superGroups.lockAllReferences(members.allSuperGroups())) {
       throw unknownMember("A super group was not found.");
     }
-    var posts = members.allPosts();
-    if (this.posts.find(posts).size() < posts.size()) {
+    if (!this.posts.lockAllReferences(members.allPosts())) {
       throw unknownMember("A post was not found.");
     }
     if (this.profiles.find(members.people()).size() < members.people().size()) {

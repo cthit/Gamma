@@ -61,11 +61,7 @@ public class People {
 
   @Transactional(propagation = Propagation.MANDATORY)
   public void lockReferences(Collection<UserId> ids) {
-    if (ids.isEmpty()) return;
-    this.db.list(
-        "SELECT 1 FROM g_user WHERE user_id = ANY (?) ORDER BY user_id FOR KEY SHARE",
-        row -> 1,
-        ids);
+    this.db.lockReferences("SELECT 1 FROM g_user WHERE user_id = ANY (?) ORDER BY user_id", ids);
   }
 
   @Transactional(propagation = Propagation.MANDATORY)
