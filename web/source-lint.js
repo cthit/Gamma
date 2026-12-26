@@ -52,11 +52,23 @@ function syntax(file, extension) {
 export function codeFile(file) {
   return (
     !/^app\/src\/main\/resources\/db\/migration\/[^/]+\.sql$/.test(file) &&
+    !/^app\/src\/test\/resources\/[^/]+\.txt$/.test(file) &&
     !/\.(?:jpg|jpeg|png|ico|webp|woff2|jar)$/.test(file) &&
     file !== "LICENSE" &&
     file !== "gradle/wrapper/NOTICE" &&
     !/^web\/src\/assets\/fonts\/OFL-[^/]+\.txt$/.test(file)
   );
+}
+
+export function firstDisallowedComment(file, source) {
+  const java = /^(?:app|buildSrc)\/src\/(?:main|test)\/java\/.+\.java$/.test(file);
+  return commentRanges(file, source).find(([start, end]) => {
+    if (!java) return true;
+    const lineStart = source.lastIndexOf("\n", start - 1) + 1;
+    if (source.slice(lineStart, start).trim()) return true;
+    if (source.startsWith("//", start)) return false;
+    return !source.startsWith("/**", start) || !/^[ \t]*(?:\r?\n|$)/.test(source.slice(end));
+  });
 }
 
 export function commentRanges(file, source) {
