@@ -19,7 +19,6 @@ public final class HeldLock implements AutoCloseable {
 
   private final Connection connection;
   private final JdbcTemplate db;
-  private final JdbcTemplate observer;
   private int queued;
 
   HeldLock(DataSource source, Consumer<JdbcTemplate> work) {
@@ -30,12 +29,11 @@ public final class HeldLock implements AutoCloseable {
       throw new IllegalStateException(error);
     }
     this.db = new JdbcTemplate(new SingleConnectionDataSource(this.connection, true));
-    this.observer = new JdbcTemplate(source);
     try {
       work.accept(this.db);
-    } catch (RuntimeException wrong) {
+    } catch (RuntimeException | Error failure) {
       close();
-      throw wrong;
+      throw failure;
     }
   }
 
@@ -62,6 +60,14 @@ public final class HeldLock implements AutoCloseable {
 
   @SafeVarargs
   public final <T> List<Background<T>> inOrder(Callable<? extends T>... calls) {
+    return runInOrder(List.of(calls));
+  }
+
+  public List<Background<Object>> inOrder(Runnable... calls) {
+    return runInOrder(Arrays.stream(calls).map(Executors::callable).toList());
+  }
+
+  private <T> List<Background<T>> runInOrder(List<? extends Callable<? extends T>> calls) {
     try (this) {
       var running = new ArrayList<Background<T>>();
       for (Callable<? extends T> call : calls) running.add(next(call));
@@ -69,10 +75,6 @@ public final class HeldLock implements AutoCloseable {
       running.forEach(Background::await);
       return running;
     }
-  }
-
-  public List<Background<Object>> inOrder(Runnable... calls) {
-    return inOrder(Arrays.stream(calls).map(Executors::callable).toArray(Callable[]::new));
   }
 
   public <T> Background<T> next(Callable<? extends T> call) {
@@ -90,17 +92,13 @@ public final class HeldLock implements AutoCloseable {
     return this.db;
   }
 
-  public HeldLock awaitWaiter() {
-    return awaitWaiters(1);
+  public void awaitWaiter() {
+    awaitWaiters(1, null);
   }
 
-  public HeldLock awaitWaiters(int count) {
-    return awaitWaiters(count, null);
-  }
-
-  private HeldLock awaitWaiters(int count, Background<?> last) {
+  private void awaitWaiters(int count, Background<?> last) {
     var deadline = Instant.now().plus(Duration.ofSeconds(20));
-    while (waiting() < count) {
+    while (waitingForThisTransaction() < count) {
       if (last != null && last.isDone()) {
         throw new AssertionError("The call did not wait for the lock, but answered " + last);
       }
@@ -109,12 +107,21 @@ public final class HeldLock implements AutoCloseable {
       }
       LockSupport.parkNanos(2_000_000);
     }
-    return this;
   }
 
-  private int waiting() {
-    return this.observer.queryForObject(
-        "SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted", Integer.class);
+  private int waitingForThisTransaction() {
+    return this.db.queryForObject(
+        """
+        WITH RECURSIVE blocked(pid) AS (
+          SELECT pg_backend_pid()
+          UNION
+          SELECT waiter.pid FROM pg_locks waiter
+          JOIN blocked ON blocked.pid = ANY(pg_blocking_pids(waiter.pid))
+          WHERE NOT waiter.granted
+        )
+        SELECT count(*) FROM blocked WHERE pid <> pg_backend_pid()
+        """,
+        Integer.class);
   }
 
   public void commit() {
@@ -127,10 +134,9 @@ public final class HeldLock implements AutoCloseable {
 
   @Override
   public void close() {
-    try {
-      this.connection.rollback();
-      this.connection.setAutoCommit(true);
-      this.connection.close();
+    try (var held = this.connection) {
+      held.rollback();
+      held.setAutoCommit(true);
     } catch (SQLException error) {
       throw new IllegalStateException(error);
     }
