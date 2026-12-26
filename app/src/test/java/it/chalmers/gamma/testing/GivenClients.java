@@ -13,15 +13,14 @@ interface GivenClients extends GivenGroups {
   String CLIENT_SECRET_HASH = "{bcrypt}" + new BCryptPasswordEncoder().encode(CLIENT_SECRET);
 
   default Client officialClient(String name) {
-    return client(name, null);
+    return client(UUID.randomUUID(), name, null);
   }
 
   default Client clientOf(Person owner, String name) {
-    return client(name, owner);
+    return client(UUID.randomUUID(), name, owner);
   }
 
-  private Client client(String name, Person owner) {
-    var id = UUID.randomUUID();
+  default Client client(UUID id, String name, Person owner) {
     String clientId = id.toString().replace("-", "").substring(0, 30).toUpperCase(Locale.ROOT);
     var client = new Client(id, name, clientId, CLIENT_SECRET, "https://example.org/callback");
     db().update(

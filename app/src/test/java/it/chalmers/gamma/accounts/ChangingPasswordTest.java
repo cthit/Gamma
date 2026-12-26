@@ -11,8 +11,11 @@ import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.security.crypto.bcrypt.BCrypt;
 
 class ChangingPasswordTest extends GammaTest {
@@ -50,18 +53,34 @@ class ChangingPasswordTest extends GammaTest {
     assertThat(alice.session().hasUser()).isTrue();
   }
 
-  @Test
-  void aPasswordChangeCanRevokeGrantsWhileTheOwnerOfBothClientsIsDeleted() {
+  enum FirstRequest {
+    PASSWORD_CHANGE,
+    OWNER_DELETION
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void revokingGrantsAndDeletingTheClientOwnerCanFinishInEitherOrder(FirstRequest first) {
     var users = Users.of(signIn(given.admin("admin")));
     var owner = given.member("alice");
-    var first = given.clientOf(owner, "Calendar");
-    var second = given.clientOf(owner, "Wiki");
-    given.grant(bob, second);
-    given.grant(bob, first);
+    var higherId = given.client(new UUID(2, 0), "Calendar", owner);
+    var lowerId = given.client(new UUID(1, 0), "Wiki", owner);
+    given.grant(bob, lowerId);
+    given.grant(bob, higherId);
 
+    Runnable changePassword = () -> own.changePassword(Given.PASSWORD, NEXT);
+    Runnable deleteOwner = () -> users.delete(owner);
     var changes =
-        hold("SELECT 1 FROM g_oauth_authorization WHERE client_uid=? FOR UPDATE", second.uuid())
-            .inOrder(() -> own.changePassword(Given.PASSWORD, NEXT), () -> users.delete(owner));
+        switch (first) {
+          case PASSWORD_CHANGE ->
+              hold(
+                      "SELECT 1 FROM g_oauth_authorization WHERE client_uid=? FOR UPDATE",
+                      lowerId.uuid())
+                  .inOrder(changePassword, deleteOwner);
+          case OWNER_DELETION ->
+              hold("SELECT 1 FROM g_client WHERE client_uid=? FOR UPDATE", higherId.uuid())
+                  .inOrder(deleteOwner, changePassword);
+        };
 
     assertThat(changes).extracting(Background::outcome).containsExactly("done", "done");
     assertThat(passwordWorks("bobby", NEXT)).isTrue();
