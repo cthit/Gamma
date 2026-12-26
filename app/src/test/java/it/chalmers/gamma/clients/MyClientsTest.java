@@ -64,6 +64,26 @@ class MyClientsTest extends GammaTest {
   }
 
   @Test
+  void deletingTheOwnerDuringCreationLeavesNoClientKeyOrDescription() {
+    var request = myClient("Calendar").setGenerateApiKey(true).build();
+    int descriptions = count("g_text");
+
+    var refused =
+        refused(() ->
+            hold(this.alice)
+                .during(
+                    () -> clients(this.browser).createMyClient(request),
+                    other ->
+                        other.update("DELETE FROM g_user WHERE user_id=?", this.alice.uuid())));
+
+    assertThat(refused.code()).isEqualTo("not_found");
+    assertThat(refused.text()).isEqualTo("The user was not found.");
+    assertThat(count("g_client")).isZero();
+    assertThat(count("g_api_key")).isZero();
+    assertThat(count("g_text")).isEqualTo(descriptions);
+  }
+
+  @Test
   void aNewClientOfAnAdminIsTheirOwnAndNotOfficial() {
     var admin = signIn(given.admin("admin"));
 

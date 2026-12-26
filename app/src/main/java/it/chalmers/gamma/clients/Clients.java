@@ -12,6 +12,7 @@ import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.groups.SuperGroupId;
+import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Rule;
 import it.chalmers.gamma.platform.StorableText;
@@ -137,7 +138,12 @@ public class Clients {
 
   @Transactional
   public Created createMine(NewClient client) {
-    return create(client, Caller.me(), List.of());
+    try {
+      return create(client, Caller.me(), List.of());
+    } catch (DataIntegrityViolationException e) {
+      if (Db.violates(e, "g_client_created_by_fkey")) throw Person.notFound();
+      throw e;
+    }
   }
 
   private Created create(
