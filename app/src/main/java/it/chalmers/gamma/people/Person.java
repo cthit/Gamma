@@ -21,22 +21,21 @@ public record Person(
     @Nullable ImageUri avatar,
     SessionState sessions) {
 
-  /** What people choose themselves. */
-  public record Profile(
-      String nick, String firstName, String lastName, @Nullable Language language) {
+  /** Keep older language codes as written so the form can show and correct them. */
+  public record Profile(String nick, String firstName, String lastName, @Nullable String language) {
 
-    /** From a form. The language is null if it is none that Gamma knows. */
-    public static Profile of(String nick, String firstName, String lastName, String language) {
-      return new Profile(nick, firstName, lastName, Language.orNull(language));
+    public Profile {
+      // A missing language comes back from the form as an empty string.
+      if ("".equals(language)) language = null;
     }
 
     /** Whether it may be saved. The fields have the same names in every form. */
     public FieldErrors check(FieldErrors errors) {
-      errors
+      return errors
           .check("nick", PersonRules.NAME, this.nick)
           .check("firstName", PersonRules.NAME, this.firstName)
-          .check("lastName", PersonRules.NAME, this.lastName);
-      return this.language == null ? errors.add("language", "Choose Swedish or English") : errors;
+          .check("lastName", PersonRules.NAME, this.lastName)
+          .check("language", PersonRules.LANGUAGE, this.language);
     }
 
     public String fullName() {
@@ -56,10 +55,7 @@ public record Person(
         new UserId(row.uuid("user_id")),
         new Cid(row.text("cid")),
         new Profile(
-            row.text("nick"),
-            row.text("first_name"),
-            row.text("last_name"),
-            row.one(Language.class, "language")),
+            row.text("nick"), row.text("first_name"), row.text("last_name"), row.text("language")),
         row.number("acceptance_year"),
         new Email(row.text("email")),
         row.is("locked"),

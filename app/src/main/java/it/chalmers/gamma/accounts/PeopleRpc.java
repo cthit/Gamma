@@ -176,7 +176,7 @@ class PeopleRpc implements PeopleServiceRpc {
         .setLastName(user.profile().lastName())
         .setEmail(user.email().value())
         .setAcceptanceYear(user.acceptanceYear())
-        .setLanguage(user.profile().language().name())
+        .setLanguage(orEmpty(user.profile().language()))
         .build();
   }
 
@@ -184,7 +184,7 @@ class PeopleRpc implements PeopleServiceRpc {
   @Allow(Who.ADMIN)
   public CreateUserResponse createUser(CreateUserRequest request) {
     var profile =
-        Person.Profile.of(
+        new Person.Profile(
             request.getNick(),
             request.getFirstName(),
             request.getLastName(),
@@ -216,7 +216,7 @@ class PeopleRpc implements PeopleServiceRpc {
   public UpdateUserResponse updateUser(UpdateUserRequest request) {
     var id = Person.id(request.getId());
     var profile =
-        Person.Profile.of(
+        new Person.Profile(
             request.getNick(),
             request.getFirstName(),
             request.getLastName(),
@@ -236,7 +236,7 @@ class PeopleRpc implements PeopleServiceRpc {
         request.hasLoaded()
             ? Optional.of(
                 new Accounts.Details(
-                    Person.Profile.of(
+                    new Person.Profile(
                         loaded.getNick(),
                         loaded.getFirstName(),
                         loaded.getLastName(),

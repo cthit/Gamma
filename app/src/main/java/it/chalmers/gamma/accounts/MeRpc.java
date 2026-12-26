@@ -87,7 +87,7 @@ class MeRpc implements MeServiceRpc {
             .setCid(me.cid().value())
             .setEmail(me.email().value())
             .setAcceptanceYear(me.acceptanceYear())
-            .setLanguage(me.profile().language().name())
+            .setLanguage(orEmpty(me.profile().language()))
             .setAdmin(Caller.isAdmin())
             .setGdprTrained(this.gdprTraining.has(me.id()))
             .setRecoveryEmailUnverified(this.credentials.emailRecoveryRequiresVerification(me.id()))
@@ -116,7 +116,7 @@ class MeRpc implements MeServiceRpc {
   @Allow(Who.MEMBER)
   public UpdateMeResponse updateMe(UpdateMeRequest request) {
     var profile =
-        Person.Profile.of(
+        new Person.Profile(
             request.getNick(),
             request.getFirstName(),
             request.getLastName(),
@@ -127,7 +127,7 @@ class MeRpc implements MeServiceRpc {
         profile,
         request.hasLoaded()
             ? Optional.of(
-                Person.Profile.of(
+                new Person.Profile(
                     loaded.getNick(),
                     loaded.getFirstName(),
                     loaded.getLastName(),

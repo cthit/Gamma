@@ -90,8 +90,8 @@ class Claims {
     claims.put(StandardClaimNames.GIVEN_NAME, profile.firstName());
     claims.put(StandardClaimNames.FAMILY_NAME, profile.lastName());
     claims.put(StandardClaimNames.NICKNAME, profile.nick());
-    if (profile.language() != null) {
-      claims.put(StandardClaimNames.LOCALE, profile.language().name().toLowerCase(Locale.ROOT));
+    if ("SV".equalsIgnoreCase(profile.language()) || "EN".equalsIgnoreCase(profile.language())) {
+      claims.put(StandardClaimNames.LOCALE, profile.language().toLowerCase(Locale.ROOT));
     }
     claims.put(
         StandardClaimNames.PICTURE,

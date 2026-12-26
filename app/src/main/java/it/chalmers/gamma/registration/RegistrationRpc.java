@@ -186,7 +186,7 @@ class RegistrationRpc implements RegistrationServiceRpc {
 
     boolean withPassword = request.getSignInMethod().equals("password");
     var profile =
-        Person.Profile.of(
+        new Person.Profile(
             request.getNick(),
             request.getFirstName(),
             request.getLastName(),

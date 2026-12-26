@@ -13,7 +13,6 @@ import it.chalmers.gamma.groups.SuperGroupId;
 import it.chalmers.gamma.groups.SuperGroupTypes;
 import it.chalmers.gamma.groups.SuperGroups;
 import it.chalmers.gamma.people.Cid;
-import it.chalmers.gamma.people.Language;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.NewPerson;
 import it.chalmers.gamma.people.People;
@@ -71,7 +70,7 @@ class MockDirectory {
             new NewPerson(
                 new UserId(user.id()),
                 new Cid(user.cid()),
-                new Person.Profile(user.nick(), user.firstName(), user.lastName(), Language.EN),
+                new Person.Profile(user.nick(), user.firstName(), user.lastName(), "EN"),
                 user.acceptanceYear(),
                 new Email(user.cid() + "@example.org")),
             new NewPassword("password1337"));

@@ -74,6 +74,37 @@ class EditingUsersTest extends GammaTest {
   }
 
   @Test
+  void anAdminCanReadAnAccountWithAnOlderLanguageCode() {
+    db.update("UPDATE g_user SET language='sv' WHERE user_id=?", bob.uuid());
+
+    assertThat(users.account(bob).getCid()).isEqualTo("bobby");
+  }
+
+  @Test
+  void anAdminCanCorrectAnOlderLanguageCode() {
+    db.update("UPDATE g_user SET language='sv' WHERE user_id=?", bob.uuid());
+
+    var form = users.open(bob);
+    assertThat(form.getLanguage()).isEqualTo("sv");
+    assertThat(refused(() -> users.save(form)).fields())
+        .containsEntry("language", "Choose Swedish or English");
+
+    users.save(form.setLanguage("SV"));
+    assertThat(users.editable(bob).getLanguage()).isEqualTo("SV");
+  }
+
+  @Test
+  void aMissingLanguageCanBeSet() {
+    db.update("UPDATE g_user SET language=NULL WHERE user_id=?", bob.uuid());
+
+    var form = users.open(bob);
+    assertThat(form.getLanguage()).isEmpty();
+    users.save(form.setLanguage("EN"));
+
+    assertThat(users.editable(bob).getLanguage()).isEqualTo("EN");
+  }
+
+  @Test
   void everyFieldThatIsWrongIsReportedAtOnce() {
     var before = everythingStored();
 

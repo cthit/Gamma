@@ -4,7 +4,6 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.accounts.GdprTraining;
 import it.chalmers.gamma.people.Admins;
 import it.chalmers.gamma.people.Cid;
-import it.chalmers.gamma.people.Language;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.NewPerson;
 import it.chalmers.gamma.people.People;
@@ -72,8 +71,7 @@ class FirstAdmin {
     var id = UserId.generate();
     String password = password();
     this.people.create(
-        new NewPerson(
-            id, new Cid(NAME), new Person.Profile(NAME, NAME, NAME, Language.EN), 2018, email),
+        new NewPerson(id, new Cid(NAME), new Person.Profile(NAME, NAME, NAME, "EN"), 2018, email),
         new NewPassword(password));
     this.admins.set(id, true);
     this.gdprTraining.train(Set.of(id));

@@ -181,6 +181,19 @@ class ClaimsTest extends OAuthTest {
   }
 
   @Test
+  void olderLanguageCodesGiveALocaleOnlyWhenRecognized() {
+    var app = app(given.officialClient("Wiki"));
+    db.update("UPDATE g_user SET language='sv' WHERE user_id=?", this.boss.uuid());
+    var tokens = app.tokensFor(this.browser);
+    assertThat(OAuthApp.claims(tokens.id())).containsEntry("locale", "sv");
+
+    db.update("UPDATE g_user SET language='unknown' WHERE user_id=?", this.boss.uuid());
+    assertThat(OAuthApp.json(app.userInfo(tokens.access())))
+        .containsKey("name")
+        .doesNotContainKey("locale");
+  }
+
+  @Test
   void someoneWithoutALanguageHasNoLocale() {
     db.update("UPDATE g_user SET language=NULL WHERE user_id=?", this.boss.uuid());
 

@@ -18,6 +18,9 @@ public final class PersonRules {
   /** A nick, a first name or a last name. */
   static final Rule NAME = all(NOT_EMPTY, NO_HTML, atMost(50));
 
+  static final Rule LANGUAGE =
+      that(value -> "SV".equals(value) || "EN".equals(value), "Choose Swedish or English");
+
   /** The year is a number in the forms, so it is made to text for this. */
   public static final Rule ACCEPTANCE_YEAR =
       that(
