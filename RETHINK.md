@@ -81,6 +81,5 @@ Smaller:
 About 1,350 changes were made to the code on purpose, to see whether a test fails. The gaps that
 mattered got a test. These have none:
 
-- the headers of `robots.txt`, `/assets` and `/img`, since the tests in Java run without the web app;
 - the read timeout of the mail client, and at what hour the jobs run;
 - a session that is revoked in the very moment that its browser becomes trusted.

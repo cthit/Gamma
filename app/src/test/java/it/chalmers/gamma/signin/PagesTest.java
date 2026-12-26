@@ -92,6 +92,14 @@ class PagesTest extends SignInTest {
     assertThat(browser().get(path).path()).isEqualTo("/login");
   }
 
+  @Test
+  void theAddressOfTheButtonForAnotherCodeIsNoPageOfItsOwn() {
+    var alice = given.member("alice");
+
+    assertThat(withPassword(alice).get("/login/email/resend").path()).isEqualTo("/login/email");
+    assertThat(signIn(alice).get("/login/email/resend").status()).isEqualTo(200);
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"/admin-recovery", "/admin-recovery?token=secret"})
   void aLinkWithASecretIsNeitherKeptNorPassedOn(String link) {

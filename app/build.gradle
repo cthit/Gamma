@@ -148,4 +148,8 @@ spotless {
 
 tasks.named("processTestResources") {
     from(rootProject.file("operations/check-email-identities.sql"))
+    // The files of the web interface that need no build, for WebFilesTest.
+    from("${webDir}/public") {
+        into "web"
+    }
 }
