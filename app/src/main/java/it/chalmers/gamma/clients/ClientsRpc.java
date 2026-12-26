@@ -10,14 +10,13 @@ import it.chalmers.gamma.groups.SuperGroupSummary;
 import it.chalmers.gamma.groups.SuperGroups;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.FieldErrors;
+import it.chalmers.gamma.platform.Id;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Rule;
 import it.chalmers.gamma.platform.Text;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.MailtoLink;
 import it.chalmers.gamma.platform.rpc.Who;
-import it.chalmers.gamma.rpc.v1.ApiKeyCredentials;
-import it.chalmers.gamma.rpc.v1.ApiKeyDetails;
 import it.chalmers.gamma.rpc.v1.ClientAuthority;
 import it.chalmers.gamma.rpc.v1.ClientAuthorityMembers;
 import it.chalmers.gamma.rpc.v1.ClientCredentials;
@@ -66,7 +65,7 @@ public class ClientsRpc implements ClientsServiceRpc {
   private final Clients clients;
   private final Authorities authorities;
   private final Approvals approvals;
-  private final ApiKeyFacade apiKeys;
+  private final ApiKeys apiKeys;
   private final SuperGroups superGroups;
   private final Posts posts;
 
@@ -74,7 +73,7 @@ public class ClientsRpc implements ClientsServiceRpc {
       Clients clients,
       Authorities authorities,
       Approvals approvals,
-      ApiKeyFacade apiKeys,
+      ApiKeys apiKeys,
       SuperGroups superGroups,
       Posts posts) {
     this.clients = clients;
@@ -148,11 +147,7 @@ public class ClientsRpc implements ClientsServiceRpc {
       this.clients.owner(client.uid()).ifPresent(owner -> details.setOwner(owner(owner)));
     }
 
-    if (client.apiKey() != null) {
-      this.apiKeys
-          .getById(client.apiKey().value())
-          .ifPresent(apiKey -> details.setApiKey(apiKeyDetails(apiKey)));
-    }
+    this.apiKeys.of(client.uid()).map(ApiKeysRpc::details).ifPresent(details::setApiKey);
     for (var authority : this.authorities.list(client.uid())) {
       details.addAuthorities(authority(authority));
     }
@@ -174,16 +169,6 @@ public class ClientsRpc implements ClientsServiceRpc {
         .setNick(owner.nick())
         .setEmail(owner.email())
         .setMailto(MailtoLink.href(owner.email()))
-        .build();
-  }
-
-  static ApiKeyDetails apiKeyDetails(ApiKeyFacade.ApiKeyDTO apiKey) {
-    return ApiKeyDetails.newBuilder()
-        .setId(apiKey.id().toString())
-        .setPrettyName(apiKey.prettyName())
-        .setKeyType(apiKey.keyType())
-        .setSvDescription(apiKey.svDescription())
-        .setEnDescription(apiKey.enDescription())
         .build();
   }
 
@@ -254,7 +239,7 @@ public class ClientsRpc implements ClientsServiceRpc {
     var errors = check(client);
     var restrictedTo = new LinkedHashSet<SuperGroupId>();
     for (String id : request.getRestrictionsList()) {
-      Ids.parse(id)
+      Id.read(id)
           .map(SuperGroupId::new)
           .ifPresentOrElse(
               restrictedTo::add, () -> errors.add("restrictions", Clients.NO_SUCH_SUPER_GROUP));
@@ -298,10 +283,7 @@ public class ClientsRpc implements ClientsServiceRpc {
   private static ClientCredentials credentials(Clients.Created created) {
     var credentials = ClientCredentials.newBuilder().setClientSecret(created.secret());
     if (created.apiKey() != null) {
-      credentials.setApiKey(
-          ApiKeyCredentials.newBuilder()
-              .setApiKeyId(created.apiKey().apiKey().id().toString())
-              .setToken(created.apiKey().token()));
+      credentials.setApiKey(ApiKeysRpc.credentials(created.apiKey()));
     }
     return credentials.build();
   }
@@ -367,7 +349,6 @@ public class ClientsRpc implements ClientsServiceRpc {
   }
 
   private static UUID memberId(String text) {
-    return Ids.parse(text)
-        .orElseThrow(() -> Refusal.field("members", "Choose who has the authority."));
+    return Id.parse(text, () -> Refusal.field("members", "Choose who has the authority."));
   }
 }

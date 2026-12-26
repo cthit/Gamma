@@ -8,7 +8,6 @@ import static it.chalmers.gamma.platform.Tokens.CharacterTypes.LOWERCASE;
 import static it.chalmers.gamma.platform.Tokens.CharacterTypes.NUMBERS;
 import static it.chalmers.gamma.platform.Tokens.CharacterTypes.UPPERCASE;
 
-import it.chalmers.gamma.access.ApiKeyId;
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
@@ -57,16 +56,16 @@ public class Clients {
       String name, Text description, String redirectUrl, boolean emailScope, boolean withApiKey) {}
 
   /** A new client with its secrets, which can't be read again. */
-  record Created(ClientUid client, String secret, ApiKeyFacade.@Nullable CreatedApiKey apiKey) {}
+  record Created(ClientUid client, String secret, ApiKeys.@Nullable Credentials apiKey) {}
 
   record OwnedClient(Client client, OwnerContact owner) {}
 
   private final Db db;
   private final Texts texts;
   private final PasswordEncoder passwords;
-  private final ApiKeyFacade apiKeys;
+  private final ApiKeys apiKeys;
 
-  Clients(Db db, Texts texts, PasswordEncoder passwords, ApiKeyFacade apiKeys) {
+  Clients(Db db, Texts texts, PasswordEncoder passwords, ApiKeys apiKeys) {
     this.db = db;
     this.texts = texts;
     this.passwords = passwords;
@@ -134,14 +133,6 @@ public class Clients {
         uid);
   }
 
-  /** The client that uses this API key. */
-  public Optional<ClientUid> withApiKey(ApiKeyId apiKey) {
-    return this.db.find(
-        "SELECT client_uid FROM g_client_api_key WHERE api_key_id=?",
-        row -> new ClientUid(row.uuid("client_uid")),
-        apiKey);
-  }
-
   public boolean hasAny() {
     return this.db.exists("SELECT 1 FROM g_client");
   }
@@ -160,7 +151,6 @@ public class Clients {
       NewClient client, @Nullable UserId owner, List<SuperGroupId> restrictedTo) {
     var uid = ClientUid.generate();
     var secret = newSecret();
-    var apiKey = client.withApiKey() ? this.apiKeys.createForClient(client.name()) : null;
     add(
         new Client(
             uid,
@@ -171,12 +161,12 @@ public class Clients {
             client.description(),
             owner,
             client.emailScope() ? Set.of(Scope.PROFILE, Scope.EMAIL) : Set.of(Scope.PROFILE),
-            restrictedTo,
-            apiKey == null ? null : new ApiKeyId(apiKey.apiKey().id())));
+            restrictedTo));
+    var apiKey = client.withApiKey() ? this.apiKeys.createFor(uid, client.name()) : null;
     return new Created(uid, secret, apiKey);
   }
 
-  /** Stores a client whose secret is already known to the service. Its API key exists already. */
+  /** Stores a client whose secret is already known to the service. */
   @Transactional
   public void add(Client client) {
     this.db.update(
@@ -200,12 +190,6 @@ public class Clients {
         """,
         client.uid(),
         client.scopes());
-    if (client.apiKey() != null) {
-      this.db.update(
-          "INSERT INTO g_client_api_key(client_uid,api_key_id,created_at) VALUES(?,?,now())",
-          client.uid(),
-          client.apiKey());
-    }
     if (!client.restrictedTo().isEmpty()) restrict(client.uid(), client.restrictedTo());
   }
 

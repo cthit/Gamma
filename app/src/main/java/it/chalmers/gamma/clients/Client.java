@@ -2,10 +2,10 @@ package it.chalmers.gamma.clients;
 
 import static java.util.stream.Collectors.toUnmodifiableSet;
 
-import it.chalmers.gamma.access.ApiKeyId;
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.groups.SuperGroupId;
+import it.chalmers.gamma.platform.Id;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Text;
 import it.chalmers.gamma.platform.db.Row;
@@ -23,7 +23,6 @@ import org.jspecify.annotations.Nullable;
  * @param owner the person who made it, or null if it is official, which means that the
  *     administrators look after it
  * @param restrictedTo if there are any, only members of one of these super groups can sign in
- * @param apiKey for the client API, if the client has asked for one
  */
 public record Client(
     ClientUid uid,
@@ -34,13 +33,12 @@ public record Client(
     Text description,
     @Nullable UserId owner,
     Set<Scope> scopes,
-    List<SuperGroupId> restrictedTo,
-    @Nullable ApiKeyId apiKey) {
+    List<SuperGroupId> restrictedTo) {
 
   static final String COLUMNS =
       """
       c.client_uid,c.client_id,c.client_secret,c.redirect_uri,c.pretty_name,c.created_by,
-      t.sv,t.en,k.api_key_id,
+      t.sv,t.en,
       ARRAY(SELECT s.scope FROM g_client_scope s WHERE s.client_uid=c.client_uid) AS scopes,
       ARRAY(SELECT r.super_group_id::text FROM g_client_restriction_super_group r
             WHERE r.restriction_id=c.client_uid) AS restricted_to
@@ -50,12 +48,10 @@ public record Client(
       """
        FROM g_client c
       JOIN g_text t ON t.text_id=c.description
-      LEFT JOIN g_client_api_key k ON k.client_uid=c.client_uid
       """;
 
   static Client read(Row row) {
     var owner = row.uuid("created_by");
-    var apiKey = row.uuid("api_key_id");
     return new Client(
         new ClientUid(row.uuid("client_uid")),
         row.text("client_id"),
@@ -65,8 +61,7 @@ public record Client(
         new Text(row.text("sv"), row.text("en")),
         owner == null ? null : new UserId(owner),
         row.texts("scopes").stream().map(Scope::valueOf).collect(toUnmodifiableSet()),
-        row.texts("restricted_to").stream().map(UUID::fromString).map(SuperGroupId::new).toList(),
-        apiKey == null ? null : new ApiKeyId(apiKey));
+        row.texts("restricted_to").stream().map(UUID::fromString).map(SuperGroupId::new).toList());
   }
 
   /** Without the secret, which must not end up in a log even as a hash. */
@@ -81,7 +76,7 @@ public record Client(
 
   /** The id in a request. */
   static ClientUid id(String text) {
-    return new ClientUid(Ids.parse(text).orElseThrow(Client::notFound));
+    return new ClientUid(Id.parse(text, Client::notFound));
   }
 
   static Refusal notFound() {

@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,7 @@ public class SessionCleanup {
   }
 
   /** Runs without a transaction, so that no lock is held while Redis works. */
+  @Scheduled(fixedDelay = 1000, scheduler = "sessionCleanupScheduler")
   @Transactional(propagation = Propagation.NEVER)
   public void removeQueued() {
     for (int count = 0; count < AT_A_TIME; count++) {

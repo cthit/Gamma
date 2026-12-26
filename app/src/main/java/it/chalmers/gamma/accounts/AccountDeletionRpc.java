@@ -1,7 +1,8 @@
 package it.chalmers.gamma.accounts;
 
-import it.chalmers.gamma.deletion.ClientOwnerContacts;
-import it.chalmers.gamma.deletion.DeletionOverview;
+import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.deletion.DataHolders;
+import it.chalmers.gamma.deletion.DeletionRequests;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.RpcContext;
 import it.chalmers.gamma.platform.rpc.Who;
@@ -18,24 +19,28 @@ import org.springframework.stereotype.Component;
 public class AccountDeletionRpc implements AccountDeletionServiceRpc {
 
   private final DeleteAccount deleteAccount;
-  private final DeletionOverview overview;
+  private final DataHolders dataHolders;
+  private final DeletionRequests deletionRequests;
   private final SignInSessions sessions;
 
-  public AccountDeletionRpc(
-      DeleteAccount deleteAccount, DeletionOverview overview, SignInSessions sessions) {
-    this.overview = overview;
+  AccountDeletionRpc(
+      DeleteAccount deleteAccount,
+      DataHolders dataHolders,
+      DeletionRequests deletionRequests,
+      SignInSessions sessions) {
     this.deleteAccount = deleteAccount;
+    this.dataHolders = dataHolders;
+    this.deletionRequests = deletionRequests;
     this.sessions = sessions;
   }
 
   @Override
   public GetAccountDeletionResponse getAccountDeletion(GetAccountDeletionRequest request) {
-    DeletionOverview.Overview overview = this.overview.forCurrentUser();
     return GetAccountDeletionResponse.newBuilder()
-        .addAllOwnedClients(overview.ownedClients())
-        .addAllOfficialClients(overview.officialClients())
-        .setHasClearedDeletionRecords(overview.hasClearedDeletionRecords())
-        .addAllClientOwners(ClientOwnerContacts.of(overview))
+        .addAllOwnedClients(this.dataHolders.ownClients())
+        .addAllOfficialClients(this.dataHolders.officialClients())
+        .setHasClearedDeletionRecords(this.deletionRequests.hasClearedFor(Caller.me()))
+        .addAllClientOwners(this.dataHolders.owners())
         .build();
   }
 

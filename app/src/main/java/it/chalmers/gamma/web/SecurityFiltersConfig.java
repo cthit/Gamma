@@ -2,10 +2,8 @@ package it.chalmers.gamma.web;
 
 import static org.springframework.security.web.header.writers.ClearSiteDataHeaderWriter.Directive.CACHE;
 
-import it.chalmers.gamma.clients.ApiAuthenticationFilter;
-import it.chalmers.gamma.clients.ApiAuthenticationProvider;
-import it.chalmers.gamma.clients.ApiKeyRepository;
-import it.chalmers.gamma.clients.Clients;
+import it.chalmers.gamma.clients.ApiKeyFilter;
+import it.chalmers.gamma.clients.ApiKeys;
 import it.chalmers.gamma.oauth.AuthorizationServerMetadataCustomizer;
 import it.chalmers.gamma.oauth.ClaimsMapper;
 import it.chalmers.gamma.oauth.TransactionalConsentProvider;
@@ -22,13 +20,11 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authorization.EnableMultiFactorAuthentication;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2AuthorizationServerConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
@@ -130,21 +126,10 @@ public class SecurityFiltersConfig {
 
   @Order(2)
   @Bean
-  SecurityFilterChain externalSecurityFilterChain(
-      HttpSecurity http,
-      ApiKeyRepository apiKeyRepository,
-      Clients clients,
-      PasswordEncoder passwordEncoder)
+  SecurityFilterChain externalSecurityFilterChain(HttpSecurity http, ApiKeys apiKeys)
       throws Exception {
-
-    ApiAuthenticationProvider apiAuthenticationProvider =
-        new ApiAuthenticationProvider(apiKeyRepository, clients, passwordEncoder);
-
-    RegexRequestMatcher regexRequestMatcher = new RegexRequestMatcher("\\/api/.+", null);
-    http.securityMatcher(regexRequestMatcher)
-        .addFilterBefore(
-            new ApiAuthenticationFilter(new ProviderManager(apiAuthenticationProvider)),
-            BasicAuthenticationFilter.class)
+    http.securityMatcher(new RegexRequestMatcher("\\/api/.+", null))
+        .addFilterBefore(new ApiKeyFilter(apiKeys), BasicAuthenticationFilter.class)
         .authorizeHttpRequests(authorization -> authorization.anyRequest().authenticated())
         .sessionManagement(sessionManagement ->
             sessionManagement.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

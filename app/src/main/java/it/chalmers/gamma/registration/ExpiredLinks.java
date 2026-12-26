@@ -2,8 +2,10 @@ package it.chalmers.gamma.registration;
 
 import it.chalmers.gamma.signin.EmailChanges;
 import it.chalmers.gamma.signin.PasswordResets;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /** Tidies up. A mailed link that is too old does not work, whether or not it is removed. */
@@ -22,6 +24,7 @@ public class ExpiredLinks {
     this.emailChanges = emailChanges;
   }
 
+  @Scheduled(timeUnit = TimeUnit.MINUTES, fixedRate = 15)
   public void remove() {
     int activations = this.activationCodes.removeExpired();
     int resets = this.passwordResets.removeExpired();

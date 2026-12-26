@@ -1,5 +1,6 @@
 package it.chalmers.gamma.oauth;
 
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ public class AuthorizationExpiry {
     this.grants = grants;
   }
 
+  @Scheduled(fixedDelay = 60000)
   @Transactional(propagation = Propagation.NEVER)
   public void expire() {
     for (int batch = 0; batch < MAX_BATCHES; batch++) {

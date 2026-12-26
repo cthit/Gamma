@@ -2,6 +2,7 @@ package it.chalmers.gamma.groups;
 
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.platform.FieldErrors;
+import it.chalmers.gamma.platform.Id;
 import it.chalmers.gamma.platform.Rule;
 import it.chalmers.gamma.rpc.v1.GroupFields;
 import it.chalmers.gamma.rpc.v1.YearKind;
@@ -24,7 +25,7 @@ final class GroupForm {
             .check("name", Groups.NAME, name)
             .check("prettyName", Rule.PRETTY_NAME, prettyName);
     var years = years(fields, errors);
-    var superGroup = id(fields.getSuperGroupId()).map(SuperGroupId::new);
+    var superGroup = Id.read(fields.getSuperGroupId()).map(SuperGroupId::new);
     if (superGroup.isEmpty()) errors.add("superGroupId", "Choose a super group");
     var members = members(fields, errors);
     errors.throwIfAny();
@@ -52,8 +53,8 @@ final class GroupForm {
     for (int i = 0; i < fields.getMembersCount(); i++) {
       var member = fields.getMembers(i);
       String field = "members[" + i + "]";
-      var user = id(member.getUserId());
-      var post = id(member.getPostId());
+      var user = Id.read(member.getUserId());
+      var post = Id.read(member.getPostId());
       String unofficialPostName = member.getUnofficialPostName().strip();
       if (user.isEmpty()) {
         errors.add(field, "Choose a user");
@@ -68,14 +69,6 @@ final class GroupForm {
       errors.check(field + ".unofficialPostName", Groups.UNOFFICIAL_POST_NAME, unofficialPostName);
     }
     return members;
-  }
-
-  private static Optional<UUID> id(String text) {
-    try {
-      return Optional.of(UUID.fromString(text));
-    } catch (IllegalArgumentException notChosen) {
-      return Optional.empty();
-    }
   }
 
   static YearKind yearKind(Optional<GroupYears> years) {
