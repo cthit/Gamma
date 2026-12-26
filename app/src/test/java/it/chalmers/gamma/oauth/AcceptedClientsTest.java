@@ -146,6 +146,26 @@ class AcceptedClientsTest extends OAuthTest {
   }
 
   @Test
+  void retractionWaitsForTheOfficialClientBeforeRemovingApprovalsOrGrants() {
+    given.approval(this.alice, this.wiki);
+    given.grant(this.alice, this.wiki);
+
+    hold("SELECT 1 FROM g_client WHERE client_uid=? FOR UPDATE", this.wiki.uuid())
+        .during(
+            () -> retract(this.wiki),
+            held -> {
+              held.execute(
+                  "LOCK TABLE g_user_approval, g_oauth_authorization IN SHARE MODE NOWAIT");
+              assertThat(approved(this.alice, this.wiki)).isTrue();
+              assertThat(storedGrants()).isOne();
+            });
+
+    assertThat(approved(this.alice, this.wiki)).isFalse();
+    assertThat(storedGrants()).isZero();
+    assertThat(deletionRequests()).isOne();
+  }
+
+  @Test
   void aReminderCanBeDismissed() {
     given.contactReminder(this.alice, this.project);
     given.contactReminder(this.bruno, this.project);

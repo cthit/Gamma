@@ -50,18 +50,21 @@ public class Approvals {
 
   @Transactional
   public void remove(UserId user, ClientUid client) {
-    this.db.update(
-        """
-        INSERT INTO g_withdrawn_client_contact(user_id,client_uid)
-        SELECT a.user_id,a.client_uid
-        FROM g_user_approval a JOIN g_client c ON c.client_uid=a.client_uid
-        WHERE a.user_id=? AND a.client_uid=? AND NOT c.official
-        FOR KEY SHARE OF c
-        ON CONFLICT DO NOTHING
-        """,
-        user,
-        client);
-    this.db.update("DELETE FROM g_user_approval WHERE user_id=? AND client_uid=?", user, client);
+    var official =
+        this.db.find(
+            "SELECT official FROM g_client WHERE client_uid=? FOR KEY SHARE",
+            row -> row.is("official"),
+            client);
+    if (official.isEmpty()) return;
+    int removed =
+        this.db.update(
+            "DELETE FROM g_user_approval WHERE user_id=? AND client_uid=?", user, client);
+    if (removed > 0 && !official.get()) {
+      this.db.update(
+          "INSERT INTO g_withdrawn_client_contact(user_id,client_uid) VALUES(?,?) ON CONFLICT DO NOTHING",
+          user,
+          client);
+    }
   }
 
   public void dismissReminder(UserId user, ClientUid client) {
