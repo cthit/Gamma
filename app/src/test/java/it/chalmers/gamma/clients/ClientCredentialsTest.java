@@ -19,6 +19,8 @@ import it.chalmers.gamma.testing.Person;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 class ClientCredentialsTest extends GammaTest {
 
@@ -47,13 +49,17 @@ class ClientCredentialsTest extends GammaTest {
   }
 
   @Test
-  void onlyHashesOfTheSecretAndTheTokenAreStored() {
-    clients(this.owner).createMyClient(myClient("Calendar").setGenerateApiKey(true).build());
+  void bothCredentialsUseTheCurrentEncoding(@Autowired PasswordEncoder passwords) {
+    var credentials =
+        clients(this.owner).createMyClient(myClient("Calendar").setGenerateApiKey(true).build())
+            .getCredentials();
 
-    assertThat(db.queryForObject("SELECT client_secret FROM g_client", String.class))
-        .startsWith("{bcrypt}$2a$10$");
-    assertThat(db.queryForObject("SELECT token FROM g_api_key", String.class))
-        .startsWith("{bcrypt}$2a$10$");
+    String secret = db.queryForObject("SELECT client_secret FROM g_client", String.class);
+    String token = db.queryForObject("SELECT token FROM g_api_key", String.class);
+    assertThat(passwords.matches(credentials.getClientSecret(), secret)).isTrue();
+    assertThat(passwords.matches(credentials.getApiKey().getToken(), token)).isTrue();
+    assertThat(passwords.upgradeEncoding(secret)).isFalse();
+    assertThat(passwords.upgradeEncoding(token)).isFalse();
   }
 
   @Test

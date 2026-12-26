@@ -11,6 +11,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
@@ -19,6 +21,8 @@ import org.springframework.stereotype.Component;
 
 @Component
 class RegisteredClients implements RegisteredClientRepository {
+
+  private static final String SECRET_REVISION = "gamma.secret-revision";
 
   static final List<AuthorizationGrantType> GRANT_TYPES =
       List.of(AuthorizationGrantType.AUTHORIZATION_CODE);
@@ -74,6 +78,7 @@ class RegisteredClients implements RegisteredClientRepository {
             ClientSettings.builder()
                 .requireProofKey(false)
                 .requireAuthorizationConsent(true)
+                .setting(SECRET_REVISION, client.secretRevision())
                 .build())
         .scopes(scopes -> scopes.addAll(scopes(client.scopes())))
         .build();
@@ -81,6 +86,13 @@ class RegisteredClients implements RegisteredClientRepository {
 
   @Override
   public void save(RegisteredClient client) {
-    throw new UnsupportedOperationException("Clients are made on the pages of Gamma.");
+    String revision = client.getClientSettings().getSetting(SECRET_REVISION);
+    String upgraded = client.getClientSecret();
+    if (revision == null
+        || upgraded == null
+        || !this.clients.upgradeSecretHash(
+            ClientUid.valueOf(client.getId()), client.getClientId(), revision, upgraded)) {
+      throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_CLIENT);
+    }
   }
 }

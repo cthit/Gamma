@@ -8,6 +8,7 @@ import it.chalmers.gamma.groups.SuperGroupId;
 import it.chalmers.gamma.platform.Id;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Text;
+import it.chalmers.gamma.platform.Tokens;
 import it.chalmers.gamma.platform.db.Row;
 import java.util.List;
 import java.util.Set;
@@ -61,6 +62,10 @@ public record Client(
 
   public boolean isOfficial() {
     return this.owner == null;
+  }
+
+  public String secretRevision() {
+    return Tokens.hash(this.secretHash);
   }
 
   static ClientUid id(String text) {

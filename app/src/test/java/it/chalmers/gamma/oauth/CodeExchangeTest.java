@@ -19,8 +19,13 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 class CodeExchangeTest extends OAuthTest {
+
+  @Autowired private PasswordEncoder passwords;
 
   private static final String VERIFIER = "the-secret-that-only-the-app-knows-1234567890";
 
@@ -128,6 +133,54 @@ class CodeExchangeTest extends OAuthTest {
     assertThat(answer.status()).isEqualTo(401);
     assertThat(OAuthApp.json(answer)).isEqualTo(Map.of("error", "invalid_client"));
     assertThat(this.app.exchange(code).status()).isEqualTo(200);
+  }
+
+  @Test
+  void authenticatingTheClientUpgradesAnOlderSecretHash() {
+    String old = useOlderEncoding();
+    String code = this.app.codeFor(this.browser);
+
+    assertThat(exchangeWithSecretInForm(code, "wrong").status()).isEqualTo(401);
+    assertThat(storedSecret()).isEqualTo(old);
+
+    assertThat(this.app.exchange(code).status()).isEqualTo(200);
+    String updated = storedSecret();
+    assertThat(this.passwords.matches(Given.CLIENT_SECRET, updated)).isTrue();
+    assertThat(this.passwords.upgradeEncoding(updated)).isFalse();
+    assertThat(this.app.tokensFor(this.browser).id()).isNotNull();
+    assertThat(storedSecret()).isEqualTo(updated);
+  }
+
+  @Test
+  void upgradingAnOlderHashDoesNotUndoASecretReset() {
+    useOlderEncoding();
+    String code = this.app.codeFor(this.browser);
+    String replacement = this.passwords.encode("new client secret");
+
+    var answer =
+        hold("SELECT 1 FROM g_client WHERE client_uid=? FOR UPDATE", this.wiki.uuid())
+            .during(
+                () -> this.app.exchange(code),
+                other -> other.update(
+                    "UPDATE g_client SET client_secret=? WHERE client_uid=?",
+                    replacement, this.wiki.uuid()));
+
+    assertThat(storedSecret()).isEqualTo(replacement);
+    assertThat(answer.status()).isEqualTo(401);
+    assertThat(OAuthApp.json(answer)).isEqualTo(Map.of("error", "invalid_client"));
+    assertThat(exchangeWithSecretInForm(code, "new client secret").status()).isEqualTo(200);
+  }
+
+  private String useOlderEncoding() {
+    String old = "{bcrypt}" + new BCryptPasswordEncoder(4).encode(Given.CLIENT_SECRET);
+    assertThat(this.passwords.upgradeEncoding(old)).isTrue();
+    db.update("UPDATE g_client SET client_secret=? WHERE client_uid=?", old, this.wiki.uuid());
+    return old;
+  }
+
+  private String storedSecret() {
+    return db.queryForObject(
+        "SELECT client_secret FROM g_client WHERE client_uid=?", String.class, this.wiki.uuid());
   }
 
   @Test

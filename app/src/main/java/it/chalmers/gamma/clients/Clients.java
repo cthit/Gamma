@@ -204,6 +204,21 @@ public class Clients {
     }
   }
 
+  public boolean upgradeSecretHash(
+      ClientUid uid, String clientId, String expectedRevision, String upgradedHash) {
+    return this.db.update(
+            """
+            UPDATE g_client SET client_secret=?
+            WHERE client_uid=? AND client_id=?
+              AND encode(sha256(convert_to(client_secret, 'UTF8')), 'hex')=?
+            """,
+            upgradedHash,
+            uid,
+            clientId,
+            expectedRevision)
+        == 1;
+  }
+
   String resetSecret(ClientUid uid) {
     getToManage(uid);
     var secret = newSecret();
