@@ -44,6 +44,13 @@ class RestrictedClientTest extends OAuthTest {
 
   @Test
   @Tag("known-issue")
+  void refusingARestrictedClientCurrentlyReturnsAnInternalError() {
+    given.restriction(this.wiki, this.digit);
+
+    assertThat(this.app.authorize(this.browser).status()).isEqualTo(500);
+  }
+
+  @Test
   void anyoneElseIsToldThatTheyHaveNoAccess() {
     given.restriction(this.wiki, this.digit);
     given.membership(this.alice, given.group("prit-25", given.committee("prit")), this.member);
@@ -55,7 +62,6 @@ class RestrictedClientTest extends OAuthTest {
   }
 
   @Test
-  @Tag("known-issue")
   void anEarlierApprovalDoesNotHelp() {
     given.restriction(this.wiki, this.digit);
     given.approval(this.alice, this.wiki);
@@ -73,7 +79,6 @@ class RestrictedClientTest extends OAuthTest {
   }
 
   @Test
-  @Tag("known-issue")
   void alumniOfTheSuperGroupDoNotGetIn() {
     given.restriction(this.wiki, this.digit);
     var didit = given.superGroup("didit", "alumni");
@@ -84,7 +89,6 @@ class RestrictedClientTest extends OAuthTest {
   }
 
   @Test
-  @Tag("known-issue")
   void aClientForAlumniDoesNotLetInTheCurrentSuperGroup() {
     var didit = given.superGroup("didit", "alumni");
     db.update("UPDATE g_super_group SET alumni_of=? WHERE super_group_id=?", this.digit, didit);
@@ -102,7 +106,6 @@ class RestrictedClientTest extends OAuthTest {
   }
 
   @Test
-  @Tag("known-issue")
   void aRestrictionWithoutItsOwnIdStillCounts() {
     given.restriction(this.wiki, this.digit);
     db.update("UPDATE g_client_restriction SET restriction_id=NULL");
@@ -111,7 +114,6 @@ class RestrictedClientTest extends OAuthTest {
   }
 
   @Test
-  @Tag("known-issue")
   void leavingBeforeAnsweringMeansNoAccessAndNoApproval() {
     given.restriction(this.wiki, this.digit);
     given.membership(this.alice, this.digit25, this.member);
@@ -168,7 +170,7 @@ class RestrictedClientTest extends OAuthTest {
   }
 
   private static void assertNoAccess(Page answer) {
-    assertThat(answer.status()).isEqualTo(500);
+    assertThat(answer.status()).isBetween(400, 599);
     assertThat(answer.location()).isNull();
     assertThat(answer.body())
         .contains("<meta name=\"gamma-error-kind\" content=\"no-access-to-client\">");

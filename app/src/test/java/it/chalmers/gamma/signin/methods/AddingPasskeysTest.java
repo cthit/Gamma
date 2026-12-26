@@ -213,7 +213,6 @@ class AddingPasskeysTest extends SignInMethodsFixture {
   }
 
   @Test
-  @Tag("known-issue")
   void aPasskeyThatBelongsToSomeoneElseIsNotTakenOver() {
     var alice = given.member("alice");
     var passkey = given.passkey(alice);
@@ -222,9 +221,19 @@ class AddingPasskeysTest extends SignInMethodsFixture {
 
     var answer = passkey.register(signIn(bruno), "Mine now");
 
-    assertThat(answer.status()).isEqualTo(500);
+    assertRegistrationRefused(answer);
     assertThat(stored(alice).passkeys()).containsExactly(passkey.credentialId());
     assertThat(stored(bruno)).isEqualTo(before);
+  }
+
+  @Test
+  @Tag("known-issue")
+  void registeringAnotherPersonsPasskeyCurrentlyReturnsAnInternalError() {
+    var passkey = given.passkey(given.member("alice"));
+
+    var answer = passkey.register(signIn(given.member("bruno")), "Laptop");
+
+    assertThat(answer.status()).isEqualTo(500);
   }
 
   @Test

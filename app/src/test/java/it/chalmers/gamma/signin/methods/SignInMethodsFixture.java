@@ -21,6 +21,11 @@ abstract class SignInMethodsFixture extends GammaTest {
 
   static final String SIGNED_OUT = "/login?security-changed";
 
+  static void assertRegistrationRefused(Page answer) {
+    assertThat(answer.status()).isBetween(400, 599);
+    assertThat(answer.body()).doesNotContain("\"success\":true");
+  }
+
   record Stored(
       String password,
       List<String> passkeys,

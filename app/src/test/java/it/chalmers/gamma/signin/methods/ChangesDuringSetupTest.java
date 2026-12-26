@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.testing.PasskeyDevice;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -100,7 +99,6 @@ class ChangesDuringSetupTest extends SignInMethodsFixture {
   }
 
   @Test
-  @Tag("known-issue")
   void ofAPasskeyAndAPasswordSentAtOnceTheFirstWins() {
     var alice = given.member("alice");
     var setup = setUpWithEmail(alice);
@@ -112,13 +110,12 @@ class ChangesDuringSetupTest extends SignInMethodsFixture {
                 () -> setup.browser().postJson("/webauthn/register", registration),
                 other -> other.update("UPDATE g_user SET password='{bcrypt}$first'"));
 
-    assertThat(answer.status()).isEqualTo(500);
+    assertRegistrationRefused(answer);
     assertThat(stored(alice).passkeys()).isEmpty();
     assertThat(stored(alice).password()).isEqualTo("{bcrypt}$first");
   }
 
   @Test
-  @Tag("known-issue")
   void aSetupThatWasReplacedMeanwhileAddsNoPasskey() {
     var alice = given.member("alice");
     var setup = setUpWithEmail(alice);
@@ -129,7 +126,7 @@ class ChangesDuringSetupTest extends SignInMethodsFixture {
             .during(
                 () -> setup.browser().postJson("/webauthn/register", registration), END_SESSIONS);
 
-    assertThat(answer.status()).isEqualTo(500);
+    assertRegistrationRefused(answer);
     assertThat(stored(alice).passkeys()).isEmpty();
   }
 

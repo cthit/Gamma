@@ -168,19 +168,16 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
-  @Tag("known-issue")
   void aNewCodeWaitsForTheRetractionAndIsRefused() {
     given.approval(this.alice, this.wiki);
 
     var answer = inLine(this::retract, () -> this.app.authorize(this.browser)).second();
 
-    assertThat(answer.status()).isEqualTo(500);
-    assertThat(answer.location()).isNull();
+    assertNoRedirect(answer);
     assertThat(storedGrants()).isZero();
   }
 
   @Test
-  @Tag("known-issue")
   void aQuestionThatWaitedForTheAccountToBeLockedIsNotAsked() {
     var admin = signIn(given.admin("admin")).rpc(PeopleServiceRpc.class);
     var lockAlice = SetUserLockedRequest.newBuilder().setId(this.alice.id()).setLocked(true);
@@ -189,12 +186,11 @@ class GrantRaceTest extends OAuthTest {
         inLine(() -> admin.setUserLocked(lockAlice.build()), () -> this.app.authorize(this.browser))
             .second();
 
-    assertThat(answer.status()).isEqualTo(500);
+    assertNoRedirect(answer);
     assertThat(storedGrants()).isZero();
   }
 
   @Test
-  @Tag("known-issue")
   void anApprovalThatComesAfterTheRetractionIsRefused() {
     withdrawnEarlier(this.alice, this.wiki);
     String state = this.app.askForConsent(this.browser).get("state");
@@ -206,7 +202,6 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
-  @Tag("known-issue")
   void anApprovalThatComesAfterAllSessionsEndedIsRefused() {
     withdrawnEarlier(this.alice, this.wiki);
     String state = this.app.askForConsent(this.browser).get("state");
@@ -224,19 +219,25 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
-  @Tag("known-issue")
   void approvingTwiceAtOnceGivesOneCode() {
-    String state = this.app.askForConsent(this.browser).get("state");
-
-    var answers =
-        inLine(
-            () -> this.app.approve(this.browser, state),
-            () -> this.app.approve(this.browser, state));
+    var answers = approveTwiceAtOnce();
 
     assertThat(this.app.exchange(this.app.code(answers.first())).status()).isEqualTo(200);
-    assertThat(answers.second().status()).isEqualTo(500);
-    assertThat(answers.second().location()).isNull();
+    assertNoRedirect(answers.second());
     assertThat(storedGrants()).isOne();
+  }
+
+  @Test
+  @Tag("known-issue")
+  void theSecondSimultaneousApprovalCurrentlyReturnsAnInternalError() {
+    assertThat(approveTwiceAtOnce().second().status()).isEqualTo(500);
+  }
+
+  private Answers<Page, Page> approveTwiceAtOnce() {
+    String state = this.app.askForConsent(this.browser).get("state");
+    return inLine(
+        () -> this.app.approve(this.browser, state),
+        () -> this.app.approve(this.browser, state));
   }
 
   @Test
@@ -280,9 +281,13 @@ class GrantRaceTest extends OAuthTest {
     assertRefusedGrant(this.app.exchange(code));
   }
 
-  private void assertApprovalDidNotHappen(Page answer) {
-    assertThat(answer.status()).isEqualTo(500);
+  private static void assertNoRedirect(Page answer) {
+    assertThat(answer.status()).isBetween(400, 599);
     assertThat(answer.location()).isNull();
+  }
+
+  private void assertApprovalDidNotHappen(Page answer) {
+    assertNoRedirect(answer);
     assertThat(approved(this.alice, this.wiki)).isFalse();
     assertThat(count("g_withdrawn_client_contact")).isOne();
     assertThat(count("g_data_deletion_request WHERE re_approved_at IS NULL")).isOne();
