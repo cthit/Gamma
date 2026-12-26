@@ -236,8 +236,7 @@ class GrantRaceTest extends OAuthTest {
   private Answers<Page, Page> approveTwiceAtOnce() {
     String state = this.app.askForConsent(this.browser).get("state");
     return inLine(
-        () -> this.app.approve(this.browser, state),
-        () -> this.app.approve(this.browser, state));
+        () -> this.app.approve(this.browser, state), () -> this.app.approve(this.browser, state));
   }
 
   @Test
