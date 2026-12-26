@@ -78,7 +78,7 @@ class MockDirectory {
     }
     LOGGER.info(
         "Generated the users: {}", users.stream().map(MockData.User::cid).collect(joining(", ")));
-    LOGGER.info("Use a cid from the row above and use the value: value to sign in");
+    LOGGER.info("Sign in with a CID listed above and the development password in README.md.");
     LOGGER.info("==========                ==========");
   }
 

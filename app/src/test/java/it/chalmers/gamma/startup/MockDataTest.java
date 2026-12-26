@@ -119,6 +119,7 @@ class MockDataTest extends GammaTest {
         .contains(
             "Admin user created -> cid:admin,password:password1337",
             "Generated the users: alice",
+            "Sign in with a CID listed above and the development password in README.md.",
             "Api key of type ACCOUNT_SCAFFOLD has been generated with id: ",
             "Api key of type ALLOW_LIST has been generated with id: ",
             "Add the header: Authorization: pre-shared <ID>:<TOKEN> to start using the APIs",
