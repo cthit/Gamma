@@ -63,6 +63,24 @@ class RegistrationRacesTest extends RegistrationSteps {
   }
 
   @Test
+  void aLinkThatExpiresWhileTheAccountIsCreatedCreatesNone() {
+    String token = given.activationLink("newbie");
+    var browser = confirmed(token, EMAIL);
+
+    var answer =
+        hold("SELECT 1 FROM g_allow_list WHERE cid='newbie' FOR UPDATE")
+            .during(
+                () -> create(browser, details(token)),
+                other ->
+                    other.update(
+                        "UPDATE g_user_activation SET created_at=now()-interval '15 minutes 1 second'"));
+
+    assertThat(answer.hasBadLink()).isTrue();
+    assertThat(count("g_user")).isZero();
+    assertThat(count("g_allow_list")).isEqualTo(1);
+  }
+
+  @Test
   void aFormSentTwiceCreatesOneAccount() {
     String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
@@ -159,6 +177,7 @@ class RegistrationRacesTest extends RegistrationSteps {
     var browser = browser();
     giveEmail(browser, token, EMAIL);
     codeWasSentAgo(Duration.ofMinutes(1));
+    assertThat(mailTo(EMAIL)).hasSize(1);
 
     var again =
         holdTable("g_user_activation")

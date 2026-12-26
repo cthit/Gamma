@@ -63,6 +63,17 @@ class ChangingEmailTest extends GammaTest {
   }
 
   @Test
+  void withoutThePasswordNobodyLearnsWhichAddressesHaveAnAccount() {
+    given.member("carol");
+
+    for (String email : new String[] {"carol@example.org", "bobby@example.org", NEW}) {
+      var refused = refused(() -> own.changeEmail(email, "wrong horse battery"));
+
+      assertThat(refused.fields()).isEqualTo(Map.of("currentPassword", "Password is not correct"));
+    }
+  }
+
+  @Test
   void whatIsNotAnEmailIsRefusedBeforeThePasswordIsLookedAt() {
     var refused = refused(() -> own.changeEmail("new@example", "wrong"));
 
@@ -155,6 +166,9 @@ class ChangingEmailTest extends GammaTest {
     var refused = refused(() -> own.changeEmail("other@example.org", Given.PASSWORD));
 
     assertThat(refused.fields()).isEqualTo(TOO_MANY);
+    assertThat(redis.opsForValue().get(redis.keys("throttle:email:*").iterator().next()))
+        .as("Mails that this address has caused today")
+        .isEqualTo("1");
     assertThat(own.openEmailLink(link).getNewEmail()).isEqualTo(NEW);
   }
 

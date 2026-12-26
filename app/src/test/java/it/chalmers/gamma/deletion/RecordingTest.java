@@ -100,6 +100,19 @@ class RecordingTest extends GammaTest {
   }
 
   @Test
+  void aClientApprovedWhileTheAccountIsDeletedIsAskedToo() {
+    var late = given.officialClient("Late");
+    var admin = signIn(given.admin("root")).rpc(PeopleServiceRpc.class);
+
+    hold(other -> new Given(other).approval(alice, late))
+        .during(() -> admin.deleteUser(DeleteUserRequest.newBuilder().setId(alice.id()).build()));
+
+    assertThat(open())
+        .extracting(OpenDataDeletionRequest::getClientName)
+        .containsExactlyInAnyOrder("Official", "Late");
+  }
+
+  @Test
   void anAccountThatIsNotDeletedAfterAllAsksForNothing() {
     var refused =
         refused(() ->

@@ -60,6 +60,19 @@ class RegistrationEmailTest extends RegistrationSteps {
   }
 
   @Test
+  void anotherLinkInTheSameBrowserStartsWithItsOwnAddress() {
+    String token = given.activationLink("newbie");
+    var browser = confirmed(token, EMAIL);
+    String other = given.activationLink("other");
+
+    var step = open(browser, other);
+
+    assertThat(step.hasEmail()).isTrue();
+    assertThat(step.getEmail().getEmail()).isEmpty();
+    assertThat(open(browser, token).hasDetails()).isTrue();
+  }
+
+  @Test
   void anUnknownLinkIsBad() {
     assertThat(open(browser(), "unknown").hasBadLink()).isTrue();
     assertThat(open(browser(), "").hasBadLink()).isTrue();

@@ -94,6 +94,21 @@ class DeletingOwnAccountTest extends GammaTest {
     assertThat(db.queryForList("SELECT cid FROM g_user", String.class)).containsExactly("bobby");
   }
 
+  /** Otherwise the two would wait for each other. */
+  @Test
+  void theAccountIsNotHeldWhileTheDeletionWaitsForAChangeByAnAdmin() {
+    var refused =
+        refused(() ->
+            hold("SELECT pg_advisory_xact_lock(7102463)")
+                .during(
+                    () -> deletion.delete(Given.PASSWORD),
+                    other ->
+                        other.update("UPDATE g_user SET locked=true WHERE user_id=?", bob.uuid())));
+
+    assertThat(refused.code()).isEqualTo("permission_denied");
+    assertThat(count("g_user WHERE locked")).isOne();
+  }
+
   @Test
   void whenTheMailCannotBeWithdrawnTheAccountStays() {
     given.approval(bob, given.officialClient("wiki"));

@@ -39,8 +39,9 @@ class RegistrationCodeTest extends RegistrationSteps {
   void anAddressThatIsConfirmedStaysConfirmedAndGetsNoMoreCodes() {
     String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
-    codeWasSentAgo(Duration.ofMinutes(20));
 
+    assertThat(resend(browser)).isEqualTo(ResendRegistrationCodeResponse.Result.RESULT_RESENT);
+    codeWasSentAgo(Duration.ofMinutes(20));
     assertThat(confirm(browser, "anything").getResult()).isEqualTo(RESULT_CONFIRMED);
     assertThat(resend(browser)).isEqualTo(ResendRegistrationCodeResponse.Result.RESULT_RESENT);
 
@@ -121,6 +122,7 @@ class RegistrationCodeTest extends RegistrationSteps {
 
     assertThat(resend(browser))
         .isEqualTo(ResendRegistrationCodeResponse.Result.RESULT_TOO_MANY_SENT);
+    refused(() -> giveEmail(browser, token, "other@example.org"));
     var refused = refused(() -> giveEmail(browser(), token, "other@example.org"));
 
     assertThat(refused.code()).isEqualTo("failed_precondition");
@@ -150,11 +152,14 @@ class RegistrationCodeTest extends RegistrationSteps {
   }
 
   @Test
-  void theLinkMayHaveARightCodeAfterNineWrongOnes() {
+  void theLinkMayHaveRightCodesAfterNineWrongOnes() {
+    String token = given.activationLink("newbie");
     var browser = browser();
-    giveEmail(browser, given.activationLink("newbie"), EMAIL);
+    giveEmail(browser, token, "typo@example.org");
     for (int i = 0; i < 9; i++) guessWrong(browser);
 
+    assertThat(confirm(browser, currentCode()).getResult()).isEqualTo(RESULT_CONFIRMED);
+    giveEmail(browser, token, EMAIL);
     assertThat(confirm(browser, currentCode()).getResult()).isEqualTo(RESULT_CONFIRMED);
   }
 

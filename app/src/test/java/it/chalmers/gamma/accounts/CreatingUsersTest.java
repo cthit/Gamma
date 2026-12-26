@@ -84,14 +84,18 @@ class CreatingUsersTest extends GammaTest {
   }
 
   @Test
-  void thisYearIsTheLastAcceptanceYear() {
+  void acceptanceYearsGoFrom2001ToThisYear() {
     int thisYear = Year.now().getValue();
 
-    var id = users.create(Users.form("ninan").setAcceptanceYear(thisYear));
-    var refused = refused(() -> users.create(Users.form("olle").setAcceptanceYear(thisYear + 1)));
+    var first = users.create(Users.form("ninan").setAcceptanceYear(2001));
+    var last = users.create(Users.form("nille").setAcceptanceYear(thisYear));
+    var tooEarly = refused(() -> users.create(Users.form("olle").setAcceptanceYear(2000)));
+    var tooLate = refused(() -> users.create(Users.form("olle").setAcceptanceYear(thisYear + 1)));
 
-    assertThat(users.account(id).getAcceptanceYear()).isEqualTo(thisYear);
-    assertThat(refused.fields()).containsOnlyKeys("acceptanceYear");
+    assertThat(users.account(first).getAcceptanceYear()).isEqualTo(2001);
+    assertThat(users.account(last).getAcceptanceYear()).isEqualTo(thisYear);
+    assertThat(tooEarly.fields()).containsOnlyKeys("acceptanceYear");
+    assertThat(tooLate.fields()).containsOnlyKeys("acceptanceYear");
   }
 
   @Test

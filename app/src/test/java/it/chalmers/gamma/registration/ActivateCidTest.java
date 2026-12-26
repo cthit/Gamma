@@ -159,12 +159,14 @@ class ActivateCidTest extends RegistrationSteps {
     String expired = given.activationLink("newbie");
     String live = given.activationLink("second");
     db.update("UPDATE g_user_activation SET created_at=now()-interval '14 minutes 30 seconds'");
-    db.update(
-        "UPDATE g_user_activation SET created_at=now()-interval '15 minutes 1 second' WHERE cid='newbie'");
+    linkIsTooOld("newbie");
 
     assertThat(open(browser(), live).hasEmail()).isTrue();
     assertThat(open(browser(), expired).hasBadLink()).isTrue();
     assertThat(giveEmail(browser(), expired, EMAIL).getBadLink()).isTrue();
+    activate("newbie");
+    assertThat(open(browser(), mailedToken("newbie@chalmers.se")).hasEmail()).isTrue();
+    linkIsTooOld("newbie");
 
     jobs.removeExpiredLinks();
     jobs.removeExpiredLinks();
@@ -189,6 +191,12 @@ class ActivateCidTest extends RegistrationSteps {
     assertThat(mailTo("newbie@chalmers.se")).isEmpty();
     jobs.forgetExpiredMail();
     assertThat(count("g_notification_outbox")).isZero();
+  }
+
+  private void linkIsTooOld(String cid) {
+    db.update(
+        "UPDATE g_user_activation SET created_at=now()-interval '15 minutes 1 second' WHERE cid=?",
+        cid);
   }
 
   private static void changeEmail(Browser browser, String email) {

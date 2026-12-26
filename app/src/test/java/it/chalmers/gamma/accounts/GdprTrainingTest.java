@@ -158,6 +158,17 @@ class GdprTrainingTest extends GammaTest {
   }
 
   @Test
+  void ofTwoWholeListsSavedAtTheSameTimeOneIsRefused() {
+    var saves =
+        hold("SELECT pg_advisory_xact_lock(7102464)")
+            .inOrder(
+                () -> replace(List.of(bob), bob, alice), () -> replace(List.of(bob), bob, carol));
+
+    assertThat(saves).extracting(Background::outcome).containsExactly("done", "aborted");
+    assertThat(trained()).containsExactlyInAnyOrder("alice", "bobby");
+  }
+
+  @Test
   void whatIsNotAnIdIsReportedAtItsField() {
     var set = SetGdprTrainedRequest.newBuilder();
     var change = ChangeGdprTrainedRequest.newBuilder().setLoadedRevision(list().getRevision());
