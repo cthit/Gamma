@@ -17,7 +17,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The unofficial names that members give to their own posts. */
 class MyPostNamesTest extends GammaTest {
 
   private Person bruno;

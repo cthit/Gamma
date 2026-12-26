@@ -14,7 +14,6 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** The PostgreSQL, Redis and mail server that every test in this JVM shares. */
 public final class Servers {
 
   static final PostgreSQLContainer POSTGRES =
@@ -45,7 +44,6 @@ public final class Servers {
 
   private Servers() {}
 
-  /** An empty database of its own, for tests of migrations and other things that replace tables. */
   public static JdbcTemplate emptyDatabase() {
     String name = "t" + UUID.randomUUID().toString().replace("-", "");
     try (var connection =
@@ -63,7 +61,6 @@ public final class Servers {
         new DriverManagerDataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword()));
   }
 
-  /** Removes everything but the default images, which Gamma puts there when it starts. */
   static void emptyUploads() {
     try (var files = Files.walk(UPLOADS)) {
       for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {

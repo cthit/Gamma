@@ -14,12 +14,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Removes the sessions of deleted accounts from Redis, since they hold personal data.
- *
- * <p>They have already stopped working. The deletion only queues the account, in its own
- * transaction, so that Redis can be down for a while without anything being forgotten.
- */
 @Service
 public class SessionCleanup {
 
@@ -42,7 +36,6 @@ public class SessionCleanup {
         "INSERT INTO g_session_cleanup (user_id) VALUES (?) ON CONFLICT DO NOTHING", user);
   }
 
-  /** Runs without a transaction, so that no lock is held while Redis works. */
   @Scheduled(fixedDelay = 1000, scheduler = "sessionCleanupScheduler")
   @Transactional(propagation = Propagation.NEVER)
   public void removeQueued() {
@@ -64,7 +57,6 @@ public class SessionCleanup {
     }
   }
 
-  /** Nobody else takes the job for two minutes. If Gamma stops meanwhile, it is taken again. */
   private Optional<Job> claimNext() {
     return this.db.find(
         """
@@ -80,7 +72,6 @@ public class SessionCleanup {
         row -> new Job(new UserId(row.uuid("user_id")), row.number("attempts")));
   }
 
-  /** The attributes first, since Redis keeps an ended session for some minutes. */
   private static <S extends Session> void eraseAttributesAndDeleteSessions(
       FindByIndexNameSessionRepository<S> sessions, UserId user) {
     sessions
@@ -99,7 +90,6 @@ public class SessionCleanup {
         job.attempt());
   }
 
-  /** After 5 seconds, then twice as long each time, up to 15 minutes. */
   private void retryLater(Job job) {
     this.db.update(
         """

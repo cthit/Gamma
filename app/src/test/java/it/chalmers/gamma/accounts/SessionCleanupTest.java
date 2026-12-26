@@ -9,7 +9,6 @@ import it.chalmers.gamma.testing.Person;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The sessions of a deleted account are useless at once, and removed from Redis a little later. */
 class SessionCleanupTest extends GammaTest {
 
   private static final String SESSIONS_OF =
@@ -131,13 +130,11 @@ class SessionCleanupTest extends GammaTest {
         .containsExactly(bob.id());
   }
 
-  /** Redis then answers with an error when it is asked for the sessions of the person. */
   private void breakRedisFor(Person person) {
     redis.rename(SESSIONS_OF + person.id(), "spare");
     redis.opsForValue().set(SESSIONS_OF + person.id(), "not a set of sessions");
   }
 
-  /** Redis itself forgets an ended session minutes later, so its content has to be gone. */
   private boolean isStored(Browser browser) {
     var content = redis.opsForHash().values("spring:session:sessions:" + browser.sessionId());
     return content.stream().anyMatch(value -> value.toString().contains("SecurityContext"));

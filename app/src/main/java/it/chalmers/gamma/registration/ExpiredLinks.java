@@ -8,7 +8,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-/** Tidies up. A mailed link that is too old does not work, whether or not it is removed. */
 @Service
 public class ExpiredLinks {
   private static final Logger LOGGER = LoggerFactory.getLogger(ExpiredLinks.class);

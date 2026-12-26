@@ -10,7 +10,6 @@ import it.chalmers.gamma.testing.Person;
 import java.net.http.HttpRequest.BodyPublishers;
 import org.junit.jupiter.api.Test;
 
-/** The page behind the link that an admin gives to someone who cannot sign in. */
 class RecoveryLinkTest extends SignInMethodsFixture {
 
   @Test

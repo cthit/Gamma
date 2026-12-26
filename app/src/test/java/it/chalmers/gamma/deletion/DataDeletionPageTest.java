@@ -27,7 +27,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Where admins see which data others must delete, clear what is done, and choose who gets mail. */
 class DataDeletionPageTest extends GammaTest {
 
   private Requests requests;

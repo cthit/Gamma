@@ -222,7 +222,6 @@ class SessionStorageConfigTest {
     }
   }
 
-  /** If Gamma has to go back to that version, it answers 500 to sessions that it can't read. */
   @Test
   void rollbackCanReadNewSessionsUnderTheOriginalClassNames() throws Exception {
     for (var session : storedSessions().entrySet()) {

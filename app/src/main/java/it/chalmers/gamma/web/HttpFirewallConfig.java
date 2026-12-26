@@ -6,7 +6,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.web.firewall.HttpFirewall;
 import org.springframework.security.web.firewall.StrictHttpFirewall;
 
-/** Refuses requests with text that the database could not store, before anyone reads them. */
 @Configuration
 class HttpFirewallConfig {
 

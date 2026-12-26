@@ -130,7 +130,6 @@ class SecurityPageTest extends SignInMethodsFixture {
     assertThat(shown.getPasskeysList()).hasSize(6);
   }
 
-  /** One for the session and one for the page. */
   private static final int QUERIES = 2;
 
   private void passkeyTimes(String credentialId, String created, String lastUsed) {

@@ -20,12 +20,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Getting someone back in who has no way left to do it themselves.
- *
- * <p>An administrator makes a link and hands it over once they are sure who they are talking to. It
- * lets that person choose anew how they sign in.
- */
 @Service
 public class AdminRecovery {
 
@@ -59,7 +53,6 @@ public class AdminRecovery {
     this.baseUrl = baseUrl;
   }
 
-  /** Nothing they had before works after this, in case they lost it to someone else. */
   @Transactional
   public String issueLink(UserId user) {
     var admin = this.admins.lockAndVerifyAdmin();
@@ -94,7 +87,6 @@ public class AdminRecovery {
     return this.links.owner(token, Purpose.ADMIN_RECOVERY).filter(this::allowsRecovery).isPresent();
   }
 
-  /** Empty if the link is not valid, or no longer. It works once. */
   @Transactional
   public Optional<SessionStart> redeem(String token) {
     var owner = this.links.owner(token, Purpose.ADMIN_RECOVERY);

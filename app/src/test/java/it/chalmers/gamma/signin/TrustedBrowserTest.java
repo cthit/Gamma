@@ -97,9 +97,6 @@ class TrustedBrowserTest extends SignInTest {
     assertThat(isTrusted(withSixth, sixth)).isTrue();
   }
 
-  /**
-   * Model the gap between accepting a code and writing the response, without racing two threads.
-   */
   @Test
   void aRevocationWhileTheCodeIsBeingCheckedPreventsTrust(@Autowired TrustedBrowsers browsers) {
     var alice = given.member("alice");
@@ -212,13 +209,11 @@ class TrustedBrowserTest extends SignInTest {
     return browser;
   }
 
-  /** Signs in and ticks the box. Returns the cookie. */
   private String remember(Browser browser, Person person) {
     mailed(browser, person).post("/login/email", "code", "482913", "remember", "");
     return browser.cookie(COOKIE);
   }
 
-  /** Whether the password alone signs in with this cookie. */
   private boolean isTrusted(String cookie, Person person) {
     var browser = browser().setCookie(COOKIE, cookie);
     enterPassword(browser, person);

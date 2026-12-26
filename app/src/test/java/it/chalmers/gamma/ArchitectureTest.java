@@ -7,6 +7,7 @@ import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreeScanner;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,14 +22,9 @@ import javax.lang.model.element.Modifier;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 
-/**
- * Gamma is one module with one package per feature. There is one rule: a package may only use the
- * packages before it in {@link #PACKAGES}. So a feature can be read, changed and tested without
- * reading what comes after it.
- */
 public class ArchitectureTest {
 
-  static final List<String> PACKAGES =
+  private static final List<String> DEPENDENCY_ORDER =
       List.of(
           "platform",
           "access",
@@ -57,7 +53,7 @@ public class ArchitectureTest {
       for (var name : source.names()) {
         if (!name.startsWith(ROOT)) continue;
         var used = name.substring(ROOT.length()).split("\\.", 2)[0];
-        if (PACKAGES.indexOf(used) > PACKAGES.indexOf(packageOf(source.path()))) {
+        if (DEPENDENCY_ORDER.indexOf(used) > DEPENDENCY_ORDER.indexOf(packageOf(source.path()))) {
           wrong.add(source.path() + " uses " + used);
         }
       }
@@ -73,17 +69,17 @@ public class ArchitectureTest {
                 .map(ArchitectureTest::packageOf)
                 .distinct()
                 .toList())
-        .containsExactlyInAnyOrderElementsOf(PACKAGES);
+        .containsExactlyInAnyOrderElementsOf(DEPENDENCY_ORDER);
   }
 
   @Test
-  void everyPackageSaysWhatItIsFor() throws IOException {
-    var files = pathsBelow(MAIN);
-    assertThat(files.stream().map(Path::getParent).distinct())
-        .allMatch(directory -> files.contains(directory.resolve("package-info.java")));
+  void declaredPackagesMatchTheDirectoriesUsedForDependencyChecks() throws IOException {
+    for (var source : parse(MAIN)) {
+      var directory = source.path().getParent().toString().replace(File.separatorChar, '.');
+      assertThat(source.packageName()).as("%s", source.path()).isEqualTo(ROOT + directory);
+    }
   }
 
-  /** So the public classes of a package are what it offers to the others. */
   @Test
   void aClassIsOnlyPublicIfAnotherPackageUsesIt() throws IOException {
     var main = parse(MAIN);
@@ -103,15 +99,11 @@ public class ArchitectureTest {
     boolean uses(Source other) {
       if (this == other) return false;
       var name = other.path.getFileName().toString().replace(".java", "");
-      // A method of a public class may return another class of its package.
       if (packageName.equals(other.packageName)) return isPublic && names.contains(name);
       return names.contains(other.packageName + "." + name);
     }
   }
 
-  /**
-   * Parse without compiling. Comments and the old class names in stored data are not dependencies.
-   */
   private static List<Source> parse(Path root) throws IOException {
     var compiler = ToolProvider.getSystemJavaCompiler();
     var sources = new ArrayList<Source>();
@@ -152,7 +144,6 @@ public class ArchitectureTest {
     return source.getName(0).toString();
   }
 
-  /** The text of every production class in a feature package, by path below the root package. */
   static Map<Path, String> sources() throws IOException {
     var sources = new TreeMap<Path, String>();
     for (var file : pathsBelow(MAIN)) {

@@ -18,7 +18,6 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The page where someone sees which clients they let in, and takes that back. */
 class AcceptedClientsTest extends OAuthTest {
 
   private Person alice;
@@ -309,7 +308,6 @@ class AcceptedClientsTest extends OAuthTest {
     return count("g_data_deletion_request");
   }
 
-  /** For each request to delete data, whether the client was approved again since. */
   private List<Boolean> reApprovals() {
     return db.queryForList(
         "SELECT re_approved_at IS NOT NULL FROM g_data_deletion_request ORDER BY created_at",

@@ -7,14 +7,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/**
- * What everyone may know about a group, without who is in it. The names of the parts, and their
- * order, are also those in the public API.
- *
- * @param prettyName with the years, such as "digIT 25/26"
- * @param baseName without the years
- * @param years such as "25/26"
- */
 public record GroupSummary(
     UUID id,
     String name,
@@ -29,7 +21,6 @@ public record GroupSummary(
     String avatarVersion,
     String bannerVersion) {
 
-  /** To select from {@link #TABLES}, for {@link #read}. */
   static final String COLUMNS =
       """
       g.group_id,g.version AS group_version,g.e_name AS group_name,g.pretty_name AS group_pretty,
@@ -48,7 +39,6 @@ public record GroupSummary(
 
   static final String SELECT = "SELECT " + COLUMNS + " FROM " + TABLES;
 
-  /** For {@code ORDER BY}. A group without years belongs to the year it was created. */
   static final String NEWEST_FIRST =
       """
       COALESCE(g.year_start,EXTRACT(YEAR FROM g.created_at AT TIME ZONE 'UTC')) DESC,

@@ -24,14 +24,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Changing how you sign in yourself.
- *
- * <p>There is always a way left to sign in, and one to get back in without it: by email, or with a
- * recovery key. An administrator only has passkeys, and gets back in with the help of another one.
- *
- * <p>Taking something away ends all sessions, in case someone else had it.
- */
 @Service
 class MySignIn {
 
@@ -65,7 +57,6 @@ class MySignIn {
     this.notices = notices;
   }
 
-  /** The app is a second factor for the password. A passkey needs none. */
   boolean mayUseTotp() {
     return mayUseTotp(mine());
   }
@@ -84,13 +75,11 @@ class MySignIn {
 
   enum AppSetup {
     ENABLED,
-    /** There was one before. Now everyone is signed out. */
     REPLACED,
     NEEDS_RECOVERY_KEY,
     NOT_ALLOWED
   }
 
-  /** {@code newKey} is null if they keep the recovery key they have. */
   @Transactional
   public AppSetup enableTotp(TotpSecret secret, long usedTimeStep, @Nullable RecoveryKey newKey) {
     var methods = lockMine();
@@ -116,7 +105,6 @@ class MySignIn {
     LOGGER.info("User {} removed their authenticator app", me.value());
   }
 
-  /** False if there would be no way left to sign in. */
   @Transactional
   public boolean removePasskey(String credentialId) {
     var usableAdmin = this.usableAdmins.lockForOwnChange();
@@ -133,7 +121,6 @@ class MySignIn {
     return true;
   }
 
-  /** Empty if this is not their only passkey, or if they may not have a password. */
   @Transactional
   public Optional<SessionStart> replaceLastPasskey(String credentialId, NewPassword password) {
     var usableAdmin = this.usableAdmins.lockForOwnChange();
@@ -151,7 +138,6 @@ class MySignIn {
     return Optional.of(start);
   }
 
-  /** False if there would be no way left to sign in. */
   @Transactional
   public boolean removePassword() {
     var methods = lockMine();
@@ -166,7 +152,6 @@ class MySignIn {
     return true;
   }
 
-  /** False if they may not have one. */
   @Transactional
   public boolean replaceRecoveryKey(RecoveryKey key) {
     var methods = lockMine();
@@ -178,7 +163,6 @@ class MySignIn {
     return true;
   }
 
-  /** False if they may not have a recovery key, which they need instead. */
   @Transactional
   public boolean disableEmailRecovery(RecoveryKey newKey) {
     var methods = lockMine();
@@ -192,9 +176,6 @@ class MySignIn {
     return true;
   }
 
-  /**
-   * False if an administrator has changed the address, and they have not shown that it is theirs.
-   */
   @Transactional
   public boolean enableEmailRecovery() {
     var methods = lockMine();
@@ -207,7 +188,6 @@ class MySignIn {
     return true;
   }
 
-  /** Two changes can't mix after this. While they waited for it, their session may have ended. */
   private SignInMethods lockMine() {
     this.credentials.lock(Caller.me());
     if (!this.recentSignIn.isRecent()) throw Refusal.denied();

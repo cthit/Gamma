@@ -6,11 +6,9 @@ import java.time.Instant;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
-/** The recovery key of each account, of which only a hash is kept. */
 @Repository
 public class RecoveryKeys {
 
-  /** The generation is that of the account's sessions when the key was saved. */
   record Saved(Instant createdAt, long generation) {}
 
   private final Db db;
@@ -19,7 +17,6 @@ public class RecoveryKeys {
     this.db = db;
   }
 
-  /** Replaces the one they had. */
   public void save(UserId user, RecoveryKey key) {
     this.db.update(
         """

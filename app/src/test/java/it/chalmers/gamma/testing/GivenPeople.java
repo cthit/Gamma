@@ -2,12 +2,10 @@ package it.chalmers.gamma.testing;
 
 import java.util.UUID;
 
-/** Accounts. All methods are called on {@link Given}. */
 interface GivenPeople extends GivenSignIn {
 
   String PASSWORD_HASH = Given.quickHash(Given.PASSWORD);
 
-  /** Someone who signs in with a password and a code by email. */
   default Person member(String cid) {
     return member(cid, cid, "Test", "Person");
   }
@@ -40,7 +38,6 @@ interface GivenPeople extends GivenSignIn {
     db().update("UPDATE g_user SET locked=true WHERE user_id=?", person.uuid());
   }
 
-  /** An administrator, who always signs in with a passkey. */
   default Person admin(String cid) {
     var person = member(cid);
     adminRights(person);
@@ -56,7 +53,6 @@ interface GivenPeople extends GivenSignIn {
     db().update("INSERT INTO g_gdpr_trained(user_id,created_at) VALUES(?,now())", person.uuid());
   }
 
-  /** Says which file is the avatar. The file itself does not have to exist. */
   default void avatar(Person person, String file) {
     db().update(
             "INSERT INTO g_user_avatar_uri(user_id,avatar_uri,version,created_at,updated_at) VALUES(?,?,1,now(),now())",

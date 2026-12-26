@@ -16,11 +16,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * Reads what the browser says about a new passkey, and refuses one without a proper name.
- *
- * <p>Spring Security would only find out when the passkey is saved.
- */
 class PasskeyRegistrationConverter implements HttpMessageConverter<Object> {
 
   private final JsonMapper mapper =

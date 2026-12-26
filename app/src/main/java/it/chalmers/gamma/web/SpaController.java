@@ -14,10 +14,6 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Answers every address that nothing else does with the page of the web interface, which has the
- * pages people see and says itself if there is none.
- */
 @Controller
 class SpaController {
 

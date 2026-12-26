@@ -6,7 +6,6 @@ import java.util.Locale;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
-/** The one or two years of a group, such as 2025 or 2025/2026. Some groups have none. */
 public record GroupYears(int start, @Nullable Integer end) {
 
   static final int MIN_YEAR = 1990;
@@ -43,7 +42,6 @@ public record GroupYears(int start, @Nullable Integer end) {
     return end != null;
   }
 
-  /** Such as 25 or 25/26. */
   String label() {
     if (end == null) {
       return "%02d".formatted(start % 100);
@@ -59,13 +57,11 @@ public record GroupYears(int start, @Nullable Integer end) {
     return years.map(y -> baseName + " " + y.label()).orElse(baseName);
   }
 
-  /** This year, or the next if that is taken, for a group with as many years as {@code like}. */
   static GroupYears suggestedYears(GroupYears like, List<GroupYears> taken, int thisYear) {
     GroupYears current = like.isSpan() ? GroupYears.span(thisYear) : GroupYears.single(thisYear);
     return taken.contains(current) ? current.next() : current;
   }
 
-  /** The same name with the next years instead, or null if it does not end with the years. */
   static @Nullable String nextName(String name, GroupYears years, GroupYears next) {
     List<YearSuffix> candidates = new ArrayList<>();
     if (years.isSpan()) {

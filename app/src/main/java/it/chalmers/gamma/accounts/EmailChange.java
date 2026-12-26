@@ -23,13 +23,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
 
-/**
- * Changes the email of the person who is signed in, once they have followed a link mailed to the
- * new address.
- *
- * <p>The email can recover the account, so asking takes the password, or a recent sign-in from
- * those who have none.
- */
 @Service
 class EmailChange {
   private static final Logger LOGGER = LoggerFactory.getLogger(EmailChange.class);
@@ -67,10 +60,6 @@ class EmailChange {
     this.baseUrl = baseUrl;
   }
 
-  /**
-   * Mails the link. The limits are counted before the transaction starts, so that a refusal does
-   * not give the attempt back.
-   */
   public void request(Email newEmail, String currentPassword) {
     var me = this.people.find(Caller.me()).orElseThrow(Refusal::denied);
     boolean hasPassword = this.credentials.hasPassword(me.id());
@@ -108,7 +97,6 @@ class EmailChange {
     return Refusal.field("newEmail", "Too many email change requests, please try again tomorrow");
   }
 
-  /** The address a link is for, if it is still usable by the person who is signed in. */
   Optional<Email> requested(String token) {
     return this.pending.find(token, Caller.me());
   }

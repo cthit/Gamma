@@ -5,13 +5,6 @@ import java.io.Serializable;
 import java.util.Optional;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-/**
- * Something a person has not finished, kept in the session between two pages.
- *
- * <p>If someone else signs in to the same session, it is not theirs, and they never see it.
- *
- * @param owner the id of the account
- */
 record SessionOwned<T extends Serializable>(String owner, T value) implements Serializable {
 
   static void save(String attribute, Serializable value) {

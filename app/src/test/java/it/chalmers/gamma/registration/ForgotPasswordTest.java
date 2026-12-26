@@ -8,7 +8,6 @@ import it.chalmers.gamma.testing.Given;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
-/** Asking for a link that sets a new password. */
 class ForgotPasswordTest extends RegistrationSteps {
 
   @Test
@@ -51,7 +50,6 @@ class ForgotPasswordTest extends RegistrationSteps {
     assertThat(mailedToken(bruno.email())).isNotEmpty();
   }
 
-  /** Some were stored before the rules for a cid. */
   @Test
   void someoneWithAnOldCidGetsALink() {
     var bruno = given.member("bruno");
@@ -62,7 +60,6 @@ class ForgotPasswordTest extends RegistrationSteps {
     assertThat(openReset(mailedToken(bruno.email()), browser()).getValid()).isTrue();
   }
 
-  /** So nobody learns who has an account, or how they sign in. */
   @Test
   void whoeverMayNotResetAPasswordByEmailGetsTheSameSlowAnswerAndNoMail() {
     given.member("alice");

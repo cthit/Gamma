@@ -19,9 +19,6 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * Gamma outside production, with a file of its own that says what to fill an empty database with.
- */
 @ExtendWith(OutputCaptureExtension.class)
 class MockDataTest extends GammaTest {
 
@@ -192,7 +189,6 @@ class MockDataTest extends GammaTest {
     assertThat(texts("SELECT pretty_name FROM g_client")).isEmpty();
   }
 
-  /** The shared Gamma of the other tests may have logged one before. */
   private static String lastInfoKey(CapturedOutput log) {
     return Pattern.compile("type INFO has been generated with id: (\\S+) and code: (\\w+)")
         .matcher(log)

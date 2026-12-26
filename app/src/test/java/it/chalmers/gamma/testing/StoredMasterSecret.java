@@ -7,10 +7,6 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.HKDFParameterSpec;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * Derives the keys with which Gamma encrypts and signs, without using Gamma for it. What is stored
- * must stay readable after an upgrade, so neither the purposes nor the formats may change.
- */
 public record StoredMasterSecret(byte[] value) {
 
   public static StoredMasterSecret of(JdbcTemplate db) {

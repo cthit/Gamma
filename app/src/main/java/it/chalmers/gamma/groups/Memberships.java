@@ -8,11 +8,6 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 
-/**
- * The groups that one person is or was in, newest first.
- *
- * <p>This does not ask whether the caller may see the person. Find that out first.
- */
 @Service
 public class Memberships {
   private static final String SELECT =
@@ -42,7 +37,6 @@ public class Memberships {
     return this.db.list(SELECT + ORDER, Memberships::read, user);
   }
 
-  /** Only in super groups of the types that an administrator chose for this key. */
   public List<Membership> shownToInfoKey(ApiKeyId key, UserId user) {
     return this.db.list(
         SELECT

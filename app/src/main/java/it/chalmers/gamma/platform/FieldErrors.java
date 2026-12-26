@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/** Collects what is wrong in a form, so that every problem is shown at once. */
 public final class FieldErrors {
 
   private final List<Refusal.Field> fields = new ArrayList<>();

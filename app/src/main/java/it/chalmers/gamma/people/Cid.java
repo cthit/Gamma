@@ -7,10 +7,6 @@ import static it.chalmers.gamma.platform.Rule.matches;
 import it.chalmers.gamma.platform.Id;
 import it.chalmers.gamma.platform.Rule;
 
-/**
- * The name of an account at Chalmers. Check {@link #RULE} when someone types one. Some that were
- * stored long ago don't follow it.
- */
 public record Cid(String value) implements Id<String> {
   public static final Rule RULE =
       all(

@@ -6,12 +6,6 @@ import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.platform.Email;
 import org.springframework.stereotype.Component;
 
-/**
- * Tells people by mail when something changed about how they sign in, in case it wasn't them.
- *
- * <p>The mail is queued in the transaction that makes the change, so it is sent if and only if the
- * change is saved.
- */
 @Component
 public class SignInNotices {
   private final People people;
@@ -22,7 +16,6 @@ public class SignInNotices {
     this.mail = mail;
   }
 
-  /** {@code whatChanged} is shown to the owner as it is. */
   public void changed(UserId user, String whatChanged) {
     this.people
         .find(user)
@@ -54,7 +47,6 @@ public class SignInNotices {
                     .formatted(person.cid().value())));
   }
 
-  /** Both the old and the new address are told. */
   public void emailChangedByAdmin(UserId user, Email previous) {
     this.people
         .find(user)

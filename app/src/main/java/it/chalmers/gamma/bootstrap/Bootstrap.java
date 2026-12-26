@@ -13,10 +13,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.stereotype.Component;
 
-/**
- * Creates what is missing each time Gamma starts: the default images and an administrator, and
- * unless this is production also people, groups and clients to try things out with.
- */
 @Component
 class Bootstrap implements CommandLineRunner {
   private static final Logger LOGGER = LoggerFactory.getLogger(Bootstrap.class);
@@ -26,7 +22,6 @@ class Bootstrap implements CommandLineRunner {
   private final MockDirectory mockDirectory;
   private final MockClients mockClients;
 
-  /** Empty in production, unless it is told to mock. */
   private final Optional<MockData> mockData;
 
   Bootstrap(

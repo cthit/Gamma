@@ -4,7 +4,6 @@ import it.chalmers.gamma.platform.Id;
 import java.util.Objects;
 import java.util.UUID;
 
-/** A client. It is not the client id of OAuth, which the client itself uses. */
 public record ClientUid(UUID value) implements Id<UUID> {
 
   public ClientUid {

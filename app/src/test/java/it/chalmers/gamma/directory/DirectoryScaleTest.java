@@ -23,11 +23,6 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/**
- * 10,000 students, 2,000 groups and 24,000 memberships over twenty years. The number of queries for
- * a page may not depend on what is in the directory, and a page about one thing may not read
- * everything. One query of each budget looks up the account that asks.
- */
 class DirectoryScaleTest extends GammaTest {
 
   private Browser browser;
@@ -111,7 +106,6 @@ class DirectoryScaleTest extends GammaTest {
     assertThat(pagesRead(() -> posts.getPost(aRarePost))).isLessThan(350);
   }
 
-  /** The person with the most groups. */
   private GetPersonRequest personRequest() {
     var id =
         db.queryForObject(
@@ -123,7 +117,6 @@ class DirectoryScaleTest extends GammaTest {
     return GetPersonRequest.newBuilder().setId(id.toString()).build();
   }
 
-  /** How much of the tables PostgreSQL looked at. Without the indexes it is 390 and 650 pages. */
   private long pagesRead(Supplier<?> page) {
     withinQueries(100, page::get);
     return db.queryForObject(

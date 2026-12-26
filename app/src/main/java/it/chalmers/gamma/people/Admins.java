@@ -8,12 +8,6 @@ import java.util.List;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Who is an administrator.
- *
- * <p>An administrator is usable if they could sign in right now. That takes a passkey and an
- * account that is not locked.
- */
 @Repository
 @Transactional
 public class Admins {
@@ -49,12 +43,10 @@ public class Admins {
         id);
   }
 
-  /** Before anything that could leave Gamma without a usable administrator. */
   public void lockAdminChanges() {
     this.db.lock(Lock.ADMINS);
   }
 
-  /** False if they are no longer an administrator, or are locked. */
   public boolean lockIfActiveAdmin(UserId id) {
     return !this.db
         .list(
@@ -79,7 +71,6 @@ public class Admins {
     return row.big("usable");
   }
 
-  /** True also while the only administrator is getting back in with a link from the server. */
   public boolean anyOrRecovering() {
     return this.db.exists("SELECT 1 FROM g_admin_user UNION ALL SELECT 1 FROM g_admin_recovery");
   }

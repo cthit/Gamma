@@ -12,10 +12,6 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
-/**
- * Starts a database and a Redis in Docker for those who develop Gamma. Testcontainers is not part
- * of the image that is deployed, so this can never happen there.
- */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnClass(
     name = {

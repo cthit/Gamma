@@ -20,13 +20,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Which clients people let know who they are. Spring asks here whether the consent page is needed,
- * and saves the answer.
- *
- * <p>An approval is for everything the client is registered for, never for a part of it. How it is
- * taken back is in {@link AcceptedClients}.
- */
 @Service
 class Consents implements OAuth2AuthorizationConsentService {
 
@@ -42,7 +35,6 @@ class Consents implements OAuth2AuthorizationConsentService {
     this.deletionRequests = deletionRequests;
   }
 
-  /** Null if the person has not approved the client. */
   @Override
   public @Nullable OAuth2AuthorizationConsent findById(String clientUid, String userId) {
     return this.db
@@ -67,7 +59,6 @@ class Consents implements OAuth2AuthorizationConsentService {
         RegisteredClients.scopes(client.texts("scopes").stream().map(Scope::valueOf).toList()));
   }
 
-  /** The approval and the code for the client have to be stored together. */
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public void save(OAuth2AuthorizationConsent consent) {
@@ -93,7 +84,6 @@ class Consents implements OAuth2AuthorizationConsentService {
         null);
   }
 
-  /** Spring would do this when someone declines, but {@link ConsentAnswers} handles that. */
   @Override
   public void remove(OAuth2AuthorizationConsent consent) {
     throw new UnsupportedOperationException();

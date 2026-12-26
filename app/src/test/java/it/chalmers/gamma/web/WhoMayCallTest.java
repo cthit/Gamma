@@ -17,10 +17,6 @@ import java.util.List;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
-/**
- * Calls every RPC as every kind of caller and compares who got through with {@code
- * who-may-call.txt}. A new RPC, or a changed access rule, is one changed line in that file.
- */
 class WhoMayCallTest extends GammaTest {
 
   private static final Path EXPECTED = Path.of("src/test/resources/who-may-call.txt");

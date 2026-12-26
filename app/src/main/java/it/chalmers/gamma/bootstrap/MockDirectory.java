@@ -30,7 +30,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/** People, posts, super groups and groups to try Gamma with. What there is already is left. */
 @Component
 class MockDirectory {
   private static final Logger LOGGER = LoggerFactory.getLogger(MockDirectory.class);
@@ -55,7 +54,6 @@ class MockDirectory {
   }
 
   void create(MockData mock) {
-    // The first administrator may already be there.
     if (!this.people.hasSeveral()) createPeople(mock.users());
     if (this.posts.list().isEmpty()) createPosts(mock.posts());
     if (this.superGroups.list().isEmpty()) createSuperGroups(mock.superGroups());
@@ -115,7 +113,6 @@ class MockDirectory {
     LOGGER.info("==========                      ==========");
   }
 
-  /** Alumni groups are of a year that is over, and the others of the present one. */
   private void createGroups(List<MockData.Group> groups, List<MockData.SuperGroup> superGroups) {
     LOGGER.info("========== GROUP BOOTSTRAP ==========");
     var types =

@@ -14,7 +14,6 @@ import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Picture;
 import java.util.UUID;
 
-/** Someone who looks at the images of a group and changes them. */
 record GroupPictures(Browser browser, UUID group) {
 
   SetGroupImageResponse set(GroupImageKind kind, Picture picture) {
@@ -41,7 +40,6 @@ record GroupPictures(Browser browser, UUID group) {
             RemoveGroupImageRequest.newBuilder().setGroupId(group).setKind(kind).build());
   }
 
-  /** The page of the group, which also says whether this person may change the images. */
   GetGroupResponse page() {
     return groups().getGroup(GetGroupRequest.newBuilder().setId(this.group.toString()).build());
   }

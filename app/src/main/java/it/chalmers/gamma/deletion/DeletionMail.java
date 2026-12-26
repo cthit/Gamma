@@ -20,15 +20,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The email that reminds of the open deletion requests every day, and who gets it. It does not say
- * whose data they are about.
- */
 @Service
 public class DeletionMail {
   private static final Logger LOGGER = LoggerFactory.getLogger(DeletionMail.class);
 
-  /** Something about the requests that administrators are warned of on every page. */
   public record ActionRequired(int open, int overdue, boolean noRecipients) {}
 
   private final Db db;
@@ -66,7 +61,6 @@ public class DeletionMail {
     if (added == 0) throw Refusal.field("email", "Already gets the email");
   }
 
-  /** Does nothing if they do not get it. */
   void removeRecipient(String email) {
     this.db.update("DELETE FROM g_data_deletion_recipient WHERE email=?", stored(email));
   }
@@ -88,7 +82,6 @@ public class DeletionMail {
     return (int) open.stream().filter(request -> request.isOverdue(today)).count();
   }
 
-  /** To everyone or to no one, so that it can be tried again. Nobody gets it twice in a day. */
   @Scheduled(
       cron = "${application.data-deletion.digest-cron}",
       zone = "${application.data-deletion.digest-zone}")

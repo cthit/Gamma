@@ -6,12 +6,6 @@ import it.chalmers.gamma.people.Admins;
 import it.chalmers.gamma.platform.Refusal;
 import org.springframework.stereotype.Service;
 
-/**
- * Makes sure that at least one administrator can sign in: one with a passkey who is not locked.
- *
- * <p>Lock first, then make the change, then assert. Two administrators who remove each other at the
- * same time then take turns.
- */
 @Service
 public class UsableAdminGuard {
 
@@ -21,19 +15,16 @@ public class UsableAdminGuard {
     this.admins = admins;
   }
 
-  /** For changes people make to their own account. */
   public Check lockForOwnChange() {
     this.admins.lockAdminChanges();
     return new Check(this.admins.countUsable() > 0);
   }
 
-  /** For changes that only administrators make. */
   public Check lockForAdminChange() {
     lockAndVerifyAdmin();
     return new Check(this.admins.countUsable() > 0);
   }
 
-  /** The caller, who is still an administrator now that nobody else can change that. */
   public UserId lockAndVerifyAdmin() {
     if (!Caller.isAdmin()) throw Refusal.denied();
     this.admins.lockAdminChanges();
@@ -42,7 +33,6 @@ public class UsableAdminGuard {
     return me;
   }
 
-  /** If nobody could sign in before the change either, it does not make things worse. */
   public final class Check {
 
     private final boolean hadUsableAdmin;

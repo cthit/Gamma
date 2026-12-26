@@ -13,16 +13,6 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
-/**
- * Who should have an account elsewhere, such as at Google, because of the groups they are in. A
- * service with an ACCOUNT_SCAFFOLD key asks, and creates the accounts.
- *
- * <p>An administrator chooses the types of super groups for each key, and which of the types have
- * managed accounts. Those are only for people trained in GDPR. Locked accounts are included, so
- * that nobody loses their mail because they can't sign in to Gamma.
- *
- * <p>The records are the public JSON, with these names in this order.
- */
 @Service
 class AccountScaffoldApi {
 
@@ -52,7 +42,6 @@ class AccountScaffoldApi {
     this.db = db;
   }
 
-  /** Everyone who should have a managed account. */
   List<User> managedUsers() {
     return this.db.list(
         """
@@ -69,7 +58,6 @@ class AccountScaffoldApi {
         Caller.service(ApiKeyType.ACCOUNT_SCAFFOLD).keyId());
   }
 
-  /** Those that have groups, with everyone in them. */
   List<SuperGroup> superGroups() {
     var lines =
         this.db.list(
@@ -88,7 +76,6 @@ class AccountScaffoldApi {
             """,
             Line::read,
             Caller.service(ApiKeyType.ACCOUNT_SCAFFOLD).keyId());
-    // The names of super groups are unique, and so are those of groups.
     var superGroups = new LinkedHashMap<String, SuperGroup>();
     var groups = new HashMap<String, Group>();
     for (var line : lines) {
@@ -104,7 +91,6 @@ class AccountScaffoldApi {
     return List.copyOf(superGroups.values());
   }
 
-  /** One post of one person, if there is any. The super group and the group are still empty. */
   private record Line(SuperGroup superGroup, Group group, @Nullable Member member) {
     static Line read(Row row) {
       var superGroup =

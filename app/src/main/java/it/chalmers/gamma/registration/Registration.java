@@ -26,23 +26,6 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
 
-/**
- * How someone on the allow list creates their own account:
- *
- * <ol>
- *   <li>They type their cid, and get a link by mail at Chalmers. That proves the cid.
- *   <li>They follow the link and type the address they want to use, and get a code there.
- *   <li>They type the code. That proves the address.
- *   <li>They type the rest, and the account is created.
- * </ol>
- *
- * <p>What they have done so far is kept as a {@link PendingRegistration}. Its id is given to the
- * browser that started it, and to no one else.
- *
- * <p>The pending registrations and the limits are in Redis, where nothing is undone when a
- * transaction in the database fails. So limits are counted before a transaction starts, and a
- * pending registration is deleted after the account is saved.
- */
 @Service
 class Registration {
   private static final Logger LOGGER = LoggerFactory.getLogger(Registration.class);
@@ -78,7 +61,6 @@ class Registration {
     this.transactions = transactions;
   }
 
-  /** Neither the answer nor its time tells whether a link was mailed. */
   void mailLink(Cid cid) {
     this.timing.run(() -> {
       if (!this.limits.countUpTo(MAX_LINKS_PER_DAY, cid.value() + "-activation")) {
@@ -93,23 +75,15 @@ class Registration {
     return this.activationLinks.validUntil(token).isPresent();
   }
 
-  /** If it can still be finished. Changes nothing in the database, so that a page can ask. */
   Optional<PendingRegistration> find(String id) {
     return this.pending.find(id).filter(registration -> isLinkValid(registration.token()));
   }
 
-  /**
-   * Mails a code to the address.
-   *
-   * @param replaced the registration this browser had before, if any
-   * @return the id of the new one, or empty if the link is not valid
-   */
   Optional<String> start(String token, Email email, Optional<String> replaced) {
     var linkValidUntil = this.activationLinks.validUntil(token);
     if (linkValidUntil.isEmpty()) return Optional.empty();
     if (this.people.findId(email).isPresent()) {
       LOGGER.info("An email in use was given when registering");
-      // Does not say that the address has an account.
       throw Refusal.notPossible(
           "Please double check what you have entered. Contact IT support if the problem persists.");
     }
@@ -134,7 +108,6 @@ class Registration {
   }
 
   enum Resent {
-    /** Or the address is already confirmed, so that no code is needed. */
     SENT,
     TOO_SOON,
     TOO_MANY,
@@ -151,7 +124,6 @@ class Registration {
 
     var code = SentCode.generate();
     if (!this.pending.replaceCodeIfCurrent(registration, code)) {
-      // Another click was faster. Its code is the one that counts, and ours is not mailed.
       this.limits.uncount(codesKey(registration.token()));
       return this.pending.find(id).isPresent() ? Resent.SENT : Resent.NO_REGISTRATION;
     }
@@ -174,7 +146,6 @@ class Registration {
     CONFIRMED,
     WRONG,
     EXPIRED,
-    /** The link no longer works either. */
     TOO_MANY_WRONG,
     NO_REGISTRATION
   }
@@ -185,7 +156,6 @@ class Registration {
     var registration = found.get();
     if (registration.emailConfirmed()) return CodeCheck.CONFIRMED;
 
-    // Counted before the code is compared, so that guesses sent at once can't share a count.
     String attemptCounter = "register-email-code:" + Tokens.hash(registration.token());
     if (!this.limits.countUpTo(MAX_WRONG_CODES_PER_LINK, attemptCounter)) {
       this.limits.uncount(attemptCounter);
@@ -213,14 +183,11 @@ class Registration {
   sealed interface Outcome {
     record Created(UserId user) implements Outcome {}
 
-    /** The registration is over, or its address was never confirmed. */
     record NoRegistration() implements Outcome {}
 
-    /** Someone else got the address, or the cid, after the address was confirmed. */
     record Taken() implements Outcome {}
   }
 
-  /** Without a password they go on to add a passkey. */
   Outcome createAccount(
       String id, Person.Profile profile, int acceptanceYear, @Nullable NewPassword password) {
     var registration = findOrForget(id).filter(PendingRegistration::emailConfirmed);
@@ -255,7 +222,6 @@ class Registration {
         });
   }
 
-  /** The person changed their mind. The link no longer works either. */
   void cancel(String id) {
     this.pending.find(id).ifPresent(this::invalidateLinkAndRegistration);
   }
@@ -265,7 +231,6 @@ class Registration {
     deleteAfterLinkConsumed(registration.id());
   }
 
-  /** Forgets the address, but the link can be used to start again. */
   void discardPendingEmail(String id) {
     this.pending
         .find(id)
@@ -279,10 +244,6 @@ class Registration {
     return registration;
   }
 
-  /**
-   * The link is already used up, so nothing can be done with the registration even if it stays.
-   * Redis removes it when it expires.
-   */
   private void deleteAfterLinkConsumed(String id) {
     try {
       this.pending.delete(id);

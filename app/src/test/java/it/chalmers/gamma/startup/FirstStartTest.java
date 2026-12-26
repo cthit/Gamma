@@ -18,7 +18,6 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 
-/** Gamma in production, on a database without an administrator. */
 @ExtendWith(OutputCaptureExtension.class)
 class FirstStartTest extends GammaTest {
 

@@ -4,7 +4,6 @@ import it.chalmers.gamma.testing.Given;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** The authorities of one client in the database, also what its owner may not see. */
 record StoredAuthorities(JdbcTemplate db, Given.Client client) {
 
   List<String> names() {
@@ -14,7 +13,6 @@ record StoredAuthorities(JdbcTemplate db, Given.Client client) {
         this.client.uuid());
   }
 
-  /** The cids of the people who were given the authority themselves, also of locked accounts. */
   List<String> people(String name) {
     return this.db.queryForList(
         """

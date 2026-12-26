@@ -9,7 +9,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Every document, from whichever part of Gamma it comes, has the headers that protect it. */
 class PageHeadersTest extends GammaTest {
 
   private static final String POLICY =

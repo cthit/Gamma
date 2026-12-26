@@ -4,10 +4,6 @@ import it.chalmers.gamma.platform.Text;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/**
- * The texts that are kept apart from what they describe. The database deletes a text when what it
- * describes is deleted.
- */
 @Component
 public class Texts {
   private final Db db;

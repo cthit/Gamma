@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** An admin is usable when they are not locked and have a passkey. */
 class UsableAdminRemainsTest extends GammaTest {
 
   private static final String REFUSED =
@@ -156,7 +155,6 @@ class UsableAdminRemainsTest extends GammaTest {
     assertThat(everythingStored()).isEqualTo(before);
   }
 
-  /** Makes all changes wait for the lock of the admins, so that none sees another one's result. */
   private List<String> queueBehindAdminLock(Runnable... changes) {
     return holdAdminChanges().inOrder(changes).stream().map(Background::outcome).toList();
   }

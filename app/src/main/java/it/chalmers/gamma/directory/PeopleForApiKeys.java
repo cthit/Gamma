@@ -15,13 +15,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
-/**
- * One person, for a service with an API key.
- *
- * <p>An INFO key shows everyone, but only their groups of the types chosen for the key. The key of
- * a client only shows people who have approved the client, with all their groups. Asking for anyone
- * else is refused. Nobody sees locked accounts: they are not found.
- */
 @Service
 @Snapshot
 public class PeopleForApiKeys {
@@ -50,7 +43,6 @@ public class PeopleForApiKeys {
 
   public record WithGroups(PublicProfile user, List<Membership> groups) {}
 
-  /** Public JSON, with these names in this order. */
   public record Membership(GroupSummary group, Post post) {}
 
   public Optional<WithGroups> findWithGroups(UUID id) {

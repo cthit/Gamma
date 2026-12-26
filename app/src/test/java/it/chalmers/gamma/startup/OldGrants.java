@@ -33,7 +33,6 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationCode;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 
-/** What version 18 gave clients for people, and how it kept that in Redis. */
 final class OldGrants {
 
   record Client(UUID uid, String clientId) {}
@@ -41,7 +40,6 @@ final class OldGrants {
   static final Duration LIFETIME = Duration.ofMinutes(5);
   private static final Set<String> SCOPES = Set.of("openid", "profile", "email");
 
-  /** The key that version 18 signed with, which the operator keeps for the new version. */
   private static final KeyPair KEY = key();
 
   private final StringRedisTemplate redis;
@@ -65,7 +63,6 @@ final class OldGrants {
         .formatted(Base64.getMimeEncoder().encodeToString(KEY.getPrivate().getEncoded()));
   }
 
-  /** Someone who is asked on the consent page. They signed in with a password and a mailed code. */
   static OAuth2Authorization question(UUID person, Client client) {
     var factors =
         List.of(
@@ -101,7 +98,6 @@ final class OldGrants {
     return question.getAttribute("state");
   }
 
-  /** Someone who approved, before the client used the code. */
   static OAuth2Authorization code(UUID person, Client client) {
     var now = Instant.now();
     return OAuth2Authorization.from(question(person, client))
@@ -115,7 +111,6 @@ final class OldGrants {
     return grant.getToken(OAuth2AuthorizationCode.class).getToken().getTokenValue();
   }
 
-  /** A client that used the code. */
   static OAuth2Authorization tokens(UUID person, Client client) {
     var now = Instant.now();
     var end = now.plus(LIFETIME);
@@ -167,7 +162,6 @@ final class OldGrants {
     put(grant.getId(), grant);
   }
 
-  /** With an id that need not be the one inside. */
   void put(String id, OAuth2Authorization grant) {
     String key = "gamma-authorization:" + id;
     this.redis

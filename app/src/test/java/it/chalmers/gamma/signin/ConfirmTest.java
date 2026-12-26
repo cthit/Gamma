@@ -17,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Showing again who you are, before a page that asks for a recent sign-in. */
 class ConfirmTest extends SignInTest {
 
   private static final Duration TOO_LONG_AGO = Duration.ofMinutes(10).plusSeconds(1);
@@ -246,7 +245,6 @@ class ConfirmTest extends SignInTest {
         .getConfirmStep(GetConfirmStepRequest.getDefaultInstance());
   }
 
-  /** Whether the page with sign-in methods opens, or the step it asks for. */
   private static String methods(Browser browser) {
     try {
       browser

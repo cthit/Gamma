@@ -27,13 +27,6 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
-/**
- * Browsers where someone recently showed that they can read their mail. For a month, signing in
- * there with the password takes no code from an email.
- *
- * <p>Nothing is stored in Gamma. The browser has a cookie with one signed entry for each of the
- * last few accounts, and an entry stops working when the sessions of its account are revoked.
- */
 @Component
 public class TrustedBrowsers {
 
@@ -43,7 +36,6 @@ public class TrustedBrowsers {
   private static final int MAX_ACCOUNTS = 5;
   private static final String BETWEEN_ENTRIES = "~";
 
-  /** The clock of the server that made an entry may have been a little ahead. */
   private static final Duration CLOCK_DIFFERENCE = Duration.ofMinutes(5);
 
   private final SecretKey key;
@@ -67,7 +59,6 @@ public class TrustedBrowsers {
         .isPresent();
   }
 
-  /** After they have shown that they can read their mail, unless the session was revoked. */
   void trustSignIn(Instant shownAt, HttpServletRequest request, HttpServletResponse response) {
     var session = SecurityContextHolder.getContext().getAuthentication();
     var user = UserId.valueOf(session.getName());
@@ -79,7 +70,6 @@ public class TrustedBrowsers {
             trust(request, response, new SessionStart(user, shownAt, sessions.generation())));
   }
 
-  /** Puts the account first in the cookie. The oldest of the others may have to leave. */
   public void trust(HttpServletRequest request, HttpServletResponse response, SessionStart start) {
     var entries = new ArrayList<String>();
     entries.add(signed(start));
@@ -99,12 +89,6 @@ public class TrustedBrowsers {
     response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
   }
 
-  /**
-   * One account in the cookie, as {@code <when it was trusted>.<generation>.<signature>}. It does
-   * not say which account it is for, only the signature depends on it.
-   *
-   * @param generation null in a cookie from before sessions had generations
-   */
   private record Entry(
       String text, long trustedAtMillis, @Nullable Long generation, byte[] signature) {
 
@@ -133,7 +117,6 @@ public class TrustedBrowsers {
           || trustedAt().isAfter(now.plus(CLOCK_DIFFERENCE));
     }
 
-    /** False if the sessions of the account were revoked since. */
     boolean isCurrent(SessionState sessions) {
       return this.generation == null
           ? sessions.acceptsLegacy(trustedAt())

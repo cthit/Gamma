@@ -23,16 +23,11 @@ import org.springframework.session.config.SessionRepositoryCustomizer;
 import org.springframework.session.data.redis.RedisIndexedSessionRepository;
 import org.springframework.session.data.redis.RedisSessionMapper;
 
-/** How sessions are written to Redis and read back. */
 @Configuration
 class SessionStorageConfig {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(SessionStorageConfig.class);
 
-  /**
-   * Redis can expire a session while a request still writes to it. What the request wrote is then
-   * left, without the rest of the session, which Spring would answer with an error.
-   */
   @Bean
   SessionRepositoryCustomizer<RedisIndexedSessionRepository> incompleteSessionsAreNoSession(
       @Value("${spring.session.data.redis.namespace:spring:session}") String namespace) {
@@ -60,7 +55,6 @@ class SessionStorageConfig {
     return new JdkSerializationRedisSerializer(
         new SerializingConverter(classes), new DeserializingConverter(classes)) {
 
-      /** One attribute that can't be read must not lock its owner out until the session ends. */
       @Override
       public Object deserialize(byte[] stored) {
         try {
@@ -71,7 +65,6 @@ class SessionStorageConfig {
         }
       }
 
-      /** Without the details, which are only for this request (see {@link CallerFilter}). */
       @Override
       public byte[] serialize(Object value) {
         if (value instanceof SecurityContext context) {

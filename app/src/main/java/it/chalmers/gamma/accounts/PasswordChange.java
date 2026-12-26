@@ -10,7 +10,6 @@ import it.chalmers.gamma.signin.SignInNotices;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Replaces a password by someone who knows it, and ends every session. */
 @Service
 class PasswordChange {
   private final Credentials credentials;

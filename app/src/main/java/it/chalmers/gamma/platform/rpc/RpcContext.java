@@ -6,7 +6,6 @@ import java.util.Objects;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/** The HTTP request that a call came in, for cookies and the session. */
 public final class RpcContext {
 
   private RpcContext() {}

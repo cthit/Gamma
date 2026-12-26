@@ -9,10 +9,6 @@ import java.time.Duration;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
-/**
- * Losing a way to sign in means that a stranger may have used it, so everyone is signed out, also
- * from the clients. New ways to sign in end nothing.
- */
 class WhatEndsOtherSessionsTest extends SignInMethodsFixture {
 
   @Test

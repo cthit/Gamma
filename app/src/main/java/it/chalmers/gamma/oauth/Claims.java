@@ -19,10 +19,6 @@ import org.springframework.security.oauth2.server.authorization.token.JwtEncodin
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
-/**
- * What a client is told about the person who signed in to it: in the id token, and whenever it asks
- * with its access token. The names of the claims are a contract with the clients.
- */
 @Component
 class Claims {
 

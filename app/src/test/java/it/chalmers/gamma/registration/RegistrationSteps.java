@@ -28,18 +28,15 @@ import java.time.Duration;
 import java.time.Instant;
 import org.springframework.data.redis.core.BoundHashOperations;
 
-/** What someone does to register or to choose a new password, for the tests of this package. */
 abstract class RegistrationSteps extends GammaTest {
 
   static final String PASSWORD = "a-good-password-1337";
   static final String EMAIL = "new.person@example.org";
 
-  /** Asks for a registration link by mail. */
   final void activate(String cid) {
     registration(browser()).activateCid(ActivateCidRequest.newBuilder().setCid(cid).build());
   }
 
-  /** Asks for a link that sets a new password. */
   final void forgotPassword(String cidOrEmail) {
     browser()
         .rpc(PasswordResetServiceRpc.class)
@@ -47,12 +44,10 @@ abstract class RegistrationSteps extends GammaTest {
             RequestPasswordResetRequest.newBuilder().setCidOrEmail(cidOrEmail).build());
   }
 
-  /** The token of the link in the newest mail. */
   final String mailedToken(String email) {
     return lastMailTo(email).find("token=(\\w+)");
   }
 
-  /** Lets someone register, but the mail with the link is still waiting to be delivered. */
   final String inviteWithUndeliveredMail(String cid) {
     given.allowed(cid);
     activate(cid);
@@ -102,7 +97,6 @@ abstract class RegistrationSteps extends GammaTest {
         .getResult();
   }
 
-  /** A browser that has confirmed the address and only has to fill in the last form. */
   final Browser confirmed(String token, String email) {
     var browser = browser();
     confirmEmail(browser, token, email);
@@ -118,7 +112,6 @@ abstract class RegistrationSteps extends GammaTest {
     }
   }
 
-  /** The last form, filled in the right way. */
   static CreateAccountRequest.Builder details(String token) {
     return CreateAccountRequest.newBuilder()
         .setToken(token)
@@ -137,7 +130,6 @@ abstract class RegistrationSteps extends GammaTest {
     return registration(browser).createAccount(details.build());
   }
 
-  /** What is kept in Redis for the only registration that waits to be finished. */
   final BoundHashOperations<String, String, String> pending() {
     var keys = redis.keys("pending-registration:*");
     if (keys.size() != 1) throw new AssertionError("Not one pending registration: " + keys);
@@ -148,7 +140,6 @@ abstract class RegistrationSteps extends GammaTest {
     return redis.keys("pending-registration:*").size();
   }
 
-  /** The code of the only pending registration, without delivering its mail. */
   final String currentCode() {
     return pending().get("code");
   }
@@ -192,7 +183,6 @@ abstract class RegistrationSteps extends GammaTest {
     browser.rpc(PasswordResetServiceRpc.class).finishPasswordReset(request.build());
   }
 
-  /** Asks for a link, whose mail is waiting to be delivered. Returns the token in the link. */
   final String resetLinkWithUndeliveredMail(Person person) {
     forgotPassword(person.cid());
     String token = "reset" + person.cid();
@@ -203,7 +193,6 @@ abstract class RegistrationSteps extends GammaTest {
     return token;
   }
 
-  /** A client that may still fetch what it knows about the person. */
   final void clientAccess(Person person) {
     given.grant(person, given.officialClient("client-of-" + person.cid()));
   }

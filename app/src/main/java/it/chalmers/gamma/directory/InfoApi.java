@@ -14,18 +14,11 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
-/**
- * Everyone who is or was in a group, for a website that presents the division. It asks with an INFO
- * key, for which an administrator chose the types of super groups. Locked accounts are left out.
- *
- * <p>The records are the public JSON, with these names in this order.
- */
 @Service
 class InfoApi {
 
   record SuperGroupType(String type, List<SuperGroupWithMembers> superGroups) {}
 
-  /** Has a banner or an avatar if one of its groups has. */
   record SuperGroupWithMembers(
       SuperGroup superGroup, boolean hasBanner, boolean hasAvatar, List<Member> members) {}
 
@@ -85,7 +78,6 @@ class InfoApi {
     this.db = db;
   }
 
-  /** The types of the key, also those that no super group has. */
   List<SuperGroupType> everyone() {
     var lines = this.db.list(EVERYONE, Line::read, Caller.service(ApiKeyType.INFO).keyId());
     var types = new LinkedHashMap<String, Map<UUID, SuperGroupWithMembers>>();
@@ -101,7 +93,6 @@ class InfoApi {
         .toList();
   }
 
-  /** One post of one person, if there is any. The super group has no members yet. */
   private record Line(
       String type, @Nullable SuperGroupWithMembers superGroup, @Nullable Member member) {
 

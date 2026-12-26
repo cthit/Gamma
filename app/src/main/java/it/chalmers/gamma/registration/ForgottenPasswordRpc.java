@@ -28,7 +28,6 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-/** The page where the link is asked for, and the one behind it. */
 @Controller
 @Allow(Who.SIGNED_OUT)
 class ForgottenPasswordRpc implements PasswordResetServiceRpc {
@@ -89,7 +88,6 @@ class ForgottenPasswordRpc implements PasswordResetServiceRpc {
     return FinishPasswordResetResponse.getDefaultInstance();
   }
 
-  /** The button for a passkey instead of a password. The page says so if the link is not valid. */
   @PostMapping("/forgot-password/finalize/passkey")
   @Nullable ResponseEntity<String> startOver(
       @RequestParam String token, HttpServletRequest request, HttpServletResponse response)

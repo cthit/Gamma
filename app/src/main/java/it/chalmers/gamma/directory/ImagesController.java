@@ -20,10 +20,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The pictures of people and groups, for anyone. A page asks for the version it knows. If that is
- * the present one, browsers may keep the image, since another image would have another address.
- */
 @RestController
 @RequestMapping("/images")
 class ImagesController {
@@ -91,7 +87,6 @@ class ImagesController {
         .body(image.bytes());
   }
 
-  /** A super group shows the image of any of its groups, a new one each time. */
   private static ResponseEntity<byte[]> uncachedImage(StoredImage image) {
     return ResponseEntity.ok()
         .contentType(mediaType(image))

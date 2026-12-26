@@ -10,12 +10,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
-/**
- * Limits how often something can be done in a day, such as mailing a link to one person.
- *
- * <p>The day starts at the first count. Counters are in Redis, so a transaction that is rolled back
- * does not undo a count. Admins can see and reset them.
- */
 @Component
 public class DailyCounters {
 
@@ -45,12 +39,10 @@ public class DailyCounters {
     this.redis = redis;
   }
 
-  /** Counts this time too. False if that is more than {@code maxPerDay}. */
   public boolean countUpTo(int maxPerDay, String key) {
     return count(key) <= maxPerDay;
   }
 
-  /** The number of times today, with this one. */
   public long count(String key) {
     Long times =
         this.redis.execute(
@@ -59,7 +51,6 @@ public class DailyCounters {
     return times;
   }
 
-  /** Takes one time back, when it turned out not to matter. */
   public void uncount(String key) {
     this.redis.execute(UNCOUNT, List.of(PREFIX + key));
   }
@@ -85,7 +76,6 @@ public class DailyCounters {
     return counters;
   }
 
-  /** Redis may find a key more than once. */
   private List<String> distinctCounterKeys() {
     var unique = new HashSet<String>();
     try (var found =

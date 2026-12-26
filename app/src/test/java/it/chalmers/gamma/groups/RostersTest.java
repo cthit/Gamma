@@ -20,7 +20,6 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Who is in a group, and who gets to see and do what because of it. */
 class RostersTest extends GammaTest {
 
   private Person alice;

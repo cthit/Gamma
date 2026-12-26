@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-/** The page behind the link of an {@link AdminRecovery}. */
 @Controller
 @Allow(Who.SIGNED_OUT)
 class AdminRecoveryPages implements AdminRecoveryServiceRpc {
@@ -46,7 +45,6 @@ class AdminRecoveryPages implements AdminRecoveryServiceRpc {
         .build();
   }
 
-  /** The page says so itself if the link is not valid. */
   @PostMapping("/admin-recovery")
   @Nullable ResponseEntity<String> start(
       @RequestParam String token, HttpServletRequest request, HttpServletResponse response)
@@ -59,7 +57,6 @@ class AdminRecoveryPages implements AdminRecoveryServiceRpc {
     return null;
   }
 
-  /** The address has the token. */
   private static void keepSecret(HttpServletResponse response) {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Referrer-Policy", "no-referrer");

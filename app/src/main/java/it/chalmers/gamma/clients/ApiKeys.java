@@ -17,21 +17,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The keys that other services call the public API with.
- *
- * <p>Administrators make most of them. The key of a client is made and deleted together with the
- * client, and its owner may see it and give it a new token.
- */
 @Service
 public class ApiKeys {
-  /** Those that administrators make. */
   public static final List<ApiKeyType> TYPES =
       List.of(ApiKeyType.ACCOUNT_SCAFFOLD, ApiKeyType.INFO, ApiKeyType.ALLOW_LIST);
 
-  /** What a service calls with. Only a hash of the token is stored, so it can't be shown again. */
   public record Credentials(ApiKeyId id, String token) {
-    /** Without the token, which must not end up in a log. */
     @Override
     public String toString() {
       return "Credentials[" + this.id + "]";
@@ -64,7 +55,6 @@ public class ApiKeys {
         .orElseThrow(ApiKey::notFound);
   }
 
-  /** Whoever may manage the client may see it. Empty if the client has none. */
   Optional<ApiKey> of(ClientUid client) {
     return this.db.find(
         SELECT + " JOIN g_client_api_key c USING(api_key_id) WHERE c.client_uid=?",
@@ -85,7 +75,6 @@ public class ApiKeys {
     if (!isOwner) throw Refusal.denied();
   }
 
-  /** {@code type} is one of {@link #TYPES}. */
   @Transactional
   public Credentials create(String prettyName, Text description, ApiKeyType type) {
     var key = new Credentials(ApiKeyId.generate(), newToken());
@@ -126,7 +115,6 @@ public class ApiKeys {
         this.texts.add(description));
   }
 
-  /** Gives it a new token. The old one stops working at once. */
   Credentials reset(ApiKeyId id) {
     requireAdminOrOwner(id);
     var key = new Credentials(id, newToken());
@@ -150,7 +138,6 @@ public class ApiKeys {
     }
   }
 
-  /** The service that calls with these credentials, or empty if they are not right. */
   Optional<Caller.Service> check(Credentials key) {
     return this.db
         .find(

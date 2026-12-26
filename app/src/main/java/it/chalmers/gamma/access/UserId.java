@@ -4,7 +4,6 @@ import it.chalmers.gamma.platform.Id;
 import java.util.Objects;
 import java.util.UUID;
 
-/** An account. Everyone who has one is called a user in the database and in the public API. */
 public record UserId(UUID value) implements Id<UUID> {
 
   public UserId {

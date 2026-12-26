@@ -4,13 +4,9 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
-/**
- * What may be typed in a kind of field. Compose one from the rules here, stating the first problem.
- */
 @FunctionalInterface
 public interface Rule {
 
-  /** The problem to show beside the field, or null if there is none. */
   @Nullable String problemWith(@Nullable String value);
 
   Rule NOT_NULL = value -> value == null ? "Cannot be null" : null;
@@ -22,7 +18,6 @@ public interface Rule {
           value -> value.chars().noneMatch(character -> "<>&'\"".indexOf(character) >= 0),
           "Cannot have illegal html characters");
 
-  /** A description in one language. It may be empty. */
   Rule TEXT = all(NOT_NULL, NO_HTML, atMost(2048));
 
   static Rule that(Predicate<String> holds, String problem) {
@@ -48,7 +43,6 @@ public interface Rule {
     return that(value -> pattern.matcher(value).matches(), problem);
   }
 
-  /** The rules in order. The first problem is the one that is shown. */
   static Rule all(Rule... rules) {
     return value -> {
       for (Rule rule : rules) {
@@ -59,7 +53,6 @@ public interface Rule {
     };
   }
 
-  /** For a type that can't exist with a wrong value. */
   default void require(@Nullable String value) {
     String problem = problemWith(value);
     if (problem != null) throw new IllegalArgumentException(problem);

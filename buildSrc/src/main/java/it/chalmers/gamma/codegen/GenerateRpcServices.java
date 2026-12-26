@@ -24,10 +24,6 @@ import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 
-/**
- * Writes one Java interface for each service in {@code proto/}, which the class that answers its
- * calls implements. The verb a method begins with decides whether it only reads.
- */
 public abstract class GenerateRpcServices extends DefaultTask {
 
   private static final String RUNTIME = "it.chalmers.gamma.platform.rpc";
@@ -94,7 +90,6 @@ public abstract class GenerateRpcServices extends DefaultTask {
         """
         package %s;
 
-        /** The services in proto. */
         final class RpcServices {
           static final java.util.List<String> NAMES =
               java.util.List.of(
@@ -125,11 +120,7 @@ public abstract class GenerateRpcServices extends DefaultTask {
       String javaMethod = lowerCamel(method.getName());
 
       methods
-          .append("\n  /** {@code ")
-          .append(fullName)
-          .append('/')
-          .append(method.getName())
-          .append("} */\n  ")
+          .append("\n  ")
           .append(output)
           .append(' ')
           .append(javaMethod)

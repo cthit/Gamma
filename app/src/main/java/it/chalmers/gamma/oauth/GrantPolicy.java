@@ -16,16 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Decides whether a client may have a grant for a person now.
- *
- * <p>It is asked again at every step, because the person can sign out everywhere, retract their
- * approval or leave the group between two of them.
- */
 @Service
 public class GrantPolicy {
 
-  /** Only members of certain groups may use the client. The person is told so on a page. */
   public static final class MembershipRequired extends RuntimeException {}
 
   private final SignInAccess signIn;
@@ -40,17 +33,12 @@ public class GrantPolicy {
     this.memberships = memberships;
   }
 
-  /**
-   * Throws unless the grant may be stored. The client is locked, so that it is still there when the
-   * transaction ends.
-   */
   @Transactional(propagation = Propagation.MANDATORY)
   public void requireMayStore(OAuth2Authorization grant) {
     if (!isSignedIn(grant)) throw refused();
     var client = this.clients.lockForSharedRead(client(grant)).orElseThrow(GrantPolicy::refused);
     if (!isApprovedIfNeeded(grant)) throw refused();
     if (isOpenTo(client, person(grant))) return;
-    // With tokens it is the client that asks, from its own server, and not the person.
     boolean requestFromClient = grant.getAccessToken() != null;
     throw requestFromClient ? refused() : new MembershipRequired();
   }
@@ -60,14 +48,10 @@ public class GrantPolicy {
         || !Collections.disjoint(client.restrictedTo(), this.memberships.superGroupsOf(person));
   }
 
-  /**
-   * Whether a stored grant still counts. Leaving a group does not end what a client already has.
-   */
   boolean isStillAuthorized(OAuth2Authorization grant) {
     return isSignedIn(grant) && isApprovedIfNeeded(grant);
   }
 
-  /** Whether the sign-in that the grant came from would still be accepted. */
   private boolean isSignedIn(OAuth2Authorization grant) {
     var signIn = GrantFormat.signIn(grant);
     return signIn != null
@@ -79,7 +63,6 @@ public class GrantPolicy {
     return isAwaitingConsent(grant) || this.approvals.has(person(grant), client(grant));
   }
 
-  /** Whether the client has got nothing yet, because the person first has to approve it. */
   static boolean isAwaitingConsent(OAuth2Authorization grant) {
     return grant.getToken(OAuth2AuthorizationCode.class) == null && grant.getAccessToken() == null;
   }

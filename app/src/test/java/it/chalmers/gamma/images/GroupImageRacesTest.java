@@ -14,7 +14,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Images that change at the same time as something else in the group. */
 class GroupImageRacesTest extends GammaTest {
 
   private static final Picture RED = Picture.png(0xff0000);

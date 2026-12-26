@@ -21,10 +21,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Answers the calls of the web, in the Connect protocol. A call is one POST with one message, which
- * is Protobuf or JSON, to a method of one of the {@link RpcService}s.
- */
 @RestController
 class RpcDispatcher {
 
@@ -84,7 +80,6 @@ class RpcDispatcher {
         .body(codec.encode(output));
   }
 
-  /** A query sees everything as it was at one moment, and can't change anything. */
   private Message answerFromOneSnapshot(RpcMethod<?, ?> rpc, Message input) {
     return this.snapshot.execute(status -> {
       status.setRollbackOnly();

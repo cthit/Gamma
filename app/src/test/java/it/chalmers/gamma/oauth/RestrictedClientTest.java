@@ -10,7 +10,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Clients that only some super groups may use. */
 class RestrictedClientTest extends OAuthTest {
 
   private Person alice;
@@ -161,7 +160,6 @@ class RestrictedClientTest extends OAuthTest {
     db.update("DELETE FROM g_membership WHERE user_id=?", this.alice.uuid());
   }
 
-  /** The page of Gamma reads from this which explanation to show. */
   private static void assertNoAccess(Page answer) {
     assertThat(answer.status()).isEqualTo(500);
     assertThat(answer.location()).isNull();

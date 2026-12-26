@@ -48,30 +48,11 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * The whole of Gamma, running, for tests of what it does. All tests share one running Gamma, which
- * starts once, and each test begins with an empty database, an empty Redis and no mail.
- *
- * <pre>{@code
- * class PostsTest extends GammaTest {
- *   @Test
- *   void onlyAdminsCreatePosts() {
- *     var posts = signIn(given.member("alice")).rpc(PostServiceRpc.class);
- *     var refused = refused(() -> posts.createPost(CreatePostRequest.getDefaultInstance()));
- *     assertThat(refused.code()).isEqualTo("permission_denied");
- *   }
- * }
- * }</pre>
- *
- * Tests see Gamma from the outside: they call RPCs, pages and the API, and look in the database.
- * They do not use Gamma's own classes, so they keep working when the code behind the calls changes.
- */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     classes = {GammaApplication.class, GammaTest.JobsRunOnRequest.class})
 public abstract class GammaTest {
 
-  /** What someone has shown when signing in. */
   public enum Factor {
     PASSWORD(FactorGrantedAuthority.PASSWORD_AUTHORITY),
     TOTP("FACTOR_TOTP"),
@@ -117,10 +98,6 @@ public abstract class GammaTest {
     TimeZone.setDefault(TimeZone.getTimeZone(ZoneOffset.UTC));
   }
 
-  /**
-   * How long an answer takes at least that must not tell whether an account exists. The default is
-   * so long that tests would mostly wait.
-   */
   protected static final Duration SHORTEST_SECRET_ANSWER = Duration.ofMillis(100);
 
   @Autowired private ApplicationContext context;
@@ -128,12 +105,10 @@ public abstract class GammaTest {
   @Autowired private RedisConnectionFactory redisConnections;
   @Autowired private SessionRepository<? extends Session> sessions;
 
-  /** For looking at what was stored, and for making things old or broken. */
   protected JdbcTemplate db;
 
   protected StringRedisTemplate redis;
 
-  /** Fills the database with the starting point of a test. */
   protected Given given;
 
   protected Jobs jobs;
@@ -161,23 +136,19 @@ public abstract class GammaTest {
     Background.awaitAll();
   }
 
-  /** A browser nobody has signed in with. */
   protected final Browser browser() {
     return new Browser(
         Integer.parseInt(this.context.getEnvironment().getProperty("local.server.port")));
   }
 
-  /** A program that calls {@code /api} with a key. */
   protected final Browser with(Given.ApiKey key) {
     return browser().with("Authorization", key.authorization());
   }
 
-  /** A browser where the person signed in just now, with what their account asks for. */
   protected final Browser signIn(Person person) {
     return signIn(person, Duration.ZERO);
   }
 
-  /** Signed in, but so long ago that sensitive pages ask for it again. */
   protected final Browser signedInEarlier(Person person) {
     return signIn(person, Duration.ofHours(1));
   }
@@ -186,10 +157,6 @@ public abstract class GammaTest {
     return signIn(person, ago, needed(person));
   }
 
-  /**
-   * Stores the session that signing in with these factors gives. Tests of the sign-in itself use
-   * the real forms instead.
-   */
   protected final Browser signIn(Person person, Duration ago, Factor... factors) {
     var issued = Instant.now().minus(ago);
     var authorities = new ArrayList<GrantedAuthority>();
@@ -240,7 +207,6 @@ public abstract class GammaTest {
         person.uuid());
   }
 
-  /** The answer to a call that Gamma has to refuse. */
   protected static Refused refused(Runnable call) {
     try {
       call.run();
@@ -250,7 +216,6 @@ public abstract class GammaTest {
     throw new AssertionError("The call was not refused");
   }
 
-  /** All mail to an address, oldest first. */
   protected final List<Mailbox.Mail> mailTo(String email) {
     this.jobs.deliverMail();
     return this.mailServer.sent().stream().filter(mail -> mail.to().equals(email)).toList();
@@ -262,7 +227,6 @@ public abstract class GammaTest {
     return mail.getLast();
   }
 
-  /** The code an authenticator app shows now for a secret in base 32. */
   protected static String totp(String secret) {
     return totp(secret, Instant.now());
   }
@@ -277,12 +241,10 @@ public abstract class GammaTest {
     }
   }
 
-  /** Mail that is queued and was not taken by the mail server yet. */
   protected final int waitingMail() {
     return count("g_notification_outbox WHERE payload IS NOT NULL");
   }
 
-  /** Whether the sign-in page accepts the password. Most accounts must then show a code too. */
   protected final boolean passwordWorks(String cidOrEmail, String password) {
     String next = browser().enterPassword(cidOrEmail, password).path();
     return switch (next) {
@@ -292,7 +254,6 @@ public abstract class GammaTest {
     };
   }
 
-  /** Runs a statement in another transaction, which keeps its locks until it is let go. */
   protected final HeldLock hold(String sql, Object... parameters) {
     PreparedStatementCallback<Boolean> run =
         statement -> {
@@ -302,7 +263,6 @@ public abstract class GammaTest {
     return hold(other -> other.execute(sql, run));
   }
 
-  /** Does something in another transaction, which stays open until it is let go. */
   protected final HeldLock hold(Consumer<JdbcTemplate> work) {
     return new HeldLock(this.source, work);
   }
@@ -315,17 +275,14 @@ public abstract class GammaTest {
     return hold("SELECT pg_advisory_xact_lock(7102464)");
   }
 
-  /** Makes everything wait that changes the account. */
   protected final HeldLock hold(Person person) {
     return hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", person.uuid());
   }
 
-  /** Makes even those wait who only read the table. */
   protected final HeldLock holdTable(String table) {
     return hold("LOCK TABLE " + table + " IN ACCESS EXCLUSIVE MODE");
   }
 
-  /** Runs a call at the same time as the rest of the test. */
   protected static <T> Background<T> inBackground(Callable<T> call) {
     return Background.start(call);
   }
@@ -334,25 +291,14 @@ public abstract class GammaTest {
     return Background.start(Executors.callable(call));
   }
 
-  /**
-   * Makes one kind of statement fail, such as {@code INSERT ON g_notification_outbox} for all mail:
-   *
-   * <pre>{@code
-   * try (var _ = failing("DELETE ON g_post")) {
-   *   assertThat(refused(call).code()).isEqualTo("internal");
-   * }
-   * }</pre>
-   */
   protected final BrokenTable failing(String statement) {
     return new BrokenTable(this.db, statement);
   }
 
-  /** How many rows there are: {@code count("g_user WHERE locked")}. */
   protected final int count(String rows, Object... parameters) {
     return this.db.queryForObject("SELECT count(*) FROM " + rows, Integer.class, parameters);
   }
 
-  /** Every row of every table as JSON, to see that a refused change left nothing behind. */
   protected final Map<String, String> everythingStored() {
     String rowsOfEachTable =
         tables().stream()
@@ -369,7 +315,6 @@ public abstract class GammaTest {
     return rows;
   }
 
-  /** The tables that mention an id or another text. */
   protected final Set<String> tablesWith(String text) {
     return everythingStored().entrySet().stream()
         .filter(table -> table.getValue().contains(text))
@@ -386,15 +331,10 @@ public abstract class GammaTest {
         String.class);
   }
 
-  /**
-   * JSON without white space, but with everything in the order it is written here, to compare with
-   * the body of an answer. Each {@code %s} is replaced by the next value.
-   */
   protected static String json(String readable, Object... values) {
     return JSON.writeValueAsString(JSON.readTree(readable.formatted(values)));
   }
 
-  /** The values of a property wherever it is in JSON, in that order. */
   protected static List<String> values(String json, String property) {
     return Pattern.compile("\"" + property + "\":\"?([^\",}]*)")
         .matcher(json)
@@ -403,11 +343,6 @@ public abstract class GammaTest {
         .toList();
   }
 
-  /**
-   * Fails when the action needs more SQL statements than this. One row more must not mean one query
-   * more. Looking up the session and the account takes some of the budget, and so does the CSRF
-   * token of a browser that has not asked for one with {@link Browser#csrf}.
-   */
   protected final <T> T withinQueries(int budget, Supplier<T> action) {
     this.db.execute("CREATE SCHEMA IF NOT EXISTS measurements");
     this.db.execute("CREATE EXTENSION IF NOT EXISTS pg_stat_statements WITH SCHEMA measurements");

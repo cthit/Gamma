@@ -12,16 +12,9 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The clients that the person who is signed in approved, and how they take that back.
- *
- * <p>A client keeps what it already knows. An official one gets a request to delete it. The owner
- * of any other client has to be asked by the person, who is reminded of that until they dismiss it.
- */
 @Service
 class AcceptedClients {
 
-  /** On the page of the person: approved, or else a reminder to contact the owner. */
   record Listed(UUID clientUid, String name, String description, boolean approved) {
     private static Listed read(Row row) {
       return new Listed(
@@ -62,7 +55,6 @@ class AcceptedClients {
   public void retract(ClientUid client) {
     var me = Caller.me();
     this.people.lock(me);
-    // This looks at the approval, so it comes before it is removed.
     this.deletionRequests.recordBeforeApprovalRemoval(me, client);
     this.approvals.remove(me, client);
     this.grants.revoke(me, client);

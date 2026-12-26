@@ -17,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Who gets into {@code /api}, and what the key of each kind opens. */
 class ApiAuthenticationTest extends GammaTest {
 
   private static final String FORBIDDEN =

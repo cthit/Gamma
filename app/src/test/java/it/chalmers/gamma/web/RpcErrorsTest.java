@@ -14,7 +14,6 @@ import it.chalmers.gamma.testing.GammaTest;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** The failures that any RPC can end in. */
 class RpcErrorsTest extends GammaTest {
 
   @Test

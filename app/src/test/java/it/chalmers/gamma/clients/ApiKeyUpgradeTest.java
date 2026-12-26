@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** What starting this version does to the api keys in a database of version 20. */
 class ApiKeyUpgradeTest {
 
   private JdbcTemplate db;

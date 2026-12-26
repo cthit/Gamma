@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** The email that reminds of open data deletion requests every day. */
 class DailyEmailTest extends GammaTest {
 
   private static final String FIRST = "first@example.org";
@@ -133,7 +132,6 @@ class DailyEmailTest extends GammaTest {
             "- " + deadline + ": 1 request, " + words(ChronoUnit.DAYS.between(today(), deadline)));
   }
 
-  /** At the end of a long month the deadline may be a few days earlier than asked for. */
   private static String words(long daysLeft) {
     return switch ((int) daysLeft) {
       case -1 -> "OVERDUE by 1 day\n";
@@ -238,10 +236,6 @@ class DailyEmailTest extends GammaTest {
     assertThat(digest().deliveryId()).isEqualTo(id);
   }
 
-  /**
-   * The mail of yesterday is still in the queue when the next is sent, so that has to have another
-   * id. After an upgrade it is still the same, or the mail of that day would be sent twice.
-   */
   @Test
   void theEmailOfEveryDayHasItsOwnId() throws GeneralSecurityException {
     recipient(FIRST);

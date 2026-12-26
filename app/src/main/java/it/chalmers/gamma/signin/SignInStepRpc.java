@@ -11,7 +11,6 @@ import it.chalmers.gamma.rpc.v1.GetEmailCodeStepResponse;
 import it.chalmers.gamma.rpc.v1.SignInStepServiceRpc;
 import org.springframework.stereotype.Component;
 
-/** What the pages of {@link SignInPages} show. */
 @Component
 class SignInStepRpc implements SignInStepServiceRpc {
 

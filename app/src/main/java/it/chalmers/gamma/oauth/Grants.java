@@ -27,14 +27,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * What clients have been given for people. A grant begins as the question on the consent page, then
- * has a code, and then the tokens that the client exchanged the code for.
- *
- * <p>Spring saves a grant at each of these steps, after it read it at the step before. Someone else
- * may have changed or removed it in between, for example by using the same code. So each version of
- * a grant has a revision, and only the version that was read can be replaced.
- */
 @Service
 public class Grants implements OAuth2AuthorizationService, GrantRevocation {
   private static final Logger LOGGER = LoggerFactory.getLogger(Grants.class);
@@ -43,7 +35,6 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
   private static final int EXPIRED_AT_ONCE = 500;
   private static final int MAX_ROUNDS = 20;
 
-  /** The attribute of a grant that says which revision was read. */
   private static final String REVISION = "gamma.revision";
 
   private static final String SELECT =
@@ -64,7 +55,6 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
     this.format = format;
   }
 
-  /** The lock makes this wait for someone who ends the sessions or retracts the approval. */
   @Override
   @Transactional
   public void save(OAuth2Authorization grant) {
@@ -77,7 +67,6 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
     if (!store(grant)) throw GrantPolicy.refused();
   }
 
-  /** Whether the client has just given back its token, or a code it did not use. */
   private static boolean isRevoked(OAuth2Authorization grant) {
     var newest =
         grant.getAccessToken() != null
@@ -86,10 +75,6 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
     return newest != null && newest.isInvalidated();
   }
 
-  /**
-   * Always allowed. Does nothing if the grant changed since it was read, so that one which was
-   * removed meanwhile does not come back.
-   */
   private void saveRevocationIfUnchanged(OAuth2Authorization grant) {
     var revision = UUID.randomUUID();
     this.db.update(
@@ -107,7 +92,6 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
         GrantFormat.hashes(grant));
   }
 
-  /** False if the grant changed since it was read. */
   private boolean store(OAuth2Authorization grant) {
     UUID expectedRevision = grant.getAttribute(REVISION);
     if (expectedRevision != null) return replaceIfUnchanged(grant, expectedRevision);
@@ -115,7 +99,6 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
     return insertIfAbsent(grant, LIFETIME);
   }
 
-  /** False if there already is one with its id. */
   boolean insertIfAbsent(OAuth2Authorization grant, Duration lifetime) {
     var revision = UUID.randomUUID();
     return this.db.update(
@@ -155,7 +138,6 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
         == 1;
   }
 
-  /** Null if there is none that still counts. */
   @Override
   @Snapshot
   public @Nullable OAuth2Authorization findById(String id) {
@@ -166,7 +148,6 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
         .orElse(null);
   }
 
-  /** Null if there is none that still counts. */
   @Override
   @Snapshot
   public @Nullable OAuth2Authorization findByToken(String token, @Nullable OAuth2TokenType type) {
@@ -191,7 +172,6 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
     }
   }
 
-  /** Empty if the content is damaged, or belongs to another row. */
   private Optional<OAuth2Authorization> open(Stored stored) {
     try {
       var grant = this.format.read(stored.revision(), stored.content());
@@ -207,16 +187,11 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
     return Optional.empty();
   }
 
-  /**
-   * Whether this person is asked to approve this client, on the consent page with this state. The
-   * grant loses its state with the answer.
-   */
   boolean hasPendingConsent(UserId person, ClientUid client, String state) {
     var grant = findByToken(state, new OAuth2TokenType(OAuth2ParameterNames.STATE));
     return grant != null && person(grant).equals(person) && client(grant).equals(client);
   }
 
-  /** Does nothing if the grant changed since it was read. */
   @Override
   public void remove(OAuth2Authorization grant) {
     this.db.update(
@@ -235,7 +210,6 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
         "DELETE FROM g_oauth_authorization WHERE user_id=? AND client_uid=?", user, client);
   }
 
-  /** Each round is a short transaction of its own. What is left waits for the next time. */
   @Scheduled(timeUnit = TimeUnit.MINUTES, fixedDelay = 1)
   @Transactional(propagation = Propagation.NEVER)
   public void removeExpired() {

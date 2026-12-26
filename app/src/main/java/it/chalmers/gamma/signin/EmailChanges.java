@@ -12,10 +12,6 @@ import java.time.Duration;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
-/**
- * New addresses that wait for their owner to follow the link that was mailed there. An account has
- * at most one, and only the hash of the link's token is stored.
- */
 @Repository
 public class EmailChanges {
   public static final Duration VALIDITY = Duration.ofHours(1);
@@ -29,7 +25,6 @@ public class EmailChanges {
     this.db = db;
   }
 
-  /** The token of a new link, which replaces an earlier one. */
   public String create(UserId user, Email newEmail) {
     String token = Tokens.generate(72, UPPERCASE, NUMBERS, LOWERCASE);
     this.db.update(
@@ -45,12 +40,10 @@ public class EmailChanges {
     return token;
   }
 
-  /** The new address, if the link is valid and belongs to this account. */
   public Optional<Email> find(String token, UserId user) {
     return newEmail("SELECT new_email FROM g_email_change WHERE " + VALID, token, user);
   }
 
-  /** As {@link #find}, and uses the link up. */
   public Optional<Email> use(String token, UserId user) {
     return newEmail(
         "DELETE FROM g_email_change WHERE " + VALID + " RETURNING new_email", token, user);
@@ -69,7 +62,6 @@ public class EmailChanges {
     this.db.update("DELETE FROM g_email_change WHERE user_id=?", user);
   }
 
-  /** The number of links that were removed. */
   public int removeExpired() {
     return this.db.update(
         "DELETE FROM g_email_change WHERE created_at<=statement_timestamp()-? * INTERVAL '1 second'",

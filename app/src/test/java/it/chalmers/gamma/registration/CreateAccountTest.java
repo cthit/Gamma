@@ -211,7 +211,6 @@ class CreateAccountTest extends RegistrationSteps {
     assertThat(open(browser, token).hasDetails()).isTrue();
   }
 
-  /** An address that was confirmed for one invitation is not used for another. */
   @Test
   void aConfirmedEmailCannotBeReusedWithAnotherRegistrationLink() {
     String token = given.activationLink("newbie");

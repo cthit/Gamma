@@ -14,11 +14,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Removes the files of images that nothing uses.
- *
- * <p>The database queues an image when its user or group gets another one or is deleted.
- */
 @Component
 public class ImageRemovalJob {
 
@@ -33,10 +28,8 @@ public class ImageRemovalJob {
     this.images = images;
   }
 
-  /** {@code retryAfter} tells whether another run took the image since. */
   private record RemovalLease(String uri, Instant expiresAt) {}
 
-  /** Not in a transaction, so that an image that is removed leaves the queue whatever follows. */
   @Scheduled(fixedDelay = 10000, initialDelay = 1000, scheduler = "imageScheduler")
   @Transactional(propagation = Propagation.NEVER)
   public void removeQueued() {
@@ -75,7 +68,6 @@ public class ImageRemovalJob {
     return this.db.exists("SELECT 1 FROM g_image_reference WHERE image_uri = ?", uri);
   }
 
-  /** Finds uploads that never got into the queue, such as when Gamma stopped halfway. */
   @Scheduled(fixedDelay = 3600000, initialDelay = 60000, scheduler = "imageScheduler")
   public void queueOrphans() {
     try (var uploads = this.images.uploadsBefore(Instant.now().minus(1, ChronoUnit.DAYS))) {

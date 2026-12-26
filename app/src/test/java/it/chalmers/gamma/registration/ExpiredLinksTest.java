@@ -6,7 +6,6 @@ import it.chalmers.gamma.testing.GammaTest;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** The job that forgets links which no longer work. */
 class ExpiredLinksTest extends GammaTest {
 
   @Test

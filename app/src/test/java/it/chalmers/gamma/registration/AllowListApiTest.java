@@ -38,7 +38,6 @@ class AllowListApiTest extends RegistrationSteps {
     assertThat(allowed()).containsExactly("newbie", "other");
   }
 
-  /** A key of another type is not told that it may not do this. */
   @Test
   void aKeyOfAnotherTypeAllowsNobody() {
     var answer = allow(given.apiKey("INFO"), "newbie");

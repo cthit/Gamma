@@ -6,7 +6,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 
-/** The cookie of the session. It is only sent over HTTPS, and scripts can't read it. */
 @Configuration
 class CookieConfig {
 

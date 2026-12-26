@@ -208,7 +208,6 @@ class PasskeyTest extends SignInTest {
     assertThat(browser.isSignedIn()).isFalse();
   }
 
-  /** Changes something after the signature was checked and before the session is made. */
   private Page signInWhile(PasskeyDevice device, Browser browser, Consumer<JdbcTemplate> change) {
     String assertion = assertion(device, browser);
     return hold(

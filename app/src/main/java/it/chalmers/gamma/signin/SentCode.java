@@ -9,7 +9,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.jspecify.annotations.Nullable;
 
-/** Six digits that are mailed to someone, who enters them to show that the address is theirs. */
 public record SentCode(String code, Instant sentAt) implements Serializable {
 
   public static final Duration VALIDITY = Duration.ofMinutes(10);
@@ -41,7 +40,6 @@ public record SentCode(String code, Instant sentAt) implements Serializable {
         this.code.getBytes(StandardCharsets.US_ASCII), digits.getBytes(StandardCharsets.US_ASCII));
   }
 
-  /** Must not end up in a log. */
   @Override
   public String toString() {
     return "SentCode[sentAt=" + this.sentAt + "]";

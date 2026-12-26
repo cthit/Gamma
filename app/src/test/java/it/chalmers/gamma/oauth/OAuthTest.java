@@ -7,10 +7,8 @@ import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Page;
 import it.chalmers.gamma.testing.Person;
 
-/** What the tests of the authorization server have in common. */
 abstract class OAuthTest extends GammaTest {
 
-  /** The program of a client that is registered for the scope profile. */
   final OAuthApp app(Given.Client client) {
     return new OAuthApp(client, this::browser, "openid profile");
   }
@@ -25,10 +23,6 @@ abstract class OAuthTest extends GammaTest {
         == 1;
   }
 
-  /**
-   * The person let the client in before and took it back. The client was asked to delete what it
-   * knows, and the person is reminded to write to it.
-   */
   final void withdrawnEarlier(Person person, Given.Client client) {
     given.contactReminder(person, client);
     given.dataDeletionRequest(person, client);

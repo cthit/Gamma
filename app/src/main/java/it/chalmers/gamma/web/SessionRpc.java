@@ -19,7 +19,6 @@ import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 
-/** What every page needs to know: who is signed in, and what a form must send to be accepted. */
 @Component
 @Allow(Who.ANYONE)
 class SessionRpc implements SessionServiceRpc {

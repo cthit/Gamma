@@ -8,9 +8,7 @@ import static it.chalmers.gamma.platform.Rule.that;
 import it.chalmers.gamma.platform.Rule;
 import java.nio.charset.StandardCharsets;
 
-/** A password that someone chose, as they typed it, and that is good enough to use. */
 public record NewPassword(String value) {
-  /** bcrypt ignores everything after this. */
   private static final int BCRYPT_MAX_BYTES = 72;
 
   public static final Rule RULE =

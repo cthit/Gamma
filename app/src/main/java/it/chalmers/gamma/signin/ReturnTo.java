@@ -29,15 +29,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.web.util.WebUtils;
 
-/**
- * Gets people back to the page they were on, when a call from it was answered with a step of
- * signing in.
- *
- * <p>{@link SavedPages} can't do that by itself: the call was not a page, and with several tabs
- * open the pages would get mixed up. So the page of the call is kept in the session under a random
- * id, and the link to the step has the id. This filter makes it the saved page when the link is
- * opened.
- */
 class ReturnTo extends OncePerRequestFilter {
 
   private static final String PARAMETER = "return-to";
@@ -49,7 +40,6 @@ class ReturnTo extends OncePerRequestFilter {
   private static final Duration VALIDITY = Duration.ofMinutes(5);
   private static final SecureRandom RANDOM = new SecureRandom();
 
-  /** The page is empty if the call did not say a page of Gamma. */
   private record Continuation(String page, Instant expiresAt) implements Serializable {}
 
   private final SavedPages savedPages;
@@ -58,7 +48,6 @@ class ReturnTo extends OncePerRequestFilter {
     this.savedPages = savedPages;
   }
 
-  /** The link to the step, for a call that can't go on without it. */
   static String after(String step, HttpServletRequest call) {
     String page =
         RpcPath.isCall(call)
@@ -106,7 +95,6 @@ class ReturnTo extends OncePerRequestFilter {
     }
   }
 
-  /** Those that can still be used, the oldest first. */
   @SuppressWarnings("unchecked")
   private static LinkedHashMap<String, Continuation> continuations(HttpSession session) {
     var continuations = new LinkedHashMap<String, Continuation>();
@@ -118,7 +106,6 @@ class ReturnTo extends OncePerRequestFilter {
     return continuations;
   }
 
-  /** Only a page of Gamma. A script of another page could send any header. */
   private static Optional<URI> page(@Nullable String text) {
     if (!LocalPath.is(text)) return Optional.empty();
     try {

@@ -23,7 +23,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Changing who has an authority, while others may be changing it too. */
 class AuthorityMembersTest extends GammaTest {
 
   private Person alice;

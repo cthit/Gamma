@@ -27,7 +27,6 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Official clients must delete data about someone who leaves them or Gamma. */
 class RecordingTest extends GammaTest {
 
   private Person alice;

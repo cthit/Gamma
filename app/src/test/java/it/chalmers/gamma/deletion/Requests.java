@@ -7,7 +7,6 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Data deletion requests that were made at another time. */
 record Requests(JdbcTemplate db) {
 
   static final ZoneId STOCKHOLM = ZoneId.of("Europe/Stockholm");
@@ -24,7 +23,6 @@ record Requests(JdbcTemplate db) {
     return open(created, "private", "Secret client");
   }
 
-  /** Made at noon in Stockholm. */
   UUID open(LocalDate created, String cid, String client) {
     return open(created.atTime(12, 0).atZone(STOCKHOLM).toInstant(), cid, client);
   }
@@ -43,7 +41,6 @@ record Requests(JdbcTemplate db) {
     return id;
   }
 
-  /** What was cleared last was made first, so that the one order is not taken for the other. */
   UUID cleared(int daysAgo, UUID by) {
     var id = open(daysAgo(800 - daysAgo));
     db.update(

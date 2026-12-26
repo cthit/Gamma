@@ -16,7 +16,6 @@ import it.chalmers.gamma.rpc.v1.UpdateMeRequest;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Picture;
 
-/** What people do with their own account. */
 record OwnAccount(MeServiceRpc rpc) {
 
   OwnAccount(Browser browser) {
@@ -27,7 +26,6 @@ record OwnAccount(MeServiceRpc rpc) {
     return this.rpc.getMe(GetMeRequest.getDefaultInstance());
   }
 
-  /** Opens the form of the profile. What it shows is sent along when it is saved. */
   UpdateMeRequest.Builder open() {
     var me = show();
     return UpdateMeRequest.newBuilder()
@@ -47,7 +45,6 @@ record OwnAccount(MeServiceRpc rpc) {
     this.rpc.updateMe(form.build());
   }
 
-  /** Returns the version of the new avatar. */
   String setAvatar(Picture picture) {
     return this.rpc
         .setAvatar(
@@ -72,7 +69,6 @@ record OwnAccount(MeServiceRpc rpc) {
             .build());
   }
 
-  /** Asks for a link that confirms the new email. */
   void changeEmail(String email, String password) {
     this.rpc.requestEmailChange(
         RequestEmailChangeRequest.newBuilder()

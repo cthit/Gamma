@@ -16,13 +16,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
-/**
- * Which package writes and reads each table, in {@code database-use.txt}.
- *
- * <p>A table is written by the package that owns it. When another package needs something, prefer
- * to call the owner. If the use is right, copy the new file over the old one, and the reviewer sees
- * it.
- */
 class DatabaseUseTest extends GammaTest {
 
   private static final Path EXPECTED = Path.of("src/test/resources/database-use.txt");

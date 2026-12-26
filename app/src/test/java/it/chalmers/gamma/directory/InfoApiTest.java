@@ -8,7 +8,6 @@ import it.chalmers.gamma.testing.Picture;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** {@code /api/info/v1}, which chalmers.it reads. The bodies are contracts, also their order. */
 class InfoApiTest extends GammaTest {
 
   private static final String BLOB = "/api/info/v1/blob";

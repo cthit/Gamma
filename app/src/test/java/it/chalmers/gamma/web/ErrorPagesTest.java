@@ -11,7 +11,6 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
-/** What the web client and other programs are told when a page fails. */
 class ErrorPagesTest extends GammaTest {
 
   private static final String UNKNOWN_CLIENT =

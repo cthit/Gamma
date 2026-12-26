@@ -15,10 +15,8 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Who has been trained in GDPR. */
 @Service
 public class GdprTraining {
-  /** The revision tells whether someone changed the list since a page loaded it. */
   record Trained(Set<UserId> users, String revision) {
     private Trained(Set<UserId> users) {
       this(users, revisionOf(users));
@@ -51,7 +49,6 @@ public class GdprTraining {
     change(before, after);
   }
 
-  /** The new revision, so that the page can go on from there. Removed wins over added. */
   @Transactional
   public String change(String loadedRevision, Set<UserId> added, Set<UserId> removed) {
     this.db.lock(Lock.GDPR_TRAINED);
@@ -75,7 +72,6 @@ public class GdprTraining {
     }
   }
 
-  /** Skips those who were deleted. The number of people it was new for. */
   public int train(Set<UserId> users) {
     return this.db.update(
         """

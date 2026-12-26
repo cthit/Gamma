@@ -31,12 +31,6 @@ import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The authorities of the clients, such as "admin". A client decides for itself what they mean, and
- * asks Gamma who has them.
- *
- * <p>Whoever may manage the client may change them. Ask {@link Clients#getToManage} first.
- */
 @Service
 public class Authorities {
   static final Rule NAME =
@@ -84,7 +78,6 @@ public class Authorities {
         client);
   }
 
-  /** The names of those that the person has in any of the three ways. */
   List<String> namesOf(UserId user, ClientUid client) {
     return this.db.list(
         """
@@ -105,12 +98,10 @@ public class Authorities {
         client);
   }
 
-  /** Every authority of the client. People whom the caller may not see are left out. */
   List<Authority> list(ClientUid client) {
     return describe(this.db.list(SELECT, Authorities::read, client));
   }
 
-  /** As {@link #list}, for one of them. */
   @Snapshot
   public Optional<Authority> find(ClientUid client, String name) {
     return describe(stored(client, name).stream().toList()).stream().findFirst();
@@ -195,11 +186,6 @@ public class Authorities {
     save(client, name, Set.of(), members);
   }
 
-  /**
-   * Replaces who has the authority. {@code loaded} is who had it when the page was loaded.
-   *
-   * <p>The page leaves out people whom the caller may not see. They keep the authority.
-   */
   @Transactional
   public void setMembers(
       ClientUid client, String name, AuthorityMembers loaded, AuthorityMembers members) {
@@ -216,7 +202,6 @@ public class Authorities {
     save(client, name, visible, members);
   }
 
-  /** Waits for others who change it. What is read after this is what they left. */
   private void lockExistingAuthority(ClientUid client, String name) {
     var locked =
         this.db.list(
@@ -224,7 +209,6 @@ public class Authorities {
             row -> 1,
             client,
             name);
-    // Also when it was deleted and made again while this waited. The new one is not locked.
     if (locked.isEmpty()) throw notFound();
   }
 
@@ -237,7 +221,6 @@ public class Authorities {
     if (this.posts.find(posts).size() < posts.size()) {
       throw unknownMember("A post was not found.");
     }
-    // Someone whom the caller may not see is also not found.
     if (this.profiles.find(members.people()).size() < members.people().size()) {
       throw unknownMember("A user was not found.");
     }
@@ -257,7 +240,6 @@ public class Authorities {
         client,
         name,
         without(visiblePeopleBefore, members.people()));
-    // Someone the caller could not see until now may have it already.
     this.db.update(
         """
         INSERT INTO g_client_authority_user(client_uid,authority_name,user_id,created_at)

@@ -9,10 +9,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * The files of the web interface. The tests run without the built one, so these are the files that
- * need no build, and a script in the test resources that is named as the build would.
- */
 class WebFilesTest extends GammaTest {
 
   private static final String SCRIPT = "/assets/index-0a1b2c3d.js";

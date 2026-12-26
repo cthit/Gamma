@@ -20,7 +20,6 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class RevokedSessionTest extends SignInTest {
 
-  /** Everything that ends a session at its next request. */
   enum End {
     REVOKED((test, person) -> test.revokeSessions(person)),
     LOCKED((test, person) -> test.given.locked(person)),

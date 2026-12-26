@@ -24,7 +24,6 @@ import it.chalmers.gamma.rpc.v1.SignInMethodsServiceRpc;
 import it.chalmers.gamma.rpc.v1.StartTotpSetupRequest;
 import it.chalmers.gamma.testing.Browser;
 
-/** What the buttons of {@code /me/security} do. Most answer with the page to go to. */
 record SecurityPage(SignInMethodsServiceRpc rpc) {
 
   SecurityPage(Browser browser) {
@@ -72,7 +71,6 @@ record SecurityPage(SignInMethodsServiceRpc rpc) {
     return this.rpc.getTotpSetup(GetTotpSetupRequest.getDefaultInstance());
   }
 
-  /** The key that the user types in, or scans with, the app. */
   String newAppSecret() {
     startApp();
     return showApp().getSecret();
@@ -112,7 +110,6 @@ record SecurityPage(SignInMethodsServiceRpc rpc) {
     return this.rpc.getRecoveryKey(GetRecoveryKeyRequest.getDefaultInstance());
   }
 
-  /** Where the page that asks for the key sends the user, or nothing when it may be shown. */
   String askForRecoveryKey() {
     return this.rpc
         .getRecoveryKeyConfirmation(GetRecoveryKeyConfirmationRequest.getDefaultInstance())

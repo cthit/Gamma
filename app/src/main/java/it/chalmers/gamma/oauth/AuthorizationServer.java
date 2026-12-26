@@ -19,13 +19,6 @@ import org.springframework.security.oauth2.server.authorization.token.JwtEncodin
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
 import org.springframework.transaction.support.TransactionOperations;
 
-/**
- * Gamma as a server for OAuth 2.0 and OpenID Connect, so that people can sign in to other services
- * with their account here.
- *
- * <p>Spring speaks the protocols. It uses {@link RegisteredClients}, {@link Consents} and {@link
- * Grants} to look things up and store them, and this class sets the rest that is special to Gamma.
- */
 @Configuration
 public class AuthorizationServer {
 
@@ -82,10 +75,6 @@ public class AuthorizationServer {
     };
   }
 
-  /**
-   * What programs can read about this server. Spring lists all that it can do. What Gamma does not
-   * promise is left out, also revoking a token at {@code /oauth2/revoke}, although that works.
-   */
   private static void describe(Map<String, Object> metadata) {
     metadata.put(
         OAuth2AuthorizationServerMetadataClaimNames.GRANT_TYPES_SUPPORTED,

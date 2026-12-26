@@ -14,20 +14,8 @@ import org.springframework.core.serializer.Deserializer;
 import org.springframework.core.serializer.Serializer;
 import org.springframework.util.ClassUtils;
 
-/**
- * Writes the objects of a session the way Java does, but with names of classes that never change.
- *
- * <p>Java stores the full name of each class. If that changed with the code, someone who is signing
- * in would be thrown out by an upgrade. And if Gamma had to go back to the version before, that one
- * would answer every request of a session it can't read with an error. So a class that moves or
- * gets another name keeps its stored name here. It must also keep its fields.
- *
- * <p>What can't be read is ignored, such as the last error of a step of signing in, which older
- * versions kept.
- */
 final class StoredClasses implements Serializer<Object>, Deserializer<Object> {
 
-  /** The stored names of the classes that have another name now. */
   private static final Map<String, String> STORED_NAME_BY_CLASS =
       Map.ofEntries(
           stored(
@@ -71,8 +59,6 @@ final class StoredClasses implements Serializer<Object>, Deserializer<Object> {
   public void serialize(Object value, OutputStream target) throws IOException {
     var objects =
         new ObjectOutputStream(target) {
-          // The first UTF string in a descriptor is its class name. Leave field names and
-          // application data alone, even when they happen to match a name in the map.
           private boolean nextUtfIsClassName;
 
           @Override

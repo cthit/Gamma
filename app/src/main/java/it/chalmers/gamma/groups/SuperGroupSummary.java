@@ -3,10 +3,6 @@ package it.chalmers.gamma.groups;
 import it.chalmers.gamma.platform.db.Row;
 import java.util.UUID;
 
-/**
- * What everyone may know about a super group. The names of the parts, and their order, are also
- * those in the public API.
- */
 public record SuperGroupSummary(
     UUID id,
     int version,
@@ -16,7 +12,6 @@ public record SuperGroupSummary(
     String svDescription,
     String enDescription) {
 
-  /** To select from {@link #TABLES}, for {@link #read}. */
   static final String COLUMNS =
       """
       s.super_group_id,s.version AS super_version,s.e_name AS super_name,

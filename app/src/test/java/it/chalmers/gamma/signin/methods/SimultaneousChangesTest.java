@@ -11,7 +11,6 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Every change waits for the one before it, and then looks again at what is allowed. */
 class SimultaneousChangesTest extends SignInMethodsFixture {
 
   private static final String PASSWORD = "a brand new password";
@@ -106,7 +105,6 @@ class SimultaneousChangesTest extends SignInMethodsFixture {
     assertThat(stored(alice).passkeys()).containsExactly(passkey);
   }
 
-  /** Otherwise an admin who locks the account at the same time could wait for it forever. */
   @Test
   void removingAPasskeyDoesNotHoldTheAccountWhileItWaitsForOtherAdminChanges() {
     var alice = passwordless("alice");

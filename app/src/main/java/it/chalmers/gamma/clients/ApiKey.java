@@ -7,10 +7,8 @@ import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Text;
 import it.chalmers.gamma.platform.db.Row;
 
-/** A key that another service calls the public API with. The type says which part of the API. */
 public record ApiKey(ApiKeyId id, String prettyName, Text description, ApiKeyType type) {
 
-  /** To select from {@code g_api_key k JOIN g_text kt ON kt.text_id=k.description}. */
   static final String COLUMNS =
       "k.api_key_id,k.pretty_name AS key_name,k.key_type,kt.sv AS key_sv,kt.en AS key_en";
 
@@ -22,7 +20,6 @@ public record ApiKey(ApiKeyId id, String prettyName, Text description, ApiKeyTyp
         row.one(ApiKeyType.class, "key_type"));
   }
 
-  /** The id in a request. */
   static ApiKeyId id(String text) {
     return new ApiKeyId(Id.parse(text, ApiKey::notFound));
   }

@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
-/** Using a link that sets a new password or a passkey. */
 class ResetPasswordTest extends RegistrationSteps {
 
   private static final String DEAD_LINK = "Token has expired, please restart the reset flow.";
@@ -108,7 +107,6 @@ class ResetPasswordTest extends RegistrationSteps {
     assertThat(passwordWorks("alice", Given.PASSWORD)).isTrue();
   }
 
-  /** The link of an administrator starts a sign-in setup that needs a recovery key too. */
   @Test
   void theRecoveryLinkFromAnAdministratorSetsNoPassword() {
     String token = given.adminRecoveryLink(given.member("alice"));

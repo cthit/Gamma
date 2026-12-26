@@ -10,11 +10,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/** The pages where an administrator ticks people in a list of everyone. */
 final class AdminPageUsers {
   private AdminPageUsers() {}
 
-  /** Those who are ticked come first. */
   static List<AdminPageUser> of(List<PublicProfile> users, Set<UserId> ticked) {
     return users.stream()
         .map(user ->

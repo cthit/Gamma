@@ -5,12 +5,6 @@ import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.authorization.AuthorizationManager;
 
-/**
- * Administrators who have signed in as far as the given rule asks for.
- *
- * <p>Others are refused in another way than for a missing step, since signing in again would not
- * help them.
- */
 public final class AdminOnly {
 
   private static final class NotAdmin extends AuthorizationDecision {

@@ -18,15 +18,6 @@ import org.springframework.security.web.access.intercept.RequestAuthorizationCon
 import org.springframework.security.web.webauthn.authentication.WebAuthnAuthentication;
 import org.springframework.stereotype.Component;
 
-/**
- * Whether someone has signed in far enough for what they ask for.
- *
- * <p>Someone with a session has at least given the right password or passkey, but may lack another
- * factor. A refusal then says which one, and the web security sends them to the page where they can
- * show it.
- *
- * <p>How the account signs in is read anew for each request, so that a change counts at once.
- */
 @Component
 public class SignInAccess {
 
@@ -40,7 +31,6 @@ public class SignInAccess {
     this.setup = setup;
   }
 
-  /** Whether this is the session of a person, who may still lack a step. */
   public static boolean isPerson(@Nullable Authentication session) {
     return session != null
         && session.isAuthenticated()
@@ -48,12 +38,10 @@ public class SignInAccess {
             || session instanceof WebAuthnAuthentication);
   }
 
-  /** People who are signed in, and other services that have shown who they are. */
   public <T> AuthorizationManager<T> signedIn() {
     return (session, subject) -> check(session.get(), subject, false, methods -> false);
   }
 
-  /** Only people. */
   public <T> AuthorizationManager<T> signedInPerson() {
     return (session, subject) -> {
       var current = session.get();
@@ -62,18 +50,15 @@ public class SignInAccess {
     };
   }
 
-  /** Whether this session of a person would still be let in as {@link #signedInPerson}. */
   public boolean isSignedInPerson(Authentication session) {
     var result = signedInPerson().authorize(() -> session, null);
     return result != null && result.isGranted();
   }
 
-  /** Has shown everything within the last ten minutes. */
   public <T> AuthorizationManager<T> recentlySignedIn() {
     return (session, subject) -> check(session.get(), subject, false, methods -> true);
   }
 
-  /** For forms that ask for the password, which is as good as signing in again. */
   public <T> AuthorizationManager<T> recentlySignedInIfPasswordless() {
     return (session, subject) ->
         check(session.get(), subject, false, methods -> !methods.hasPassword());
@@ -90,7 +75,6 @@ public class SignInAccess {
             : check(session.get(), subject, true, methods -> true);
   }
 
-  /** At least one factor is shown. */
   public <T> AuthorizationManager<T> signingIn() {
     return (session, subject) -> decision(isPerson(session.get()));
   }
@@ -138,7 +122,6 @@ public class SignInAccess {
         .authorize(() -> session, subject);
   }
 
-  /** Spring then finds the factors that are missing, or too old. */
   @SuppressWarnings("unchecked")
   private static AllRequiredFactorsAuthorizationManager<Object>[] options(
       Authentication session, SignInMethods methods, boolean addingPasskey, boolean recent) {
@@ -167,12 +150,10 @@ public class SignInAccess {
     return new AuthorizationDecision(granted);
   }
 
-  /** The session of this request and its account, so that several checks read it once. */
   record Opened(Authentication session, SignInMethods methods) {
     private static final String ATTRIBUTE = Opened.class.getName();
   }
 
-  /** Empty if the session is over: it was revoked, or its account is locked or deleted. */
   Optional<Opened> open(Authentication stored, HttpServletRequest request) {
     var opened =
         loadActiveMethods(stored)
@@ -181,7 +162,6 @@ public class SignInAccess {
     return opened;
   }
 
-  /** Reads the account again if the subject is not a request, such as after waiting for a lock. */
   private Optional<SignInMethods> methodsForRequest(
       Authentication session, @Nullable Object subject) {
     var request =

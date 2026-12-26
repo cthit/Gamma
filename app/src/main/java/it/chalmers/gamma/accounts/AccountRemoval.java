@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Deletes an account and what must not outlive it. Who may do it is decided before. */
 @Service
 class AccountRemoval {
   private final People people;
@@ -28,11 +27,9 @@ class AccountRemoval {
     this.revocations = revocations;
   }
 
-  /** Does nothing if someone else already deleted it. */
   @Transactional(propagation = Propagation.MANDATORY)
   void remove(UserId id) {
     if (this.people.lock(id).isEmpty()) return;
-    // The clients to notify are found through approvals that go with the account.
     this.deletion.recordBeforeAccountDeletion(id);
     this.people.delete(id);
     this.sessions.queueDeletedAccount(id);

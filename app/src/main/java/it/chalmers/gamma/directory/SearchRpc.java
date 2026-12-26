@@ -26,10 +26,6 @@ import it.chalmers.gamma.rpc.v1.SearchSuperGroup;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
-/**
- * Everything that can be found by searching. The browser gets all of it at once, and searches in it
- * by itself.
- */
 @Component
 @Allow(Who.MEMBER)
 class SearchRpc implements SearchServiceRpc {

@@ -12,10 +12,6 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-/**
- * Which factors sign someone in. The first combination decides which step they are sent to, so the
- * order matters too.
- */
 class RequiredFactorsTest {
 
   private static final List<Factor> KEY = List.of(PASSKEY);

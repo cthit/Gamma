@@ -21,14 +21,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The links that let someone on the allow list register, and the mail about it.
- *
- * <p>A cid has at most one, and only the hash of its token is stored. The database and the web call
- * that token an activation code. While its owner registers, a code of six digits is mailed to the
- * address they want to use. When the link goes, mail about either that is not delivered yet goes
- * with it.
- */
 @Service
 class ActivationLinks {
   private static final Duration VALIDITY = Duration.ofMinutes(15);
@@ -48,7 +40,6 @@ class ActivationLinks {
     this.baseUrl = baseUrl;
   }
 
-  /** Also those that expired and are not removed yet. */
   List<Issued> list() {
     return this.db.list(
         "SELECT cid,created_at FROM g_user_activation",
@@ -61,7 +52,6 @@ class ActivationLinks {
     withdrawMail(cid);
   }
 
-  /** Replaces an earlier link. Does nothing if the cid has left the allow list. */
   @Transactional
   public void mailLink(Cid cid) {
     String token = Tokens.generate(72, UPPERCASE, NUMBERS, LOWERCASE);
@@ -89,7 +79,6 @@ class ActivationLinks {
         VALIDITY);
   }
 
-  /** Until when the link works, or empty if it no longer does. */
   Optional<Instant> validUntil(String token) {
     return this.db.find(
         "SELECT created_at FROM g_user_activation WHERE " + VALID,
@@ -98,7 +87,6 @@ class ActivationLinks {
         VALIDITY.toSeconds());
   }
 
-  /** False, and nothing is mailed, if the link no longer works. */
   @Transactional
   public boolean mailEmailCode(PendingRegistration registration) {
     var cid = lockValidLinkForReading(registration.token());
@@ -134,7 +122,6 @@ class ActivationLinks {
         .ifPresent(cid -> this.mail.withdraw(new Challenge(Flow.REGISTRATION, cid.value())));
   }
 
-  /** Whoever deletes the activation code now has to wait, and then withdraws our mail too. */
   private Optional<Cid> lockValidLinkForReading(String token) {
     return this.db.find(
         "SELECT cid FROM g_user_activation WHERE " + VALID + " FOR SHARE",
@@ -147,16 +134,11 @@ class ActivationLinks {
     return new Cid(row.text("cid"));
   }
 
-  /** Uses the link up without creating an account. */
   @Transactional
   public void cancel(String token) {
     consumeIfValid(token).ifPresent(this::withdrawMail);
   }
 
-  /**
-   * Uses the link up, and tells whose it was if it still worked. The row on the allow list is
-   * locked first, as when a new link is made, so that the two can't happen at once.
-   */
   @Transactional(propagation = Propagation.MANDATORY)
   public Optional<Cid> consumeIfValid(String token) {
     var tokenHash = Tokens.hash(token);
@@ -188,7 +170,6 @@ class ActivationLinks {
     this.mail.withdraw(new Challenge(Flow.REGISTRATION, cid.value()));
   }
 
-  /** The number of codes that were removed. */
   int removeExpired() {
     return this.db.update(
         "DELETE FROM g_user_activation WHERE created_at<=statement_timestamp()-? * INTERVAL '1 second'",

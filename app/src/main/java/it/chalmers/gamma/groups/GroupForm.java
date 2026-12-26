@@ -12,10 +12,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Reads the form of a group. If something is wrong, it is refused with every problem at once. */
 final class GroupForm {
 
-  /** What a group or a super group may be called. */
   static final Rule PRETTY_NAME = Rule.all(Rule.NOT_EMPTY, Rule.NO_HTML, Rule.between(2, 50));
 
   private static final int LAST_START_YEAR = GroupYears.MAX_YEAR - 1;
@@ -42,7 +40,6 @@ final class GroupForm {
     boolean twoYears = fields.getYearKind() == YearKind.YEAR_KIND_TWO;
     if (!singleYear && !twoYears) return Optional.empty();
     int first = fields.getYearStart();
-    // The year after the first one must be allowed too.
     if (first < GroupYears.MIN_YEAR || first > LAST_START_YEAR) {
       errors.add(
           "yearStart", "Enter a year between " + GroupYears.MIN_YEAR + " and " + LAST_START_YEAR);

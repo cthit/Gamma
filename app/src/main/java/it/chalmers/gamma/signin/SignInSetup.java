@@ -16,18 +16,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Choosing how to sign in, for a new account or one that has been recovered.
- *
- * <p>The session of a setup can do nothing else, and ends after a while. First they save a new
- * recovery key, if they need one. Then they add a passkey or set a password, and are done.
- */
 @Service
 public class SignInSetup {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(SignInSetup.class);
 
-  /** How far they have come. */
   public record Progress(
       boolean hasPassword, boolean isDone, boolean canAddPasskey, boolean needsRecoveryKey) {
 
@@ -63,7 +56,6 @@ public class SignInSetup {
     return new Page(person.cid().value(), person.profile().nick(), setup.reason(), progress);
   }
 
-  /** The answer is when they confirmed who they are, unless a mailed link was all they showed. */
   @Transactional
   public Optional<SessionStart> setPassword(NewPassword password) {
     var setup = Caller.setup();
@@ -87,7 +79,6 @@ public class SignInSetup {
     return Refusal.notPossible("You have already set up how you sign in. Continue to signing in.");
   }
 
-  /** Does nothing if they no longer need one, for example since they used another tab. */
   @Transactional
   public void saveRecoveryKey(RecoveryKey key) {
     var setup = Caller.setup();
@@ -103,7 +94,6 @@ public class SignInSetup {
     return methods(setup).isPresent();
   }
 
-  /** Empty if the setup is over: it expired, or the account was locked or recovered again. */
   Optional<Progress> progress(SignInSetupAuthentication setup) {
     return methods(setup)
         .map(methods ->
@@ -135,7 +125,6 @@ public class SignInSetup {
         .isPresent();
   }
 
-  /** When the setup is done, the key that started it can't be used again. */
   void removeKeyUsedToStartRecovery(SignInSetupAuthentication setup) {
     if (setup.reason() != Reason.RECOVERY_KEY) return;
     var user = new UserId(setup.userId());
@@ -147,9 +136,6 @@ public class SignInSetup {
     }
   }
 
-  /**
-   * Using a key moves the generation of the account on, so a key that is as new was saved after.
-   */
   private static boolean keyUsedToStartRecovery(
       SignInSetupAuthentication setup, RecoveryKeys.Saved key) {
     if (setup.reason() != Reason.RECOVERY_KEY) return false;

@@ -9,15 +9,9 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
-/** What someone, or an administrator who looks at them, sees about how they sign in. */
 @Service
 public class SignInSettings {
 
-  /**
-   * As it is shown. The rules for signing in ask {@link SignInMethods} instead.
-   *
-   * @param emailRecovery never for administrators, who can't recover by email even if it is on
-   */
   public record Settings(
       boolean isAdmin,
       boolean hasPassword,

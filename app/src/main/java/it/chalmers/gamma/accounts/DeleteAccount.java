@@ -10,7 +10,6 @@ import it.chalmers.gamma.signin.UsableAdminGuard;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** People delete their own account, with their password or a recent sign-in. */
 @Service
 class DeleteAccount {
   private final Db db;
@@ -32,10 +31,6 @@ class DeleteAccount {
     this.removal = removal;
   }
 
-  /**
-   * Those who own a client must say that they have deleted what it collected about others, since
-   * nobody can ask them afterwards.
-   */
   @Transactional
   public void deleteMe(String password, boolean clientDataDeleted) {
     var me = Caller.me();

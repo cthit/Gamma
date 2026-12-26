@@ -12,11 +12,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/**
- * Settles who the {@link Caller} is, once for the request, and ends sessions that are over.
- *
- * <p>The session itself only says which account it belongs to and what was shown.
- */
 public class CallerFilter extends OncePerRequestFilter {
 
   private static final String SETUP_RPC = RpcPath.PREFIX + "gamma.web.v1.SignInSetupService/";
@@ -27,7 +22,6 @@ public class CallerFilter extends OncePerRequestFilter {
     this.access = access;
   }
 
-  /** The error page is shown to the same caller, in a second pass through the filters. */
   @Override
   protected boolean shouldNotFilterErrorDispatch() {
     return false;
@@ -70,7 +64,6 @@ public class CallerFilter extends OncePerRequestFilter {
     return result != null && result.isGranted();
   }
 
-  /** These tell people that their setup has expired, which takes the session. */
   private static boolean isAboutSetup(HttpServletRequest request) {
     String path = request.getServletPath();
     return path.equals(SignInSessions.SETUP_PAGE)
@@ -87,7 +80,6 @@ public class CallerFilter extends OncePerRequestFilter {
     try {
       session.invalidate();
     } catch (IllegalStateException alreadyEnded) {
-      // By another request of the same browser.
     }
   }
 }

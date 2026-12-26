@@ -28,13 +28,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
 
-/**
- * Lets members who can't sign in get a link by mail, and use it to choose a new password or to
- * replace the password by a passkey. Either way the old passkeys and sessions are gone.
- *
- * <p>Administrators can't, and neither can members who turned it off or whose address is not
- * verified. An authenticator app is still asked for afterwards.
- */
 @Service
 class ForgottenPassword {
   private static final int MAX_LINKS_PER_DAY = 3;
@@ -82,24 +75,16 @@ class ForgottenPassword {
     this.baseUrl = baseUrl;
   }
 
-  /** Neither the answer nor its time tells whether a link was mailed. */
   void requestLink(Email email) {
     this.timing.run(
         () -> this.people.findId(email).ifPresent(owner -> requestLink(owner, Optional.of(email))));
   }
 
-  /** As {@link #requestLink(Email)}. */
   void requestLink(Cid cid) {
     this.timing.run(
         () -> this.people.findId(cid).ifPresent(owner -> requestLink(owner, Optional.empty())));
   }
 
-  /**
-   * The limits are counted before the transaction starts. The account may change until it is
-   * locked, so what matters about it is checked again then.
-   *
-   * @param typed the address that was typed, if it was not a cid. It must still be the account's.
-   */
   private void requestLink(UserId owner, Optional<Email> requestedAddress) {
     if (!this.limits.countUpTo(MAX_LINKS_PER_DAY, owner.value() + "-password-reset")) return;
     if (this.people.find(owner).filter(person -> mayGetLink(person, requestedAddress)).isEmpty())
@@ -138,12 +123,10 @@ class ForgottenPassword {
         PasswordResets.VALIDITY);
   }
 
-  /** Whose link it is, if it can be used. */
   Optional<UserId> owner(String token) {
     return this.links.owner(token, Purpose.EMAIL).filter(this::canRecoverByEmail);
   }
 
-  /** A passkey needs no authenticator app, so with an app it would be a way around it. */
   boolean canSetUpPasskey(UserId owner) {
     return this.credentials.methods(owner).filter(methods -> !methods.hasTotp()).isPresent();
   }
@@ -165,10 +148,6 @@ class ForgottenPassword {
     return start;
   }
 
-  /**
-   * Removes the password and the passkeys, so that the owner can add a new passkey. Empty, and
-   * nothing is changed, if the link can't be used for that.
-   */
   @Transactional
   public Optional<SessionStart> startOver(String token) {
     var usable =
@@ -185,7 +164,6 @@ class ForgottenPassword {
     return Optional.of(start);
   }
 
-  /** What the owner may do can have changed while we waited for the lock. */
   private Optional<UserId> lockAndRecheckRecoveryEligibility(String token) {
     var owner = this.links.owner(token, Purpose.EMAIL);
     owner.ifPresent(this.credentials::lock);

@@ -6,7 +6,6 @@ import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given.ApiKey;
 import org.junit.jupiter.api.Test;
 
-/** {@code /api/account-scaffold/v1}, from which the accounts of other systems are created. */
 class AccountScaffoldApiTest extends GammaTest {
 
   private static final String SUPER_GROUPS = "/api/account-scaffold/v1/supergroups";

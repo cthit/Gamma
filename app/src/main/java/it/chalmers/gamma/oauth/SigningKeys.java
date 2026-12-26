@@ -21,12 +21,6 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
-/**
- * The keys that show that a token comes from this Gamma.
- *
- * <p>Tokens are signed with one key. To replace it, make the old one a verification key for a
- * while: clients get the public part of both, and still accept the tokens they already have.
- */
 @Configuration
 class SigningKeys {
   private static final Logger LOGGER = LoggerFactory.getLogger(SigningKeys.class);
@@ -76,7 +70,6 @@ class SigningKeys {
     }
   }
 
-  /** What clients can read, to check tokens themselves. */
   @Bean
   JWKSource<SecurityContext> publishedKeys() {
     return new ImmutableJWKSet<>(new JWKSet(this.publicKeys));
@@ -87,7 +80,6 @@ class SigningKeys {
     return new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(this.signingKey)));
   }
 
-  /** For the access tokens that clients send back. */
   @Bean
   JwtDecoder jwtDecoder() {
     return NimbusJwtDecoder.withJwkSource(publishedKeys()).build();

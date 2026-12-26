@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** Files that nothing refers to any more are queued in the database and deleted by a job. */
 class ImageRemovalTest extends GammaTest {
 
   @Test

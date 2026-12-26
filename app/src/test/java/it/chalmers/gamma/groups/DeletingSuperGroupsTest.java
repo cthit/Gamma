@@ -110,7 +110,6 @@ class DeletingSuperGroupsTest extends GammaTest {
     var styrit = given.board("styrit");
     given.restriction(client, digit, styrit);
 
-    // Each deletion has decided that the other super group keeps the client closed when it waits.
     var restrictions = hold("SELECT 1 FROM g_client_restriction_super_group FOR UPDATE");
     var deletions = restrictions.inOrder(() -> delete(digit), () -> delete(styrit));
 

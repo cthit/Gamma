@@ -8,7 +8,6 @@ import it.chalmers.gamma.platform.db.Db;
 import it.chalmers.gamma.testing.StoredMasterSecret;
 import org.junit.jupiter.api.Test;
 
-/** Gamma checks when it starts that it can read the authenticator apps it has stored. */
 class AppsWithWrongSecretTest extends SignInTest {
 
   @Test

@@ -1,6 +1,5 @@
 package it.chalmers.gamma.platform.rpc;
 
-/** The codes of the Connect protocol that Gamma answers with, and the HTTP status of each. */
 public enum RpcCode {
   UNKNOWN("unknown", 500),
   INVALID_ARGUMENT("invalid_argument", 400),

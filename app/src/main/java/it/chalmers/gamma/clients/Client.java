@@ -14,16 +14,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/**
- * A service that people sign in to with their Gamma account.
- *
- * <p>It has two ids. {@code uid} is ours. {@code clientId} is the one that the service is set up
- * with and sends when someone signs in, together with its secret.
- *
- * @param owner the person who made it, or null if it is official, which means that the
- *     administrators look after it
- * @param restrictedTo if there are any, only members of one of these super groups can sign in
- */
 public record Client(
     ClientUid uid,
     String clientId,
@@ -64,7 +54,6 @@ public record Client(
         row.texts("restricted_to").stream().map(UUID::fromString).map(SuperGroupId::new).toList());
   }
 
-  /** Without the secret, which must not end up in a log even as a hash. */
   @Override
   public String toString() {
     return "Client[" + this.uid + "]";
@@ -74,7 +63,6 @@ public record Client(
     return this.owner == null;
   }
 
-  /** The id in a request. */
   static ClientUid id(String text) {
     return new ClientUid(Id.parse(text, Client::notFound));
   }

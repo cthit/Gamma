@@ -17,10 +17,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/**
- * Creates the user {@code admin} when there is no administrator. The password is only told in the
- * log.
- */
 @Component
 class FirstAdmin {
   private static final Logger LOGGER = LoggerFactory.getLogger(FirstAdmin.class);
@@ -76,7 +72,6 @@ class FirstAdmin {
     this.admins.set(id, true);
     this.gdprTraining.train(Set.of(id));
 
-    // Scripts and tests look for this line.
     LOGGER.info("Admin user created -> cid:{},password:{}", NAME, password);
     LOGGER.info("==========                           ==========");
   }

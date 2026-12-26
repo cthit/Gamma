@@ -8,11 +8,6 @@ import jakarta.annotation.PostConstruct;
 import java.time.Instant;
 import org.springframework.stereotype.Repository;
 
-/**
- * The authenticator apps people have set up. Each account has at most one.
- *
- * <p>A code is right for some time, but only once: the time step of the last one is kept.
- */
 @Repository
 public class AuthenticatorApps {
 
@@ -24,7 +19,6 @@ public class AuthenticatorApps {
     this.encryption = new EncryptedText(secret, "Gamma TOTP secret v1");
   }
 
-  /** Gamma does not start with the wrong application secret, or everyone would be locked out. */
   @PostConstruct
   void checkThatAllCanBeRead() {
     record Stored(UserId user, String secret) {}
@@ -46,7 +40,6 @@ public class AuthenticatorApps {
     }
   }
 
-  /** The code that proved that the app works can't be used again to sign in. */
   public void save(UserId user, TotpSecret secret, long usedTimeStep) {
     this.db.update(
         """
@@ -61,7 +54,6 @@ public class AuthenticatorApps {
         usedTimeStep);
   }
 
-  /** Whether this is the code the app shows now. If it is, it is used up. */
   boolean use(UserId user, String code) {
     var now = Instant.now();
     var stored =

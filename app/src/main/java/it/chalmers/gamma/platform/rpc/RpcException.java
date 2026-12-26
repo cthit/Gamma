@@ -9,10 +9,6 @@ import it.chalmers.gamma.rpc.v1.Redirect;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 
-/**
- * An answer other than the message a call asked for. Rules throw {@link Refusal} instead, so this
- * is for what only the web has, such as being sent to another page.
- */
 public class RpcException extends RuntimeException {
 
   private final RpcCode code;
@@ -67,13 +63,11 @@ public class RpcException extends RuntimeException {
     return this.details;
   }
 
-  /** Tells the web to open another page of Gamma, which the person has to pass first. */
   public static RpcException redirect(String location) {
     return new RpcException(
         RpcCode.UNAUTHENTICATED, "Continue on another page", to(location).build());
   }
 
-  /** The same, after the session ended. The web then forgets what it has loaded. */
   public static RpcException sessionEnded(String location) {
     return new RpcException(
         RpcCode.UNAUTHENTICATED, "Sign in again", to(location).setSessionEnded(true).build());

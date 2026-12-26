@@ -7,13 +7,6 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-/**
- * Ends all sessions of an account at once.
- *
- * <p>The account has a number, its generation, that goes up when its sessions are revoked. A
- * session keeps the number from when it started, as one of its authorities, and is over when the
- * account has another one.
- */
 final class SessionGeneration {
 
   private static final String PREFIX = "SESSION_GENERATION_";
@@ -31,7 +24,6 @@ final class SessionGeneration {
         : !generations.equals(List.of(of(account.generation())));
   }
 
-  /** Sessions from before there were generations belong to the first one. */
   static Authentication withGeneration(Authentication session) {
     if (!generations(session).isEmpty()) return session;
     return session.toBuilder().authorities(authorities -> authorities.add(of(0))).build();
@@ -44,7 +36,6 @@ final class SessionGeneration {
         .toList();
   }
 
-  /** Then everything that was shown must be from after the sessions were last revoked. */
   private static boolean isLegacyRevoked(Authentication session, SessionState account) {
     if (account.generation() != 0) return true;
     if (account.revokedAt() == null) return false;

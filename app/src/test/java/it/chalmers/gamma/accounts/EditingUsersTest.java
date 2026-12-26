@@ -58,7 +58,6 @@ class EditingUsersTest extends GammaTest {
     assertThat(users.account(bob).getName()).isEqualTo("Bo 'Bobban' Berg");
   }
 
-  /** Some were stored before the rules for a cid and an address. */
   @Test
   void anAccountThatBreaksTheRulesOfTodayIsShownAndCorrected() {
     db.update("UPDATE g_user SET cid='Bob.1',email='bobby' WHERE user_id=?", bob.uuid());

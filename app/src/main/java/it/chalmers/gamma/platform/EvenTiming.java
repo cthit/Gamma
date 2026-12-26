@@ -7,10 +7,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/**
- * Makes an answer take about as long whatever happened, so that its time does not tell whether an
- * account exists.
- */
 @Component
 public class EvenTiming {
 

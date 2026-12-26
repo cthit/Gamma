@@ -18,10 +18,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 
-/**
- * Answers what nothing else could, for example when a page does not exist or something is broken.
- * Browsers get a page, and others get JSON. Only administrators are told the details.
- */
 @Controller
 @RequestMapping("/error")
 class ErrorPages implements ErrorController {
@@ -66,7 +62,6 @@ class ErrorPages implements ErrorController {
     return Caller.isAdmin();
   }
 
-  /** What the server says about the request that failed. */
   private record Failure(
       HttpStatus status, @Nullable Exception exception, @Nullable String serverMessage) {
 

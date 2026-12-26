@@ -2,7 +2,6 @@ package it.chalmers.gamma.testing;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Until it is closed, one kind of statement on one table fails, as when a disk is full. */
 public final class BrokenTable implements AutoCloseable {
 
   private final JdbcTemplate db;

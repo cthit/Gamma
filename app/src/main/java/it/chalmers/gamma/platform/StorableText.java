@@ -1,9 +1,5 @@
 package it.chalmers.gamma.platform;
 
-/**
- * Text that PostgreSQL can store. It has no null character, and no half of a character that takes
- * two.
- */
 public final class StorableText {
 
   private StorableText() {}

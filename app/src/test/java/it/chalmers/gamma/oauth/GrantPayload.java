@@ -17,10 +17,6 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * Reads and writes grants the way Gamma stores them, without using Gamma for it. Grants outlive an
- * upgrade of Gamma, so this is a format that must not change.
- */
 final class GrantPayload {
 
   private static final byte[] PURPOSE =
@@ -68,7 +64,6 @@ final class GrantPayload {
     }
   }
 
-  /** What a code or token is found by, such as {@code hash("access_token", token)}. */
   static String hash(String kind, String token) throws GeneralSecurityException {
     return HexFormat.of()
         .formatHex(

@@ -6,7 +6,6 @@ import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.PasskeyDevice;
 import org.junit.jupiter.api.Test;
 
-/** A change and the mail about it are saved together, so nothing changes without a notice. */
 class NothingChangesWithoutANoticeTest extends SignInMethodsFixture {
 
   @Test

@@ -14,12 +14,10 @@ import it.chalmers.gamma.rpc.v1.SetSignInSetupPasswordRequest;
 import it.chalmers.gamma.rpc.v1.SignInSetupServiceRpc;
 import it.chalmers.gamma.testing.Browser;
 
-/** What the buttons of {@code /sign-in-setup} do. */
 record SetupPage(Browser browser, SignInSetupServiceRpc rpc) {
 
   static final String PASSWORD = "a brand new password";
 
-  /** Opens the page, which gets the CSRF token that every button sends. */
   SetupPage(Browser browser) {
     this(browser, browser.rpc(SignInSetupServiceRpc.class));
     browser.csrf();
@@ -66,7 +64,6 @@ record SetupPage(Browser browser, SignInSetupServiceRpc rpc) {
         .getLocation();
   }
 
-  /** Creates and saves a recovery key, and returns it. */
   String saveRecoveryKey() {
     startRecoveryKey();
     String key = showRecoveryKey().getRecoveryKey();

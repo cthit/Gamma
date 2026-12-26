@@ -10,7 +10,6 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** An RPC that Gamma answered with an error. Get one with {@link GammaTest#refused}. */
 public final class Refused extends RuntimeException {
 
   private final int status;
@@ -60,22 +59,18 @@ public final class Refused extends RuntimeException {
     return this.status;
   }
 
-  /** The Connect code, such as {@code not_found}. */
   public String code() {
     return this.code;
   }
 
-  /** The text that the user sees. */
   public String text() {
     return this.text;
   }
 
-  /** The messages for each form field, in the order they were reported. */
   public Map<String, String> fields() {
     return this.fields;
   }
 
-  /** The page the user is sent to, or null. */
   public String location() {
     return this.location;
   }
@@ -84,7 +79,6 @@ public final class Refused extends RuntimeException {
     return this.sessionEnded;
   }
 
-  /** Whether the page has to be loaded again to get there. */
   public boolean reload() {
     return this.reload;
   }

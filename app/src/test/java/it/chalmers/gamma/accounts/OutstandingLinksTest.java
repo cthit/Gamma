@@ -11,10 +11,6 @@ import it.chalmers.gamma.testing.Person;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/**
- * Someone asked for a password reset and for another email, and both mails wait to be sent. When a
- * change to the account makes a link useless, its mail must not be sent any more either.
- */
 class OutstandingLinksTest extends GammaTest {
 
   private static final String RESET = "Password reset for Account at IT division of Chalmers";

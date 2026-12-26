@@ -19,16 +19,13 @@ import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.stereotype.Component;
 
-/** Changes who the browser of this request is signed in as, and what they have shown. */
 @Component
 public class SignInSessions {
 
-  /** Where someone chooses how they sign in. */
   public static final String SETUP_PAGE = "/sign-in-setup";
 
   private final SecurityContextRepository stored = new HttpSessionSecurityContextRepository();
 
-  /** For {@link #renew}. Spring Security also does it when someone signs in. */
   static SessionAuthenticationStrategy renewal() {
     return new CompositeSessionAuthenticationStrategy(
         List.of(
@@ -36,24 +33,18 @@ public class SignInSessions {
             new CsrfAuthenticationStrategy(new HttpSessionCsrfTokenRepository())));
   }
 
-  /**
-   * Gives the session a new id when it can do more than before, in case someone else knew the old
-   * one.
-   */
   void renew(HttpServletRequest request, HttpServletResponse response) {
     renewal()
         .onAuthentication(
             SecurityContextHolder.getContext().getAuthentication(), request, response);
   }
 
-  /** Does nothing if they are no longer signing in. */
   public void addFactor(
       Factor factor, Instant shownAt, HttpServletRequest request, HttpServletResponse response) {
     var session = SecurityContextHolder.getContext().getAuthentication();
     if (SignInAccess.isPerson(session)) save(factor.addTo(session, shownAt), request, response);
   }
 
-  /** Lets them choose how to sign in, and nothing else. */
   public void startSetup(
       SessionStart start, Reason reason, HttpServletRequest request, HttpServletResponse response) {
     request.getSession(true);

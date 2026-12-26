@@ -7,7 +7,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/** Limits how many links one network address can have mailed in a day, to anyone. */
 @Component
 public class LinkMailLimit {
 
@@ -19,7 +18,6 @@ public class LinkMailLimit {
     this.counters = counters;
   }
 
-  /** Counts this link. Never in a transaction, which could end without the link being mailed. */
   @Transactional(propagation = Propagation.NEVER)
   public boolean countLink() {
     if (!(RequestContextHolder.getRequestAttributes()

@@ -11,14 +11,8 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 
-/**
- * The page someone asked for before they were sent to sign in. They get to it when they have.
- *
- * <p>Images, scripts and calls that a page made are not pages, so they are not saved.
- */
 final class SavedPages extends HttpSessionRequestCache {
 
-  /** The page that a call is made from. The scripts of Gamma's pages add it. */
   static final String PAGE_HEADER = "X-Gamma-Page";
 
   SavedPages() {
@@ -30,14 +24,12 @@ final class SavedPages extends HttpSessionRequestCache {
     if (isPageLoad(request)) super.saveRequest(new WithoutFetchMetadata(request), response);
   }
 
-  /** Not a form, which often has the address of its page. It would be answered as the page. */
   @Override
   public @Nullable HttpServletRequest getMatchingRequest(
       HttpServletRequest request, HttpServletResponse response) {
     return "GET".equals(request.getMethod()) ? super.getMatchingRequest(request, response) : null;
   }
 
-  /** As if they had asked for the page. */
   void save(URI page, HttpServletRequest request, HttpServletResponse response) {
     super.saveRequest(new PageLoad(page, request), response);
   }
@@ -51,10 +43,6 @@ final class SavedPages extends HttpSessionRequestCache {
     return purpose == null || "document".equals(purpose);
   }
 
-  /**
-   * When the browser asks for the page again, Spring Security gives that request the headers of the
-   * saved one. These would then say something wrong about it.
-   */
   private static class WithoutFetchMetadata extends HttpServletRequestWrapper {
 
     private WithoutFetchMetadata(HttpServletRequest request) {
@@ -87,7 +75,6 @@ final class SavedPages extends HttpSessionRequestCache {
     }
   }
 
-  /** A GET of the page, made from the request for something else. */
   private static final class PageLoad extends WithoutFetchMetadata {
 
     private final URI page;

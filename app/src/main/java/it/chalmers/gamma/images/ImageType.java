@@ -3,7 +3,6 @@ package it.chalmers.gamma.images;
 import java.util.Arrays;
 import java.util.Optional;
 
-/** The kinds of images people can upload, told apart by how their files start. */
 public enum ImageType {
   JPEG("jpg", 0xFF, 0xD8, 0xFF),
   PNG("png", 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A),
@@ -22,7 +21,6 @@ public enum ImageType {
     return this.extension;
   }
 
-  /** Empty if the file is something else. */
   public static Optional<ImageType> of(byte[] file) {
     return Arrays.stream(values()).filter(type -> type.starts(file)).findFirst();
   }

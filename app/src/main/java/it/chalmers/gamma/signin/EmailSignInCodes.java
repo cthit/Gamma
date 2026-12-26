@@ -19,7 +19,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
-/** The code that is mailed to someone who signs in with a password and has no app for codes. */
 @Service
 class EmailSignInCodes {
 
@@ -27,7 +26,6 @@ class EmailSignInCodes {
     RIGHT,
     WRONG,
     TOO_MANY,
-    /** Too late, or no code was mailed. */
     EXPIRED
   }
 
@@ -56,7 +54,6 @@ class EmailSignInCodes {
     this.redis = redis;
   }
 
-  /** The code this session waits for, if it can still be used. */
   Optional<SentCode> pending(UserId user, @Nullable HttpSession session) {
     return PendingEmailCode.in(session, user)
         .filter(pending -> !pending.sent().isExpired(Instant.now()))
@@ -75,7 +72,6 @@ class EmailSignInCodes {
     };
   }
 
-  /** False if they have been mailed too many today. */
   boolean send(UserId user, HttpSession session) {
     var person = active(user).orElse(null);
     if (person == null) return false;
@@ -87,7 +83,6 @@ class EmailSignInCodes {
     var newCode = SentCode.generate();
     var code = firstOf(newCode, "sign-in:" + user.value() + ":" + session.getId() + ":" + email);
     if (!code.equals(newCode)) this.limits.uncountMail(user);
-    // The mail is only queued once for each challenge.
     this.mail.sendChallenge(
         new Challenge(Flow.SIGN_IN, session.getId(), code.sentAt().toEpochMilli() + "|" + email),
         person.email(),
@@ -109,7 +104,6 @@ class EmailSignInCodes {
     return true;
   }
 
-  /** A page that is loaded twice at once must not mail two codes, of which only one works. */
   private SentCode firstOf(SentCode candidate, String scope) {
     String first =
         this.redis.execute(
@@ -123,7 +117,6 @@ class EmailSignInCodes {
         Instant.ofEpochMilli(Long.parseLong(first.substring(separator + 1))));
   }
 
-  /** The address they should look in, for example {@code c***t@example.org}. */
   Optional<String> maskedEmail(UserId user) {
     return active(user).map(person -> mask(person.email().value()));
   }

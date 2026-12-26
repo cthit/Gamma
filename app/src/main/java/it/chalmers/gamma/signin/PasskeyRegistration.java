@@ -11,11 +11,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Adding a passkey, which replaces the password and the authenticator app.
- *
- * <p>It makes no difference whether they are signed in or choose how to sign in for the first time.
- */
 @Service
 class PasskeyRegistration {
 
@@ -64,7 +59,6 @@ class PasskeyRegistration {
     }
   }
 
-  /** Asked again now that the account is locked. */
   private void requireStillAllowed(UserId owner) {
     var session = SecurityContextHolder.getContext().getAuthentication();
     var allowed = this.access.mayAddPasskey().authorize(() -> session, null);

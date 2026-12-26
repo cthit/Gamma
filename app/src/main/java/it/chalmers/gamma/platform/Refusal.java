@@ -3,23 +3,13 @@ package it.chalmers.gamma.platform;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * "No, because ...". Throw it where the reason is known, with the text the person should read.
- *
- * <p>The web and the public API each turn it into an answer in one place, and the transaction it is
- * thrown in is rolled back. Nothing in between needs to catch it.
- */
 public final class Refusal extends RuntimeException {
 
   public enum Kind {
-    /** Something in the form is wrong. The problem is shown beside the field. */
     INVALID,
     NOT_FOUND,
-    /** The caller may never do this. */
     DENIED,
-    /** Not in the present state, for example because something else still uses it. */
     NOT_POSSIBLE,
-    /** Someone else changed it after the caller loaded it. */
     CHANGED
   }
 
@@ -81,7 +71,6 @@ public final class Refusal extends RuntimeException {
     return this.fields;
   }
 
-  /** The line that refused, for the log. Many rules refuse with the same text. */
   public String where() {
     return Arrays.stream(getStackTrace())
         .filter(line -> !line.getClassName().equals(Refusal.class.getName()))

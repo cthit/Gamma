@@ -20,7 +20,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Gamma suggests which current group an alumni group belongs to, and an admin decides. */
 class AlumniSuggestionsTest extends GammaTest {
 
   private Person alice;
@@ -243,7 +242,6 @@ class AlumniSuggestionsTest extends GammaTest {
     var second = signIn(alice).rpc(SuperGroupsServiceRpc.class);
     var third = signIn(alice).rpc(SuperGroupsServiceRpc.class);
 
-    // Holding the description stops the rename half way, after it has changed the super group.
     try (var descriptionLock =
         hold(
             "SELECT 1 FROM g_text WHERE text_id=(SELECT description FROM g_super_group WHERE super_group_id=?) FOR UPDATE",

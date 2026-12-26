@@ -14,7 +14,6 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The forms in which an operator can give Gamma a key, and what they read when it is wrong. */
 class PemKeyTest {
 
   private static final KeyPair PAIR = pair("RSA", 2048);

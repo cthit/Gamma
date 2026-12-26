@@ -94,7 +94,6 @@ class DeletingOwnAccountTest extends GammaTest {
     assertThat(db.queryForList("SELECT cid FROM g_user", String.class)).containsExactly("bobby");
   }
 
-  /** Otherwise the two would wait for each other. */
   @Test
   void theAccountIsNotHeldWhileTheDeletionWaitsForAChangeByAnAdmin() {
     var refused =

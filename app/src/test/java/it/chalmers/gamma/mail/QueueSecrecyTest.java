@@ -9,7 +9,6 @@ import java.util.Base64;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Someone who reads the database, or a copy of it, does not see codes, links or addresses. */
 class QueueSecrecyTest extends GammaTest {
 
   private Queue queue;

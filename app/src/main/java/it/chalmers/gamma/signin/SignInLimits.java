@@ -11,12 +11,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/**
- * Stops someone who knows the password of an account from guessing the code too.
- *
- * <p>They have ten wrong codes in a day. A code is counted before it is checked, so that many
- * guesses at once don't get past the limit, and taken back if it was right.
- */
 @Component
 class SignInLimits {
 
@@ -37,7 +31,6 @@ class SignInLimits {
     this.notices = notices;
   }
 
-  /** The owner is told when the codes run out. Someone else then probably has their password. */
   Answer checkAppCode(UserId user, BooleanSupplier isRight) {
     return countAttemptAndCheck(
         appCodes(user),
@@ -78,7 +71,6 @@ class SignInLimits {
     this.counters.uncount(mails(user));
   }
 
-  /** For someone who has got back in, once that is saved. */
   void resetAfterCommit(UserId user) {
     TransactionSynchronizationManager.registerSynchronization(
         new TransactionSynchronization() {
@@ -89,7 +81,6 @@ class SignInLimits {
         });
   }
 
-  /** A transient failure on one counter must not prevent resetting the others. */
   static void resetEachCounter(UserId user, Consumer<String> resetCounter) {
     for (String counter : List.of(appCodes(user), mailedCodes(user), mails(user))) {
       try {

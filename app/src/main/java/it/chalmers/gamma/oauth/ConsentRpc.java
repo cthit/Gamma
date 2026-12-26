@@ -16,10 +16,6 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-/**
- * The page that asks whether a client may know who the person is. Spring sends the browser there
- * with the parameters, and gets the answer itself. See {@link ConsentAnswers}.
- */
 @Component
 class ConsentRpc implements ConsentServiceRpc {
 
@@ -73,7 +69,6 @@ class ConsentRpc implements ConsentServiceRpc {
             .addAllScopes(scopes);
     owner.ifPresent(member -> {
       var shown = ConsentClientOwner.newBuilder().setName(member.fullName());
-      // Otherwise any member could look up the address with an invented state.
       if (this.grants.hasPendingConsent(Caller.me(), uid, request.getState())) {
         shown.setEmail(member.email()).setMailto(MailtoLink.href(member.email()));
       }

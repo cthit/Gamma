@@ -6,12 +6,6 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
-/**
- * Whose passkeys there are.
- *
- * <p>Spring Security owns the two tables. In {@code user_entities} a user has a random id, which
- * their devices know them by, and {@code name} is their id in Gamma.
- */
 @Repository
 public class Passkeys {
 
@@ -34,7 +28,6 @@ public class Passkeys {
         name(user));
   }
 
-  /** Empty also if the account of the owner is locked. */
   Optional<Owner> owner(String credentialId) {
     return this.db.find(
         """

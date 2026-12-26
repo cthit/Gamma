@@ -14,7 +14,6 @@ import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Person;
 import org.junit.jupiter.api.Test;
 
-/** What makes a link to reset a password stop working before it is used. */
 class WithdrawnResetLinkTest extends RegistrationSteps {
 
   @Test
@@ -88,7 +87,6 @@ class WithdrawnResetLinkTest extends RegistrationSteps {
     assertThat(redeemed(token)).isTrue();
   }
 
-  /** The clock of the server may have been set back since the sessions were revoked. */
   @Test
   void linksLiveAndDieByTheSessionGenerationAndNotByTheClock() {
     var alice = given.member("alice");

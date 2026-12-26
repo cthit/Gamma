@@ -38,7 +38,6 @@ class ActivateCidTest extends RegistrationSteps {
         .doesNotContain(token);
   }
 
-  /** So nobody learns who is on the list or has an account. */
   @Test
   void aCidThatMayNotRegisterGetsTheSameSlowAnswerAndNoMail() {
     given.allowed("newbie");

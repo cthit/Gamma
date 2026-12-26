@@ -6,10 +6,8 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** The mail that waits in the database until the mail server has taken it. */
 record Queue(JdbcTemplate db, Jobs jobs) {
 
-  /** Queues one mail to each, the way the daily email about data deletion does. */
   void add(String... receivers) {
     db.update(
         """
@@ -32,12 +30,10 @@ record Queue(JdbcTemplate db, Jobs jobs) {
         "SELECT attempts FROM g_notification_outbox WHERE payload=?", Integer.class, payload);
   }
 
-  /** How long until the only mail is tried again, to the nearest second. */
   Duration untilNextAttempt() {
     return seconds("retry_after");
   }
 
-  /** How long the only mail is still worth sending. */
   Duration lifetime() {
     return seconds("expires_at");
   }
@@ -51,7 +47,6 @@ record Queue(JdbcTemplate db, Jobs jobs) {
             Long.class));
   }
 
-  /** Lets the time pass until everything that waits may be tried again. */
   void waitForNextAttempt() {
     db.update("UPDATE g_notification_outbox SET retry_after=now()");
   }

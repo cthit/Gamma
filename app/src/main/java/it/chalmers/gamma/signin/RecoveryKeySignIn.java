@@ -12,7 +12,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Getting back in with a recovery key, for someone who has lost everything else. */
 @Service
 class RecoveryKeySignIn {
 
@@ -37,7 +36,6 @@ class RecoveryKeySignIn {
     this.notices = notices;
   }
 
-  /** Empty if the key is wrong, or there is no such account. The person is not told which. */
   @Transactional
   public Optional<SessionStart> start(String cidOrEmail, String typedKey) {
     var key = RecoveryKey.parse(typedKey);

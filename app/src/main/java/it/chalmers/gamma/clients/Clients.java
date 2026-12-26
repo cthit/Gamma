@@ -31,12 +31,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The clients. Any member can make one of their own, and administrators make official ones.
- *
- * <p>Only the owner and administrators may see or change a client, see {@link #getToManage}. The
- * secret is stored as a hash, so it can be shown once, when it is made.
- */
 @Service
 public class Clients {
   static final Rule REDIRECT_URL =
@@ -55,9 +49,7 @@ public class Clients {
   record NewClient(
       String name, Text description, String redirectUrl, boolean emailScope, boolean withApiKey) {}
 
-  /** A new client with its secrets, which can't be read again. */
   record Created(ClientUid client, String secret, ApiKeys.@Nullable Credentials apiKey) {
-    /** Without the secrets, which must not end up in a log. */
     @Override
     public String toString() {
       return "Created[" + this.client + "]";
@@ -91,25 +83,18 @@ public class Clients {
     return this.db.find(SELECT + "WHERE c.client_uid=?", Client::read, uid);
   }
 
-  /** By the id that a service sends. It can send anything, also what the database can't take. */
   public Optional<Client> find(String clientId) {
     if (!StorableText.isStorable(clientId)) return Optional.empty();
     return this.db.find(SELECT + "WHERE c.client_id=?", Client::read, clientId);
   }
 
-  /** The client, for its owner or an administrator. */
   Client getToManage(ClientUid uid) {
     var client = find(uid);
     boolean isMine = client.map(Client::owner).filter(Caller::isMe).isPresent();
-    // Others get the same answer whether or not the client exists.
     if (!isMine && !Caller.isAdmin()) throw Refusal.denied();
     return client.orElseThrow(Client::notFound);
   }
 
-  /**
-   * Until the transaction ends, the client can be neither changed nor deleted, also not by this
-   * transaction: others can hold the same lock, and would then wait for it as it waits for them.
-   */
   @Transactional(propagation = Propagation.MANDATORY)
   public Optional<Client> lockForSharedRead(ClientUid uid) {
     return this.db.find(SELECT + "WHERE c.client_uid=? FOR SHARE OF c", Client::read, uid);
@@ -134,7 +119,6 @@ public class Clients {
         row -> new OwnedClient(Client.read(row), OwnerContact.read(row)));
   }
 
-  /** Empty for an official client. */
   public Optional<OwnerContact> owner(ClientUid uid) {
     return this.db.find(
         "SELECT " + OwnerContact.COLUMNS + " FROM g_client_owner_contact o WHERE o.client_uid=?",
@@ -175,7 +159,6 @@ public class Clients {
     return new Created(uid, secret, apiKey);
   }
 
-  /** Stores a client whose secret is already known to the service. */
   @Transactional
   public void add(Client client) {
     this.db.update(
@@ -221,7 +204,6 @@ public class Clients {
     }
   }
 
-  /** The new secret. The old one stops working at once. */
   String resetSecret(ClientUid uid) {
     getToManage(uid);
     var secret = newSecret();
@@ -238,7 +220,6 @@ public class Clients {
     return Tokens.generate(32, LOWERCASE, UPPERCASE, NUMBERS);
   }
 
-  /** Its API key, its authorities and what people have approved go with it. */
   void delete(ClientUid uid) {
     getToManage(uid);
     if (this.db.update("DELETE FROM g_client WHERE client_uid=?", uid) == 0) {

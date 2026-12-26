@@ -10,12 +10,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/**
- * That an official client must delete what it has about someone. It has a month to do so.
- *
- * <p>Once an administrator has cleared the request, it no longer has a cid and the name of the
- * client. {@code clearedBy} is null if that administrator is gone.
- */
 record DeletionRequest(
     UUID id,
     UUID userId,
@@ -28,7 +22,6 @@ record DeletionRequest(
     @Nullable UserId clearedBy,
     @Nullable LocalDate clearedOn) {
 
-  /** The names are stored in the database. */
   enum Reason {
     ACCOUNT_DELETED,
     APPROVAL_REVOKED
@@ -36,7 +29,6 @@ record DeletionRequest(
 
   private static final ZoneId ZONE = ZoneId.of("Europe/Stockholm");
 
-  /** To select from {@code g_data_deletion_request}. */
   static final String COLUMNS =
       """
       data_deletion_request_id,user_id,client_uid,cid,client_name,reason,
@@ -75,7 +67,6 @@ record DeletionRequest(
     return today.isAfter(deadline());
   }
 
-  /** Negative once it is overdue. */
   int daysLeft(LocalDate today) {
     return Math.toIntExact(ChronoUnit.DAYS.between(today, deadline()));
   }

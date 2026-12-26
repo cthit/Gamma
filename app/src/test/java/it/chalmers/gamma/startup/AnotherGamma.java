@@ -21,10 +21,8 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
-/** A Gamma that starts on its own database, as in production, with its jobs running. */
 final class AnotherGamma implements AutoCloseable {
 
-  /** Without this the parts of Gamma that are only for tests would be found too. */
   private static final class NoTests extends TypeExcludeFilter {
     @Override
     public boolean match(MetadataReader type, MetadataReaderFactory factory) throws IOException {
@@ -72,7 +70,6 @@ final class AnotherGamma implements AutoCloseable {
         Integer.parseInt(this.running.getEnvironment().getProperty("local.server.port")));
   }
 
-  /** Runs with the text of a mail while Gamma waits for the mail server to answer. */
   void onMailTo(String email, Consumer<String> action) {
     this.receivers.put(email, action);
   }

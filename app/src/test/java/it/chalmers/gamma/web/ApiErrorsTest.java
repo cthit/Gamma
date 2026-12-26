@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** How {@code /api} refuses. What it answers otherwise is tested with each API. */
 class ApiErrorsTest extends GammaTest {
 
   private static final String BLOB = "/api/info/v1/blob";

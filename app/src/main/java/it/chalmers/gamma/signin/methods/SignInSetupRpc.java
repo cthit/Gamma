@@ -34,7 +34,6 @@ import it.chalmers.gamma.signin.methods.PendingRecoveryKey.Purpose;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
-/** The page where someone chooses how to sign in, see {@link SignInSetup}. */
 @Component
 @Allow(Who.SETTING_UP_SIGN_IN)
 class SignInSetupRpc implements SignInSetupServiceRpc {
@@ -147,7 +146,6 @@ class SignInSetupRpc implements SignInSetupServiceRpc {
     return RpcException.sessionEnded(nextPage);
   }
 
-  /** Empty also if it belongs to {@link SignInMethodsRpc}. */
   private static Optional<PendingRecoveryKey> pendingRecoveryKey() {
     return PendingRecoveryKey.find().filter(key -> key.purpose() == Purpose.SIGN_IN_SETUP);
   }

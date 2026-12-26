@@ -27,7 +27,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 
-/** A Gamma that starts on the database of version 18 and upgrades it. It starts once. */
 class UpgradedGammaTest extends GammaTest {
 
   private static final String RESET = "resetlinkfromversion18";
@@ -114,7 +113,6 @@ class UpgradedGammaTest extends GammaTest {
     assertThat(link.getValid()).isTrue();
   }
 
-  /** Other tests set the time much shorter, so this is the only one that sees the default. */
   @Test
   void whetherACidMayRegisterIsHiddenForThreeSeconds() {
     var registration = gamma.browser().rpc(RegistrationServiceRpc.class);

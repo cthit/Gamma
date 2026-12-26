@@ -6,12 +6,6 @@ import javax.crypto.KDF;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.HKDFParameterSpec;
 
-/**
- * The one secret that every key is derived from. Each use has a purpose of its own, which gives a
- * key that no other use has.
- *
- * <p>What is stored was encrypted with these keys, so a purpose can never change.
- */
 public final class MasterSecret {
 
   public static final int BYTES = 32;

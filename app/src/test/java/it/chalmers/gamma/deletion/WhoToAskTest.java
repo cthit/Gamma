@@ -19,7 +19,6 @@ import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Before deleting their account a user sees who has data about them, and how to reach them. */
 class WhoToAskTest extends GammaTest {
 
   private Person alice;

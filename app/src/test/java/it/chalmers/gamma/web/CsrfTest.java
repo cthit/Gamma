@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** A page gets its token from GetSession and sends it with everything it changes. */
 class CsrfTest extends GammaTest {
 
   private static final String STORED_TOKEN =

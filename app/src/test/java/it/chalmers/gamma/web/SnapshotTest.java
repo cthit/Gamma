@@ -11,7 +11,6 @@ import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
 import org.junit.jupiter.api.Test;
 
-/** An answer that is read with several queries shows one moment, not a mix of two. */
 class SnapshotTest extends GammaTest {
 
   @Test

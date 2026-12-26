@@ -9,7 +9,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/** A call that runs at the same time as the test. Start one with {@link GammaTest#inBackground}. */
 public record Background<T>(CompletableFuture<T> future) {
 
   private static final Executor THREADS = Executors.newVirtualThreadPerTaskExecutor();
@@ -31,12 +30,10 @@ public record Background<T>(CompletableFuture<T> future) {
     return started;
   }
 
-  /** Nothing that one test started may go on during the next. */
   static void awaitAll() {
     RUNNING.forEach(Background::await);
   }
 
-  /** What the call returned. Throws what the call threw. */
   public T answer() {
     try {
       return this.future.orTimeout(30, TimeUnit.SECONDS).join();
@@ -47,7 +44,6 @@ public record Background<T>(CompletableFuture<T> future) {
     }
   }
 
-  /** "done", or the code of the refusal, for calls of which only some may succeed. */
   public String outcome() {
     try {
       answer();

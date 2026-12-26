@@ -9,22 +9,18 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Ways to sign in, and links that were mailed. All methods are called on {@link Given}. */
 interface GivenSignIn {
 
-  /** What the methods below give everyone. */
   String TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
 
   String RECOVERY_KEY = "0123 4567 89AB CDEF GHJK MNPQ RSTV WXYZ".repeat(2);
 
   JdbcTemplate db();
 
-  /** From now on the person signs in with a passkey, or not at all. */
   default void noPassword(Person person) {
     db().update("UPDATE g_user SET password=NULL WHERE user_id=?", person.uuid());
   }
 
-  /** Adds a passkey that works. */
   default PasskeyDevice passkey(Person person) {
     var device = new PasskeyDevice();
     byte[] handle = person.id().substring(0, 32).getBytes();
@@ -51,7 +47,6 @@ interface GivenSignIn {
     return device;
   }
 
-  /** An authenticator app that shows {@code totp(Given.TOTP_SECRET)} and was not used yet. */
   default void authenticatorApp(Person person) {
     authenticatorApp(person, TOTP_SECRET);
   }
@@ -84,7 +79,6 @@ interface GivenSignIn {
     }
   }
 
-  /** The person has saved {@link #RECOVERY_KEY}. */
   default void recoveryKey(Person person) {
     db().update(
             """
@@ -95,12 +89,10 @@ interface GivenSignIn {
             person.uuid());
   }
 
-  /** A link from an admin that starts over with new ways to sign in. Returns its token. */
   default String adminRecoveryLink(Person person) {
     return resetLink(person, true);
   }
 
-  /** The link that "Forgot password" mails. Returns its token. */
   default String passwordResetLink(Person person) {
     return resetLink(person, false);
   }
@@ -118,7 +110,6 @@ interface GivenSignIn {
     return token;
   }
 
-  /** The link that is mailed to the new address of someone. Returns its token. */
   default String emailChangeLink(Person person, String newEmail) {
     String token = newToken();
     db().update(
@@ -132,7 +123,6 @@ interface GivenSignIn {
     return token;
   }
 
-  /** Allows the cid and gives it a link to register with. Returns the token in the link. */
   default String activationLink(String cid) {
     String token = newToken();
     allowed(cid);
@@ -143,7 +133,6 @@ interface GivenSignIn {
     return token;
   }
 
-  /** The cid may register. */
   default void allowed(String cid) {
     db().update("INSERT INTO g_allow_list(cid,created_at) VALUES(?,now())", cid);
   }

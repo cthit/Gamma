@@ -13,13 +13,6 @@ import org.springframework.security.web.webauthn.management.JdbcUserCredentialRe
 import org.springframework.security.web.webauthn.management.UserCredentialRepository;
 import org.springframework.stereotype.Repository;
 
-/**
- * Where Spring Security keeps passkeys.
- *
- * <p>It saves a passkey when it is added and each time it is used. The first goes through {@link
- * PasskeyRegistration}. The second only updates the use of a passkey that still exists, so that one
- * that is removed at the same moment does not come back.
- */
 @Repository
 class StoredPasskeys implements UserCredentialRepository {
 
@@ -50,7 +43,6 @@ class StoredPasskeys implements UserCredentialRepository {
     this.registration.register(owner, () -> this.credentials.save(passkey));
   }
 
-  /** A passkey counts its uses. If the count does not go up, someone may have copied it. */
   private void updateExistingPasskeyUsage(CredentialRecord passkey) {
     int updated =
         this.db.update(

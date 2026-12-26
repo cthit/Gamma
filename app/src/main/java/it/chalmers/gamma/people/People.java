@@ -15,12 +15,6 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The accounts. This only stores and finds them.
- *
- * <p>Who may see an account is decided in {@link Profiles}, and how its owner signs in is kept in
- * the signin package.
- */
 @Repository
 @Transactional
 public class People {
@@ -45,7 +39,6 @@ public class People {
         "SELECT user_id FROM g_user WHERE upper(cid)=upper(?)", People::id, cid.value());
   }
 
-  /** Addresses that differ only in case belong to the same account. */
   public Optional<UserId> findId(Email email) {
     return this.db.find(
         "SELECT user_id FROM g_user WHERE g_email_identity(email)=g_email_identity(?)",
@@ -65,10 +58,6 @@ public class People {
     return this.db.exists("SELECT 1 FROM g_user OFFSET 1");
   }
 
-  /**
-   * The account as it is once nobody else is changing it. Others who want to change it, or
-   * something that belongs to it, then wait until this transaction ends.
-   */
   @Transactional(propagation = Propagation.MANDATORY)
   public Optional<Person> lock(UserId id) {
     this.db.list("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", row -> 1, id);
@@ -80,7 +69,6 @@ public class People {
     return lock(id).orElseThrow(Person::notFound);
   }
 
-  /** Without a password they have to choose another way to sign in before they are done. */
   public void create(NewPerson person, @Nullable NewPassword password) {
     var profile = person.profile();
     try {
@@ -105,7 +93,6 @@ public class People {
     }
   }
 
-  /** Refused if the account changed after it was read as {@code before}. */
   public void change(Person before, Person.Profile profile, int acceptanceYear, Email email) {
     try {
       this.db.updateOne(

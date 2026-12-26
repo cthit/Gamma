@@ -10,10 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.io.Resource;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * What is in {@code mock.json}, or in another file that is set to be used instead. The names of the
- * parts are the names in the file.
- */
 record MockData(
     List<User> users,
     List<Group> groups,
@@ -29,7 +25,6 @@ record MockData(
   record User(
       UUID id, String cid, String nick, String firstName, String lastName, int acceptanceYear) {}
 
-  /** The name is without the year, which is this one or the last. */
   record Group(UUID id, String name, String prettyName, List<Member> members, UUID superGroupId) {}
 
   record Member(UUID userId, UUID postId, @Nullable String unofficialPostName) {}
@@ -38,7 +33,6 @@ record MockData(
 
   record Post(UUID id, Text postName) {}
 
-  /** Without an owner it is an official client. */
   record Client(
       UUID id,
       String clientId,
@@ -71,7 +65,6 @@ record MockData(
     return list == null ? List.of() : list;
   }
 
-  /** Nothing if there is no such file. A file with mistakes in it stops Gamma from starting. */
   static MockData read(Resource file) {
     try (var json = file.getInputStream()) {
       return new ObjectMapper().readValue(json, MockData.class);

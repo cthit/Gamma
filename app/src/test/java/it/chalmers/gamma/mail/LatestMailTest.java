@@ -13,7 +13,6 @@ import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Of the codes and links that somebody asks for, only the one that still works is sent. */
 class LatestMailTest extends GammaTest {
 
   private static final String OLD = "old@example.org";

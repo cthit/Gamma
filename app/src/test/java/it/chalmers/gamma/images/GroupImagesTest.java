@@ -21,7 +21,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** The avatar and banner of a group, changed by its members and by admins. */
 class GroupImagesTest extends GammaTest {
 
   private static final Picture RED = Picture.png(0xff0000);

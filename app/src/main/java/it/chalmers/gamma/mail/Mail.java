@@ -19,22 +19,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * Sends mail.
- *
- * <p>Mail is first put in the outbox in the database. Within a transaction it is sent if and only
- * if the transaction is saved, by {@link #deliverWaiting} moments later. Mail that cannot be
- * delivered is tried again until it is too old to be of use.
- */
 @Component
 public class Mail {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(Mail.class);
 
-  /**
-   * A link or code that can't be delivered within this time is given up, also if it is valid for
-   * longer. The person has asked for another by then.
-   */
   private static final Duration LONGEST_CHALLENGE_DELIVERY = Duration.ofMinutes(10);
 
   private static final Duration LONGEST_DELIVERY = Duration.ofDays(1);
@@ -61,7 +50,6 @@ public class Mail {
     this.digestZone = ZoneId.of(digestZone);
   }
 
-  /** Replaces an earlier link or code of the same flow and owner that is not delivered yet. */
   public void sendChallenge(
       Challenge challenge, Email to, String subject, String body, Duration usableFor) {
     var lifetime =
@@ -82,19 +70,16 @@ public class Mail {
     deliverIfOutsideTransaction(id);
   }
 
-  /** Does not send a link or code that is no longer valid, if it is still waiting. */
   public void withdraw(Challenge challenge) {
     this.outbox.withdrawChallenge(stableId(this.challengeKey, challengeSlot(challenge)));
   }
 
-  /** Tells people about something that happened to their account. */
   public void sendNotice(Email to, String subject, String body) {
     var id = UUID.randomUUID();
     this.outbox.enqueueOnce(id, content(to, subject, body), LONGEST_DELIVERY);
     deliverIfOutsideTransaction(id);
   }
 
-  /** At most one a day to each address. False if today's is already sent. */
   public boolean sendDigest(Email to, String subject, String body) {
     var id = stableId(this.digestKey, LocalDate.now(this.digestZone) + "|" + to.value());
     if (!this.outbox.enqueueOnce(id, content(to, subject, body), LONGEST_DELIVERY)) return false;
@@ -106,7 +91,6 @@ public class Mail {
     return challenge.flow().name() + "|" + challenge.owner();
   }
 
-  /** The same mail always gets the same id, which does not tell who it is to. */
   private static UUID stableId(SecretKey key, String identity) {
     try {
       var mac = Mac.getInstance("HmacSHA256");
@@ -118,7 +102,6 @@ public class Mail {
     }
   }
 
-  /** The names of the fields are stored in the outbox. */
   private record Content(String email, String subject, String body) {
     @Override
     public String toString() {

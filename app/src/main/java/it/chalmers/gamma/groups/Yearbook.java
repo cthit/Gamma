@@ -22,15 +22,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
-/**
- * People and the groups they are or were in, as members see them.
- *
- * <p>Only administrators see locked accounts. Everything here leaves them out for others, also from
- * the groups they were in. Groups always come with the newest first.
- */
 @Service
 public class Yearbook {
-  /** The first argument is whether to include locked accounts. */
   private static final String PEOPLE =
       "SELECT "
           + PublicProfile.COLUMNS
@@ -38,7 +31,6 @@ public class Yearbook {
           + PublicProfile.VISIBLE
           + " ";
 
-  /** A row for each member, and one without a member for a group where the caller sees nobody. */
   private static final String ROSTERS =
       "SELECT "
           + GroupSummary.COLUMNS
@@ -71,7 +63,6 @@ public class Yearbook {
     this.db = db;
   }
 
-  /** Everyone, in no particular order. */
   public List<PublicProfile> profiles() {
     return this.db.list(PEOPLE, PublicProfile::read, Caller.isAdmin());
   }
@@ -80,12 +71,10 @@ public class Yearbook {
     return rosters("WHERE g.group_id=?", id).stream().findFirst();
   }
 
-  /** The newest group of each super group. */
   List<GroupRoster> current() {
     return rosters("WHERE " + NEWEST_OF_EACH_SUPER_GROUP);
   }
 
-  /** {@code arguments} are those of {@code where}. */
   private List<GroupRoster> rosters(String where, Object... arguments) {
     var members = new LinkedHashMap<GroupSummary, List<RosterEntry>>();
     var lines =
@@ -102,7 +91,6 @@ public class Yearbook {
         .toList();
   }
 
-  /** The member is null if the caller sees nobody in the group. */
   private record RosterLine(GroupSummary group, @Nullable RosterEntry member) {
     static RosterLine read(Row row) {
       boolean hasMember = row.uuid("user_id") != null;
@@ -115,11 +103,9 @@ public class Yearbook {
     }
   }
 
-  /** Someone's post in a group, for a page that has the names already. */
   public record Assignment(
       UUID groupId, UUID userId, UUID postId, @Nullable String unofficialPostName) {}
 
-  /** In every group there is or was. In a group they come in the order of the posts. */
   public List<Assignment> assignments() {
     return this.db.list(
         """
@@ -139,10 +125,8 @@ public class Yearbook {
         Caller.isAdmin());
   }
 
-  /** {@code currentSuperGroups} are those where they are in the newest group, except alumni. */
   public record Person(PublicProfile user, List<SuperGroupSummary> currentSuperGroups) {}
 
-  /** Everyone, by nick. */
   public List<Person> people() {
     var profiles = profiles();
     var superGroups = currentSuperGroupsByUser();
@@ -169,13 +153,10 @@ public class Yearbook {
     return superGroups;
   }
 
-  /** {@code mates} are the others in those groups, each named once. */
   public record History(PublicProfile user, List<Membership> memberships, List<Mate> mates) {}
 
-  /** {@code group} is the newest group they were in together. */
   public record Mate(PublicProfile user, GroupSummary group) {}
 
-  /** Empty if there is no such person, or if the caller may not know that there is. */
   public Optional<History> history(UserId person) {
     return this.db
         .find(PEOPLE + "AND u.user_id=?", PublicProfile::read, Caller.isAdmin(), person)
@@ -205,15 +186,8 @@ public class Yearbook {
     return new History(person, memberships, List.copyOf(mates.values()));
   }
 
-  /**
-   * The groups on the page of a super group.
-   *
-   * @param alumniOf the super group that its former members come from, if it is one of alumni
-   * @param alumni those of its own former members
-   */
   record Edition(List<Term> groups, Optional<SuperGroupSummary> alumniOf, List<Archive> alumni) {}
 
-  /** {@code position} is among all groups on the page, also those of the alumni. */
   record Term(int position, GroupRoster roster) {}
 
   record Archive(SuperGroupSummary owner, List<Term> groups) {}
@@ -238,7 +212,6 @@ public class Yearbook {
     return new Edition(terms.getOrDefault(superGroup.value(), List.of()), alumniOf, alumni);
   }
 
-  /** Its alumni, or the one super group that it has the alumni of. */
   private List<SuperGroupSummary> linkedTo(SuperGroupId superGroup) {
     return this.db.list(
         SuperGroupSummary.SELECT
@@ -252,11 +225,6 @@ public class Yearbook {
         superGroup);
   }
 
-  /**
-   * Those who have or had a post in the groups of one super group.
-   *
-   * @param newest its newest group, also if nobody has the post there
-   */
   record PostHolders(GroupSummary newest, List<Holder> holders) {}
 
   record Holder(PublicProfile user, GroupSummary group) {}
@@ -277,7 +245,6 @@ public class Yearbook {
         .toList();
   }
 
-  /** By the id of the super group. */
   private Map<UUID, GroupSummary> newestGroups(Set<UUID> superGroups) {
     return this.db
         .list(

@@ -17,11 +17,6 @@ import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/**
- * Access is given and taken away at the same moment. Everything that does so first locks the
- * account, so the test holds that lock and lets the calls wait in line: PostgreSQL serves them in
- * the order they came.
- */
 class GrantRaceTest extends OAuthTest {
 
   private Person alice;
@@ -293,14 +288,12 @@ class GrantRaceTest extends OAuthTest {
         .retractApproval(RetractApprovalRequest.newBuilder().setClientUid(this.wiki.id()).build());
   }
 
-  /** Not a full FOR UPDATE, so that nothing waits here only because of a foreign key. */
   private HeldLock holdAlice() {
     return hold("SELECT 1 FROM g_user WHERE user_id=? FOR NO KEY UPDATE", this.alice.uuid());
   }
 
   private record Answers<A, B>(A first, B second) {}
 
-  /** Makes both calls wait for the account, and then lets them go in this order. */
   private <A, B> Answers<A, B> inLine(Callable<A> first, Callable<B> second) {
     this.browser.csrf();
     try (var lock = holdAlice()) {

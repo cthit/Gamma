@@ -18,12 +18,6 @@ import org.springframework.security.web.authentication.preauth.PreAuthenticatedA
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/**
- * Finds out which service calls the public API, from the header {@code Authorization: pre-shared
- * <id of the key>:<token>}. A wrong key is answered with 401 and nothing more.
- *
- * <p>A key counts for one request. It is never kept in a session.
- */
 public class ApiKeyFilter extends OncePerRequestFilter {
 
   private static final String SCHEME = "pre-shared ";
@@ -47,7 +41,6 @@ public class ApiKeyFilter extends OncePerRequestFilter {
       }
       callAs(service.get(), request, response);
     }
-    // Without a key the request goes on as nobody, and is refused where the rules are.
     chain.doFilter(request, response);
   }
 
@@ -64,10 +57,8 @@ public class ApiKeyFilter extends OncePerRequestFilter {
   private static void callAs(
       Caller.Service service, HttpServletRequest request, HttpServletResponse response) {
     var context = SecurityContextHolder.createEmptyContext();
-    // Not a UsernamePasswordAuthenticationToken, which is how people are signed in.
     context.setAuthentication(new PreAuthenticatedAuthenticationToken(service, null, List.of()));
     SecurityContextHolder.setContext(context);
-    // The error page is a request of its own within this one, and has to know who calls as well.
     new RequestAttributeSecurityContextRepository().saveContext(context, request, response);
   }
 }

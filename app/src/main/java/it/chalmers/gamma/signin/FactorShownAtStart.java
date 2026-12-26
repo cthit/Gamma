@@ -6,12 +6,6 @@ import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 
-/**
- * Says that a factor was shown when the check of it began, not when it ended.
- *
- * <p>If the sessions of the account are revoked during the check, this one is then older than that,
- * and revoked too.
- */
 class FactorShownAtStart implements AuthenticationProvider {
 
   private final Factor factor;

@@ -8,7 +8,6 @@ import it.chalmers.gamma.testing.Person;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The job that removes expired grants, and Gamma with many grants. */
 class GrantExpiryTest extends OAuthTest {
 
   private Person alice;

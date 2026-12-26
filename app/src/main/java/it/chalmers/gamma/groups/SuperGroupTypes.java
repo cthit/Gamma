@@ -13,10 +13,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The types of super groups, such as committee. Administrators can add more. An API key can be
- * limited to some of them.
- */
 @Service
 public class SuperGroupTypes {
   public static final Rule NAME =
@@ -34,7 +30,6 @@ public class SuperGroupTypes {
     return Refusal.notFound("Super group type not found");
   }
 
-  /** In the order of the alphabet, whatever language the database is set to. */
   public List<String> list() {
     return this.db.list(
         """
@@ -72,7 +67,6 @@ public class SuperGroupTypes {
     try {
       this.db.update("DELETE FROM g_super_group_type WHERE super_group_type_name=?", type);
     } catch (DataIntegrityViolationException e) {
-      // Someone started to use the type after the checks.
       throw Db.violates(e, "g_super_group_super_group_type_name_fkey")
           ? usedBySuperGroups()
           : usedByApiKeys();
@@ -89,15 +83,10 @@ public class SuperGroupTypes {
         "API keys still use this type. Remove it from their settings before deleting it.");
   }
 
-  /**
-   * Whether super groups of this type are the alumni of another one. Rows from before Gamma checked
-   * the names of types can have capital letters.
-   */
   public static boolean isAlumni(String type) {
     return "alumni".equalsIgnoreCase(type);
   }
 
-  /** Where pages put this type. Those that Gamma doesn't know come just before the alumni. */
   static int rank(String type) {
     return switch (type.toLowerCase(Locale.ROOT)) {
       case "board" -> 0;
@@ -109,7 +98,6 @@ public class SuperGroupTypes {
     };
   }
 
-  /** The heading above the super groups of this type. */
   public static String label(String type) {
     return switch (type.toLowerCase(Locale.ROOT)) {
       case "board" -> "Board";

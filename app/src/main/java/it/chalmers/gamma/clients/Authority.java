@@ -5,7 +5,6 @@ import it.chalmers.gamma.groups.SuperGroupSummary;
 import it.chalmers.gamma.people.PublicProfile;
 import java.util.List;
 
-/** An authority and who has it, in the order they are shown. */
 record Authority(
     String name,
     List<SuperGroupSummary> superGroups,

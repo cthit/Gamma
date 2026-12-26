@@ -13,7 +13,6 @@ import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
-/** Showing that one can read the mail of the address that the account will have. */
 class RegistrationEmailTest extends RegistrationSteps {
 
   @Test

@@ -11,12 +11,6 @@ import org.springframework.security.web.webauthn.authentication.WebAuthnAuthenti
 import org.springframework.security.web.webauthn.authentication.WebAuthnAuthenticationRequestToken;
 import org.springframework.security.web.webauthn.management.WebAuthnRelyingPartyOperations;
 
-/**
- * Signs in the owner of a passkey. Spring Security checks the signature.
- *
- * <p>The device also says whose passkey it is, in the user handle. That must be the owner, and may
- * only be missing if the browser was asked for that passkey in particular.
- */
 class PasskeyAuthenticationProvider implements AuthenticationProvider {
 
   private final WebAuthnRelyingPartyOperations signatures;
@@ -45,10 +39,6 @@ class PasskeyAuthenticationProvider implements AuthenticationProvider {
         .authenticate(authentication);
   }
 
-  /**
-   * Asked once the signature is right. The passkey may have been removed meanwhile, or the sessions
-   * of its owner revoked.
-   */
   private UserDetails stillOwner(Passkeys.Owner owner, String name, String credentialId) {
     if (!owner.user().value().toString().equals(name)
         || !this.passkeys.owner(credentialId).equals(Optional.of(owner))) {

@@ -26,7 +26,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** What the owner of a client may do with it, and what everyone else may not. */
 class ClientOwnershipTest extends GammaTest {
 
   private Person alice;

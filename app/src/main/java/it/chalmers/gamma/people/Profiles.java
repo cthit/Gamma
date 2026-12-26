@@ -15,12 +15,6 @@ import java.util.function.Predicate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Decides who may see whom, and shows only them.
- *
- * <p>This is for people that are already known by their ids. Lists of people come from {@code
- * groups.Yearbook}. Such queries use {@link PublicProfile#VISIBLE} for the same rule.
- */
 @Repository
 @Transactional(readOnly = true)
 public class Profiles {
@@ -32,12 +26,10 @@ public class Profiles {
     this.db = db;
   }
 
-  /** Empty if there is no such person, or if the caller may not know that there is. */
   public Optional<PublicProfile> find(UserId id) {
     return Optional.ofNullable(find(Set.of(id)).get(id));
   }
 
-  /** Those of these people that the caller may see. */
   public Map<UserId, PublicProfile> find(Set<UserId> ids) {
     if (ids.isEmpty()) return Map.of();
     var visible = visibleToCaller(ids);
@@ -55,7 +47,6 @@ public class Profiles {
         .collect(toUnmodifiableMap(profile -> new UserId(profile.id()), identity()));
   }
 
-  /** The name of a locked account is only shown to administrators and to its owner. */
   private Predicate<Shown> visibleToCaller(Set<UserId> ids) {
     return switch (Caller.current()) {
       case Caller.Member member ->
@@ -80,7 +71,6 @@ public class Profiles {
     };
   }
 
-  /** Whether this person has approved the client that calls. */
   public boolean isApprovedBy(UserId user) {
     return !approving(Caller.client(), Set.of(user)).isEmpty();
   }

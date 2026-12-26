@@ -10,7 +10,6 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Decides who is an administrator. The whole list is replaced at once. */
 @Service
 class AdminList {
   private final Admins admins;
@@ -33,7 +32,6 @@ class AdminList {
     return Set.copyOf(this.admins.all());
   }
 
-  /** {@code loaded} is who the page showed as administrators before it was edited. */
   @Transactional
   public void replace(Set<UserId> loaded, Set<UserId> after) {
     var usableAdmin = this.usableAdmins.lockForAdminChange();

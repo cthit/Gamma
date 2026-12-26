@@ -13,7 +13,6 @@ import it.chalmers.gamma.testing.Person;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** What the page tells someone who is asked to let a client in. */
 class ConsentPageTest extends OAuthTest {
 
   private static final String OWNER = "Michael 'Boss' Scott";

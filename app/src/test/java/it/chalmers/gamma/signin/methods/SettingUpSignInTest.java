@@ -278,7 +278,6 @@ class SettingUpSignInTest extends SignInMethodsFixture {
     assertThat(isValidMailedLink(token)).isTrue();
   }
 
-  /** Is the session allowed (asked by two filters), the progress, the key and the profile. */
   private static final int QUERIES = 5;
 
   private static GetSignInSetupResponse.Builder open(SignInSetupReason reason) {

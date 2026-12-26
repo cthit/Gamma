@@ -9,12 +9,6 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Who has approved which client. Without an approval a client learns nothing about a person.
- *
- * <p>When someone takes back their approval of a client that another member owns, Gamma remembers
- * it, so that they are reminded to ask the owner to delete what the client knows about them.
- */
 @Service
 public class Approvals {
   private final Db db;
@@ -28,7 +22,6 @@ public class Approvals {
         "SELECT 1 FROM g_user_approval WHERE user_id=? AND client_uid=?", user, client);
   }
 
-  /** The people who have approved the client. Only administrators see locked accounts. */
   List<PublicProfile> people(ClientUid client) {
     return this.db.list(
         "SELECT "
@@ -43,7 +36,6 @@ public class Approvals {
         Caller.isAdmin());
   }
 
-  /** Whoever approves a client again does not have to write to its owner any longer. */
   @Transactional
   public void add(UserId user, ClientUid client) {
     this.db.update(
@@ -56,7 +48,6 @@ public class Approvals {
     dismissReminder(user, client);
   }
 
-  /** Leaves a reminder to write to the owner, unless the client is official. */
   @Transactional
   public void remove(UserId user, ClientUid client) {
     this.db.update(

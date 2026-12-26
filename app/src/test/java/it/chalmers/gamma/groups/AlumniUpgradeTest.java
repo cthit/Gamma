@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** What an upgrade from before alumni links does with the alumni groups that exist. */
 class AlumniUpgradeTest {
 
   private final JdbcTemplate db = Servers.emptyDatabase();

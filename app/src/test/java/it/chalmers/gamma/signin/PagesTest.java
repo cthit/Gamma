@@ -9,7 +9,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Which addresses answer with the web interface, and to whom. */
 class PagesTest extends SignInTest {
 
   private static final String BROWSER = "text/html,application/xhtml+xml,*/*;q=0.8";

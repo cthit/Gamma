@@ -8,7 +8,6 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.InvalidDataAccessResourceUsageException;
 
-/** One row of an answer, read by the names of its columns. */
 public final class Row {
 
   private final ResultSet row;
@@ -25,12 +24,10 @@ public final class Row {
     return read(() -> this.row.getString(column));
   }
 
-  /** 0 if there is none. */
   public int number(String column) {
     return read(() -> this.row.getInt(column));
   }
 
-  /** 0 if there is none. */
   public long big(String column) {
     return read(() -> this.row.getLong(column));
   }
@@ -39,7 +36,6 @@ public final class Row {
     return read(() -> this.row.getObject(column, Integer.class));
   }
 
-  /** False if there is none. */
   public boolean is(String column) {
     return read(() -> this.row.getBoolean(column));
   }
@@ -60,7 +56,6 @@ public final class Row {
     return read(() -> this.row.getBytes(column));
   }
 
-  /** The elements of an array of text. */
   public List<String> texts(String column) {
     return read(() -> {
       var array = this.row.getArray(column);

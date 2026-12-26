@@ -21,7 +21,6 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** What ends the access of a client. */
 class GrantRevocationTest extends OAuthTest {
 
   private Person alice;

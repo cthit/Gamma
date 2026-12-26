@@ -16,10 +16,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 
-/**
- * Lets another service add people to the allow list. The names in the records are the names in the
- * JSON.
- */
 @PublicApi
 @RequestMapping("/api/allow-list/v1")
 class AllowListApiController {
@@ -36,19 +32,16 @@ class AllowListApiController {
     this.allowList = allowList;
   }
 
-  /** Only administrators may read the list, and they do it on the web. No key is enough. */
   @GetMapping
   public List<String> list() {
     throw Refusal.denied();
   }
 
-  /** Answers with the cids that could not be added, if any. The others are added anyway. */
   @PostMapping
   public ResponseEntity<?> add(@RequestBody Request request) {
     var failed = new ArrayList<String>();
     for (String cid : request.cids()) {
       try {
-        // A key of another type is answered as if every cid failed.
         Caller.service(ApiKeyType.ALLOW_LIST);
         Cid.RULE.require(cid);
         this.allowList.add(new Cid(cid));

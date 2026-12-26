@@ -8,7 +8,6 @@ import it.chalmers.gamma.testing.Page;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
-/** What happens when a client sends someone to Gamma. */
 class AuthorizeTest extends OAuthTest {
 
   @Test
@@ -101,7 +100,6 @@ class AuthorizeTest extends OAuthTest {
     assertRefusedWithoutRedirect(answer);
   }
 
-  /** Version 18 let people save such addresses. */
   @Test
   void aClientWithAnAddressThatOAuthDoesNotAllowIsAsIfItWasUnknown() {
     var client = given.officialClient("Wiki");
@@ -182,7 +180,6 @@ class AuthorizeTest extends OAuthTest {
         .doesNotContainKeys("cid", "name");
   }
 
-  /** Spring asks nobody about the scope openid alone, and Gamma gives nothing without approval. */
   @Test
   void onlyAskingWhoSomeoneIsDoesNotGetAroundTheirApproval() {
     var answer =

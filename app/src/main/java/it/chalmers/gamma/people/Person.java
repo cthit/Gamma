@@ -9,7 +9,6 @@ import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.db.Row;
 import org.jspecify.annotations.Nullable;
 
-/** A person's account, as the person and administrators see it. */
 public record Person(
     UserId id,
     Cid cid,
@@ -21,15 +20,12 @@ public record Person(
     @Nullable ImageUri avatar,
     SessionState sessions) {
 
-  /** Keep older language codes as written so the form can show and correct them. */
   public record Profile(String nick, String firstName, String lastName, @Nullable String language) {
 
     public Profile {
-      // A missing language comes back from the form as an empty string.
       if ("".equals(language)) language = null;
     }
 
-    /** Whether it may be saved. The fields have the same names in every form. */
     public FieldErrors check(FieldErrors errors) {
       return errors
           .check("nick", PersonRules.NAME, this.nick)
@@ -72,7 +68,6 @@ public record Person(
     return ImageUri.userAvatarVersion(this.avatar);
   }
 
-  /** The id in a request. */
   public static UserId id(String text) {
     return new UserId(Id.parse(text, Person::notFound));
   }

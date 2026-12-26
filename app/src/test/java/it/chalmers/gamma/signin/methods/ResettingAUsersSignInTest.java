@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** "Reset sign-in" on the page of a user, for someone who can no longer sign in. */
 class ResettingAUsersSignInTest extends SignInMethodsFixture {
 
   @Test

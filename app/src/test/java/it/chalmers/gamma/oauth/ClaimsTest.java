@@ -17,7 +17,6 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** What clients are told about the person: in the ID token, and when they ask for more. */
 class ClaimsTest extends OAuthTest {
 
   private Person boss;

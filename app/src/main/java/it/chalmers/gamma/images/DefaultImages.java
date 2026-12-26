@@ -7,7 +7,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
-/** What people and groups without an image of their own are shown with. */
 @Component
 public class DefaultImages {
 
@@ -24,7 +23,6 @@ public class DefaultImages {
     this.images = images;
   }
 
-  /** Those that exist are left, as an installation can have replaced them. */
   public void addMissing() {
     for (var image : ALL) {
       try (var content = new ClassPathResource("image/" + image.value()).getInputStream()) {

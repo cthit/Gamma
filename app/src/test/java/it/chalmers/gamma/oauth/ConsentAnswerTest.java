@@ -9,7 +9,6 @@ import it.chalmers.gamma.testing.Person;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The answer that someone gives on the consent page. */
 class ConsentAnswerTest extends OAuthTest {
 
   private Person alice;

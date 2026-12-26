@@ -18,12 +18,6 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.stereotype.Component;
 
-/**
- * SQL in, rows out.
- *
- * <p>Every {@code ?} is one argument, in order. An argument can be a plain value, an {@link Id}
- * such as a UserId, an enum, an Instant, or a collection of these for {@code = ANY (?)}.
- */
 @Component
 public class Db {
 
@@ -37,14 +31,12 @@ public class Db {
     return this.jdbc.query(sql, mapper(read), values(arguments));
   }
 
-  /** The only row, or empty. More than one row is a mistake in the query. */
   public <T> Optional<T> find(String sql, Function<Row, T> read, Object... arguments) {
     var rows = list(sql, read, arguments);
     if (rows.size() > 1) throw new IllegalStateException("More than one row: " + sql);
     return rows.isEmpty() ? Optional.empty() : Optional.ofNullable(rows.getFirst());
   }
 
-  /** The row that is always there, such as a count. */
   public <T> T get(String sql, Function<Row, T> read, Object... arguments) {
     var rows = list(sql, read, arguments);
     if (rows.size() != 1) throw new IllegalStateException(rows.size() + " rows: " + sql);
@@ -55,27 +47,22 @@ public class Db {
     return get("SELECT EXISTS (" + sql + ") AS found", row -> row.is("found"), arguments);
   }
 
-  /** The number of rows it changed. */
   public int update(String sql, Object... arguments) {
     return this.jdbc.update(sql, values(arguments));
   }
 
-  /** For a change that names the version the caller saw. No row means that someone was faster. */
   public void updateOne(String sql, Object... arguments) {
     if (update(sql, arguments) != 1) throw Refusal.changed();
   }
 
-  /** Waits for others who hold the lock, and holds it until the transaction ends. */
   public void lock(Lock lock) {
     this.jdbc.query("SELECT pg_advisory_xact_lock(?)", row -> {}, (long) lock.number());
   }
 
-  /** Like {@link #lock(Lock)}, but only waits for others with the same key. */
   public void lock(Lock lock, String key) {
     this.jdbc.query("SELECT pg_advisory_xact_lock(?, hashtext(?))", row -> {}, lock.number(), key);
   }
 
-  /** Whether a statement failed on the constraint with this name in the database. */
   public static boolean violates(DataIntegrityViolationException error, String constraint) {
     return error.getMostSpecificCause() instanceof PSQLException failure
         && failure.getServerErrorMessage() != null
@@ -104,7 +91,6 @@ public class Db {
     };
   }
 
-  /** PostgreSQL finds the type of the elements from where the array is used. */
   private static SqlParameterValue postgresArrayLiteral(Collection<?> many) {
     return new SqlParameterValue(
         Types.OTHER,

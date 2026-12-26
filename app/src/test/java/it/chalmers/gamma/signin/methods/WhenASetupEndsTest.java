@@ -184,10 +184,6 @@ class WhenASetupEndsTest extends SignInMethodsFixture {
     assertThat(stored(person).password()).isNull();
   }
 
-  /**
-   * Rewrites the only time in the stored sign-in of a setup. Java serializes an {@link Instant} as
-   * a block of 13 bytes: the type 2, the seconds and the nanoseconds.
-   */
   private void startedAgo(Browser browser, Duration ago) {
     byte[] session =
         ("spring:session:sessions:" + browser.sessionId()).getBytes(StandardCharsets.UTF_8);

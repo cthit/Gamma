@@ -31,10 +31,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/**
- * For everyone but admins, someone with a locked account does not exist. The groups they were in
- * and the others there are still shown.
- */
 class LockedAccountsTest extends GammaTest {
 
   private Person alice;
@@ -222,7 +218,6 @@ class LockedAccountsTest extends GammaTest {
         .toList();
   }
 
-  /** The members of each year, and then of each year of the first alumni group. */
   private List<List<String>> yearbook(Browser browser) {
     var page =
         browser

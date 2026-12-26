@@ -14,14 +14,12 @@ import it.chalmers.gamma.rpc.v1.UpdateUserRequest;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Person;
 
-/** What an admin does on the pages of the people. */
 record Users(PeopleServiceRpc rpc) {
 
   static Users of(Browser admin) {
     return new Users(admin.rpc(PeopleServiceRpc.class));
   }
 
-  /** A form for a new account in which everything is right. */
   static CreateUserRequest.Builder form(String cid) {
     return CreateUserRequest.newBuilder()
         .setCid(cid)
@@ -54,7 +52,6 @@ record Users(PeopleServiceRpc rpc) {
     return this.rpc.getUserForEdit(GetUserForEditRequest.newBuilder().setId(id).build());
   }
 
-  /** Opens the form of a person. What it shows is sent along when it is saved. */
   UpdateUserRequest.Builder open(Person person) {
     var shown = editable(person);
     return UpdateUserRequest.newBuilder()
@@ -97,7 +94,6 @@ record Users(PeopleServiceRpc rpc) {
     this.rpc.deleteUser(DeleteUserRequest.newBuilder().setId(id).build());
   }
 
-  /** Returns the link that the admin gives to the person. */
   String resetSignIn(Person person) {
     return this.rpc
         .resetSignIn(ResetSignInRequest.newBuilder().setId(person.id()).build())

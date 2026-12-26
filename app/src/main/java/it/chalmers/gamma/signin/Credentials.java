@@ -12,16 +12,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Repository;
 
-/**
- * How an account signs in: its password, whether it can be recovered by email, and which of its
- * sessions still count.
- *
- * <p>Email recovery works only when it is on and the address is verified. An administrator who
- * changes the address makes it unverified.
- */
 @Repository
 public class Credentials {
-  /** What a password is checked against when someone signs in. */
   public record Login(UserId user, @Nullable String password, boolean locked, long generation) {
     @Override
     public String toString() {
@@ -39,7 +31,6 @@ public class Credentials {
     this.passwords = passwords;
   }
 
-  /** The cid is tried first. Neither depends on case. */
   public Optional<Login> login(String cidOrEmail) {
     return login("upper(cid)=upper(?)", cidOrEmail)
         .or(() -> login("g_email_identity(email)=g_email_identity(?)", cidOrEmail));
@@ -57,7 +48,6 @@ public class Credentials {
         cidOrEmail);
   }
 
-  /** Empty if there is no such account. The name is that of a session: the id of its account. */
   Optional<SignInMethods> methods(String name) {
     try {
       return methods(UserId.valueOf(name));
@@ -91,7 +81,6 @@ public class Credentials {
         id);
   }
 
-  /** Before changing how someone signs in, so that two such changes can't mix. */
   public void lock(UserId id) {
     this.people.lockExisting(id);
   }
@@ -140,18 +129,15 @@ public class Credentials {
     change(id, "email_recovery_requires_verification=?", false);
   }
 
-  /** Ends every session. A session that starts with the answer is not one of them. */
   public SessionStart revokeSessions(UserId id) {
     return revokeSessions(id, false);
   }
 
-  /** Locking also ends every session. */
   public void setLocked(UserId id, boolean locked) {
     if (locked) revokeSessions(id, true);
     else change(id, "locked=?", false);
   }
 
-  /** The database moves {@code session_generation} on when {@code sessions_revoked_at} changes. */
   private SessionStart revokeSessions(UserId id, boolean lock) {
     return this.db
         .find(

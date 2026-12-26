@@ -9,7 +9,6 @@ import it.chalmers.gamma.registration.ExpiredLinks;
 import it.chalmers.gamma.signin.SessionCleanup;
 import org.springframework.context.ApplicationContext;
 
-/** The scheduled jobs. In tests they run only when a test says so. */
 public final class Jobs {
 
   private final ApplicationContext gamma;

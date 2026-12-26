@@ -18,12 +18,6 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
-/**
- * Which clients have data about the person who is signed in.
- *
- * <p>Gamma asks the official clients to delete it, see {@link DeletionRequests}. The owners of the
- * others get a mail from the person, which is written here.
- */
 @Service
 public class DataHolders {
 
@@ -39,7 +33,6 @@ public class DataHolders {
     this.profiles = profiles;
   }
 
-  /** Also those that were asked to delete their data and have not done so yet. */
   public List<String> officialClients() {
     var me = Caller.me();
     return this.db
@@ -59,7 +52,6 @@ public class DataHolders {
         .toList();
   }
 
-  /** The owners of the unofficial ones, with a link that opens the mail to them. */
   public List<ClientOwnerContact> owners() {
     var me = this.profiles.find(Caller.me()).orElseThrow(Refusal::denied);
     var clients =
@@ -88,7 +80,6 @@ public class DataHolders {
         .toList();
   }
 
-  /** An owner whose profile the person may not see is only an address. */
   private static ClientOwnerContact contact(
       PublicProfile me, String email, @Nullable PublicProfile profile, List<String> clients) {
     String names = String.join(", ", clients);
@@ -117,7 +108,6 @@ public class DataHolders {
         .build();
   }
 
-  /** The person has the data of others in these. */
   public List<String> ownClients() {
     return this.db
         .list(

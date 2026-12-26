@@ -8,12 +8,6 @@ import it.chalmers.gamma.mail.Mail;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Ends what lets someone in to an account: its sessions, what clients may do for it, and the links
- * and codes that are mailed.
- *
- * <p>Mail that is not delivered yet is withdrawn together with what it is about.
- */
 @Service
 @Transactional
 public class AccountRevocations {
@@ -40,20 +34,17 @@ public class AccountRevocations {
     this.limits = limits;
   }
 
-  /** Locking an account ends its sessions as well. */
   public void setLocked(UserId user, boolean locked) {
     this.credentials.setLocked(user, locked);
     if (locked) revokeGrantsAndResetMail(user);
   }
 
-  /** Mailed links to reset the password stop working too. */
   public SessionStart revokeSessions(UserId user) {
     var start = this.credentials.revokeSessions(user);
     revokeGrantsAndResetMail(user);
     return start;
   }
 
-  /** As {@link #revokeSessions}, and forgets the wrong attempts to sign in. */
   public SessionStart resetSignIn(UserId user) {
     var start = revokeSessions(user);
     this.limits.resetAfterCommit(user);
@@ -75,7 +66,6 @@ public class AccountRevocations {
     withdraw(Flow.EMAIL_CHANGE, user);
   }
 
-  /** Only what is not delivered yet. The links in it are left to whoever calls. */
   public void withdrawMail(UserId user) {
     withdraw(Flow.PASSWORD_RESET, user);
     withdraw(Flow.EMAIL_CHANGE, user);

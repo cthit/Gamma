@@ -25,12 +25,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The posts and their order, which is 0, 1, 2 and so on without gaps.
- *
- * <p>Everything that touches the order takes {@link Lock#POSTS} first, so that two changes can't
- * give two posts the same place.
- */
 @Service
 public class Posts {
   static final Rule NAME = all(NOT_EMPTY, NO_HTML, atMost(2048));
@@ -55,7 +49,6 @@ public class Posts {
     this.texts = texts;
   }
 
-  /** In their order. */
   public List<Post> list() {
     return this.db.list(SELECT + " ORDER BY p.post_order,p.post_id", Post::read);
   }
@@ -64,14 +57,12 @@ public class Posts {
     return this.db.find(SELECT + " WHERE p.post_id=?", Post::read, id).orElseThrow(Post::notFound);
   }
 
-  /** Those that do not exist are left out. */
   public Map<PostId, Post> find(Collection<PostId> ids) {
     if (ids.isEmpty()) return Map.of();
     return this.db.list(SELECT + " WHERE p.post_id = ANY (?)", Post::read, ids).stream()
         .collect(toUnmodifiableMap(post -> new PostId(post.id()), Function.identity()));
   }
 
-  /** Adds it last. */
   @Transactional
   public void add(PostId id, Text name, String emailPrefix) {
     this.db.lock(Lock.POSTS);
@@ -86,7 +77,6 @@ public class Posts {
         emailPrefix);
   }
 
-  /** {@code version} is that of the post when the form was loaded. */
   @Transactional
   public void change(PostId id, int version, Text name, String emailPrefix) {
     int stored =
@@ -110,11 +100,6 @@ public class Posts {
     this.texts.change(text, name);
   }
 
-  /**
-   * Replaces the whole order.
-   *
-   * @param loaded the order when the page was loaded, if the page tells
-   */
   @Transactional
   public void setOrder(List<PostId> order, Optional<List<PostId>> loaded) {
     this.db.lock(Lock.POSTS);
@@ -145,7 +130,6 @@ public class Posts {
     try {
       this.db.update("DELETE FROM g_post WHERE post_id=?", id);
     } catch (DataIntegrityViolationException e) {
-      // Someone got the post after the check.
       if (Db.violates(e, "g_membership_post_id_fkey")) throw stillUsed();
       throw e;
     }

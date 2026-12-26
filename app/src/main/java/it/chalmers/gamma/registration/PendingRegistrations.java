@@ -12,12 +12,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
-/**
- * The registrations that wait for their next step. They are in Redis, which forgets them when their
- * link expires, so that an address is not kept if no account comes of it.
- *
- * <p>The names of the key and its fields must stay, as registrations go on while Gamma is updated.
- */
 @Component
 class PendingRegistrations {
 
@@ -31,7 +25,6 @@ class PendingRegistrations {
           """,
           Long.class);
 
-  /** Changes a registration if its address still waits for the same code. */
   private static final RedisScript<Long> UPDATE_IF_CODE_STILL_PENDING =
       RedisScript.of(
           """
@@ -66,7 +59,6 @@ class PendingRegistrations {
                 "expiresAt", expiresAt)));
   }
 
-  /** One that can't be read is forgotten, so that its owner can start over. */
   Optional<PendingRegistration> find(String id) {
     Map<String, String> fields = this.redis.<String, String>opsForHash().entries(key(id));
     if (fields.isEmpty()) return Optional.empty();
@@ -106,13 +98,11 @@ class PendingRegistrations {
     return Instant.ofEpochMilli(Long.parseLong(field(fields, name)));
   }
 
-  /** False if it was meanwhile confirmed, given another code or forgotten. */
   boolean replaceCodeIfCurrent(PendingRegistration registration, SentCode replacement) {
     return updateIfCodeStillPending(
         registration, Map.of("code", replacement.code(), "sentAt", millis(replacement.sentAt())));
   }
 
-  /** False if it was meanwhile confirmed, given another code or forgotten. */
   boolean confirmEmailIfCodeMatches(PendingRegistration registration) {
     return updateIfCodeStillPending(registration, Map.of("emailConfirmed", "true"));
   }

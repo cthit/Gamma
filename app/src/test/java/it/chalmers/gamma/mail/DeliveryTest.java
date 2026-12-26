@@ -15,7 +15,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** A job hands the queued mail to the mail server and keeps trying until it is taken. */
 class DeliveryTest extends GammaTest {
 
   private static final String ALICE = "alice@example.org";
@@ -265,7 +264,6 @@ class DeliveryTest extends GammaTest {
     return db.queryForObject("SELECT delivery_id::text FROM g_notification_outbox", String.class);
   }
 
-  /** The id of the mail that waited shortest (DESC) or longest (ASC). */
   private UUID id(String order) {
     return db.queryForObject(
         "SELECT delivery_id FROM g_notification_outbox ORDER BY retry_after " + order + " LIMIT 1",

@@ -22,11 +22,6 @@ import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.util.ResourceUtils;
 
-/**
- * An RSA key that an operator gave Gamma in PEM format: the text itself, or a path or URL to it.
- *
- * <p>If something is wrong with it, Gamma does not start, and the error names the setting.
- */
 final class PemKey {
 
   private static final int MIN_BITS = 2048;
@@ -37,7 +32,6 @@ final class PemKey {
   private final String setting;
   private final String pem;
 
-  /** {@code setting} is the name of the environment variable with this {@code value}. */
   PemKey(String setting, String value) {
     this.setting = setting;
     this.pem = pem(value);
@@ -62,7 +56,6 @@ final class PemKey {
     }
   }
 
-  /** A key to sign with. */
   RSAKey asPrivate() {
     if (PUBLIC_KEY.matcher(this.pem).find()) {
       throw new IllegalStateException(this.setting + " must be a private key, not a public key");
@@ -71,7 +64,6 @@ final class PemKey {
     return jwk(publicKeyOf(key), key);
   }
 
-  /** A key to check signatures with. Of a private key only the public part is used. */
   RSAKey asPublic() {
     var found = PUBLIC_KEY.matcher(this.pem);
     return jwk(found.find() ? publicKey(found.group(1)) : publicKeyOf(privateKey()), null);
@@ -122,7 +114,6 @@ final class PemKey {
     return withId(publicKey, privateKey);
   }
 
-  /** A new key, for a Gamma that was not given any. */
   static RSAKey generate() {
     try {
       var generator = KeyPairGenerator.getInstance("RSA");
@@ -134,7 +125,6 @@ final class PemKey {
     }
   }
 
-  /** The id is made from the key itself, so the same key has the same id after a restart. */
   private static RSAKey withId(RSAPublicKey publicKey, @Nullable RSAPrivateCrtKey privateKey) {
     try {
       return new RSAKey.Builder(publicKey)

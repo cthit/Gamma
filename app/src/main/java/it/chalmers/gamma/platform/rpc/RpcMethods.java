@@ -10,7 +10,6 @@ import java.util.Optional;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.stereotype.Component;
 
-/** Every method that the web can call, by {@code service/method}. */
 @Component
 public final class RpcMethods {
 
@@ -57,7 +56,6 @@ public final class RpcMethods {
     return Optional.ofNullable(this.methods.get(name));
   }
 
-  /** Who may call the method at this path below {@code /rpc/}, if there is such a method. */
   public Optional<Who> whoMayCall(String name) {
     return find(name).map(Callable::who);
   }

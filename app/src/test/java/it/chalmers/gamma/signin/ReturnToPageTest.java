@@ -16,10 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * Where someone ends up after a step of signing in. The step is the code of the app, which someone
- * who entered their password still has to give.
- */
 class ReturnToPageTest extends SignInTest {
 
   private Person alice;
@@ -268,7 +264,6 @@ class ReturnToPageTest extends SignInTest {
     assertThat(Stream.of(get, post).map(page -> page.location())).containsOnlyNulls();
   }
 
-  /** Makes a call that needs a step first. Returns the address of the step. */
   private String callNeedsStep(Browser browser) {
     var me = browser.rpc(MeServiceRpc.class);
     return refused(() -> me.getMe(GetMeRequest.getDefaultInstance())).location();

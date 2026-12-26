@@ -17,12 +17,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.stereotype.Component;
 
-/**
- * Checks each call from the web against the {@code @Allow} of its method.
- *
- * <p>This happens before the call is read, so that a caller who lacks a step of signing in is sent
- * to that step. A method that does not exist is only revealed to those who are signed in.
- */
 @Component
 class RpcAccess implements AuthorizationManager<RequestAuthorizationContext> {
 

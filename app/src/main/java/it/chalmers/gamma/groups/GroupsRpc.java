@@ -124,7 +124,6 @@ class GroupsRpc implements GroupsServiceRpc {
             .setId(group.id().toString())
             .setAvatarVersion(group.avatarVersion())
             .setBannerVersion(group.bannerVersion());
-    // Someone with several posts is shown once, at the first of them.
     var nicks = new LinkedHashMap<UUID, String>();
     roster.members().stream()
         .sorted(Comparator.comparingInt(member -> member.post().order()))

@@ -25,7 +25,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Adding and deleting authorities. Changing who has one is in {@link AuthorityMembersTest}. */
 class ClientAuthoritiesTest extends GammaTest {
 
   private Person alice;

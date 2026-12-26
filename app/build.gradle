@@ -97,6 +97,17 @@ def installWeb = tasks.register("installWeb", Exec) {
     commandLine(pnpm + ["install", "--frozen-lockfile"])
 }
 
+def checkSourceComments = tasks.register("checkSourceComments", Exec) {
+    group = "verification"
+    dependsOn installWeb
+    workingDir webDir
+    commandLine("node", "--test", "source-lint.test.js")
+}
+
+tasks.named("check") {
+    if (!project.hasProperty("skipWeb")) dependsOn checkSourceComments
+}
+
 def buildWeb = tasks.register("buildWeb", Exec) {
     dependsOn installWeb
     workingDir webDir

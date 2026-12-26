@@ -13,7 +13,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** People and groups in {@code /api/client/v1}. The bodies are contracts, also their order. */
 class ClientApiTest extends GammaTest {
 
   private Person alice;

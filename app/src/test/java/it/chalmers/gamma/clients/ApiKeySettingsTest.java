@@ -19,7 +19,6 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Which super group types an api key may read. */
 class ApiKeySettingsTest extends GammaTest {
 
   private static final Map<String, String> NO_SUCH_TYPE =

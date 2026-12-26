@@ -4,10 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * A path that a browser may be sent to. It must stay within Gamma, so that a link to Gamma can't
- * lead to a site that looks like it.
- */
 public final class LocalPath {
 
   private LocalPath() {}
@@ -20,7 +16,6 @@ public final class LocalPath {
         && !resolvedPath(location).startsWith("//");
   }
 
-  /** The path that a browser opens, where {@code .} and {@code ..} are gone. */
   static String resolvedPath(String location) {
     int end = location.length();
     for (char delimiter : new char[] {'?', '#'}) {

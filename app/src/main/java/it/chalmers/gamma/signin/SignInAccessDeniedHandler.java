@@ -14,7 +14,6 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.csrf.CsrfException;
 
-/** Answers someone who has a session but may not do this, and lacks no step of signing in. */
 class SignInAccessDeniedHandler implements AccessDeniedHandler {
 
   private static final String CSRF_REJECTED_HEADER = "X-Gamma-Csrf-Rejected";
@@ -49,7 +48,6 @@ class SignInAccessDeniedHandler implements AccessDeniedHandler {
     }
   }
 
-  /** The session of the page is over. Its next request gets a token for the new one. */
   private void rejectToken(
       HttpServletRequest request, HttpServletResponse response, AccessDeniedException reason)
       throws IOException, ServletException {

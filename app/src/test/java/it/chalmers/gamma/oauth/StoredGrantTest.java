@@ -18,7 +18,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationCode;
 
-/** Codes and tokens in the database: what a thief of it could read, and what a forger could do. */
 class StoredGrantTest extends OAuthTest {
 
   private Person alice;

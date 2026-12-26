@@ -13,7 +13,6 @@ import java.time.Duration;
 import java.time.Year;
 import org.junit.jupiter.api.Test;
 
-/** The codes that are mailed to confirm the address of a new account. */
 class RegistrationCodeTest extends RegistrationSteps {
 
   @Test

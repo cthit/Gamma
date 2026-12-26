@@ -17,7 +17,6 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
 import org.springframework.stereotype.Component;
 
-/** Shows the clients of Gamma to Spring, and what every client can do. */
 @Component
 class RegisteredClients implements RegisteredClientRepository {
 
@@ -35,7 +34,6 @@ class RegisteredClients implements RegisteredClientRepository {
     this.clients = clients;
   }
 
-  /** The names that clients use. Every client has the scope openid. */
   static List<String> scopes(Collection<Scope> scopes) {
     return Stream.concat(
             Stream.of(OidcScopes.OPENID),
@@ -43,7 +41,6 @@ class RegisteredClients implements RegisteredClientRepository {
         .toList();
   }
 
-  /** Null if there is none. */
   @Override
   public @Nullable RegisteredClient findById(String clientUid) {
     try {
@@ -56,13 +53,11 @@ class RegisteredClients implements RegisteredClientRepository {
     }
   }
 
-  /** Null if there is none. */
   @Override
   public @Nullable RegisteredClient findByClientId(String clientId) {
     try {
       return this.clients.find(clientId).map(RegisteredClients::registered).orElse(null);
     } catch (IllegalArgumentException badRedirectUrl) {
-      // Before version 19 a client could be saved with an address that Spring does not accept.
       return null;
     }
   }
@@ -84,7 +79,6 @@ class RegisteredClients implements RegisteredClientRepository {
         .build();
   }
 
-  /** Spring only does this to hash a secret again when the stored hash is too weak. None is. */
   @Override
   public void save(RegisteredClient client) {
     throw new UnsupportedOperationException("Clients are made on the pages of Gamma.");

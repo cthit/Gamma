@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
-/** Two things that happen to one registration at the same time. */
 class RegistrationRacesTest extends RegistrationSteps {
 
   private static final String WAITING_MAIL = "SELECT 1 FROM g_notification_outbox FOR UPDATE";
@@ -203,7 +202,6 @@ class RegistrationRacesTest extends RegistrationSteps {
     assertThat(confirm(browser, not(code)).getResult()).isEqualTo(RESULT_CONFIRMED);
   }
 
-  /** The old mail stays old when the new code happens to have the same digits. */
   @Test
   void aCodeReplacedByTheSameDigitsWhileItIsConfirmedIsWrongToo() {
     var browser = browser();
@@ -262,11 +260,6 @@ class RegistrationRacesTest extends RegistrationSteps {
     assertThat(open(browser(), token).hasBadLink()).isTrue();
   }
 
-  /**
-   * Confirms the address, and changes the registration when Gamma has read it but not yet stored
-   * that the address is confirmed. Gamma looks at the link two times, the second time after it read
-   * the registration for the last time.
-   */
   private ConfirmRegistrationEmailResponse.Result confirmWhilePendingCodeChanges(
       Browser browser, String code, Runnable change) {
     try (var initialLinkCheck = holdTable("g_user_activation");

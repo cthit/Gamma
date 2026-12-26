@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** How any RPC is read and answered, whatever it does. */
 class RpcTransportTest extends GammaTest {
 
   private static final String GET_ME = "gamma.web.v1.MeService/GetMe";
@@ -304,7 +303,6 @@ class RpcTransportTest extends GammaTest {
         .build();
   }
 
-  /** A message of exactly this size, that is one bytes field and valid for every method. */
   private static byte[] messageOf(int size) {
     int content = size;
     byte[] message;

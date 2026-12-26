@@ -7,7 +7,6 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** A step of a setup waits for other changes of the account, and then looks again. */
 class ChangesDuringSetupTest extends SignInMethodsFixture {
 
   private static final Consumer<JdbcTemplate> END_SESSIONS =

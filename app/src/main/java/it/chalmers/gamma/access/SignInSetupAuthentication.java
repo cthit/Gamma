@@ -6,10 +6,6 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-/**
- * Is choosing how to sign in, and may do nothing else. Stored in the session, so its fields can't
- * change without {@code SessionStorageConfig}.
- */
 public record SignInSetupAuthentication(
     UUID userId, Reason reason, Instant startedAt, long generation)
     implements Caller.SettingUp, Serializable {

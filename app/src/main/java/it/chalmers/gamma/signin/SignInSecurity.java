@@ -28,7 +28,6 @@ import org.springframework.security.web.webauthn.management.PublicKeyCredentialU
 import org.springframework.security.web.webauthn.management.WebAuthnRelyingPartyOperations;
 import org.springframework.stereotype.Component;
 
-/** Sets Spring Security up for signing in to Gamma. */
 @Component
 public class SignInSecurity {
 
@@ -60,7 +59,6 @@ public class SignInSecurity {
     this.counters = counters;
   }
 
-  /** For the pages, where people sign in with a password or a passkey. */
   public void signInWithPages(HttpSecurity http) throws Exception {
     var savedPages = new SavedPages();
     http.setSharedObject(UserDetailsService.class, this::passwordOf);
@@ -80,7 +78,6 @@ public class SignInSecurity {
         });
   }
 
-  /** Where someone goes who is signed in, but not far enough or too long ago for what they ask. */
   public void sendToMissingStep(ExceptionHandlingConfigurer<HttpSecurity> exceptions) {
     whenMissing(Factor.TOTP, SignInPages.TOTP, exceptions);
     whenMissing(Factor.EMAIL, SignInPages.EMAIL, exceptions);

@@ -19,28 +19,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-/**
- * The steps of signing in. The browser posts these forms itself, so the answers are redirects.
- *
- * <p>Signing in with a password goes like this:
- *
- * <ol>
- *   <li>Spring Security checks the password that is posted to {@code /login}, as {@link
- *       SignInSecurity} has set it up. The session has then shown {@link Factor#PASSWORD}.
- *   <li>The browser is sent to the page that was asked for from the start, see {@link SavedPages}.
- *   <li>{@link SignInAccess} finds that a code is missing, and {@link SignInSecurity} redirects to
- *       the step for it: here {@link #TOTP} or {@link #EMAIL}.
- *   <li>The right code adds a factor to the session, and the browser is sent to the page again.
- *   <li>Now it is enough, and {@link CallerFilter} makes the caller a member.
- * </ol>
- *
- * <p>A passkey needs no code. No code is mailed either to a browser that they have said is theirs,
- * see {@link TrustedBrowsers}. {@link #CONFIRM} is for someone who is signed in and has to show
- * again that it is them. Nobody is sent to {@link #RECOVERY}. It is a link on the first page, for
- * someone who has nothing else left.
- *
- * <p>What went wrong is said to the page in its address, such as {@code ?error}.
- */
 @Controller
 class SignInPages {
 
@@ -51,7 +29,6 @@ class SignInPages {
   static final String CONFIRM = "/login/confirm";
   static final String RECOVERY = "/login/recovery";
 
-  /** The form of {@link #CONFIRM} is the one of {@link #LOGIN}, with this field. */
   static final String CONFIRMING = "confirming";
 
   private final SignInAccess access;
@@ -114,7 +91,6 @@ class SignInPages {
     }
   }
 
-  /** Mails a code, unless they already have one or don't need it. */
   @GetMapping(EMAIL)
   @Nullable ResponseEntity<String> mailedCode(
       @RequestParam(name = "too-many-codes", required = false) @Nullable String tooManyCodes,

@@ -23,10 +23,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 
-/**
- * API keys and clients for those who develop another service. The log tells how to use them, and
- * scripts and tests look for those lines.
- */
 @Component
 class MockClients {
   private static final Logger LOGGER = LoggerFactory.getLogger(MockClients.class);
@@ -50,7 +46,6 @@ class MockClients {
     this.transactions = transactions;
   }
 
-  /** One of each type. */
   void createKeys() {
     if (!this.apiKeys.list().isEmpty()) return;
     LOGGER.info("========== API BOOTSTRAP ==========");
@@ -70,7 +65,6 @@ class MockClients {
   void create(List<MockData.Client> clients) {
     if (clients.isEmpty() || this.clients.hasAny()) return;
     LOGGER.info("========== CLIENT BOOTSTRAP ==========");
-    // A restart skips the entire list as soon as one client exists.
     this.transactions.executeWithoutResult(transaction -> clients.forEach(this::store));
     for (var client : clients) {
       var uid = new ClientUid(client.id());

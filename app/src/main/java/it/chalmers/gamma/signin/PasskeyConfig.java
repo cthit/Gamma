@@ -23,12 +23,6 @@ import org.springframework.security.web.webauthn.management.UserCredentialReposi
 import org.springframework.security.web.webauthn.management.WebAuthnRelyingPartyOperations;
 import org.springframework.security.web.webauthn.management.Webauthn4JRelyingPartyOperations;
 
-/**
- * What Gamma asks of a passkey.
- *
- * <p>It must be stored on the device, so that nobody has to type who they are, and the device must
- * check that it is its owner, for example with a fingerprint. It then counts as two factors.
- */
 @Configuration
 class PasskeyConfig {
 
@@ -65,7 +59,6 @@ class PasskeyConfig {
     return operations;
   }
 
-  /** Devices show whose passkey it is. By default that would be the id of the account. */
   private static Optional<PublicKeyCredentialUserEntity> readableUser(
       PublicKeyCredentialUserEntityRepository passkeyUsers, People people) {
     var session = SecurityContextHolder.getContext().getAuthentication();

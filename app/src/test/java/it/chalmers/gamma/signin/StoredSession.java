@@ -25,13 +25,11 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextImpl;
 
-/** A session as it lies in Redis, for making it old, broken or from an earlier version. */
 final class StoredSession {
 
   private static final String PREFIX = "spring:session:sessions:";
   private static final String CONTEXT = "sessionAttr:SPRING_SECURITY_CONTEXT";
 
-  /** How Java writes a {@link Instant}: a block of 13 bytes of the type 2. */
   private static final byte[] INSTANT = {0x77, 0x0d, 0x02};
 
   private final RedisConnectionFactory redis;
@@ -44,14 +42,12 @@ final class StoredSession {
     this.expiryKey = bytes(PREFIX + "expires:" + id);
   }
 
-  /** Whether the session still works. What it held is kept for some minutes after it ended. */
   boolean isOpen() {
     try (var connection = this.redis.getConnection()) {
       return connection.keyCommands().exists(this.expiryKey);
     }
   }
 
-  /** How long it takes until the session ends when it is not used. */
   Duration endsIn() {
     try (var connection = this.redis.getConnection()) {
       return Duration.ofSeconds(connection.keyCommands().ttl(this.expiryKey));
@@ -68,7 +64,6 @@ final class StoredSession {
     }
   }
 
-  /** Everything in the session that is text, to look for what must not be stored. */
   String text() {
     return fields().values().stream()
         .map(value -> new String(value, StandardCharsets.ISO_8859_1))
@@ -81,7 +76,6 @@ final class StoredSession {
     }
   }
 
-  /** Moves every time in the session back: when factors were shown, codes mailed and so on. */
   void makeOlder(Duration by) {
     int changed = 0;
     try (var connection = this.redis.getConnection()) {
@@ -112,7 +106,6 @@ final class StoredSession {
     return authentication().getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
   }
 
-  /** When a factor was shown. */
   Instant shownAt(String factor) {
     return authentication().getAuthorities().stream()
         .filter(authority -> factor.equals(authority.getAuthority()))
@@ -121,7 +114,6 @@ final class StoredSession {
         .orElseThrow();
   }
 
-  /** The session as sessions looked before they had a generation. */
   void withoutGeneration() {
     change(authorities ->
         authorities.removeIf(
@@ -133,7 +125,6 @@ final class StoredSession {
         authorities.add(new SimpleGrantedAuthority("SESSION_GENERATION_" + generation)));
   }
 
-  /** Changes what someone who signed in with a password has shown. */
   void change(Consumer<Collection<GrantedAuthority>> change) {
     var current = authentication();
     var authorities = new ArrayList<GrantedAuthority>(current.getAuthorities());

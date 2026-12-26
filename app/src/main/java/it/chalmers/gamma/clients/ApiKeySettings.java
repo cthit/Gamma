@@ -11,18 +11,11 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Which types of super groups a key may read. Only some types of keys have such settings. */
 @Service
 class ApiKeySettings {
 
-  /** The version tells whether someone changed the settings since a page loaded them. */
   record Settings(int version, List<ReadableType> superGroupTypes) {}
 
-  /**
-   * A type of super group that the key may read.
-   *
-   * @param requiresManaged whether its members need managed accounts, for an account scaffold key
-   */
   record ReadableType(String name, boolean requiresManaged) {}
 
   private record Stored(UUID id, int version) {}
@@ -67,7 +60,6 @@ class ApiKeySettings {
     return new Settings(stored.version(), types);
   }
 
-  /** Returns them with their new version, so that the page can go on from there. */
   @Transactional
   public Settings replace(ApiKeyId key, Settings edited) {
     var types = edited.superGroupTypes();

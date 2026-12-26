@@ -11,7 +11,6 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Asking for a new email. {@link ConfirmingEmailTest} is about the link that is mailed. */
 class ChangingEmailTest extends GammaTest {
 
   private static final String NEW = "new@example.org";

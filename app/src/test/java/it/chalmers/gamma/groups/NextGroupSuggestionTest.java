@@ -12,7 +12,6 @@ import java.time.ZoneId;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** What the form for a new group is filled in with. */
 class NextGroupSuggestionTest extends GammaTest {
 
   private final int year = Year.now(ZoneId.of("Europe/Stockholm")).getValue();

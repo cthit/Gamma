@@ -15,7 +15,6 @@ import it.chalmers.gamma.testing.Person;
 import java.util.List;
 import java.util.UUID;
 
-/** The long requests of this package, and short forms of the answers. */
 final class Requests {
 
   static final String STALE =
@@ -24,7 +23,6 @@ final class Requests {
 
   private Requests() {}
 
-  /** A group without years. */
   static GroupFields.Builder groupFields(String name, UUID superGroup, MemberFields... members) {
     return GroupFields.newBuilder()
         .setName(name)
@@ -62,7 +60,6 @@ final class Requests {
     return GetGroupRequest.newBuilder().setId(id.toString()).build();
   }
 
-  /** Who has which post, such as "alice: Chairman (Big boss)". */
   static List<String> roster(List<GroupMember> members) {
     return members.stream()
         .map(member ->

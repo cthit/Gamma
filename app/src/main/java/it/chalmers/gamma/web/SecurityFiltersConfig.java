@@ -40,23 +40,12 @@ import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.RegexRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
-/**
- * What Spring Security does with each request. The first chain that matches takes it:
- *
- * <ol>
- *   <li>clients that let people sign in (OAuth 2.0)
- *   <li>the public API, for services with an API key
- *   <li>images, for anyone
- *   <li>everything else: the pages, and the calls they make
- * </ol>
- */
 @Configuration
 @EnableMultiFactorAuthentication(authorities = {})
 class SecurityFiltersConfig {
 
   private static final RequestMatcher IMAGES = new RegexRequestMatcher("^/images/[^?]+", null);
 
-  /** Hands out the token that all other calls must send, so it can't ask for one itself. */
   private static final RequestMatcher GET_SESSION =
       PathPatternRequestMatcher.withDefaults()
           .matcher(HttpMethod.POST, RpcPath.PREFIX + "gamma.web.v1.SessionService/GetSession");
@@ -147,12 +136,6 @@ class SecurityFiltersConfig {
     return http.build();
   }
 
-  /**
-   * Who may open which page. The first line that matches decides.
-   *
-   * <p>The page itself holds no secrets, since its calls have rules of their own. This is what
-   * sends people to the step they lack before they see the page.
-   */
   private static void letInToPages(
       AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
           requests,
@@ -171,7 +154,6 @@ class SecurityFiltersConfig {
         .permitAll()
         .dispatcherTypeMatchers(DispatcherType.ERROR)
         .permitAll()
-        // These check themselves, and answer with the page of the form and what was wrong.
         .requestMatchers(
             HttpMethod.POST, "/login", "/login/totp", "/login/email", "/login/recovery")
         .permitAll()

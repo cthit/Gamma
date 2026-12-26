@@ -158,7 +158,6 @@ class ClientsRpc implements ClientsServiceRpc {
     return GetClientResponse.newBuilder().setClient(details).build();
   }
 
-  /** Comes before the checks of a form, so that others learn nothing about the client. */
   private Client clientToManage(String id) {
     return this.clients.getToManage(Client.id(id));
   }

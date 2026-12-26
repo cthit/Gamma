@@ -31,10 +31,6 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.testcontainers.containers.GenericContainer;
 
-/**
- * Version 18 kept what clients had been given in Redis. The first start after the upgrade moves it
- * to the database, so that people do not notice the upgrade.
- */
 class OldGrantsTest {
 
   private static final OldGrants.Client DEMO =
@@ -45,7 +41,6 @@ class OldGrantsTest {
 
   private static final String SECRET = "secret-of-the-app";
 
-  /** Not the shared one, because a test makes it fail. */
   private static final GenericContainer<?> REDIS =
       new GenericContainer<>("redis:5.0").withExposedPorts(6379);
 
@@ -350,7 +345,6 @@ class OldGrantsTest {
     return Integer.parseInt(statistics.replaceFirst("calls=(\\d+),.*", "$1"));
   }
 
-  /** Redis still answers questions then. */
   private void refuseWrites(boolean refuse) {
     this.redis.execute(
         (RedisCallback<Void>)

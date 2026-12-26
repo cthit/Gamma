@@ -15,17 +15,6 @@ import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
-/**
- * A second, open transaction that holds a lock Gamma will wait for. Get one with {@link
- * GammaTest#hold}. Most races need one line, which starts the call, waits until it is stuck,
- * changes what it is about to find, lets it go on, and returns its answer:
- *
- * <pre>{@code
- * var page = hold(alice).during(() -> open(link), other -> other.update("UPDATE ..."));
- * }</pre>
- *
- * For anything else, take the steps one by one in a {@code try (var lock = hold(...))}.
- */
 public final class HeldLock implements AutoCloseable {
 
   private final Connection connection;
@@ -50,10 +39,6 @@ public final class HeldLock implements AutoCloseable {
     }
   }
 
-  /**
-   * Makes the change after Gamma has begun the call, but before the call gets the lock. The change
-   * is committed in the transaction that holds the lock. Returns or throws what the call did.
-   */
   public <T> T during(Callable<T> call, Consumer<JdbcTemplate> change) {
     try (this) {
       var running = next(call);
@@ -67,7 +52,6 @@ public final class HeldLock implements AutoCloseable {
     during(Executors.callable(call), change);
   }
 
-  /** The same when what {@link GammaTest#hold} did is the change already. */
   public <T> T during(Callable<T> call) {
     return during(call, unchanged -> {});
   }
@@ -76,10 +60,6 @@ public final class HeldLock implements AutoCloseable {
     during(call, unchanged -> {});
   }
 
-  /**
-   * Makes the calls wait for the lock one after the other, and then lets them go in this order.
-   * Returns them when all are done.
-   */
   @SafeVarargs
   public final <T> List<Background<T>> inOrder(Callable<? extends T>... calls) {
     try (this) {
@@ -95,7 +75,6 @@ public final class HeldLock implements AutoCloseable {
     return inOrder(Arrays.stream(calls).map(Executors::callable).toArray(Callable[]::new));
   }
 
-  /** Starts a call and returns when it waits for the lock, behind the calls before it. */
   public <T> Background<T> next(Callable<? extends T> call) {
     Background<T> running = Background.start(call);
     this.queued++;
@@ -107,12 +86,10 @@ public final class HeldLock implements AutoCloseable {
     return next(Executors.callable(call));
   }
 
-  /** The connection that holds the lock. */
   public JdbcTemplate db() {
     return this.db;
   }
 
-  /** Returns when someone is waiting for a lock. */
   public HeldLock awaitWaiter() {
     return awaitWaiters(1);
   }

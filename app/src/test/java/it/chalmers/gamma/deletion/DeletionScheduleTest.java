@@ -16,7 +16,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronTrigger;
 import org.springframework.scheduling.support.SimpleTriggerContext;
 
-/** By default the cleanup runs at three and the digest goes out at eight in Stockholm. */
 class DeletionScheduleTest {
 
   @ParameterizedTest
@@ -34,7 +33,6 @@ class DeletionScheduleTest {
   private static Instant nextWithShippedDefaults(Class<?> job, String method, Clock clock)
       throws NoSuchMethodException, IOException {
     var scheduled = job.getMethod(method).getAnnotation(Scheduled.class);
-    // Read the shipped defaults without any overrides from the developer's environment.
     var defaults = new MockEnvironment();
     new YamlPropertySourceLoader()
         .load("gamma", new ClassPathResource("application.yml"))

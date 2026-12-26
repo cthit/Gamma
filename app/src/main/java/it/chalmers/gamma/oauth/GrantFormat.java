@@ -26,18 +26,11 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.stereotype.Component;
 
-/**
- * How a grant looks in the database, where a thief must not find anything to use.
- *
- * <p>Its content is Spring's class as Java writes it, encrypted. What it is looked up by is only
- * there as hashes. Grants are read again after an upgrade of Gamma, so neither may change.
- */
 @Component
 class GrantFormat {
 
   private static final int MAX_BYTES = 1 << 20;
 
-  /** Never add a class of Gamma here. Then it could not be moved or renamed any more. */
   private static final ObjectInputFilter CLASSES =
       ObjectInputFilter.Config.createFilter(
           "maxdepth=64;maxrefs=10000;maxbytes=1048576;maxarray=1048576;"
@@ -49,7 +42,6 @@ class GrantFormat {
     this.cipher = new EncryptedBytes(secret, "Gamma OAuth authorization v1");
   }
 
-  /** The content can only be read again with the same revision. */
   byte[] write(UUID revision, OAuth2Authorization grant) {
     var bytes = new ByteArrayOutputStream();
     try (var objects = new ObjectOutputStream(bytes)) {
@@ -61,10 +53,6 @@ class GrantFormat {
     return this.cipher.encrypt(revision, bytes.toByteArray());
   }
 
-  /**
-   * Who signed in and how, without a password and without classes of Gamma, which {@link #CLASSES}
-   * would refuse to read.
-   */
   private static OAuth2Authorization withPlainPrincipal(OAuth2Authorization grant) {
     var signIn = signIn(grant);
     if (signIn == null) return grant;
@@ -74,12 +62,10 @@ class GrantFormat {
     return OAuth2Authorization.from(grant).attribute(Principal.class.getName(), plain).build();
   }
 
-  /** How the person was signed in when the client asked. */
   static @Nullable Authentication signIn(OAuth2Authorization grant) {
     return grant.getAttribute(Principal.class.getName());
   }
 
-  /** Throws an IllegalStateException if it is damaged or belongs to another revision. */
   OAuth2Authorization read(UUID revision, byte[] content) {
     return deserialize(this.cipher.decrypt(revision, content));
   }
@@ -99,9 +85,7 @@ class GrantFormat {
     return new IllegalStateException("The OAuth authorization is too large");
   }
 
-  /** What a grant is looked up by. The stored names are part of the hashes. */
   private enum Key {
-    /** Of the question on the consent page. */
     STATE("state", "state"),
     CODE("code", "code"),
     ACCESS_TOKEN("access_token", "access_token"),
@@ -137,7 +121,6 @@ class GrantFormat {
     }
   }
 
-  /** Everything the grant can be found by. */
   static Set<String> hashes(OAuth2Authorization grant) {
     return Arrays.stream(Key.values())
         .filter(key -> key.of(grant) != null)
@@ -145,7 +128,6 @@ class GrantFormat {
         .collect(toUnmodifiableSet());
   }
 
-  /** What to look for to find the grant of a token. Without a type it can be any. */
   static Set<String> hashes(String token, @Nullable OAuth2TokenType type) {
     return Arrays.stream(Key.values())
         .filter(key -> key.matches(type))

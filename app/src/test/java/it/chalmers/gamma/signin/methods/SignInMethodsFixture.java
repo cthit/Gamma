@@ -17,12 +17,10 @@ import it.chalmers.gamma.testing.Refused;
 import java.util.List;
 import java.util.UUID;
 
-/** Starting points and questions that the tests of this package share. */
 abstract class SignInMethodsFixture extends GammaTest {
 
   static final String SIGNED_OUT = "/login?security-changed";
 
-  /** What the database knows about how someone signs in. */
   record Stored(
       String password,
       List<String> passkeys,
@@ -59,7 +57,6 @@ abstract class SignInMethodsFixture extends GammaTest {
     return new SecurityPage(signIn(person));
   }
 
-  /** Someone who signs in with passkeys only. */
   final Person passwordless(String cid) {
     var person = given.member(cid);
     given.noPassword(person);
@@ -77,7 +74,6 @@ abstract class SignInMethodsFixture extends GammaTest {
         .getValid();
   }
 
-  /** The person is signed in to a client. */
   final void givenGrant(Person person) {
     given.grant(person, given.officialClient("client of " + person.cid()));
   }
@@ -90,14 +86,12 @@ abstract class SignInMethodsFixture extends GammaTest {
     db.update("UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?", person.uuid());
   }
 
-  /** A setup that starts with a link from an admin. */
   final SetupPage setUpWithAdminLink(Person person) {
     var browser = browser();
     assertStarted(browser.post("/admin-recovery", "token", given.adminRecoveryLink(person)));
     return new SetupPage(browser);
   }
 
-  /** A setup that starts with a mailed link, when the person chose to use a passkey. */
   final SetupPage setUpWithEmail(Person person) {
     var browser = browser();
     assertStarted(
@@ -112,7 +106,6 @@ abstract class SignInMethodsFixture extends GammaTest {
     return new SetupPage(browser);
   }
 
-  /** A setup that starts with a new account whose owner chose to use a passkey. */
   final SetupPage setUpNewAccount(String cid) {
     var browser = browser();
     var registration = browser.rpc(RegistrationServiceRpc.class);
@@ -153,7 +146,6 @@ abstract class SignInMethodsFixture extends GammaTest {
     assertThat(page.location()).endsWith("/sign-in-setup");
   }
 
-  /** The descriptions in the notices about changed sign-in security, oldest first. */
   final List<String> notices(Person person) {
     String start = "The sign-in security of account " + person.cid() + " changed.\n\n";
     return mailTo(person.email()).stream()

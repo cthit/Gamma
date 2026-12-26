@@ -8,15 +8,12 @@ import java.time.Instant;
 import java.util.Base64;
 import javax.crypto.Mac;
 
-/** Signs like Gamma, whose cookies in the browsers must stay good after an upgrade. */
 record StoredSecrets(StoredMasterSecret master) {
 
-  /** One account in the cookie {@code gamma-trusted-browser}. */
   String trustedBrowser(Person person, Instant confirmedAt, long generation) {
     return trustedBrowser(person, confirmedAt, "." + generation, "|" + generation);
   }
 
-  /** The cookie from before sessions had generations. */
   String oldTrustedBrowser(Person person, Instant confirmedAt) {
     return trustedBrowser(person, confirmedAt, "", "");
   }

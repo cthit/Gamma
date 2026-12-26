@@ -23,10 +23,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * A page made of several queries shows the directory as it was at one moment. The tests stop Gamma
- * between two of them by locking the memberships.
- */
 class OneMomentTest extends GammaTest {
 
   private Person alice;

@@ -23,7 +23,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** An alumni group can say which current group its members were in. */
 class AlumniLinksTest extends GammaTest {
 
   private Person alice;
@@ -228,7 +227,6 @@ class AlumniLinksTest extends GammaTest {
         .isEqualTo("[\"current\"]");
   }
 
-  /** Links them from the form, which makes both version 2. */
   private void link() {
     superGroups.updateSuperGroup(
         update(didit, 1, superGroupFields("didit", "alumni").setAlumniOf(digit.toString())));

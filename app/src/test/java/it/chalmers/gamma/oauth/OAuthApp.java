@@ -19,13 +19,8 @@ import java.util.Map;
 import java.util.function.Supplier;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * The program that a client is registered for. It sends people to Gamma, reads what their browsers
- * bring back, and exchanges codes from its own server.
- */
 final class OAuthApp {
 
-  /** What the program gives Gamma to recognize the answer by. */
   static final String STATE = "state-of-the-app";
 
   static final String NONCE = "nonce-of-the-app";
@@ -44,12 +39,10 @@ final class OAuthApp {
 
   record Tokens(String access, String id, Map<String, Object> answer) {}
 
-  /** The same program, asking for these scopes. */
   OAuthApp askingFor(String scopes) {
     return new OAuthApp(this.client, this.server, scopes);
   }
 
-  /** Sends someone to Gamma, with more parameters than usual as name, value, name, value. */
   Page authorize(Browser person, String... more) {
     return person.get(authorizationPath(more));
   }
@@ -76,7 +69,6 @@ final class OAuthApp {
     return "/oauth2/authorize?" + Browser.form(parameters.toArray(String[]::new));
   }
 
-  /** Sends someone to Gamma who has to answer first. Returns what the consent page gets to know. */
   Map<String, String> askForConsent(Browser person) {
     var page = authorize(person);
     assertThat(page.status()).isEqualTo(302);
@@ -92,7 +84,6 @@ final class OAuthApp {
     return answer(person, pendingState);
   }
 
-  /** Posts the form of the consent page. The page of Gamma sends no scopes to decline. */
   Page answer(Browser person, String pendingState, String... scopes) {
     var fields = new ArrayList<>(List.of("client_id", this.client.clientId()));
     fields.addAll(List.of("state", pendingState));
@@ -101,7 +92,6 @@ final class OAuthApp {
         formRequest(person, "/oauth2/authorize", fields).header("Accept", "text/html").build());
   }
 
-  /** Sends someone to Gamma, who approves the client if Gamma asks. */
   String codeFor(Browser person, String... more) {
     var page = authorize(person, more);
     if (page.location() != null && page.location().contains("/oauth2/consent")) {
@@ -110,7 +100,6 @@ final class OAuthApp {
     return code(page);
   }
 
-  /** The code in an answer that sends the person back to the program. */
   String code(Page answer) {
     assertThat(answer.status()).isEqualTo(302);
     assertThat(answer.location()).startsWith(this.client.redirectUri() + "?");
@@ -150,12 +139,10 @@ final class OAuthApp {
         .getJson("/oauth2/userinfo");
   }
 
-  /** Tells Gamma that a code or token must not work any longer. */
   Page revoke(String token) {
     return post("/oauth2/revoke", List.of("token", token));
   }
 
-  /** Sends a form from the program's server, which shows the client's secret. */
   Page post(String path, List<String> fields) {
     String credentials = this.client.clientId() + ":" + this.client.secret();
     var request = formRequest(this.server.get(), path, fields);
@@ -178,7 +165,6 @@ final class OAuthApp {
         .POST(BodyPublishers.ofString(Browser.form(fields.toArray(String[]::new))));
   }
 
-  /** The parameters of the address that an answer redirects to. */
   static Map<String, String> parameters(Page redirect) {
     var parameters = new HashMap<String, String>();
     Arrays.stream(URI.create(redirect.location()).getRawQuery().split("&"))

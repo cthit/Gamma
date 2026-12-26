@@ -10,11 +10,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
-/**
- * Sends the browser to another page.
- *
- * <p>A script that makes a call can't be redirected. It gets an error that says where to go.
- */
 public final class PageRedirects {
 
   private PageRedirects() {}
@@ -32,13 +27,11 @@ public final class PageRedirects {
     }
   }
 
-  /** To a step of signing in, and then back to the page they are on. */
   static void redirectToStep(HttpServletRequest request, HttpServletResponse response, String step)
       throws IOException {
     redirect(request, response, RpcPath.isCall(request) ? ReturnTo.after(step, request) : step);
   }
 
-  /** The page then gets a new CSRF token. */
   static void reload(HttpServletResponse response, String page) throws IOException {
     RpcErrors.write(
         response,
@@ -47,7 +40,6 @@ public final class PageRedirects {
         Redirect.newBuilder().setLocation(page).setReload(true).build());
   }
 
-  /** Sends the caller to confirm that it is them, and then back to the page they are on. */
   public static RpcException confirmSignIn() {
     return RpcException.redirect(ReturnTo.after(SignInPages.CONFIRM, RpcContext.request()));
   }

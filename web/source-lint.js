@@ -1,7 +1,7 @@
 import { basename, extname } from "node:path";
 import tseslint from "typescript-eslint";
 
-const quoted = /"""(?:\\[\s\S]|(?!""")[\s\S])*"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/;
+const quoted = /"""(?:\\[\s\S]|(?!""")[^\\])*"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/;
 const block = /\/\*[\s\S]*?\*\//;
 const slash = /\/\/[^\r\n]*/;
 const hash = /(?<!\S)#[^\r\n]*/;
@@ -49,9 +49,23 @@ function syntax(file, extension) {
   throw new Error("Classify the comment syntax of " + file);
 }
 
+const releasedMigrationsWithComments = new Set(
+  [
+    "V1__BASE.sql",
+    "V6__WIDEN_ALLOW_LIST_CID.sql",
+    "V8__EMAIL_CHANGE.sql",
+    "V9__CLIENT_AUTHORITY_SUPER_GROUP_POST.sql",
+    "V10__SESSIONS_REVOKED_AT.sql",
+    "V12__DELETION_CLEANUP.sql",
+    "V16__EMAIL_CHANGE_REVOKES_LINKS.sql",
+    "V17__APPLICATION_SECRETS.sql",
+    "V18__GROUP_YEARS.sql",
+  ].map((name) => "app/src/main/resources/db/migration/" + name),
+);
+
 export function codeFile(file) {
   return (
-    !/^app\/src\/main\/resources\/db\/migration\/[^/]+\.sql$/.test(file) &&
+    !releasedMigrationsWithComments.has(file) &&
     !/^app\/src\/test\/resources\/[^/]+\.txt$/.test(file) &&
     !/\.(?:jpg|jpeg|png|ico|webp|woff2|jar)$/.test(file) &&
     file !== "LICENSE" &&
@@ -60,15 +74,21 @@ export function codeFile(file) {
   );
 }
 
-export function firstDisallowedComment(file, source) {
-  const java = /^(?:app|buildSrc)\/src\/(?:main|test)\/java\/.+\.java$/.test(file);
-  return commentRanges(file, source).find(([start, end]) => {
-    if (!java) return true;
-    const lineStart = source.lastIndexOf("\n", start - 1) + 1;
-    if (source.slice(lineStart, start).trim()) return true;
-    if (source.startsWith("//", start)) return false;
-    return !source.startsWith("/**", start) || !/^[ \t]*(?:\r?\n|$)/.test(source.slice(end));
+function javaUnicodeEscapes(source) {
+  const escapes = [];
+  const translated = source.replace(/\\\\|\\u+([\da-fA-F]{4})/g, (raw, hex, start) => {
+    if (!hex) return raw;
+    escapes.push({ start, removed: raw.length - 1 });
+    return String.fromCharCode(parseInt(hex, 16));
   });
+  function originalOffset(offset) {
+    for (const { start, removed } of escapes) {
+      if (offset <= start) break;
+      offset += removed;
+    }
+    return offset;
+  }
+  return { translated, originalOffset };
 }
 
 export function commentRanges(file, source) {
@@ -82,7 +102,14 @@ export function commentRanges(file, source) {
     });
     return tree.ast.comments.map((comment) => comment.range);
   }
-  const rule = syntax(file, file === "flake.lock" ? ".json" : extension);
+  if (extension === ".java" && source.includes("\\u")) {
+    const { translated, originalOffset } = javaUnicodeEscapes(source);
+    return rangesOutsideStrings(translated, cStyle).map((range) => range.map(originalOffset));
+  }
+  return rangesOutsideStrings(source, syntax(file, file === "flake.lock" ? ".json" : extension));
+}
+
+function rangesOutsideStrings(source, rule) {
   return [...source.matchAll(rule)]
     .filter(
       (match) =>

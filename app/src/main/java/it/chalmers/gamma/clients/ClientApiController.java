@@ -21,11 +21,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * What a client can ask with its API key. It only learns about people who have approved it.
- *
- * <p>The records here are the answers. Their names and order are public.
- */
 @PublicApi
 @RequestMapping("/api/client/v1")
 class ClientApiController {
@@ -136,7 +131,6 @@ class ClientApiController {
     return this.superGroups.list().stream().map(ApiSuperGroup::new).toList();
   }
 
-  /** Refuses API keys of other types. */
   private static void requireClient() {
     Caller.client();
   }
@@ -158,7 +152,6 @@ class ClientApiController {
         .toList();
   }
 
-  /** Whether someone does not exist or has not approved the client, the answer is the same. */
   private static <T> T approving(Supplier<Optional<T>> person) {
     try {
       return person.get().orElseThrow(() -> notFound("User Not Found Or Unauthorized"));

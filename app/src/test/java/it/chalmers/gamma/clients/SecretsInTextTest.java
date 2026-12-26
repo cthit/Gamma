@@ -7,7 +7,6 @@ import it.chalmers.gamma.access.ClientUid;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** Whatever is logged by mistake, a secret of a client or an API key is not in it. */
 class SecretsInTextTest {
 
   @Test

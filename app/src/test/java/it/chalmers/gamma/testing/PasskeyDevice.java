@@ -17,7 +17,6 @@ import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** A phone or security key: makes one passkey and signs with it, like a real authenticator. */
 public final class PasskeyDevice {
 
   private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -49,26 +48,22 @@ public final class PasskeyDevice {
     return BASE64.encodeToString(this.id);
   }
 
-  /** From now on it always says zero uses, like a passkey that several phones share. */
   public void stopCounting() {
     this.counts = false;
   }
 
-  /** Goes through the whole registration, as the page does. */
   public Page register(Browser browser, String label) {
     var options = browser.postJson("/webauthn/register/options", "");
     if (options.status() != 200) return options;
     return browser.postJson("/webauthn/register", registration(options.body(), label));
   }
 
-  /** Signs in, or confirms the sign-in, with the passkey. */
   public Page signIn(Browser browser) {
     var options = browser.postJson("/webauthn/authenticate/options", "");
     if (options.status() != 200) return options;
     return browser.postJson("/login/webauthn", assertion(options.body()));
   }
 
-  /** The body of the request that saves this passkey, for the options that Gamma gave. */
   public String registration(String options, String label) {
     JsonNode publicKey = JSON.readTree(options);
     this.userHandle = Base64.getUrlDecoder().decode(publicKey.get("user").get("id").asString());
@@ -93,7 +88,6 @@ public final class PasskeyDevice {
     return JSON.writeValueAsString(body);
   }
 
-  /** The body of the request that signs in, for the options that Gamma gave. */
   public String assertion(String options) {
     byte[] clientData =
         clientData("webauthn.get", JSON.readTree(options).get("challenge").asString());
@@ -141,7 +135,6 @@ public final class PasskeyDevice {
     return object.toByteArray();
   }
 
-  /** The COSE form of the ES256 public key. */
   byte[] publicKey() {
     var point = ((ECPublicKey) this.keys.getPublic()).getW();
     var key = new ByteArrayOutputStream();

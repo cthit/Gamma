@@ -11,7 +11,6 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import org.jspecify.annotations.Nullable;
 
-/** What the pages about how people sign in have in common. */
 final class SecurityMessages {
 
   private static final ZoneId ZONE = ZoneId.of("Europe/Stockholm");
@@ -31,7 +30,6 @@ final class SecurityMessages {
         .build();
   }
 
-  /** Empty if it is not known. */
   static String date(@Nullable Instant instant) {
     return date(instant, DATE);
   }

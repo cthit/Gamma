@@ -10,12 +10,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/**
- * Limits how often one address can try to sign in during a day.
- *
- * <p>All steps count, right or wrong, but the code that finishes a sign-in is taken back. A sign-in
- * with a password and a code then counts once.
- */
 class LoginThrottlingFilter extends OncePerRequestFilter {
 
   private static final int PER_DAY = 50;
@@ -27,7 +21,6 @@ class LoginThrottlingFilter extends OncePerRequestFilter {
     this.counters = counters;
   }
 
-  /** Does not count this request. */
   static void uncount(HttpServletRequest request) {
     request.setAttribute(UNCOUNT, true);
   }
@@ -50,7 +43,6 @@ class LoginThrottlingFilter extends OncePerRequestFilter {
     if (request.getAttribute(UNCOUNT) != null) this.counters.uncount(counter);
   }
 
-  /** The page that says that it was too often. Null if this is not a step of signing in. */
   private static @Nullable String throttledPage(HttpServletRequest request) {
     if (!"POST".equals(request.getMethod())) return null;
     boolean isConfirming =

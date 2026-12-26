@@ -11,7 +11,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-/** The session says who is an admin, but the database decides at the moment of the change. */
 class AdminRightsAreCheckedAgainTest extends GammaTest {
 
   enum Work {

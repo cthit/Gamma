@@ -154,7 +154,6 @@ class ApiKeysRpc implements ApiKeysServiceRpc {
   @Allow(Who.ADMIN)
   public SetApiKeyAccountScaffoldSettingsResponse setApiKeyAccountScaffoldSettings(
       SetApiKeyAccountScaffoldSettingsRequest request) {
-    // Of a type that is there twice the first counts.
     var firstSettingByType = new LinkedHashMap<String, ReadableType>();
     for (var type : request.getSuperGroupTypesList()) {
       firstSettingByType.putIfAbsent(

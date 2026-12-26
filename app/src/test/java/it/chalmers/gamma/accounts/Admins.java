@@ -9,7 +9,6 @@ import it.chalmers.gamma.testing.Person;
 import java.util.List;
 import java.util.stream.Stream;
 
-/** The page on which admins choose who else is an admin. */
 record Admins(AdminServiceRpc rpc) {
 
   Admins(Browser admin) {
@@ -24,7 +23,6 @@ record Admins(AdminServiceRpc rpc) {
     return list().stream().filter(AdminPageUser::getChecked).map(AdminPageUser::getCid).toList();
   }
 
-  /** Saves the page, which showed the first list when it was loaded. */
   void replace(List<Person> loaded, Person... chosen) {
     this.rpc.setAdmins(
         SetAdminsRequest.newBuilder()

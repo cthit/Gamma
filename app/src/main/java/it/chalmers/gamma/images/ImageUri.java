@@ -4,7 +4,6 @@ import it.chalmers.gamma.platform.Tokens;
 import java.io.Serializable;
 import org.jspecify.annotations.Nullable;
 
-/** Where the file of an image is, within the {@link ImageStore}. */
 public record ImageUri(String value) implements Serializable {
 
   public static final ImageUri DEFAULT_USER_AVATAR = new ImageUri("default_user_avatar.jpg");
@@ -25,7 +24,6 @@ public record ImageUri(String value) implements Serializable {
     return this.value.substring(this.value.lastIndexOf('.') + 1);
   }
 
-  /** Is part of the address of an image, so that browsers can keep it until it is replaced. */
   public String version() {
     return Tokens.hash(this.value).substring(0, 16);
   }

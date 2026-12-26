@@ -6,15 +6,12 @@ import java.util.Locale;
 import java.util.UUID;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
-/** Clients, what people let them see, and API keys. All methods are called on {@link Given}. */
 interface GivenClients extends GivenGroups {
 
   String CLIENT_SECRET = "secret-of-every-client";
 
-  /** As strong as Gamma makes it. Gamma does not accept a client whose secret is weaker. */
   String CLIENT_SECRET_HASH = "{bcrypt}" + new BCryptPasswordEncoder().encode(CLIENT_SECRET);
 
-  /** A client that belongs to nobody. It may ask for the scope profile. */
   default Client officialClient(String name) {
     return client(name, null);
   }
@@ -44,7 +41,6 @@ interface GivenClients extends GivenGroups {
     return client;
   }
 
-  /** The client may also ask for this. There are PROFILE and EMAIL. */
   default void scope(Client client, String scope) {
     db().update(
             "INSERT INTO g_client_scope(client_uid,scope,created_at) VALUES(?,?,now())",
@@ -52,7 +48,6 @@ interface GivenClients extends GivenGroups {
             scope);
   }
 
-  /** Only members of these super groups may use the client. */
   default void restriction(Client client, UUID... superGroups) {
     db().update(
             "INSERT INTO g_client_restriction(client_uid,restriction_id,created_at) VALUES(?,?,now())",
@@ -66,7 +61,6 @@ interface GivenClients extends GivenGroups {
     }
   }
 
-  /** An authority of the client. Call it again to give the same authority to more people. */
   default void authority(Client client, String name, Person... people) {
     db().update(
             "INSERT INTO g_client_authority(client_uid,authority_name,created_at) VALUES(?,?,now()) ON CONFLICT DO NOTHING",
@@ -81,7 +75,6 @@ interface GivenClients extends GivenGroups {
     }
   }
 
-  /** Every member of the super group has the authority. */
   default void authorityOfSuperGroup(Client client, String name, UUID superGroup) {
     authority(client, name);
     db().update(
@@ -91,7 +84,6 @@ interface GivenClients extends GivenGroups {
             superGroup);
   }
 
-  /** Everyone with the post in the super group has the authority. */
   default void authorityOfPost(Client client, String name, UUID superGroup, UUID post) {
     authority(client, name);
     db().update(
@@ -102,7 +94,6 @@ interface GivenClients extends GivenGroups {
             post);
   }
 
-  /** The person has let the client see their account. */
   default void approval(Person person, Client client) {
     db().update(
             "INSERT INTO g_user_approval(user_id,client_uid,created_at) VALUES(?,?,now())",
@@ -110,7 +101,6 @@ interface GivenClients extends GivenGroups {
             client.uuid());
   }
 
-  /** The client can still fetch what it may know about the person. Its token is not known. */
   default void grant(Person person, Client client) {
     db().update(
             """
@@ -122,7 +112,6 @@ interface GivenClients extends GivenGroups {
             client.uuid());
   }
 
-  /** The client was asked to delete what it knows about the person, and has not answered. */
   default UUID dataDeletionRequest(Person person, Client client) {
     var id = UUID.randomUUID();
     db().update(
@@ -138,7 +127,6 @@ interface GivenClients extends GivenGroups {
     return id;
   }
 
-  /** The person took the approval back and is reminded to write to the client. */
   default void contactReminder(Person person, Client client) {
     db().update(
             "INSERT INTO g_withdrawn_client_contact(user_id,client_uid) VALUES(?,?)",
@@ -146,7 +134,6 @@ interface GivenClients extends GivenGroups {
             client.uuid());
   }
 
-  /** The key that a client uses for {@code /api/client/v1}. */
   default ApiKey keyOf(Client client) {
     var key = insertKey("CLIENT");
     db().update(
@@ -156,7 +143,6 @@ interface GivenClients extends GivenGroups {
     return key;
   }
 
-  /** A key of the type INFO, ACCOUNT_SCAFFOLD or ALLOW_LIST that sees these super group types. */
   default ApiKey apiKey(String type, String... superGroupTypes) {
     var key = insertKey(type);
     if (type.equals("ALLOW_LIST")) return key;
@@ -175,7 +161,6 @@ interface GivenClients extends GivenGroups {
     return key;
   }
 
-  /** The accounts of the type are managed, so an ACCOUNT_SCAFFOLD key asks for GDPR training. */
   default void managedAccounts(ApiKey key, String superGroupType) {
     db().update(
             """

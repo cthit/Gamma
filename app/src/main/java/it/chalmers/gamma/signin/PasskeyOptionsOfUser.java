@@ -9,12 +9,6 @@ import org.springframework.security.web.webauthn.management.PublicKeyCredentialU
 import org.springframework.security.web.webauthn.registration.HttpSessionPublicKeyCredentialCreationOptionsRepository;
 import org.springframework.security.web.webauthn.registration.PublicKeyCredentialCreationOptionsRepository;
 
-/**
- * Remembers in the session which passkey is being added.
- *
- * <p>If someone else signs in to the session meanwhile, they can't finish it. It would be added to
- * the account of the one who started.
- */
 class PasskeyOptionsOfUser implements PublicKeyCredentialCreationOptionsRepository {
 
   private final PublicKeyCredentialCreationOptionsRepository inSession =

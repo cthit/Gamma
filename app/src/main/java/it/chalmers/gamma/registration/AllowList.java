@@ -8,7 +8,6 @@ import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
-/** The cids that may create an account. A cid leaves the list when it has one. */
 @Service
 class AllowList {
   record Allowed(String cid, boolean hasActivationCode) {}
@@ -44,7 +43,6 @@ class AllowList {
     if (added == 0) throw Refusal.field("cid", "The cid is already allowed");
   }
 
-  /** Does nothing if it is not on the list. */
   void remove(String cid) {
     try {
       this.db.update("DELETE FROM g_allow_list WHERE cid=?", cid);

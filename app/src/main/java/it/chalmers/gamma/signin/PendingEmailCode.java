@@ -6,12 +6,6 @@ import java.io.Serializable;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
-/**
- * The code that this session waits for, and the address it was mailed to.
- *
- * @param owner the id of the account it was sent for
- * @param email null in sessions from before the address was kept
- */
 record PendingEmailCode(String owner, SentCode sent, @Nullable String email)
     implements Serializable {
 

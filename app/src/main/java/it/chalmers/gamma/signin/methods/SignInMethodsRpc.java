@@ -55,13 +55,6 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/**
- * The page where people change how they sign in.
- *
- * <p>Setting up an app takes several pages, and so does everything that needs a new recovery key.
- * What is not finished is in the session, see {@link PendingTotp} and {@link PendingRecoveryKey}.
- * Most answers are the page to go to next.
- */
 @Component
 @Allow(Who.RECENT_MEMBER)
 class SignInMethodsRpc implements SignInMethodsServiceRpc {
@@ -107,8 +100,6 @@ class SignInMethodsRpc implements SignInMethodsServiceRpc {
         .build();
   }
 
-  // Passkeys and the password
-
   @Override
   public RemovePasskeyResponse removePasskey(RemovePasskeyRequest request) {
     if (this.mySignIn.removePasskey(request.getCredentialId())) throw signedOut();
@@ -133,7 +124,6 @@ class SignInMethodsRpc implements SignInMethodsServiceRpc {
     var password = new NewPassword(request.getNewPassword());
     var start = this.mySignIn.replaceLastPasskey(request.getCredentialId(), password);
     if (start.isEmpty()) return ReplaceLastPasskeyResponse.newBuilder().setLocation(PAGE).build();
-    // Otherwise they would be mailed a code as soon as they sign in with the new password.
     this.trustedBrowsers.trust(RpcContext.request(), RpcContext.response(), start.get());
     throw signedOut();
   }
@@ -143,8 +133,6 @@ class SignInMethodsRpc implements SignInMethodsServiceRpc {
     if (this.mySignIn.removePassword()) throw signedOut();
     return RemovePasswordResponse.newBuilder().setLocation(PAGE + "?error=no-passkey").build();
   }
-
-  // The authenticator app
 
   @Override
   public StartTotpSetupResponse startTotpSetup(StartTotpSetupRequest request) {
@@ -241,8 +229,6 @@ class SignInMethodsRpc implements SignInMethodsServiceRpc {
     return TOTP_UNAVAILABLE;
   }
 
-  // Email recovery and the recovery key
-
   @Override
   public EnableEmailRecoveryResponse enableEmailRecovery(EnableEmailRecoveryRequest request) {
     String result =
@@ -332,14 +318,12 @@ class SignInMethodsRpc implements SignInMethodsServiceRpc {
     return CancelRecoveryKeyResponse.newBuilder().setLocation(PAGE).build();
   }
 
-  /** Null if there is none, or if it belongs to {@link SignInSetupRpc}. */
   private static @Nullable PendingRecoveryKey pendingRecoveryKey() {
     return PendingRecoveryKey.find()
         .filter(key -> key.purpose() != Purpose.SIGN_IN_SETUP)
         .orElse(null);
   }
 
-  /** Where to go if they may no longer do what the key is for, or null. */
   private @Nullable String insteadOf(Purpose purpose) {
     if (purpose == Purpose.ENABLE_TOTP) {
       return this.mySignIn.mayUseTotp() ? null : totpUnavailable();

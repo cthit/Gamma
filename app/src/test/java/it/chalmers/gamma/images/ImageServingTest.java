@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** How images are cached, and which image a super group shows. */
 class ImageServingTest extends GammaTest {
 
   private static final String FOREVER = "max-age=31536000, public, immutable";
@@ -80,7 +79,6 @@ class ImageServingTest extends GammaTest {
     assertThat(versioned.location()).isEqualTo("/login");
   }
 
-  /** These are in addresses that browsers keep for a year. */
   @Test
   void theVersionOfAnImageStaysTheSameBetweenReleases() {
     var session = browser().session();

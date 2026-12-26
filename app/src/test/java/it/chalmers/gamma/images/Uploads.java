@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-/** The files that people uploaded. Each is in a folder of its own, unlike the default images. */
 final class Uploads {
 
   private Uploads() {}

@@ -5,7 +5,6 @@ import java.io.Serial;
 import java.util.List;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 
-/** The session of someone who is choosing how to sign in, as Spring Security wants to have it. */
 final class SignInSetupAuthenticationToken extends AbstractAuthenticationToken {
 
   @Serial private static final long serialVersionUID = 1L;
@@ -28,7 +27,6 @@ final class SignInSetupAuthenticationToken extends AbstractAuthenticationToken {
     return this.setup;
   }
 
-  /** The id of the account, like that of any other session. */
   @Override
   public String getName() {
     return this.setup.userId().toString();

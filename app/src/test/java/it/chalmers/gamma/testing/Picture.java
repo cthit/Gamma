@@ -11,16 +11,13 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import javax.imageio.ImageIO;
 
-/** A small image file. */
 public record Picture(byte[] bytes) {
 
-  /** The versions of the default images. */
   public static final String NO_AVATAR = versionOf("default_user_avatar.jpg");
 
   public static final String NO_GROUP_AVATAR = versionOf("default_group_avatar.jpg");
   public static final String NO_GROUP_BANNER = versionOf("default_group_banner.jpg");
 
-  /** The {@code ?v=} in the address of an image, which browsers keep for a year. */
   public static String versionOf(String file) {
     try {
       byte[] hash =
@@ -55,7 +52,6 @@ public record Picture(byte[] bytes) {
     return new Picture(bytes.toByteArray());
   }
 
-  /** The same image in a file of this size. Image readers ignore what follows the end. */
   public Picture paddedTo(int size) {
     return new Picture(Arrays.copyOf(this.bytes, size));
   }

@@ -41,12 +41,6 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
-/**
- * The pages where people create their own account. {@link Registration} tells the steps.
- *
- * <p>The session remembers which registration the browser has begun. It is forgotten as soon as it
- * can't be finished, and the person is sent back to the start.
- */
 @Component
 @Allow(Who.SIGNED_OUT)
 class RegistrationRpc implements RegistrationServiceRpc {
@@ -54,7 +48,6 @@ class RegistrationRpc implements RegistrationServiceRpc {
   private static final String START_URL = "/activate-cid";
   private static final String CONFIRM_EMAIL_URL = "/register/confirm-email";
 
-  /** Sessions that began before an update have it by this name, which was once a class. */
   private static final String PENDING_REGISTRATION_SESSION_KEY =
       "it.chalmers.gamma.adapter.primary.rpc.signin.RegistrationRpc.PENDING";
 
@@ -177,7 +170,6 @@ class RegistrationRpc implements RegistrationServiceRpc {
     var id = idInSession();
     var begun = pendingForLink(request.getToken());
     if (begun.isEmpty()) {
-      // Perhaps the form of another link. The address was confirmed for one cid only.
       id.ifPresent(this.registration::discardPendingEmail);
       forgetId();
       return badLink();
@@ -265,7 +257,6 @@ class RegistrationRpc implements RegistrationServiceRpc {
         .toUriString();
   }
 
-  /** The registration this browser has begun, if it can still be finished. */
   private Optional<PendingRegistration> pendingForLink(String token) {
     return pendingInSession().filter(pending -> pending.token().equals(token));
   }

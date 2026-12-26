@@ -19,17 +19,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * What administrators do with other people's accounts.
- *
- * <p>Each change starts by locking the administrator, and asks again if they still are one and
- * still are signed in. They may have been removed or locked while the request waited.
- */
 @Service
 class Accounts {
   private static final Logger LOGGER = LoggerFactory.getLogger(Accounts.class);
 
-  /** What an administrator can edit. */
   public record Details(Person.Profile profile, String email, int acceptanceYear) {
     private static Details of(Person person) {
       return new Details(person.profile(), person.email().value(), person.acceptanceYear());
@@ -75,10 +68,6 @@ class Accounts {
     }
   }
 
-  /**
-   * A new address can be used to take over the account, so changing it takes a recent sign-in,
-   * turns email recovery off until the owner verifies the address, and is told to both addresses.
-   */
   @Transactional
   public void change(UserId id, Details changed, Optional<Details> loaded) {
     var admin = this.usableAdmins.lockAndVerifyAdmin();
@@ -131,7 +120,6 @@ class Accounts {
     this.removal.remove(id);
   }
 
-  /** For changes that could leave Gamma without an administrator who can sign in. */
   private UsableAdminGuard.Check lockAdminsAndVerifySession() {
     var usableAdmin = this.usableAdmins.lockForAdminChange();
     requireCurrentSession();

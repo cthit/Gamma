@@ -6,12 +6,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
-/**
- * What to ask of someone who is signed in, or almost, and has to show again that it is them.
- *
- * <p>They come here when a factor is missing or too old. The page asks for the passkey or the
- * password, whichever they have. If only the code is missing, they go on to that step.
- */
 @Service
 class ConfirmStep {
 
@@ -19,11 +13,6 @@ class ConfirmStep {
 
   record OtherStep(String location) implements Next {}
 
-  /**
-   * @param passkeyAdded they signed in with a password that their first passkey has replaced
-   * @param adminNeedsPasskey an administrator signed in with a password, which is not enough
-   * @param adminConfirmsPassword and has to enter it again before adding a passkey
-   */
   record Question(
       String cid,
       SignInMethods methods,
@@ -75,7 +64,6 @@ class ConfirmStep {
         && !Factor.EMAIL.isShownIn(session);
   }
 
-  /** They may also use a passkey instead of the code, if they have one. */
   private static boolean lacksOnlyCode(Authentication session, SignInMethods methods) {
     return hasOnlyPassword(session) && !methods.hasPasskey() && !Factor.TOTP.isShownIn(session);
   }

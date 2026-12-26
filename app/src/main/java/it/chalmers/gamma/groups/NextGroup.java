@@ -8,12 +8,10 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
-/** Suggests the group that a super group will have after its newest one. */
 @Service
 class NextGroup {
   private static final ZoneId SWEDEN = ZoneId.of("Europe/Stockholm");
 
-  /** The name is null if that of the newest group does not end with its years. */
   record Suggestion(@Nullable String name, String prettyName, Optional<GroupYears> years) {}
 
   private final Db db;
@@ -22,7 +20,6 @@ class NextGroup {
     this.db = db;
   }
 
-  /** Empty if the super group has no group to go on from. */
   Optional<Suggestion> after(SuperGroupId superGroup) {
     var groups =
         this.db.list(

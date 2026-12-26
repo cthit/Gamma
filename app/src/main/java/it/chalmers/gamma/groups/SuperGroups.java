@@ -18,22 +18,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The super groups, such as digIT, which has one group for each term.
- *
- * <p>Those of the type alumni can be linked to the current super group they are the alumni of. The
- * two then share a yearbook. A change of a link concerns several super groups, so everything that
- * changes one takes {@link Lock#SUPER_GROUPS} first.
- */
 @Service
 public class SuperGroups {
-  /** What an administrator decides about a super group. */
   public record Details(
       String name, String prettyName, String type, Text description, Link alumniOf) {}
 
-  /** What to do with the link from an alumni group to the current one. */
   public sealed interface Link {
-    /** The form did not say anything about it. */
     record Keep() implements Link {}
 
     record Remove() implements Link {}
@@ -51,7 +41,6 @@ public class SuperGroups {
     this.types = types;
   }
 
-  /** The id in a request. */
   static SuperGroupId id(String text) {
     return new SuperGroupId(Id.parse(text, SuperGroups::notFound));
   }
@@ -60,7 +49,6 @@ public class SuperGroups {
     return Refusal.notFound("Super group not found");
   }
 
-  /** In no particular order. */
   public List<SuperGroupSummary> list() {
     return this.db.list(SuperGroupSummary.SELECT, SuperGroupSummary::read);
   }
@@ -79,7 +67,6 @@ public class SuperGroups {
         .orElseThrow(SuperGroups::notFound);
   }
 
-  /** Those that do not exist are left out. */
   public Map<SuperGroupId, SuperGroupSummary> find(Collection<SuperGroupId> ids) {
     if (ids.isEmpty()) return Map.of();
     return this.db
@@ -96,7 +83,6 @@ public class SuperGroups {
     save(id, 0, superGroup, alumniOf(superGroup, Optional.empty()));
   }
 
-  /** {@code version} is that of the super group when the form was loaded. */
   @Transactional
   public void change(SuperGroupId id, int version, Details superGroup) {
     Optional<SuperGroupId> linkedTo =
@@ -118,7 +104,6 @@ public class SuperGroups {
     };
   }
 
-  /** {@code version} is what the caller believes is stored, and 0 for one that is new. */
   private void save(
       SuperGroupId id, int version, Details superGroup, Optional<SuperGroupId> alumniOf) {
     this.db.lock(Lock.SUPER_GROUPS);
@@ -143,8 +128,6 @@ public class SuperGroups {
             alumniOf,
             this.texts.add(superGroup.description()));
       } else {
-        // An alumni group without a link remembers the last one, so that Gamma can tell that the
-        // administrator has already said no to it.
         boolean unlinked = SuperGroupTypes.isAlumni(superGroup.type()) && alumniOf.isEmpty();
         var description =
             this.db.get(
@@ -177,7 +160,6 @@ public class SuperGroups {
     if (violates(e, "g_super_group_super_group_type_name_fkey")) {
       return Refusal.field("type", "Choose a type");
     }
-    // Only alumni can have a link, and only to another super group that is not alumni.
     if (violates(e, "alumni_source") || violates(e, "alumni_target")) return invalidAlumniOf();
     return e;
   }
@@ -209,7 +191,6 @@ public class SuperGroups {
     try {
       this.db.update("DELETE FROM g_super_group WHERE super_group_id=?", id);
     } catch (DataIntegrityViolationException e) {
-      // Someone started to use it after the checks.
       if (violates(e, "g_group_super_group_id_fkey")) throw Use.GROUPS.refusal();
       if (violates(e, "g_client_authority_super_group_super_group_id_fkey")) {
         throw Use.CLIENT_AUTHORITIES.refusal();
@@ -218,7 +199,6 @@ public class SuperGroups {
     }
   }
 
-  /** What keeps a super group from being deleted. The view g_client_group_usage has these names. */
   private enum Use {
     GROUPS("The super group has groups. Delete them before deleting the super group."),
     CLIENT_AUTHORITIES(

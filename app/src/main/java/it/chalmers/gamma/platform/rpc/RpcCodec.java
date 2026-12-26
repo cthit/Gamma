@@ -8,7 +8,6 @@ import java.util.Locale;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 
-/** The two ways to write a message in a call. */
 enum RpcCodec {
   PROTO(new MediaType("application", "proto")),
   JSON(MediaType.APPLICATION_JSON);

@@ -17,12 +17,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 
-/**
- * The files of images, on disk.
- *
- * <p>An upload gets a directory with a random name and is never changed. To replace an image, save
- * a new one and point to that. {@link ImageRemovalJob} removes the files that nothing points to.
- */
 @Component
 public class ImageStore {
 
@@ -40,12 +34,10 @@ public class ImageStore {
     this.maxSize = maxSize;
   }
 
-  /** The largest image that can be saved. */
   public DataSize maxSize() {
     return this.maxSize;
   }
 
-  /** The file is too large, not an image, or could not be written. */
   public static class NotSaved extends RuntimeException {
     NotSaved(String reason) {
       super(reason);
@@ -91,7 +83,6 @@ public class ImageStore {
     }
   }
 
-  /** Does nothing if it is already removed. */
   public void remove(ImageUri uri) throws IOException {
     var file = resolveInsideUploadDirectory(uri.value());
     Files.deleteIfExists(file);
@@ -103,7 +94,6 @@ public class ImageStore {
     }
   }
 
-  /** Writes a file that comes with Gamma, unless there already is one with its name. */
   void addDefault(String name, InputStream content) throws IOException {
     var file = resolveInsideUploadDirectory(name);
     if (Files.exists(file)) return;
@@ -112,7 +102,6 @@ public class ImageStore {
     Files.copy(content, file);
   }
 
-  /** The uploads last changed before then, whether or not something points to them. */
   Stream<String> uploadsBefore(Instant then) throws IOException {
     if (!Files.isDirectory(this.directory)) return Stream.empty();
     return Files.find(
@@ -143,10 +132,6 @@ public class ImageStore {
     return file;
   }
 
-  /**
-   * The configured path is put before the name as it is. Without a slash at its end, the images are
-   * beside that directory, and existing installations may have theirs there.
-   */
   private Path pathWithConfiguredPrefix(ImageUri uri) throws IOException {
     resolveInsideUploadDirectory(uri.value());
     return Path.of(this.prefix + uri.value());

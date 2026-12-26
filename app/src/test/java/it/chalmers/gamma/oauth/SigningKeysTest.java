@@ -16,7 +16,6 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwtException;
 
-/** An operator who replaces the key that tokens are signed with. */
 class SigningKeysTest {
 
   private static final KeyPair OLD = pair("RSA", 2048);

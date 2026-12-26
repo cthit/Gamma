@@ -11,7 +11,6 @@ import it.chalmers.gamma.rpc.v1.PeopleServiceRpc;
 import it.chalmers.gamma.testing.GammaTest;
 import org.junit.jupiter.api.Test;
 
-/** What an admin sees on the page of a person besides what everyone sees. */
 class UserAccountTest extends GammaTest {
 
   @Test

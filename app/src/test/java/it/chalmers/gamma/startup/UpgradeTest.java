@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** What the migrations do to the database of an older Gamma. */
 class UpgradeTest {
 
   @Test
@@ -170,7 +169,6 @@ class UpgradeTest {
     return db.queryForObject("SELECT count(*) FROM " + table, Integer.class);
   }
 
-  /** A checksum of every table with people and groups, without the columns that are new. */
   private static String directory(JdbcTemplate db) {
     return Stream.of(
             "g_user",

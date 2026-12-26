@@ -14,7 +14,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Authorities in {@code /api/client/v1}. The bodies are contracts, also their order. */
 class ClientApiAuthoritiesTest extends GammaTest {
 
   private Person alice;

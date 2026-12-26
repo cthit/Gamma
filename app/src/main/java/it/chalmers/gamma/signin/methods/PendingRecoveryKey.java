@@ -6,11 +6,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Optional;
 
-/**
- * A new recovery key that someone is asked to write down.
- *
- * <p>It is saved for the account, and what it is for is done, once they have typed it back.
- */
 record PendingRecoveryKey(RecoveryKey key, Purpose purpose) implements Serializable {
 
   enum Purpose {

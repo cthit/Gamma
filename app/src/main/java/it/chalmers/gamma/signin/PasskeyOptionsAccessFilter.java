@@ -12,12 +12,6 @@ import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/**
- * Only lets those who may add a passkey start to do so.
- *
- * <p>Spring Security answers {@code POST /webauthn/register/options} in a filter that runs before
- * the rules for each URL are checked, so they can't say it.
- */
 class PasskeyOptionsAccessFilter extends OncePerRequestFilter {
 
   private static final AuthenticationTrustResolver TRUST = new AuthenticationTrustResolverImpl();

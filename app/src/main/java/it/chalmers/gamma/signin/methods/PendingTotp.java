@@ -4,11 +4,6 @@ import it.chalmers.gamma.signin.TotpSecret;
 import java.io.Serializable;
 import java.util.Optional;
 
-/**
- * An authenticator app that is being set up.
- *
- * @param usedTimeStep of the code that showed that the app works, or -1 until there is one
- */
 record PendingTotp(TotpSecret secret, long usedTimeStep) implements Serializable {
 
   private static final String ATTRIBUTE =
@@ -22,7 +17,6 @@ record PendingTotp(TotpSecret secret, long usedTimeStep) implements Serializable
     SessionOwned.save(ATTRIBUTE, this);
   }
 
-  /** Also forgets the recovery key that would have been saved with the app. */
   static void remove() {
     SessionOwned.remove(ATTRIBUTE);
     PendingRecoveryKey.find()

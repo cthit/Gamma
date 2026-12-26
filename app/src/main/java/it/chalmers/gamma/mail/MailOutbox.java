@@ -13,12 +13,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Mail that waits to be delivered, encrypted.
- *
- * <p>What is delivered stays without its content until it expires, so that its id cannot be used
- * again.
- */
 @Repository
 class MailOutbox {
 
@@ -30,7 +24,6 @@ class MailOutbox {
     this.cipher = new EncryptedText(secret, "Gamma notification payload v1");
   }
 
-  /** False if mail with this id was already added. */
   @Transactional
   public boolean enqueueOnce(UUID id, String content, Duration lifetime) {
     return this.db.update(
@@ -45,7 +38,6 @@ class MailOutbox {
         == 1;
   }
 
-  /** Keeps what is there if it has the same id. */
   @Transactional
   public void replacePendingChallenge(
       UUID challenge, UUID deliveryId, String content, Duration lifetime) {
@@ -80,7 +72,6 @@ class MailOutbox {
     return lifetime.toSeconds();
   }
 
-  /** Mail that is being delivered. Others can take it again after two minutes. */
   record DeliveryAttempt(UUID id, int attempt, String encrypted) {
 
     static DeliveryAttempt read(Row row) {
@@ -98,7 +89,6 @@ class MailOutbox {
     return claim(null);
   }
 
-  /** Empty if it is already delivered, or taken by another. */
   Optional<DeliveryAttempt> claim(@Nullable UUID id) {
     return this.db.find(
         """
@@ -122,7 +112,6 @@ class MailOutbox {
     return this.cipher.decrypt(mail.id(), mail.encrypted());
   }
 
-  /** False if it was withdrawn, replaced or taken again since. */
   boolean isCurrentAttempt(DeliveryAttempt mail) {
     return this.db.exists(
         """
@@ -144,7 +133,6 @@ class MailOutbox {
         mail.attempt());
   }
 
-  /** Waits twice as long after each attempt: 5 seconds, 10, 20 and so on. */
   void scheduleRetry(DeliveryAttempt mail) {
     this.db.update(
         """

@@ -17,17 +17,6 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 
-/**
- * Moves the grants of version 18 from Redis to the database, the first time Gamma starts after the
- * upgrade. It is done before Gamma answers anyone, so nobody has to sign in to a client again.
- *
- * <p>The migration left a row in {@code g_oauth_upgrade}, which is deleted when everything is
- * moved. Grants lived for an hour, so an hour after the migration the rest is only thrown away. If
- * Gamma stops halfway, the next start begins again, and skips what already is in the database.
- *
- * <p>In Redis there is a set with the ids of all grants and a hash for each of them, and the same
- * for the tokens that grants were looked up by. Ids stayed in the sets after the hash had expired.
- */
 @Component
 class OldGrantsImport implements SmartInitializingSingleton {
   private static final Logger LOGGER = LoggerFactory.getLogger(OldGrantsImport.class);
@@ -61,7 +50,6 @@ class OldGrantsImport implements SmartInitializingSingleton {
     this.db.update("DELETE FROM g_oauth_upgrade WHERE pending");
   }
 
-  /** Goes through a set, a batch at a time, and removes the hashes that belong to it. */
   private void removeLegacyEntries(String set, boolean moveGrants) {
     try (var ids =
         this.redis.opsForSet().scan(set, ScanOptions.scanOptions().count(BATCH).build())) {
@@ -83,7 +71,6 @@ class OldGrantsImport implements SmartInitializingSingleton {
     var now = Instant.now();
     var lifetimes = lifetimes(ids);
     for (int i = 0; i < ids.size(); i++) {
-      // Negative if the grant is gone, or never expires, which no real one did.
       if (lifetimes.get(i) instanceof Long millis && millis > 0) {
         importGrant(ids.get(i), now.plusMillis(Math.min(millis, LONGEST_LIFETIME.toMillis())));
       }
@@ -121,14 +108,12 @@ class OldGrantsImport implements SmartInitializingSingleton {
     });
   }
 
-  /** Asked again for each grant. The lock keeps the answer true until the grant is stored. */
   private boolean lockOpenImportWindow() {
     return this.db
         .find("SELECT 1 FROM g_oauth_upgrade WHERE deadline > now() FOR SHARE", row -> true)
         .isPresent();
   }
 
-  /** The client and the account may be gone, and the approval may have been retracted. */
   private boolean isUsable(OAuth2Authorization grant) {
     return this.db.exists(
         """

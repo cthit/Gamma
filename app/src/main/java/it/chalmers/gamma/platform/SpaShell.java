@@ -12,10 +12,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
 
-/**
- * The page that the web interface runs in. Every address of the web answers with it, and React then
- * decides what to show.
- */
 @Component
 public class SpaShell {
 
@@ -56,7 +52,6 @@ public class SpaShell {
     }
   }
 
-  /** The same page, where React reads what went wrong and shows it. */
   public ResponseEntity<String> error(
       HttpStatusCode status, String reason, ErrorKind kind, String adminMessage) {
     StringBuilder meta =
@@ -85,7 +80,6 @@ public class SpaShell {
     return "<meta name=\"" + name + "\" content=\"" + HtmlUtils.htmlEscape(content) + "\">";
   }
 
-  /** Kept once it is found, since it does not change while Gamma runs. */
   private String index() {
     String current = this.index;
     if (current == null) {

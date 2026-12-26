@@ -8,14 +8,9 @@ import it.chalmers.gamma.groups.SuperGroupId;
 import java.util.Set;
 import java.util.stream.Stream;
 
-/**
- * Who has an authority: everyone in some super groups, everyone with a post in some super groups,
- * and some people by name.
- */
 public record AuthorityMembers(
     Set<SuperGroupId> superGroups, Set<PostIn> posts, Set<UserId> people) {
 
-  /** A post in the groups of one super group. */
   public record PostIn(SuperGroupId superGroup, PostId post) {}
 
   Set<SuperGroupId> allSuperGroups() {

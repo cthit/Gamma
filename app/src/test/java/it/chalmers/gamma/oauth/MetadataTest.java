@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
-/** What Gamma tells programs about itself, so that they find their way. */
 class MetadataTest extends OAuthTest {
 
   @Test
@@ -68,7 +67,6 @@ class MetadataTest extends OAuthTest {
                 .containsEntry("alg", "RS256"));
   }
 
-  /** Programs refuse tokens from another issuer than the address that they are set up with. */
   @Test
   void behindAProxyTheIssuerIsTheAddressThatTheProxyIsReachedAt() {
     Supplier<Browser> proxied =

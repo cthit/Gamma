@@ -20,7 +20,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The client exchanges the code that a browser brought back for tokens. */
 class CodeExchangeTest extends OAuthTest {
 
   private static final String VERIFIER = "the-secret-that-only-the-app-knows-1234567890";

@@ -14,7 +14,6 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Who approved a client, as its owner, administrators and the client itself see it. */
 class ApprovedPeopleTest extends OAuthTest {
 
   private Person owner;

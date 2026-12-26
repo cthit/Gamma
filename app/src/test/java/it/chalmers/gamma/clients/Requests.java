@@ -18,7 +18,6 @@ import java.util.Arrays;
 import java.util.UUID;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The requests that the tests of clients repeat. */
 final class Requests {
 
   static final String NOT_AUTHORIZED = "You are not authorized to view this page.";
@@ -107,7 +106,6 @@ final class Requests {
     return DeleteClientAuthorityRequest.newBuilder().setClient(client).setName(name).build();
   }
 
-  /** Without white space, but with everything in the order it is written here. */
   static String json(String readable) {
     return JSON.writeValueAsString(JSON.readTree(readable));
   }

@@ -7,10 +7,8 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
-/** Databases of version 18, the last before Gamma was split in modules. */
 final class OldDatabase {
 
-  /** In {@code upgrade-v18.sql}. Alice can sign in, and Bruno, who owns the client, is locked. */
   static final UUID ALICE = md5("student");
 
   static final UUID GROUP = md5("term");
@@ -31,7 +29,6 @@ final class OldDatabase {
     return Flyway.configure().dataSource(db.getDataSource()).group(true).load();
   }
 
-  /** A link to choose a new password, mailed before the upgrade. */
   static void resetLink(JdbcTemplate db, String token, String cid) {
     db.update(
         """

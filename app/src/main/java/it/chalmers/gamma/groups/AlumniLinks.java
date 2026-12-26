@@ -7,12 +7,6 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The alumni groups, and which current super group each of them is the alumni of.
- *
- * <p>For an alumni group without a link, the view g_alumni_suggestion finds a current super group
- * with the same names of its groups. An administrator connects the two or keeps them separate.
- */
 @Service
 class AlumniLinks {
   record Group(SuperGroupId id, String prettyName, int version) {}
@@ -21,15 +15,10 @@ class AlumniLinks {
 
   sealed interface Status {}
 
-  /** Has no link, and nothing to suggest. */
   record Separate() implements Status {}
 
   record Linked(Group current) implements Status {}
 
-  /**
-   * @param terms the number of groups that the suggestion is based on
-   * @param dismissed whether an administrator has chosen to keep them separate
-   */
   record Suggestion(
       Group current, int terms, int firstYear, int lastYear, List<String> names, boolean dismissed)
       implements Status {}
@@ -39,7 +28,6 @@ class AlumniLinks {
     KEEP_SEPARATE
   }
 
-  /** A super group as the page showed it. */
   record Loaded(SuperGroupId id, int version) {}
 
   private final Db db;
@@ -69,7 +57,6 @@ class AlumniLinks {
   private static Status status(Row row) {
     if (row.uuid("current_id") == null) return new Separate();
     var current = group(row, "current");
-    // There are only suggestions for those without a link, from at least one term.
     int terms = row.number("terms");
     if (terms == 0) return new Linked(current);
     return new Suggestion(
@@ -88,7 +75,6 @@ class AlumniLinks {
         row.number(role + "_version"));
   }
 
-  /** Refused if the suggestion is no longer what the page showed. */
   @Transactional
   public void decide(Decision decision, Loaded alumni, Loaded current) {
     this.db.lock(Lock.SUPER_GROUPS);

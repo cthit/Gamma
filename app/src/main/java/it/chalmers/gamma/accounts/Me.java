@@ -10,7 +10,6 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** What people change about their own account, apart from how they sign in. */
 @Service
 class Me {
   private final People people;
@@ -25,7 +24,6 @@ class Me {
     return this.people.find(Caller.me()).orElseThrow(Refusal::denied);
   }
 
-  /** {@code loaded} is what the form showed before it was edited, if the page tells. */
   @Transactional
   public void change(Person.Profile profile, Optional<Person.Profile> loaded) {
     var me = this.people.lockExisting(Caller.me());
@@ -41,7 +39,6 @@ class Me {
     return avatar;
   }
 
-  /** The file is deleted later, with other images that nothing uses. */
   @Transactional
   public void removeAvatar() {
     var me = this.people.lockExisting(Caller.me());

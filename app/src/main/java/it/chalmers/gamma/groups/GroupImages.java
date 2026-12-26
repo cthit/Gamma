@@ -14,18 +14,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
 
-/**
- * The avatar and the banner of each group. Its members and administrators may change them.
- *
- * <p>The database queues the file of an image for removal when the group no longer uses it.
- */
 @Service
 public class GroupImages {
   private static final Logger LOGGER = LoggerFactory.getLogger(GroupImages.class);
 
-  /**
-   * One pair per group, even when older data has several rows. Use it for files and their versions.
-   */
   public static final String LATEST_PAIR_PER_GROUP =
       """
       (SELECT DISTINCT ON (group_id) group_id, avatar_uri, banner_uri
@@ -47,7 +39,6 @@ public class GroupImages {
     }
   }
 
-  /** The image the group has now. The version of the group is only there if it was raised. */
   record Changed(String imageVersion, OptionalInt groupVersion) {}
 
   private final Db db;
@@ -76,7 +67,6 @@ public class GroupImages {
     return this.images.read(image.orElseThrow());
   }
 
-  /** A super group has no images of its own, so it shows that of any of its groups. */
   public StoredImage ofSuperGroup(SuperGroupId superGroup, Kind kind) {
     var image =
         this.db.find(
@@ -92,7 +82,6 @@ public class GroupImages {
     return this.images.read(image.orElse(kind.fallback));
   }
 
-  /** The file is saved before the transaction starts, so that nobody waits for it. */
   Changed set(GroupId group, Kind kind, byte[] file) {
     requireAdminOrMember(group);
     var image = this.images.save(file);
@@ -123,7 +112,6 @@ public class GroupImages {
 
   private Changed replaceImage(GroupId group, Kind kind, @Nullable ImageUri image) {
     int version = this.groups.lockAndIncrementVersion(group);
-    // The caller may have been removed from the group while an upload waited for another change.
     requireAdminOrMember(group);
     store(group, kind, image);
     return new Changed((image == null ? kind.fallback : image).version(), OptionalInt.of(version));
