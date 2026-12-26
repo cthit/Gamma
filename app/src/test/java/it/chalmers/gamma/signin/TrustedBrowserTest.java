@@ -10,6 +10,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 class TrustedBrowserTest extends SignInTest {
 
@@ -90,6 +95,32 @@ class TrustedBrowserTest extends SignInTest {
     assertThat(isTrusted(withSixth, first)).isFalse();
     assertThat(others).allMatch(other -> isTrusted(withSixth, other));
     assertThat(isTrusted(withSixth, sixth)).isTrue();
+  }
+
+  /**
+   * Model the gap between accepting a code and writing the response, without racing two threads.
+   */
+  @Test
+  void aRevocationWhileTheCodeIsBeingCheckedPreventsTrust(@Autowired TrustedBrowsers browsers) {
+    var alice = given.member("alice");
+    var response = new MockHttpServletResponse();
+    var signIn =
+        UsernamePasswordAuthenticationToken.authenticated(
+            alice.id(), null, List.of(SessionGeneration.of(0)));
+    var shownAt = Instant.now();
+
+    revokeSessions(alice);
+    var previous = SecurityContextHolder.getContext();
+    try {
+      var context = SecurityContextHolder.createEmptyContext();
+      context.setAuthentication(signIn);
+      SecurityContextHolder.setContext(context);
+      browsers.trustSignIn(shownAt, new MockHttpServletRequest(), response);
+    } finally {
+      SecurityContextHolder.setContext(previous);
+    }
+
+    assertThat(response.getHeaders("Set-Cookie")).noneMatch(cookie -> cookie.startsWith(COOKIE));
   }
 
   @Test
