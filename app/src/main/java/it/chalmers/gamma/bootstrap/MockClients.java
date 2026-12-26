@@ -21,6 +21,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * API keys and clients for those who develop another service. The log tells how to use them, and
@@ -34,13 +35,19 @@ class MockClients {
   private final Clients clients;
   private final Authorities authorities;
   private final PasswordEncoder passwords;
+  private final TransactionOperations transactions;
 
   MockClients(
-      ApiKeys apiKeys, Clients clients, Authorities authorities, PasswordEncoder passwords) {
+      ApiKeys apiKeys,
+      Clients clients,
+      Authorities authorities,
+      PasswordEncoder passwords,
+      TransactionOperations transactions) {
     this.apiKeys = apiKeys;
     this.clients = clients;
     this.authorities = authorities;
     this.passwords = passwords;
+    this.transactions = transactions;
   }
 
   /** One of each type. */
@@ -63,11 +70,17 @@ class MockClients {
   void create(List<MockData.Client> clients) {
     if (clients.isEmpty() || this.clients.hasAny()) return;
     LOGGER.info("========== CLIENT BOOTSTRAP ==========");
-    for (var client : clients) create(client);
+    // A restart skips the entire list as soon as one client exists.
+    this.transactions.executeWithoutResult(transaction -> clients.forEach(this::store));
+    for (var client : clients) {
+      var uid = new ClientUid(client.id());
+      for (var authority : client.authorities()) create(uid, authority);
+      logClient(client);
+    }
     LOGGER.info("==========                  ==========");
   }
 
-  private void create(MockData.Client client) {
+  private void store(MockData.Client client) {
     var uid = new ClientUid(client.id());
     this.clients.add(
         new Client(
@@ -85,7 +98,10 @@ class MockClients {
       this.apiKeys.addFor(
           uid, client.prettyName(), new ApiKeys.Credentials(new ApiKeyId(key.id()), key.token()));
     }
-    for (var authority : client.authorities()) create(uid, authority);
+  }
+
+  private static void logClient(MockData.Client client) {
+    var key = client.apiKey();
     LOGGER.info(
         "Client {} has been created with client id: {}, client secret: {} and redirect url: {}",
         client.prettyName(),
