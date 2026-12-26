@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,6 +18,22 @@ import org.springframework.scheduling.support.CronTrigger;
 import org.springframework.scheduling.support.SimpleTriggerContext;
 
 class DeletionScheduleTest {
+
+  @ParameterizedTest
+  @CsvSource({
+    "2024-02-29, 2024-01-28T23:00:00Z",
+    "2024-03-30, 2024-02-29T23:00:00Z",
+    "2026-03-01, 2026-01-31T23:00:00Z",
+    "2026-03-31, 2026-02-28T23:00:00Z",
+    "2026-04-29, 2026-03-28T23:00:00Z",
+    "2026-04-30, 2026-03-29T22:00:00Z",
+    "2026-11-25, 2026-10-24T22:00:00Z",
+    "2026-11-26, 2026-10-25T23:00:00Z"
+  })
+  void onlyRequestsBeforeMidnightOnTheFirstDayStillInTimeAreOverdue(
+      LocalDate today, Instant firstOnTime) {
+    assertThat(DeletionRequest.overdueBefore(today)).isEqualTo(firstOnTime);
+  }
 
   @ParameterizedTest
   @CsvSource({"2026-01-15,02:00,07:00", "2026-07-15,01:00,06:00"})

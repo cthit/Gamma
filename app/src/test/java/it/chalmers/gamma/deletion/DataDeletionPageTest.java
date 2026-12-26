@@ -275,6 +275,25 @@ class DataDeletionPageTest extends GammaTest {
   }
 
   @Test
+  void theSessionWarningCountsTheSameOpenAndOverdueRequestsAsThePage() {
+    add("privacy@example.org");
+    requests.cleared(1, root.uuid());
+    for (int days = 27; days <= 32; days++) {
+      var midnight = daysAgo(days).atStartOfDay(Requests.STOCKHOLM).toInstant();
+      requests.open(midnight, "alice", "First");
+      requests.open(midnight.minusSeconds(1), "bruno", "Second");
+    }
+    var open = shown().getOpenRequestsList();
+
+    var warning = withinQueries(3, browser::session).getDataDeletionActionRequired();
+
+    assertThat(warning.getNoRecipients()).isFalse();
+    assertThat(warning.getOpen()).isEqualTo(open.size());
+    assertThat(warning.getOverdue())
+        .isEqualTo((int) open.stream().filter(OpenDataDeletionRequest::getOverdue).count());
+  }
+
+  @Test
   void aMemberIsToldNothingAboutIt() {
     requests.open(daysAgo(45));
 

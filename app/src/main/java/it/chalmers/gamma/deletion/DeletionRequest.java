@@ -60,7 +60,17 @@ record DeletionRequest(
   }
 
   LocalDate deadline() {
-    return this.createdOn.plusMonths(1);
+    return deadline(this.createdOn);
+  }
+
+  private static LocalDate deadline(LocalDate created) {
+    return created.plusMonths(1);
+  }
+
+  static Instant overdueBefore(LocalDate today) {
+    var monthAgo = today.minusMonths(1);
+    var firstOnTime = deadline(monthAgo).isBefore(today) ? monthAgo.plusDays(1) : monthAgo;
+    return firstOnTime.atStartOfDay(ZONE).toInstant();
   }
 
   boolean isOverdue(LocalDate today) {

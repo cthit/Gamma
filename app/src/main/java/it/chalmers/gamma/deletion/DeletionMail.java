@@ -70,12 +70,18 @@ public class DeletionMail {
   }
 
   public Optional<ActionRequired> actionRequired() {
-    var open = this.requests.open();
-    int overdue = overdue(open, DeletionRequest.today());
-    boolean noRecipients = recipients().isEmpty();
-    return overdue == 0 && !noRecipients
-        ? Optional.empty()
-        : Optional.of(new ActionRequired(open.size(), overdue, noRecipients));
+    return this.db
+        .find(
+            """
+            SELECT count(*) AS open, count(*) FILTER (WHERE created_at < ?) AS overdue,
+                   NOT EXISTS (SELECT 1 FROM g_data_deletion_recipient) AS no_recipients
+            FROM g_data_deletion_request WHERE cleared_at IS NULL
+            """,
+            row ->
+                new ActionRequired(
+                    row.number("open"), row.number("overdue"), row.is("no_recipients")),
+            DeletionRequest.overdueBefore(DeletionRequest.today()))
+        .filter(warning -> warning.overdue() > 0 || warning.noRecipients());
   }
 
   private static int overdue(List<DeletionRequest> open, LocalDate today) {
