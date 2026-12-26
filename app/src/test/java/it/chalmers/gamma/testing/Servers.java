@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.util.FileSystemUtils;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -36,9 +37,17 @@ public final class Servers {
 
   static final Mailbox MAIL = new Mailbox();
 
-  static final Path UPLOADS = temporaryDirectory();
+  private static final Path TEST_DIRECTORY;
+  static final Path UPLOADS;
 
   static {
+    try {
+      TEST_DIRECTORY = Files.createTempDirectory("gamma-tests-");
+      UPLOADS = Files.createDirectory(TEST_DIRECTORY.resolve("uploads"));
+    } catch (IOException error) {
+      throw new UncheckedIOException(error);
+    }
+    Runtime.getRuntime().addShutdownHook(new Thread(Servers::close));
     Startables.deepStart(POSTGRES, REDIS).join();
   }
 
@@ -72,11 +81,12 @@ public final class Servers {
     }
   }
 
-  private static Path temporaryDirectory() {
-    try {
-      return Files.createTempDirectory("gamma-uploads");
-    } catch (IOException error) {
-      throw new UncheckedIOException(error);
-    }
+  public static Path newServerDirectory() throws IOException {
+    return Files.createTempDirectory(TEST_DIRECTORY, "instance-");
+  }
+
+  private static void close() {
+    MAIL.close();
+    FileSystemUtils.deleteRecursively(TEST_DIRECTORY.toFile());
   }
 }

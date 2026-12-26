@@ -128,7 +128,7 @@ class ImageRemovalTest extends GammaTest {
 
   @Test
   void aFileOutsideTheUploadFolderIsNeverDeleted() throws IOException {
-    var outside = Files.write(uploads.resolveSibling("outside.png"), Picture.png(1).bytes());
+    var outside = Uploads.createImageBeside(uploads);
     try {
       queue("../outside.png");
 

@@ -176,7 +176,7 @@ class ImageServingTest extends GammaTest {
 
   @Test
   void aFileOutsideTheUploadFolderIsNeverServed() throws IOException {
-    var outside = Files.write(uploads.resolveSibling("outside.png"), Picture.png(1).bytes());
+    var outside = Uploads.createImageBeside(uploads);
     try {
       given.images(group, "../outside.png", null);
 

@@ -9,7 +9,6 @@ import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.Executors;
 import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
@@ -75,7 +74,7 @@ public final class Mailbox implements AutoCloseable {
       throw new UncheckedIOException(error);
     }
     this.server.createContext("/", this::receive);
-    this.server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+    this.server.setExecutor(Thread::startVirtualThread);
     this.server.start();
     repair();
   }
