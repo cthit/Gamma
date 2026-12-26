@@ -25,13 +25,16 @@ Small things that came with the new structure:
   now newest first.
 - When several things are wrong at once, another one of them can be reported first: unknown super
   groups before unknown posts in an authority, and the same for the own names of posts.
-- Values stored before today's rules existed (short names with capitals, odd email prefixes, old
-  cids) are shown and can be edited. They used to break the whole page with a 500.
+- Older records can be read even when they have a short name with capitals, an unusual email
+  prefix, or a cid or address that would fail validation today. These could cause a 500. Forms
+  still validate new values. An administrator can now correct the email of an older account.
 - A pending registration lives as long as its link. The separate cap of 15 minutes is gone.
 - A call with both an API key and a session cookie no longer changes the session id.
 - Resetting an API key that was deleted at the same moment gives "not found" instead of a 500.
 - New clients without restrictions get no row in `g_client_restriction`, and `restriction_id` stays
   null. Nothing reads it without a fallback.
+- Editing a group with no images leaves the image row absent. The old code could insert an empty
+  row. Both versions show the same default pictures.
 - Refused calls are logged at INFO with path and reason. Logger names follow the new classes, so
   check filters or alarms that use the names of loggers.
 - Mock data is not checked against the rules of the forms.
@@ -76,10 +79,22 @@ Smaller:
   the web app would offer to reload, as it does elsewhere.
 - `PostService` is in `people.proto`, but belongs with the groups.
 
-## What the tests can't tell
+## Upgrade and rollback
 
-About 1,350 changes were made to the code on purpose, to see whether a test fails. The gaps that
-mattered got a test. These have none:
+Session attributes keep their original class names in Redis. If you move a class
+that occurs in a session, update [StoredClasses](app/src/main/java/it/chalmers/gamma/signin/StoredClasses.java)
+and keep the serialized fields compatible. [SessionStorageConfigTest](app/src/test/java/it/chalmers/gamma/signin/SessionStorageConfigTest.java)
+reads attributes from before the rewrite and checks the names written back. An isolated restart
+test also exercised the two application versions in both orders on the same PostgreSQL database,
+Redis and upload directory. The checked flows agreed, including pending setup and queued mail.
 
-- the read timeout of the mail client, and at what hour the jobs run;
-- a session that is revoked in the very moment that its browser becomes trusted.
+## Test coverage
+
+About 1,350 deliberate changes helped identify missing assertions. The suite now checks the
+cache headers of scripts, pictures and `robots.txt`, the local hours of the two daily jobs in
+winter and summer, and the decision about trusting a browser after a concurrent revocation.
+The revocation test reproduces the state between steps without relying on thread timing.
+
+The 15-second mail read timeout was checked separately with a local server that accepted a
+request and delayed its response. The client reported failure after 15 seconds and the next
+delivery succeeded. The regular suite covers failed delivery and retries without that wait.

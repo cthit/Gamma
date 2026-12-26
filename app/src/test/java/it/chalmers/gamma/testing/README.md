@@ -1,9 +1,11 @@
 # How to write a test
 
 Almost every test asks the running Gamma, over HTTP and with a real PostgreSQL and Redis, and then
-looks at the answer. A test never uses a class of Gamma itself, so the code behind a page can be
-rewritten without touching its tests. Gamma starts once per run, which takes about ten seconds; after
-that a test costs 20 to 100 ms and begins with empty stores.
+looks at the answer. Prefer this approach for features so that a page can be rewritten without
+touching its tests. For internal decisions that HTTP cannot isolate, such as a scheduled job's
+local time, use a focused test of the relevant class.
+
+Gamma starts once per run. Each feature test begins with empty stores.
 
 ```java
 class PostsTest extends GammaTest {
@@ -33,6 +35,7 @@ Run one package or class, and format before you commit:
 | To | use |
 | --- | --- |
 | put something in the database | `given.member("alice")` and the other methods of `Given...` |
+| create a committee and one of its groups | `given.group("digit25", given.committee("digit"))` |
 | make something old, odd or broken | `db.update("UPDATE ...")` |
 | be someone | `signIn(alice)`, `signedInEarlier(alice)`, `browser()` for nobody, `with(key)` for a program |
 | call an RPC | `browser.rpc(PostServiceRpc.class).getPost(...)` |
