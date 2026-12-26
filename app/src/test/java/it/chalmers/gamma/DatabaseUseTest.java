@@ -6,23 +6,26 @@ import it.chalmers.gamma.testing.GammaTest;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class DatabaseUseTest extends GammaTest {
 
-  private static final Path EXPECTED = Path.of("src/test/resources/database-use.txt");
-  private static final Path ACTUAL = Path.of("build/database-use.txt");
-
+  private static final Pattern NAME = Pattern.compile("\\b(\\w+)\\b");
   private static final Pattern WRITE =
-      Pattern.compile("\\b(?:insert\\s+into|merge\\s+into|update|delete\\s+from)\\s+(\\w+)");
+      Pattern.compile(
+          "\\b(?:insert\\s+into|merge\\s+into|update|delete\\s+from|truncate(?:\\s+table)?)\\s+"
+              + "(?:only\\s+)?(?:\"?public\"?\\s*\\.\\s*)?\"?(\\w+)");
+  private static final Pattern ASSIGNMENT = Pattern.compile("\\bnew\\.(\\w+)\\s*:?=");
 
   @Test
   void eachPackageUsesTheTablesItIsKnownToUse() throws IOException {
@@ -31,9 +34,13 @@ class DatabaseUseTest extends GammaTest {
     var readers = new TreeMap<String, Set<String>>();
     for (var source : ArchitectureTest.sources().entrySet()) {
       String user = ArchitectureTest.packageOf(source.getKey());
-      String text = source.getValue().toLowerCase(Locale.ROOT);
-      collect(WRITE, text, tables, user, writers);
-      collect(Pattern.compile("\\b(\\w+)\\b"), text, tables, user, readers);
+      String text = source.getValue().replace("\\\"", "\"").toLowerCase(Locale.ROOT);
+      for (var table : matches(WRITE, text, tables)) {
+        writers.computeIfAbsent(table, ignored -> new TreeSet<>()).add(user);
+      }
+      for (var table : matches(NAME, text, tables)) {
+        readers.computeIfAbsent(table, ignored -> new TreeSet<>()).add(user);
+      }
     }
     var lines =
         tables.stream()
@@ -47,27 +54,97 @@ class DatabaseUseTest extends GammaTest {
             })
             .collect(Collectors.toList());
     lines.addFirst("%-45s %-16s %s".formatted("TABLE OR VIEW", "WRITTEN BY", "ALSO READ BY"));
-    Files.write(ACTUAL, lines);
-    assertThat(lines)
-        .as("If this is right, copy app/%s to app/%s", ACTUAL, EXPECTED)
-        .isEqualTo(Files.readAllLines(EXPECTED));
+    verify("database-use.txt", lines);
   }
 
-  private static void collect(
-      Pattern names, String text, Set<String> tables, String user, Map<String, Set<String>> found) {
-    var matcher = names.matcher(text);
-    while (matcher.find()) {
-      if (tables.contains(matcher.group(1))) {
-        found.computeIfAbsent(matcher.group(1), table -> new TreeSet<>()).add(user);
-      }
-    }
+  @Test
+  void foreignKeysTriggersAndViewsMakeIndirectDependenciesExplicit() throws IOException {
+    var lines = new ArrayList<String>();
+    lines.add("FOREIGN KEYS");
+    lines.addAll(
+        db.queryForList(
+            """
+            SELECT (child.relname || ' ' || pg_get_constraintdef(fk.oid)) COLLATE "C"
+            FROM pg_constraint fk JOIN pg_class child ON child.oid=fk.conrelid
+            WHERE fk.contype='f' AND child.relnamespace=current_schema()::regnamespace
+            ORDER BY 1
+            """,
+            String.class));
+
+    var tables = tablesAndViews();
+    lines.add("");
+    lines.add("TRIGGERS AND THEIR WRITES");
+    db.query(
+        """
+        SELECT source.relname,t.tgname,t.tgenabled,f.prosrc
+        FROM pg_trigger t JOIN pg_class source ON source.oid=t.tgrelid
+        JOIN pg_proc f ON f.oid=t.tgfoid
+        WHERE NOT t.tgisinternal AND source.relnamespace=current_schema()::regnamespace
+        ORDER BY source.relname COLLATE "C",t.tgname COLLATE "C"
+        """,
+        row -> {
+          var trigger = row.getString("relname") + "." + row.getString("tgname");
+          assertThat(row.getString("tgenabled")).as(trigger).isEqualTo("O");
+          var body = row.getString("prosrc").toLowerCase(Locale.ROOT);
+          assertThat(body)
+              .as(trigger + " must declare write targets statically")
+              .doesNotContainPattern("\\bexecute\\b");
+          var writes = matches(WRITE, body, tables);
+          ASSIGNMENT.matcher(body).results().forEach(m -> writes.add("new." + m.group(1)));
+          lines.add(trigger + " -> " + String.join(", ", writes));
+        });
+
+    lines.add("");
+    lines.add("VIEWS AND THEIR SOURCES");
+    lines.addAll(
+        db.queryForList(
+            """
+            SELECT view_name || ' <- ' || string_agg(table_name, ', ' ORDER BY table_name COLLATE "C")
+            FROM information_schema.view_table_usage
+            WHERE view_schema=current_schema() AND table_schema=current_schema()
+            GROUP BY view_name ORDER BY view_name COLLATE "C"
+            """,
+            String.class));
+    verify("database-effects.txt", lines);
+  }
+
+  private static void verify(String file, List<String> lines) throws IOException {
+    var actual = Path.of("build", file);
+    var expected = Path.of("src/test/resources", file);
+    Files.write(actual, lines);
+    assertThat(lines)
+        .as("If this is right, copy app/%s to app/%s", actual, expected)
+        .isEqualTo(Files.readAllLines(expected));
+  }
+
+  private static Set<String> matches(Pattern pattern, String text, Set<String> tables) {
+    return pattern
+        .matcher(text)
+        .results()
+        .map(match -> match.group(1))
+        .filter(tables::contains)
+        .collect(Collectors.toCollection(TreeSet::new));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "insert into g_user",
+        "merge into public.g_user",
+        "update only public.\"g_user\"",
+        "delete from \"public\".\"g_user\"",
+        "truncate table only g_user",
+        "truncate public.g_user"
+      })
+  void recognizesQualifiedAndQuotedWriteTargets(String sql) {
+    assertThat(matches(WRITE, sql, Set.of("g_user"))).containsExactly("g_user");
   }
 
   private Set<String> tablesAndViews() {
     var names =
         new TreeSet<>(
             db.queryForList(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema='public'",
+                "SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema()",
                 String.class));
     names.remove("flyway_schema_history");
     return names;
@@ -95,7 +172,7 @@ class DatabaseUseTest extends GammaTest {
 
   private List<String> columns(String view) {
     return db.queryForList(
-        "SELECT column_name FROM information_schema.columns WHERE table_name=?",
+        "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=?",
         String.class,
         view);
   }

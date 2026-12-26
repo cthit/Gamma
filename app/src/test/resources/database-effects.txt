@@ -1,0 +1,79 @@
+FOREIGN KEYS
+g_admin_recovery FOREIGN KEY (user_id) REFERENCES g_user(user_id) ON DELETE CASCADE
+g_admin_user FOREIGN KEY (user_id) REFERENCES g_user(user_id) ON DELETE CASCADE
+g_api_key FOREIGN KEY (description) REFERENCES g_text(text_id) ON DELETE CASCADE
+g_api_key_account_scaffold_requires_managed FOREIGN KEY (settings_id) REFERENCES g_api_key_settings(settings_id) ON DELETE CASCADE
+g_api_key_account_scaffold_requires_managed FOREIGN KEY (settings_id, super_group_type_name) REFERENCES g_api_key_to_super_group_type(settings_id, super_group_type_name) ON DELETE CASCADE
+g_api_key_account_scaffold_requires_managed FOREIGN KEY (super_group_type_name) REFERENCES g_super_group_type(super_group_type_name)
+g_api_key_settings FOREIGN KEY (api_key_id) REFERENCES g_api_key(api_key_id) ON DELETE CASCADE
+g_api_key_to_super_group_type FOREIGN KEY (settings_id) REFERENCES g_api_key_settings(settings_id) ON DELETE CASCADE
+g_api_key_to_super_group_type FOREIGN KEY (super_group_type_name) REFERENCES g_super_group_type(super_group_type_name)
+g_client FOREIGN KEY (created_by) REFERENCES g_user(user_id) ON DELETE CASCADE
+g_client FOREIGN KEY (description) REFERENCES g_text(text_id) ON DELETE CASCADE
+g_client_api_key FOREIGN KEY (api_key_id) REFERENCES g_api_key(api_key_id) ON DELETE CASCADE
+g_client_api_key FOREIGN KEY (client_uid) REFERENCES g_client(client_uid) ON DELETE CASCADE
+g_client_authority FOREIGN KEY (client_uid) REFERENCES g_client(client_uid) ON DELETE CASCADE
+g_client_authority_super_group FOREIGN KEY (client_uid, authority_name) REFERENCES g_client_authority(client_uid, authority_name) ON DELETE CASCADE
+g_client_authority_super_group FOREIGN KEY (super_group_id) REFERENCES g_super_group(super_group_id)
+g_client_authority_super_group_post FOREIGN KEY (client_uid, authority_name) REFERENCES g_client_authority(client_uid, authority_name) ON DELETE CASCADE
+g_client_authority_super_group_post FOREIGN KEY (post_id) REFERENCES g_post(post_id) ON DELETE CASCADE
+g_client_authority_super_group_post FOREIGN KEY (super_group_id) REFERENCES g_super_group(super_group_id) ON DELETE CASCADE
+g_client_authority_user FOREIGN KEY (client_uid, authority_name) REFERENCES g_client_authority(client_uid, authority_name) ON DELETE CASCADE
+g_client_authority_user FOREIGN KEY (user_id) REFERENCES g_user(user_id) ON DELETE CASCADE
+g_client_restriction FOREIGN KEY (client_uid) REFERENCES g_client(client_uid) ON DELETE CASCADE
+g_client_restriction_super_group FOREIGN KEY (restriction_id) REFERENCES g_client_restriction(client_uid) ON DELETE CASCADE
+g_client_restriction_super_group FOREIGN KEY (super_group_id) REFERENCES g_super_group(super_group_id) ON DELETE CASCADE
+g_client_scope FOREIGN KEY (client_uid) REFERENCES g_client(client_uid) ON DELETE CASCADE
+g_data_deletion_request FOREIGN KEY (cleared_by) REFERENCES g_user(user_id) ON DELETE SET NULL
+g_email_change FOREIGN KEY (user_id) REFERENCES g_user(user_id) ON DELETE CASCADE
+g_gdpr_trained FOREIGN KEY (user_id) REFERENCES g_user(user_id) ON DELETE CASCADE
+g_group FOREIGN KEY (super_group_id) REFERENCES g_super_group(super_group_id)
+g_group_images_uri FOREIGN KEY (group_id) REFERENCES g_group(group_id) ON DELETE CASCADE
+g_membership FOREIGN KEY (group_id) REFERENCES g_group(group_id) ON DELETE CASCADE
+g_membership FOREIGN KEY (post_id) REFERENCES g_post(post_id) ON DELETE RESTRICT
+g_membership FOREIGN KEY (user_id) REFERENCES g_user(user_id) ON DELETE CASCADE
+g_oauth_authorization FOREIGN KEY (client_uid) REFERENCES g_client(client_uid) ON DELETE CASCADE
+g_oauth_authorization FOREIGN KEY (user_id) REFERENCES g_user(user_id) ON DELETE CASCADE
+g_password_reset FOREIGN KEY (user_id) REFERENCES g_user(user_id) ON DELETE CASCADE
+g_post FOREIGN KEY (post_name) REFERENCES g_text(text_id) ON DELETE CASCADE
+g_super_group FOREIGN KEY (alumni_of) REFERENCES g_super_group(active_super_group_id) ON UPDATE SET NULL ON DELETE SET NULL
+g_super_group FOREIGN KEY (description) REFERENCES g_text(text_id) ON DELETE CASCADE
+g_super_group FOREIGN KEY (dismissed_alumni_of) REFERENCES g_super_group(active_super_group_id) ON UPDATE SET NULL ON DELETE SET NULL
+g_super_group FOREIGN KEY (super_group_type_name) REFERENCES g_super_group_type(super_group_type_name)
+g_user_activation FOREIGN KEY (cid) REFERENCES g_allow_list(cid)
+g_user_approval FOREIGN KEY (client_uid) REFERENCES g_client(client_uid) ON DELETE CASCADE
+g_user_approval FOREIGN KEY (user_id) REFERENCES g_user(user_id) ON DELETE CASCADE
+g_user_avatar_uri FOREIGN KEY (user_id) REFERENCES g_user(user_id) ON DELETE CASCADE
+g_user_recovery_key FOREIGN KEY (user_id) REFERENCES g_user(user_id) ON DELETE CASCADE
+g_user_totp FOREIGN KEY (user_id) REFERENCES g_user(user_id) ON DELETE CASCADE
+g_withdrawn_client_contact FOREIGN KEY (client_uid) REFERENCES g_client(client_uid) ON DELETE CASCADE
+g_withdrawn_client_contact FOREIGN KEY (user_id) REFERENCES g_user(user_id) ON DELETE CASCADE
+user_credentials FOREIGN KEY (user_entity_user_id) REFERENCES user_entities(id) ON DELETE CASCADE
+
+TRIGGERS AND THEIR WRITES
+g_api_key.delete_key_description -> g_text
+g_client.delete_client_description -> g_text
+g_client_api_key.delete_unowned_client_key -> g_api_key
+g_group_images_uri.queue_removed_group_images -> g_image_removal
+g_post.delete_post_name -> g_text
+g_super_group.delete_super_group_description -> g_text
+g_super_group.g_version_alumni_unlink -> new.updated_at, new.version
+g_super_group.version_yearbook_membership -> g_super_group
+g_user.g_user_delete_passkeys -> user_entities
+g_user.revoke_links_on_email_change -> g_email_change, g_password_reset
+g_user.start_session_generation -> g_password_reset, new.session_generation, new.sessions_revoked_at
+g_user_avatar_uri.queue_removed_avatar -> g_image_removal
+
+VIEWS AND THEIR SOURCES
+g_alumni_suggestion <- g_group, g_super_group
+g_client_consent <- g_client, g_client_scope, g_user
+g_client_group_usage <- g_client_authority_super_group, g_client_restriction_super_group
+g_client_owner_contact <- g_client, g_user
+g_client_summary <- g_client, g_text
+g_consent_contact <- g_user_approval, g_withdrawn_client_contact
+g_directory_assignment <- g_group, g_membership, g_post, g_text
+g_directory_term <- g_group, g_super_group
+g_image_reference <- g_group_images_uri, g_user_avatar_uri
+g_key_group_type <- g_api_key, g_api_key_account_scaffold_requires_managed, g_api_key_settings, g_api_key_to_super_group_type
+g_passkey_holder <- user_credentials, user_entities
+g_public_profile <- g_user, g_user_avatar_uri
