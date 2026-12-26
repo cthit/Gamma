@@ -7,11 +7,24 @@ import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Page;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.UUID;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Import;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 
+@Import(ErrorPagesTest.BrokenPage.class)
 class ErrorPagesTest extends GammaTest {
+
+  private static final String BROKEN_PAGE = "/test/broken-page";
+
+  @RestController
+  static class BrokenPage {
+    @GetMapping(BROKEN_PAGE)
+    String fail() {
+      throw new IllegalStateException("Test failure <example>");
+    }
+  }
 
   private static final String UNKNOWN_CLIENT =
       "/oauth2/authorize?response_type=code&client_id=nope&scope=openid";
@@ -73,33 +86,27 @@ class ErrorPagesTest extends GammaTest {
 
   @Test
   void aCrashShowsItsStackOnlyToAnAdmin() {
-    String crash = "/images/group/avatar/" + UUID.randomUUID();
-
-    var admin = signIn(given.admin("root")).get(crash);
-    var member = signIn(given.member("alice")).get(crash);
+    var admin = signIn(given.admin("root")).get(BROKEN_PAGE);
+    var member = signIn(given.member("alice")).get(BROKEN_PAGE);
 
     assertThat(admin.status()).isEqualTo(500);
-    assertThat(error(admin).get("message")).contains("NoSuchElementException", "\tat ");
+    assertThat(error(admin).get("message")).contains("IllegalStateException", "\tat ");
     assertThat(member.status()).isEqualTo(500);
     assertThat(error(member))
         .containsExactly(
             entry("status", "500"),
             entry("reason", "Internal Server Error"),
             entry("kind", "error"));
-    assertThat(member.body()).doesNotContain("NoSuchElementException");
+    assertThat(member.body()).doesNotContain("IllegalStateException", "Test failure");
   }
 
   @Test
   void whatAnErrorSaysCannotBecomeMarkup() {
-    var alice = given.member("alice");
-    db.update(
-        "INSERT INTO g_user_avatar_uri(user_id,avatar_uri,created_at,updated_at) VALUES(?,'broken',now(),now())",
-        alice.uuid());
-
-    var page = signIn(given.admin("root")).get("/images/user/avatar/" + alice.id());
+    var page = signIn(given.admin("root")).get(BROKEN_PAGE);
 
     assertThat(page.status()).isEqualTo(500);
-    assertThat(error(page).get("message")).contains("\tat ").doesNotContain("<");
+    assertThat(error(page).get("message")).contains("Test failure &lt;example&gt;");
+    assertThat(page.body()).doesNotContain("<example>");
   }
 
   private static Map<String, String> error(Page page) {
