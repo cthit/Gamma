@@ -52,7 +52,7 @@ class CreateAccountTest extends RegistrationSteps {
   void theLinkAndTheRegistrationAreUsedUp() {
     String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
-    create(browser, details(token));
+    assertThat(create(browser, details(token)).getLocation()).isEqualTo("/login?account-created");
 
     assertThat(create(browser, details(token)).hasBadLink()).isTrue();
     assertThat(open(browser(), token).hasBadLink()).isTrue();

@@ -1,5 +1,8 @@
 package it.chalmers.gamma.registration;
 
+import static it.chalmers.gamma.rpc.v1.ConfirmRegistrationEmailResponse.Result.RESULT_CONFIRMED;
+import static org.assertj.core.api.Assertions.assertThat;
+
 import it.chalmers.gamma.rpc.v1.ActivateCidRequest;
 import it.chalmers.gamma.rpc.v1.ActivationCodeServiceRpc;
 import it.chalmers.gamma.rpc.v1.ConfirmRegistrationEmailRequest;
@@ -104,12 +107,18 @@ abstract class RegistrationSteps extends GammaTest {
   }
 
   final void confirmEmail(Browser browser, String token, String email) {
-    giveEmail(browser, token, email);
+    assertThat(giveEmail(browser, token, email).getBadLink()).isFalse();
+    assertThat(confirm(browser, pendingCode(token, email)).getResult()).isEqualTo(RESULT_CONFIRMED);
+  }
+
+  private String pendingCode(String token, String email) {
     for (String key : redis.keys("pending-registration:*")) {
-      if (email.equals(redis.opsForHash().get(key, "email"))) {
-        confirm(browser, (String) redis.opsForHash().get(key, "code"));
+      var fields = redis.<String, String>opsForHash().entries(key);
+      if (token.equals(fields.get("token")) && email.equals(fields.get("email"))) {
+        return fields.get("code");
       }
     }
+    throw new AssertionError("No pending registration for this link and address");
   }
 
   static CreateAccountRequest.Builder details(String token) {

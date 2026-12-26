@@ -59,6 +59,21 @@ class RegistrationEmailTest extends RegistrationSteps {
   }
 
   @Test
+  void confirmingOneLinkLeavesAnotherForTheSameAddressWaitingForItsCode() {
+    String firstLink = given.activationLink("first");
+    String secondLink = given.activationLink("second");
+    var firstBrowser = browser();
+    giveEmail(firstBrowser, firstLink, EMAIL);
+    String firstCode = currentCode();
+
+    var secondBrowser = confirmed(secondLink, EMAIL);
+
+    assertThat(open(secondBrowser, secondLink).hasDetails()).isTrue();
+    assertThat(open(firstBrowser, firstLink).getLocation()).isEqualTo("/register/confirm-email");
+    assertThat(confirm(firstBrowser, firstCode).getResult()).isEqualTo(RESULT_CONFIRMED);
+  }
+
+  @Test
   void anotherLinkInTheSameBrowserStartsWithItsOwnAddress() {
     String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
