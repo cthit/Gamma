@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
@@ -58,10 +59,12 @@ public class Admins {
     }
   }
 
+  @Transactional(propagation = Propagation.MANDATORY)
   public void lockAdminChanges() {
     this.db.lock(Lock.ADMINS);
   }
 
+  @Transactional(propagation = Propagation.MANDATORY)
   public boolean lockIfActiveAdmin(UserId id) {
     return !this.db
         .list(

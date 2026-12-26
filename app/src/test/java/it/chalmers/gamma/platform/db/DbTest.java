@@ -5,8 +5,46 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import it.chalmers.gamma.testing.GammaTest;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionOperations;
 
 class DbTest extends GammaTest {
+  @Autowired private TransactionOperations transactions;
+
+  @Test
+  void advisoryLocksNeedAnEnclosingTransaction() {
+    var database = new Db(db);
+
+    assertThatThrownBy(() -> database.lock(Lock.ADMINS)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> database.lock(Lock.MAIL, "challenge"))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void aTransactionMayRepeatALockButMustTakeNewLocksInOrder() {
+    var database = new Db(db);
+
+    transactions.executeWithoutResult(transaction -> {
+      database.lock(Lock.ADMINS);
+      database.lock(Lock.GDPR_TRAINED);
+      database.lock(Lock.SUPER_GROUPS);
+      database.lock(Lock.POSTS);
+      database.lock(Lock.MAIL, "challenge");
+      database.lock(Lock.ADMINS);
+    });
+
+    assertThatThrownBy(() ->
+            transactions.executeWithoutResult(transaction -> {
+              database.lock(Lock.MAIL, "challenge");
+              database.lock(Lock.ADMINS);
+            }))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("ADMINS")
+        .hasMessageContaining("MAIL");
+
+    transactions.executeWithoutResult(transaction -> database.lock(Lock.ADMINS));
+  }
+
   @Test
   void primitiveColumnsDefaultToZeroOrFalseButNullableNumbersPreserveNull() {
     var database = new Db(db);
