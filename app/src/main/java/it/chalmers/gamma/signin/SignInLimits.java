@@ -2,7 +2,9 @@ package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.platform.DailyCounters;
+import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -81,18 +83,19 @@ class SignInLimits {
         new TransactionSynchronization() {
           @Override
           public void afterCommit() {
-            reset(user);
+            reset(user, counters::reset);
           }
         });
   }
 
-  private void reset(UserId user) {
-    try {
-      this.counters.reset(appCodes(user));
-      this.counters.reset(mailedCodes(user));
-      this.counters.reset(mails(user));
-    } catch (RuntimeException failure) {
-      LOGGER.error("Could not reset the sign-in limits of user {}", user.value(), failure);
+  /** A transient failure on one counter must not prevent resetting the others. */
+  static void reset(UserId user, Consumer<String> resetCounter) {
+    for (String counter : List.of(appCodes(user), mailedCodes(user), mails(user))) {
+      try {
+        resetCounter.accept(counter);
+      } catch (RuntimeException failure) {
+        LOGGER.error("Could not reset sign-in counter {}", counter, failure);
+      }
     }
   }
 
