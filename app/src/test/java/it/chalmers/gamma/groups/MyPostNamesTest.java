@@ -53,6 +53,17 @@ class MyPostNamesTest extends GammaTest {
   }
 
   @Test
+  void namingMyPostLeavesMyAccountFreeWhileWaitingForTheGroup() {
+    var saved =
+        hold("SELECT 1 FROM g_group WHERE group_id=? FOR NO KEY UPDATE", digit25)
+            .during(
+                () -> rename(name(cashier, "", "Banker")),
+                other -> other.queryForList("SELECT 1 FROM g_user FOR UPDATE NOWAIT"));
+
+    assertThat(saved.getUnofficialPostNamesList()).containsExactly("Banker");
+  }
+
+  @Test
   void deletingMyAccountWhileNamingBothPostsLeavesTheGroupVersionAlone() {
     var refused =
         refused(() ->

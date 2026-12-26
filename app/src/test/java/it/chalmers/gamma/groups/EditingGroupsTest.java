@@ -22,6 +22,7 @@ import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Person;
 import it.chalmers.gamma.testing.Picture;
 import it.chalmers.gamma.testing.Refused;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -218,6 +219,45 @@ class EditingGroupsTest extends GammaTest {
             groups.updateGroup(
                 UpdateGroupRequest.newBuilder().setId("digit-25").setGroup(fields).build())));
     assertThat(count("g_group")).isOne();
+  }
+
+  @Test
+  void aRosterSaveWaitingForTheGroupLeavesCurrentAndIncomingAccountsFree() {
+    var carl = given.member("carl");
+    var fields = groupFields("digit-25", digit, holds(bruno, chairman), holds(carl, cashier));
+
+    assertAccountsFreeWhileWaitingForGroup(() -> groups.updateGroup(update(digit25, 1, fields)));
+
+    assertThat(roster(shown().getGroup().getMembersList()))
+        .containsExactlyInAnyOrder("bruno: Chairman", "carl: Cashier");
+  }
+
+  @Test
+  void waitingToDeleteAGroupDoesNotLockItsMembers() {
+    assertAccountsFreeWhileWaitingForGroup(() -> delete(digit25.toString()));
+
+    assertThat(count("g_group")).isZero();
+  }
+
+  private void assertAccountsFreeWhileWaitingForGroup(Runnable change) {
+    hold("SELECT 1 FROM g_group WHERE group_id=? FOR NO KEY UPDATE", digit25)
+        .during(change, other -> other.queryForList("SELECT 1 FROM g_user FOR UPDATE NOWAIT"));
+  }
+
+  @Test
+  void savingAndDeletingARosterDoNotNeedAQueryPerMembership() {
+    var fields = groupFields("digit-25", digit);
+    for (var cid : List.of("carl", "diana", "erik", "frida", "gustav", "helen")) {
+      var person = given.member(cid);
+      fields.addMembers(holds(person, chairman)).addMembers(holds(person, cashier));
+    }
+
+    var version = shown().getAdmin().getVersion();
+    withinQueries(10, () -> groups.updateGroup(update(digit25, version, fields)));
+    assertThat(count("g_membership")).isEqualTo(fields.getMembersCount());
+
+    withinQueries(7, () -> delete(digit25.toString()));
+    assertThat(count("g_membership")).isZero();
   }
 
   @Test
