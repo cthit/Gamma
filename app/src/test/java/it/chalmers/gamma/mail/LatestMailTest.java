@@ -171,6 +171,20 @@ class LatestMailTest extends GammaTest {
   }
 
   @Test
+  void aPageOpenedTwiceAtOnceSendsItsCodeOnce() {
+    var browser = signIn(given.member("alice"), Duration.ZERO, Factor.PASSWORD);
+    var sameSession = browser().setCookie("gamma", browser.cookie("gamma"));
+    mailServer.answers(request -> {
+      if (mailServer.requests().size() == 1) sameSession.get("/login/email");
+      return 200;
+    });
+
+    browser.get("/login/email");
+
+    assertThat(mailServer.requests()).hasSize(1);
+  }
+
+  @Test
   void theSignInPageOpensWhenTheMailServerIsDownAndTheCodeComesLater() {
     var alice = given.member("alice");
     mailServer.breakDown();
@@ -201,6 +215,17 @@ class LatestMailTest extends GammaTest {
   @Test
   void aLinkIsWorthSendingForTenMinutesAlthoughItWorksForAnHour() {
     changeEmail(signIn(given.member("alice")), NEW);
+
+    assertThat(queue.lifetime()).isBetween(Duration.ofSeconds(590), Duration.ofMinutes(10));
+  }
+
+  @Test
+  void aNewLinkIsWorthSendingForAsLongAsTheFirst() {
+    var alice = signIn(given.member("alice"));
+    changeEmail(alice, OLD);
+    db.update("UPDATE g_notification_outbox SET expires_at=now()+INTERVAL '1 minute'");
+
+    changeEmail(alice, NEW);
 
     assertThat(queue.lifetime()).isBetween(Duration.ofSeconds(590), Duration.ofMinutes(10));
   }

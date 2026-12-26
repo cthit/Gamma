@@ -68,6 +68,16 @@ class ClientPageTest extends GammaTest {
   }
 
   @Test
+  void onlyTheApiKeyOfTheClientItselfIsShown() {
+    given.keyOf(given.clientOf(this.alice, "other"));
+    assertThat(page(this.owner, this.client.id()).hasApiKey()).isFalse();
+
+    var key = given.keyOf(this.client);
+
+    assertThat(page(this.owner, this.client.id()).getApiKey().getId()).isEqualTo(key.id());
+  }
+
+  @Test
   void whoApprovedTheClientIsSortedByNick() {
     for (String cid : List.of("bruno", "carol", "david")) {
       given.approval(given.member(cid), this.client);
@@ -106,15 +116,21 @@ class ClientPageTest extends GammaTest {
   @Test
   void theMembersOfAnAuthorityAreShownInOrder() {
     var chairman = given.post("Chairman");
+    var treasurer = given.post("Treasurer");
+    var secretary = given.post("Secretary");
     var member = given.post("Member");
     var digit = superGroup("digit", "digIT");
-    var armit = superGroup("armit", "ArmIT");
+    var board = superGroup("board", "Board");
+    var armit = superGroup("armit", "armIT");
     var bruno = given.member("bruno");
     db.update("UPDATE g_user SET nick='Zed' WHERE cid='alice'");
     given.authority(this.client, "staff", this.alice, bruno);
     given.authorityOfSuperGroup(this.client, "staff", digit);
+    given.authorityOfSuperGroup(this.client, "staff", board);
     given.authorityOfSuperGroup(this.client, "staff", armit);
     given.authorityOfPost(this.client, "staff", digit, member);
+    given.authorityOfPost(this.client, "staff", digit, secretary);
+    given.authorityOfPost(this.client, "staff", digit, treasurer);
     given.authorityOfPost(this.client, "staff", digit, chairman);
     given.authorityOfPost(this.client, "staff", armit, member);
 
@@ -122,10 +138,13 @@ class ClientPageTest extends GammaTest {
         .containsExactly(
             ClientAuthority.newBuilder()
                 .setName("staff")
-                .addSuperGroups(group(armit, "ArmIT"))
+                .addSuperGroups(group(armit, "armIT"))
+                .addSuperGroups(group(board, "Board"))
                 .addSuperGroups(group(digit, "digIT"))
-                .addSuperGroupPosts(post(armit, "ArmIT", member, "Member"))
+                .addSuperGroupPosts(post(armit, "armIT", member, "Member"))
                 .addSuperGroupPosts(post(digit, "digIT", chairman, "Chairman"))
+                .addSuperGroupPosts(post(digit, "digIT", treasurer, "Treasurer"))
+                .addSuperGroupPosts(post(digit, "digIT", secretary, "Secretary"))
                 .addSuperGroupPosts(post(digit, "digIT", member, "Member"))
                 .addUsers(user(bruno, "bruno"))
                 .addUsers(user(this.alice, "Zed"))
@@ -134,7 +153,11 @@ class ClientPageTest extends GammaTest {
 
   @Test
   void theAuthoritiesOfAnotherClientAreNotShown() {
-    given.authority(given.clientOf(this.alice, "other"), "staff", this.alice);
+    var other = given.clientOf(this.alice, "other");
+    var digit = given.superGroup("digit", "committee");
+    given.authority(other, "staff", this.alice);
+    given.authorityOfSuperGroup(other, "staff", digit);
+    given.authorityOfPost(other, "staff", digit, given.post("Chairman"));
     given.authority(this.client, "staff");
 
     assertThat(page(this.owner, this.client.id()).getAuthoritiesList())
@@ -163,20 +186,20 @@ class ClientPageTest extends GammaTest {
   @Test
   void theFormOffersEverySuperGroupAndPostByName() {
     superGroup("digit", "digIT");
-    superGroup("armit", "ArmIT");
-    superGroup("board", "board");
-    given.post("treasurer");
-    given.post("Chairman");
+    superGroup("armit", "armIT");
+    superGroup("board", "Board");
+    given.post("Treasurer");
+    given.post("chairman");
 
     var options =
         clients(this.owner).getClientFormOptions(GetClientFormOptionsRequest.getDefaultInstance());
 
     assertThat(options.getSuperGroupsList())
         .extracting(ClientSuperGroup::getPrettyName)
-        .containsExactly("ArmIT", "board", "digIT");
+        .containsExactly("armIT", "Board", "digIT");
     assertThat(options.getPostsList())
         .extracting(ClientPost::getEnName)
-        .containsExactly("Chairman", "treasurer");
+        .containsExactly("chairman", "Treasurer");
   }
 
   private UUID superGroup(String name, String prettyName) {
