@@ -36,6 +36,6 @@ class AccountRemoval {
     this.deletion.recordAccountDeletion(id);
     this.people.delete(id);
     this.sessions.queue(id);
-    this.revocations.withdrawLinks(id);
+    this.revocations.withdrawMail(id);
   }
 }

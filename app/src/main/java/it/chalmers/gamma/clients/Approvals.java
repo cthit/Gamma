@@ -7,6 +7,7 @@ import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.db.Db;
 import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Who has approved which client. Without an approval a client learns nothing about a person.
@@ -41,6 +42,8 @@ public class Approvals {
         Caller.isAdmin());
   }
 
+  /** Whoever approves a client again does not have to write to its owner any longer. */
+  @Transactional
   public void add(UserId user, ClientUid client) {
     this.db.update(
         """
@@ -49,14 +52,12 @@ public class Approvals {
         """,
         user,
         client);
+    dismissReminder(user, client);
   }
 
+  /** Leaves a reminder to write to the owner, unless the client is official. */
+  @Transactional
   public void remove(UserId user, ClientUid client) {
-    this.db.update("DELETE FROM g_user_approval WHERE user_id=? AND client_uid=?", user, client);
-  }
-
-  /** Call it before the approval is removed. Official clients are asked by Gamma instead. */
-  public void rememberToContactOwner(UserId user, ClientUid client) {
     this.db.update(
         """
         INSERT INTO g_withdrawn_client_contact(user_id,client_uid)
@@ -67,9 +68,10 @@ public class Approvals {
         """,
         user,
         client);
+    this.db.update("DELETE FROM g_user_approval WHERE user_id=? AND client_uid=?", user, client);
   }
 
-  public void forgetToContactOwner(UserId user, ClientUid client) {
+  public void dismissReminder(UserId user, ClientUid client) {
     this.db.update(
         "DELETE FROM g_withdrawn_client_contact WHERE user_id=? AND client_uid=?", user, client);
   }

@@ -4,10 +4,7 @@ import static org.springframework.security.web.header.writers.ClearSiteDataHeade
 
 import it.chalmers.gamma.clients.ApiKeyFilter;
 import it.chalmers.gamma.clients.ApiKeys;
-import it.chalmers.gamma.oauth.AuthorizationServerMetadataCustomizer;
-import it.chalmers.gamma.oauth.ClaimsMapper;
-import it.chalmers.gamma.oauth.TransactionalConsentProvider;
-import it.chalmers.gamma.oauth.UserInfoMapper;
+import it.chalmers.gamma.oauth.AuthorizationServer;
 import it.chalmers.gamma.platform.SpaShell;
 import it.chalmers.gamma.platform.rpc.RpcDispatcher;
 import it.chalmers.gamma.signin.CallerFilter;
@@ -25,11 +22,7 @@ import org.springframework.security.config.annotation.authorization.EnableMultiF
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2AuthorizationServerConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames;
-import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
-import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
-import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
@@ -45,7 +38,6 @@ import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.RegexRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
-import org.springframework.transaction.support.TransactionOperations;
 
 @Configuration
 @EnableMultiFactorAuthentication(authorities = {})
@@ -57,9 +49,7 @@ public class SecurityFiltersConfig {
   @Bean
   public SecurityFilterChain authorizationServerSecurityFilterChain(
       HttpSecurity http,
-      UserInfoMapper userInfoMapper,
-      OAuth2AuthorizationService grants,
-      TransactionOperations transactions,
+      AuthorizationServer authorizationServer,
       SignInAccess signIn,
       SignInSecurity signInSecurity,
       AuthorizationServerSettings authorizationServerSettings)
@@ -69,25 +59,7 @@ public class SecurityFiltersConfig {
 
     http.securityMatcher(authorizationServerConfigurer.getEndpointsMatcher())
         .addFilterAfter(new CallerFilter(signIn), SecurityContextHolderFilter.class)
-        .with(
-            authorizationServerConfigurer,
-            authorizationServer ->
-                authorizationServer
-                    .authorizationServerMetadataEndpoint(metadataEndpoint ->
-                        metadataEndpoint.authorizationServerMetadataCustomizer(
-                            AuthorizationServerMetadataCustomizer::customize))
-                    .authorizationEndpoint(authorizationEndpoint ->
-                        authorizationEndpoint
-                            .consentPage("/oauth2/consent")
-                            .authenticationProviders(providers ->
-                                TransactionalConsentProvider.install(
-                                    providers, transactions, grants)))
-                    .oidc(oidcConfigurer ->
-                        oidcConfigurer
-                            .providerConfigurationEndpoint(providerConfigurationEndpoint ->
-                                providerConfigurationEndpoint.providerConfigurationCustomizer(
-                                    AuthorizationServerMetadataCustomizer::customize))
-                            .userInfoEndpoint(userInfo -> userInfo.userInfoMapper(userInfoMapper))))
+        .with(authorizationServerConfigurer, authorizationServer::configure)
         .authorizeHttpRequests(authorization ->
             authorization
                 .requestMatchers(authorizationServerSettings.getAuthorizationEndpoint())
@@ -103,25 +75,6 @@ public class SecurityFiltersConfig {
         .oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults()));
 
     return http.build();
-  }
-
-  @Bean
-  public AuthorizationServerSettings authorizationServerSettings() {
-    return AuthorizationServerSettings.builder().oidcUserInfoEndpoint("/oauth2/userinfo").build();
-  }
-
-  @Bean
-  public OAuth2TokenCustomizer<JwtEncodingContext> tokenCustomizer(ClaimsMapper claimsMapper) {
-    return context -> {
-      if (OidcParameterNames.ID_TOKEN.equals(context.getTokenType().getValue())) {
-        context
-            .getClaims()
-            .claims(claims ->
-                claims.putAll(
-                    claimsMapper.generateClaims(
-                        context.getAuthorization(), context.getAuthorizedScopes())));
-      }
-    };
   }
 
   @Order(2)

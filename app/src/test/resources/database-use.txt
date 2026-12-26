@@ -8,7 +8,7 @@ g_api_key_account_scaffold_requires_managed   clients
 g_api_key_settings                            clients
 g_api_key_to_super_group_type                 clients
 g_application_secret                          platform
-g_client                                      clients          accounts,oauth
+g_client                                      clients          accounts
 g_client_api_key                              clients
 g_client_authority                            clients
 g_client_authority_super_group                clients
@@ -51,6 +51,6 @@ g_user_approval                               clients          oauth,people
 g_user_avatar_uri                             people
 g_user_recovery_key                           signin
 g_user_totp                                   signin
-g_withdrawn_client_contact                    clients          oauth
+g_withdrawn_client_contact                    clients
 user_credentials                              signin
 user_entities                                 signin

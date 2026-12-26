@@ -275,7 +275,7 @@ class AcceptedClientsTest extends OAuthTest {
       contactReminder(this.alice, given.clientOf(this.bruno, "Personal " + i));
     }
 
-    var page = withinQueries(12, this::page);
+    var page = withinQueries(11, this::page);
 
     assertThat(page.getAcceptedClientsList()).hasSize(20);
     assertThat(page.getWithdrawnContactsList()).hasSize(20);

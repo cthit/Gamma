@@ -98,16 +98,15 @@ public class Accounts {
     } catch (People.EmailTaken e) {
       throw emailTaken();
     }
+    if (!email.equals(before.email())) this.revocations.withdrawMail(id);
     if (newAddress) {
+      this.revocations.withdrawEmailChange(id);
       this.credentials.requireEmailRecoveryVerification(id);
-      this.revocations.invalidateEmail(id);
       LOGGER.warn(
           "Admin {} changed the email of the user {}; email recovery is off until it is verified",
           admin.value(),
           id.value());
       this.notices.emailChangedByAdmin(id, before.email());
-    } else if (!email.equals(before.email())) {
-      this.revocations.withdrawLinks(id);
     }
   }
 

@@ -213,7 +213,7 @@ class LatestMailTest extends GammaTest {
               .mapToObj(n -> inBackground(() -> sameSession(browser).get("/login/email")))
               .toList();
 
-      assertThat(pages).allMatch(page -> page.answer().status() == 200);
+      assertThat(pages).extracting(page -> page.answer().status()).containsOnly(200);
       assertThat(mailTo(person.email())).hasSize(1);
     }
   }

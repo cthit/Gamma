@@ -4,7 +4,7 @@ import it.chalmers.gamma.deletion.DeletionMail;
 import it.chalmers.gamma.deletion.DeletionRequests;
 import it.chalmers.gamma.images.ImageRemovalJob;
 import it.chalmers.gamma.mail.Mail;
-import it.chalmers.gamma.oauth.AuthorizationExpiry;
+import it.chalmers.gamma.oauth.Grants;
 import it.chalmers.gamma.registration.ExpiredLinks;
 import it.chalmers.gamma.signin.SessionCleanup;
 import org.springframework.context.ApplicationContext;
@@ -31,7 +31,7 @@ public final class Jobs {
   }
 
   public void removeExpiredGrants() {
-    this.gamma.getBean(AuthorizationExpiry.class).expire();
+    this.gamma.getBean(Grants.class).removeExpired();
   }
 
   public void removeExpiredLinks() {

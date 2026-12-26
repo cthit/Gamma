@@ -46,7 +46,7 @@ public class SignInReset {
   /** Nothing the account had before is trusted, not even its email address. */
   public SessionStart byAdmin(UserId user) {
     this.recoveryKeys.remove(user);
-    this.revocations.cancelEmailChange(user);
+    this.revocations.withdrawEmailChange(user);
     this.credentials.setEmailRecoveryEnabled(user, false);
     this.credentials.requireEmailRecoveryVerification(user);
     return byOwner(user);

@@ -62,6 +62,12 @@ public class SignInAccess {
     };
   }
 
+  /** Whether this session of a person would still be let in as {@link #signedInPerson}. */
+  public boolean isSignedInPerson(Authentication session) {
+    var result = signedInPerson().authorize(() -> session, null);
+    return result != null && result.isGranted();
+  }
+
   /** Has shown everything within the last ten minutes. */
   public <T> AuthorizationManager<T> recentlySignedIn() {
     return (session, subject) -> check(session.get(), subject, false, methods -> true);

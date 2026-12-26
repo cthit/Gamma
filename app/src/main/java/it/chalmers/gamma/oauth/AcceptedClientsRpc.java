@@ -1,5 +1,6 @@
 package it.chalmers.gamma.oauth;
 
+import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.deletion.DataHolders;
 import it.chalmers.gamma.platform.Id;
 import it.chalmers.gamma.platform.Refusal;
@@ -16,52 +17,51 @@ import it.chalmers.gamma.rpc.v1.RetractApprovalResponse;
 import org.springframework.stereotype.Component;
 
 @Component
-@Allow(Who.MEMBER)
 public class AcceptedClientsRpc implements AcceptedClientsServiceRpc {
 
-  private final ClientApprovals approvals;
+  private final AcceptedClients clients;
   private final DataHolders dataHolders;
 
-  public AcceptedClientsRpc(ClientApprovals approvals, DataHolders dataHolders) {
+  AcceptedClientsRpc(AcceptedClients clients, DataHolders dataHolders) {
+    this.clients = clients;
     this.dataHolders = dataHolders;
-    this.approvals = approvals;
   }
 
   @Override
+  @Allow(Who.MEMBER)
   public GetAcceptedClientsResponse getAcceptedClients(GetAcceptedClientsRequest request) {
-    return GetAcceptedClientsResponse.newBuilder()
-        .addAllAcceptedClients(
-            this.approvals.getSignedInUserApprovals().stream()
-                .map(AcceptedClientsRpc::toMessage)
-                .toList())
-        .addAllWithdrawnContacts(
-            this.approvals.getWithdrawnContacts().stream()
-                .map(AcceptedClientsRpc::toMessage)
-                .toList())
-        .addAllClientOwners(this.dataHolders.owners())
-        .build();
-  }
-
-  private static AcceptedClient toMessage(ApprovedClients.Summary client) {
-    return AcceptedClient.newBuilder()
-        .setClientUid(client.clientUid().toString())
-        .setName(client.name())
-        .setDescription(client.enDescription())
-        .build();
+    var response = GetAcceptedClientsResponse.newBuilder();
+    for (var client : this.clients.list()) {
+      var shown =
+          AcceptedClient.newBuilder()
+              .setClientUid(client.clientUid().toString())
+              .setName(client.name())
+              .setDescription(client.description());
+      if (client.approved()) {
+        response.addAcceptedClients(shown);
+      } else {
+        response.addWithdrawnContacts(shown);
+      }
+    }
+    return response.addAllClientOwners(this.dataHolders.owners()).build();
   }
 
   @Override
+  @Allow(Who.MEMBER)
   public RetractApprovalResponse retractApproval(RetractApprovalRequest request) {
-    this.approvals.deleteUserApproval(
-        Id.parse(request.getClientUid(), () -> Refusal.notFound("Not found")));
+    this.clients.retract(client(request.getClientUid()));
     return RetractApprovalResponse.getDefaultInstance();
   }
 
   @Override
+  @Allow(Who.MEMBER)
   public DismissContactReminderResponse dismissContactReminder(
       DismissContactReminderRequest request) {
-    this.approvals.dismissWithdrawnContact(
-        Id.parse(request.getClientUid(), () -> Refusal.notFound("Not found")));
+    this.clients.dismissReminder(client(request.getClientUid()));
     return DismissContactReminderResponse.getDefaultInstance();
+  }
+
+  private static ClientUid client(String uid) {
+    return new ClientUid(Id.parse(uid, () -> Refusal.notFound("Not found")));
   }
 }
