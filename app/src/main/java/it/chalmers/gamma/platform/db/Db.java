@@ -64,17 +64,17 @@ public class Db {
   }
 
   public void lock(Lock lock) {
-    lock.registerInOrder();
+    lock.registerInOrder(Lock.Mode.EXCLUSIVE);
     this.jdbc.query("SELECT pg_advisory_xact_lock(?)", row -> {}, (long) lock.number());
   }
 
   public void lockShared(Lock lock) {
-    lock.registerInOrder();
+    lock.registerInOrder(Lock.Mode.SHARED);
     this.jdbc.query("SELECT pg_advisory_xact_lock_shared(?)", row -> {}, (long) lock.number());
   }
 
   public void lock(Lock lock, String key) {
-    lock.registerInOrder();
+    lock.registerInOrder(Lock.Mode.EXCLUSIVE);
     this.jdbc.query("SELECT pg_advisory_xact_lock(?, hashtext(?))", row -> {}, lock.number(), key);
   }
 

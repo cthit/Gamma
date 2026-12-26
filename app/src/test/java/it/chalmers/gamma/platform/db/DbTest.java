@@ -16,7 +16,7 @@ class DbTest extends GammaTest {
     var database = new Db(db);
 
     assertThatThrownBy(() -> database.lock(Lock.ADMINS)).isInstanceOf(IllegalStateException.class);
-    assertThatThrownBy(() -> database.lockShared(Lock.ACCOUNT_AND_CLIENT_DELETION))
+    assertThatThrownBy(() -> database.lockShared(Lock.CLIENT_CASCADES))
         .isInstanceOf(IllegalStateException.class);
     assertThatThrownBy(() -> database.lock(Lock.MAIL, "challenge"))
         .isInstanceOf(IllegalStateException.class);
@@ -29,9 +29,9 @@ class DbTest extends GammaTest {
     transactions.executeWithoutResult(transaction -> {
       database.lock(Lock.ADMINS);
       database.lock(Lock.GDPR_TRAINED);
+      database.lockShared(Lock.CLIENT_CASCADES);
       database.lock(Lock.SUPER_GROUPS);
       database.lock(Lock.POSTS);
-      database.lockShared(Lock.ACCOUNT_AND_CLIENT_DELETION);
       database.lock(Lock.MAIL, "challenge");
       database.lock(Lock.ADMINS);
     });
@@ -46,6 +46,27 @@ class DbTest extends GammaTest {
         .hasMessageContaining("MAIL");
 
     transactions.executeWithoutResult(transaction -> database.lock(Lock.ADMINS));
+  }
+
+  @Test
+  void aSharedLockCannotBeUpgradedToExclusive() {
+    var database = new Db(db);
+    var lock = Lock.CLIENT_CASCADES;
+
+    transactions.executeWithoutResult(transaction -> {
+      database.lock(lock);
+      database.lockShared(lock);
+      database.lock(lock);
+    });
+
+    assertThatThrownBy(() ->
+            transactions.executeWithoutResult(transaction -> {
+              database.lockShared(lock);
+              database.lockShared(lock);
+              database.lock(lock);
+            }))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining(lock.name());
   }
 
   @Test

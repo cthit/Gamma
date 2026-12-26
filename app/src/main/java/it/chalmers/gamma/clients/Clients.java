@@ -245,7 +245,7 @@ public class Clients {
   @Transactional
   void delete(ClientUid uid) {
     getToManage(uid);
-    this.db.lockShared(Lock.ACCOUNT_AND_CLIENT_DELETION);
+    this.db.lockShared(Lock.CLIENT_CASCADES);
     if (this.db.update("DELETE FROM g_client WHERE client_uid=?", uid) == 0) {
       throw Client.notFound();
     }
