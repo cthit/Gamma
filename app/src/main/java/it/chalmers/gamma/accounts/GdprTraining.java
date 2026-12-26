@@ -76,7 +76,7 @@ public class GdprTraining {
     return this.db.update(
         """
         INSERT INTO g_gdpr_trained(user_id,created_at)
-        SELECT user_id,now() FROM g_user WHERE user_id = ANY (?) FOR KEY SHARE
+        SELECT user_id,now() FROM g_user WHERE user_id = ANY (?) ORDER BY user_id FOR KEY SHARE
         ON CONFLICT DO NOTHING
         """,
         users);

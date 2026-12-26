@@ -239,6 +239,23 @@ class AuthorityMembersTest extends GammaTest {
   }
 
   @Test
+  void deletingTheOwnerWhileAddingThemToAnAuthorityRemovesTheClient() {
+    given.authority(this.client, "staff", this.bruno);
+
+    var refused =
+        refused(() ->
+            hold(this.alice)
+                .during(
+                    () -> save(this.owner, people(this.bruno), people(this.alice)),
+                    other -> other.update("DELETE FROM g_user WHERE user_id=?", this.alice.uuid())));
+
+    assertThat(refused.code()).isEqualTo("not_found");
+    assertThat(refused.text()).isEqualTo("This authority was not found.");
+    assertThat(count("g_client")).isZero();
+    assertThat(count("g_client_authority")).isZero();
+  }
+
+  @Test
   void nothingIsSavedWhenAPostIsDeletedMeanwhile() {
     var digit = given.committee("digit");
     var chairman = given.post("Chairman");

@@ -7,6 +7,7 @@ import it.chalmers.gamma.images.ImageUri;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.db.Db;
 import it.chalmers.gamma.platform.db.Row;
+import java.util.Collection;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -56,6 +57,15 @@ public class People {
 
   public boolean hasSeveral() {
     return this.db.exists("SELECT 1 FROM g_user OFFSET 1");
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void lockReferences(Collection<UserId> ids) {
+    if (ids.isEmpty()) return;
+    this.db.list(
+        "SELECT 1 FROM g_user WHERE user_id = ANY (?) ORDER BY user_id FOR KEY SHARE",
+        row -> 1,
+        ids);
   }
 
   @Transactional(propagation = Propagation.MANDATORY)

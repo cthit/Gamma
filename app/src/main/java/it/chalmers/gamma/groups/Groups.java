@@ -9,6 +9,7 @@ import static it.chalmers.gamma.platform.db.Db.violates;
 
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.platform.Id;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.Rule;
@@ -44,9 +45,11 @@ public class Groups {
   public record Member(UserId user, PostId post, String unofficialPostName) {}
 
   private final Db db;
+  private final People people;
 
-  Groups(Db db) {
+  Groups(Db db, People people) {
     this.db = db;
+    this.people = people;
   }
 
   static GroupId id(String text) {
@@ -96,6 +99,8 @@ public class Groups {
   }
 
   private void save(GroupId id, int expectedVersion, Details group, int versionIncrement) {
+    var users = group.members().stream().map(Member::user).toList();
+    this.people.lockReferences(users);
     var stored = lockVersion(id);
     if (stored.orElse(0) != expectedVersion) throw Refusal.changed();
     var firstYear = group.years().map(GroupYears::start);
@@ -130,7 +135,7 @@ public class Groups {
             versionIncrement,
             id);
       }
-      applyRosterChanges(id, group.members());
+      applyRosterChanges(id, users, group.members());
     } catch (DataIntegrityViolationException e) {
       throw refusalOf(e);
     }
@@ -143,8 +148,7 @@ public class Groups {
         id);
   }
 
-  private void applyRosterChanges(GroupId group, List<Member> members) {
-    var users = members.stream().map(Member::user).toList();
+  private void applyRosterChanges(GroupId group, List<UserId> users, List<Member> members) {
     var posts = members.stream().map(Member::post).toList();
     var names = members.stream().map(Member::unofficialPostName).toList();
     this.db.update(

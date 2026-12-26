@@ -127,6 +127,23 @@ class ClientAuthoritiesTest extends GammaTest {
   }
 
   @Test
+  void deletingTheOwnerWhileGivingThemANewAuthorityRemovesTheClient() {
+    var request = newAuthority(this.client.id(), "staff", people(this.alice));
+
+    var refused =
+        refused(() ->
+            hold(this.alice)
+                .during(
+                    () -> this.owner.createClientAuthority(request),
+                    other -> other.update("DELETE FROM g_user WHERE user_id=?", this.alice.uuid())));
+
+    assertThat(refused.code()).isEqualTo("not_found");
+    assertThat(refused.text()).isEqualTo("This client was not found.");
+    assertThat(count("g_client")).isZero();
+    assertThat(count("g_client_authority")).isZero();
+  }
+
+  @Test
   void aNameIsLowercaseLettersAndDigits() {
     String wrong =
         "Authority name must only contain lowercase letters a-z and digits 0-9, and be between 2"

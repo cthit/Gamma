@@ -13,6 +13,7 @@ import it.chalmers.gamma.groups.Posts;
 import it.chalmers.gamma.groups.SuperGroupId;
 import it.chalmers.gamma.groups.SuperGroupSummary;
 import it.chalmers.gamma.groups.SuperGroups;
+import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.Refusal;
@@ -28,6 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,12 +64,14 @@ public class Authorities {
   private final Db db;
   private final SuperGroups superGroups;
   private final Posts posts;
+  private final People people;
   private final Profiles profiles;
 
-  Authorities(Db db, SuperGroups superGroups, Posts posts, Profiles profiles) {
+  Authorities(Db db, SuperGroups superGroups, Posts posts, People people, Profiles profiles) {
     this.db = db;
     this.superGroups = superGroups;
     this.posts = posts;
+    this.people = people;
     this.profiles = profiles;
   }
 
@@ -170,14 +174,21 @@ public class Authorities {
 
   @Transactional
   public void create(ClientUid client, String name, AuthorityMembers members) {
-    int added =
-        this.db.update(
-            """
-            INSERT INTO g_client_authority(client_uid,authority_name,created_at) VALUES(?,?,now())
-            ON CONFLICT DO NOTHING
-            """,
-            client,
-            name);
+    this.people.lockReferences(members.people());
+    int added;
+    try {
+      added =
+          this.db.update(
+              """
+              INSERT INTO g_client_authority(client_uid,authority_name,created_at) VALUES(?,?,now())
+              ON CONFLICT DO NOTHING
+              """,
+              client,
+              name);
+    } catch (DataIntegrityViolationException e) {
+      if (Db.violates(e, "g_client_authority_client_uid_fkey")) throw Client.notFound();
+      throw e;
+    }
     if (added == 0) {
       throw Refusal.field(
           "name", "An authority with the name '" + name + "' already exists for this client");
@@ -189,6 +200,7 @@ public class Authorities {
   @Transactional
   public void setMembers(
       ClientUid client, String name, AuthorityMembers loaded, AuthorityMembers members) {
+    this.people.lockReferences(members.people());
     lockExistingAuthority(client, name);
     var before = stored(client, name).orElseThrow(Authorities::notFound).members();
     var visible = this.profiles.find(before.people()).keySet();

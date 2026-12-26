@@ -163,6 +163,24 @@ class EditingGroupsTest extends GammaTest {
   }
 
   @Test
+  void deletingAMemberWhileMovingThemToAnotherPostLeavesTheGroupIntact() {
+    var fields = groupFields("digit-26", digit, holds(bruno, chairman));
+
+    var refused =
+        refused(() ->
+            hold(bruno)
+                .during(
+                    () -> groups.updateGroup(update(digit25, 1, fields)),
+                    other -> other.update("DELETE FROM g_user WHERE user_id=?", bruno.uuid())));
+
+    assertMissingMemberOrPost(refused);
+    var saved = shown();
+    assertThat(saved.getAdmin().getName()).isEqualTo("digit-25");
+    assertThat(saved.getAdmin().getVersion()).isOne();
+    assertThat(roster(saved.getGroup().getMembersList())).containsExactly("alice: Chairman");
+  }
+
+  @Test
   void aMissingSuperGroupLeavesTheGroupAsItWas() {
     var fields = groupFields("digit-26", UUID.randomUUID(), holds(bruno, chairman));
 
@@ -302,10 +320,14 @@ class EditingGroupsTest extends GammaTest {
   }
 
   private void assertSomethingIsGone(Refused refused) {
+    assertMissingMemberOrPost(refused);
+    assertUnchanged();
+  }
+
+  private static void assertMissingMemberOrPost(Refused refused) {
     assertThat(refused.code()).isEqualTo("failed_precondition");
     assertThat(refused.text())
         .isEqualTo("A member or post no longer exists. Reload the page and try again.");
-    assertUnchanged();
   }
 
   private static void assertNotFound(Refused refused) {
