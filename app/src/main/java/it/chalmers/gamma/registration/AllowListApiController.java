@@ -50,6 +50,7 @@ class AllowListApiController {
       try {
         // A key of another type is answered as if every cid failed.
         Caller.service(ApiKeyType.ALLOW_LIST);
+        Cid.RULE.require(cid);
         this.allowList.add(new Cid(cid));
         LOGGER.info("Added user {} to allow list", cid);
       } catch (RuntimeException e) {

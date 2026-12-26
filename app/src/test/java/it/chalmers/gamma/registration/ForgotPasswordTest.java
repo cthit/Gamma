@@ -51,6 +51,17 @@ class ForgotPasswordTest extends RegistrationSteps {
     assertThat(mailedToken(bruno.email())).isNotEmpty();
   }
 
+  /** Some were stored before the rules for a cid. */
+  @Test
+  void someoneWithAnOldCidGetsALink() {
+    var bruno = given.member("bruno");
+    db.update("UPDATE g_user SET cid='B.1' WHERE user_id=?", bruno.uuid());
+
+    forgotPassword(bruno.email());
+
+    assertThat(openReset(mailedToken(bruno.email()), browser()).getValid()).isTrue();
+  }
+
   /** So nobody learns who has an account, or how they sign in. */
   @Test
   void whoeverMayNotResetAPasswordByEmailGetsTheSameSlowAnswerAndNoMail() {

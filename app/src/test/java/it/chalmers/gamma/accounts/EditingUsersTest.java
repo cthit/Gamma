@@ -58,6 +58,21 @@ class EditingUsersTest extends GammaTest {
     assertThat(users.account(bob).getName()).isEqualTo("Bo 'Bobban' Berg");
   }
 
+  /** Some were stored before the rules for a cid and an address. */
+  @Test
+  void anAccountThatBreaksTheRulesOfTodayIsShownAndCorrected() {
+    db.update("UPDATE g_user SET cid='Bob.1',email='bobby' WHERE user_id=?", bob.uuid());
+
+    var shown = users.account(bob);
+    assertThat(shown.getCid()).isEqualTo("Bob.1");
+    assertThat(shown.getEmail()).isEqualTo("bobby");
+    users.save(users.open(bob).setNick("Bobban").setEmail("bobby@example.org"));
+
+    assertThat(users.account(bob).getName()).isEqualTo("Test 'Bobban' Person");
+    assertThat(users.account(bob).getEmail()).isEqualTo("bobby@example.org");
+    assertThat(users.resetSignIn(bob)).contains("/admin-recovery?token=");
+  }
+
   @Test
   void everyFieldThatIsWrongIsReportedAtOnce() {
     var before = everythingStored();

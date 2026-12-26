@@ -6,6 +6,10 @@ import static it.chalmers.gamma.platform.Rule.all;
 import static it.chalmers.gamma.platform.Rule.atMost;
 import static it.chalmers.gamma.platform.Rule.matches;
 
+/**
+ * An address. Check {@link #RULE} when someone types one. Some that were stored long ago don't
+ * follow it.
+ */
 public record Email(String value) implements Id<String> {
   public static final Rule RULE =
       all(
@@ -15,10 +19,6 @@ public record Email(String value) implements Id<String> {
           matches(
               "^[\\w!#$%&'*+/=?`{|}~^-]+(?:\\.[\\w!#$%&'*+/=?`{|}~^-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,6}$",
               "Does not look like a valid email"));
-
-  public Email {
-    RULE.require(value);
-  }
 
   public boolean sameAddress(Email other) {
     return value.equalsIgnoreCase(other.value);
