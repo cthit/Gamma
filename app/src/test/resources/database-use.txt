@@ -21,7 +21,7 @@ g_client_restriction                          clients
 g_client_restriction_super_group              clients
 g_client_scope                                clients
 g_client_summary                                               deletion,oauth
-g_consent_contact                                              deletion,oauth
+g_consent_contact                                              deletion,oauth,people
 g_data_deletion_recipient                     deletion
 g_data_deletion_request                       deletion
 g_directory_assignment                                         clients,directory
@@ -47,7 +47,7 @@ g_super_group_type                            groups           directory
 g_text                                        platform         clients,directory,groups
 g_user                                        people           accounts,directory,signin
 g_user_activation                             registration
-g_user_approval                               clients          oauth,people
+g_user_approval                               clients          oauth
 g_user_avatar_uri                             people
 g_user_recovery_key                           signin
 g_user_totp                                   signin

@@ -8,15 +8,15 @@ import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.SignInSetupAuthentication;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.platform.db.Db;
+import it.chalmers.gamma.platform.db.Snapshot;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 
 @Repository
-@Transactional(readOnly = true)
+@Snapshot
 public class Profiles {
   private record Shown(PublicProfile profile, boolean locked) {}
 
@@ -78,7 +78,10 @@ public class Profiles {
   private Set<UserId> approving(ClientUid client, Set<UserId> users) {
     return Set.copyOf(
         this.db.list(
-            "SELECT user_id FROM g_user_approval WHERE client_uid=? AND user_id = ANY (?)",
+            """
+            SELECT user_id FROM g_consent_contact
+            WHERE approved AND client_uid=? AND user_id = ANY (?)
+            """,
             row -> new UserId(row.uuid("user_id")),
             client,
             users));

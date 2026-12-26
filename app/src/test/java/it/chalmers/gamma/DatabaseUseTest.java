@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.testing.GammaTest;
 import java.io.IOException;
+import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -17,6 +18,11 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.interceptor.TransactionAttributeSource;
+import org.springframework.util.ClassUtils;
 
 class DatabaseUseTest extends GammaTest {
 
@@ -42,8 +48,15 @@ class DatabaseUseTest extends GammaTest {
         readers.computeIfAbsent(table, ignored -> new TreeSet<>()).add(user);
       }
     }
-    writers.forEach(
-        (table, packages) -> assertThat(packages).as("Java packages writing %s", table).hasSize(1));
+    writers.forEach((table, packages) -> {
+      assertThat(packages).as("Java packages writing %s", table).hasSize(1);
+      var owner = packages.iterator().next();
+      for (var reader : readers.get(table)) {
+        assertThat(ArchitectureTest.mayUse(reader, owner))
+            .as("%s reads %s directly from a later package, %s", reader, table, owner)
+            .isTrue();
+      }
+    });
     var lines =
         tables.stream()
             .map(table -> {
@@ -57,6 +70,28 @@ class DatabaseUseTest extends GammaTest {
             .collect(Collectors.toList());
     lines.addFirst("%-45s %-16s %s".formatted("TABLE OR VIEW", "WRITTEN BY", "ALSO READ BY"));
     verify("database-use.txt", lines);
+  }
+
+  @Test
+  void readOnlyTransactionsUseOneSnapshot(
+      @Autowired ApplicationContext context, @Autowired TransactionAttributeSource transactions) {
+    var isolation = new TreeMap<String, Integer>();
+    for (String bean : context.getBeanDefinitionNames()) {
+      var type = context.getType(bean, false);
+      if (type == null || !type.getName().startsWith("it.chalmers.gamma.")) continue;
+      var target = ClassUtils.getUserClass(type);
+      for (var method : target.getDeclaredMethods()) {
+        int flags = method.getModifiers();
+        if (Modifier.isPrivate(flags) || Modifier.isStatic(flags) || method.isSynthetic()) continue;
+        var transaction = transactions.getTransactionAttribute(method, target);
+        if (transaction != null && transaction.isReadOnly()) {
+          isolation.put(method.toString(), transaction.getIsolationLevel());
+        }
+      }
+    }
+    assertThat(isolation).isNotEmpty();
+    isolation.forEach((method, level) ->
+        assertThat(level).as(method).isEqualTo(TransactionDefinition.ISOLATION_REPEATABLE_READ));
   }
 
   @Test

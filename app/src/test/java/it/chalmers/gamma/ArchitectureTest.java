@@ -33,10 +33,10 @@ public class ArchitectureTest {
           "images",
           "people",
           "groups",
-          "directory",
           "signin",
           "deletion",
           "accounts",
+          "directory",
           "registration",
           "clients",
           "oauth",
@@ -49,6 +49,11 @@ public class ArchitectureTest {
   private static final Path GENERATED_RPC = Path.of("build/generated/sources/rpc/java/main");
   private static final String ROOT = "it.chalmers.gamma.";
 
+  static boolean mayUse(String source, String used) {
+    int dependency = DEPENDENCY_ORDER.indexOf(used);
+    return dependency >= 0 && dependency <= DEPENDENCY_ORDER.indexOf(source);
+  }
+
   @Test
   void aPackageOnlyUsesPackagesBeforeIt() throws IOException {
     var wrong = new TreeSet<String>();
@@ -56,9 +61,7 @@ public class ArchitectureTest {
       for (var name : source.qualifiedNames()) {
         var used = name.substring(ROOT.length()).split("\\.", 2)[0];
         if (used.equals("rpc")) continue;
-        if (!DEPENDENCY_ORDER.contains(used)
-            || DEPENDENCY_ORDER.indexOf(used)
-                > DEPENDENCY_ORDER.indexOf(packageOf(source.path()))) {
+        if (!mayUse(packageOf(source.path()), used)) {
           wrong.add(source.path() + " uses " + used);
         }
       }

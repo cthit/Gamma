@@ -158,6 +158,7 @@ class ClientApiTest extends GammaTest {
     given.approval(withdrawn, this.client);
     assertThat(ok("users/" + withdrawn.id())).contains("withdrawn");
     db.update("DELETE FROM g_user_approval WHERE user_id=?", withdrawn.uuid());
+    given.contactReminder(withdrawn, this.client);
     var locked = given.lockedMember("locked");
     given.approval(locked, this.client);
     var elsewhere = given.member("elsewhere");
