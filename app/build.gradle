@@ -9,6 +9,7 @@ plugins {
 }
 
 def protobufVersion = "4.35.0"
+def rpcDescriptorSet = layout.buildDirectory.file("rpc/descriptor-set.binpb")
 def webDir = rootProject.file("web")
 
 group = "it.chalmers"
@@ -51,7 +52,12 @@ dependencies {
     testImplementation "org.testcontainers:testcontainers-postgresql:2.0.5"
 }
 
-tasks.named("test", Test) { useJUnitPlatform() }
+tasks.named("test", Test) {
+    useJUnitPlatform()
+    inputs.files(fileTree("src/main/java"), fileTree("src/test/java"))
+            .withPropertyName("javaSources")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+}
 
 sourceSets {
     main {
@@ -69,14 +75,14 @@ protobuf {
         ofSourceSet("main").configureEach { task ->
             task.generateDescriptorSet = true
             task.descriptorSetOptions.includeImports = true
-            task.descriptorSetOptions.path = layout.buildDirectory.file("rpc/descriptor-set.binpb").get().asFile.path
+            task.descriptorSetOptions.path = rpcDescriptorSet.get().asFile.path
         }
     }
 }
 
 def generateRpcServices = tasks.register("generateRpcServices", it.chalmers.gamma.codegen.GenerateRpcServices) {
     dependsOn tasks.named("generateProto")
-    descriptorSet = layout.buildDirectory.file("rpc/descriptor-set.binpb")
+    descriptorSet = rpcDescriptorSet
     outputDirectory = layout.buildDirectory.dir("generated/sources/rpc/java/main")
 }
 
@@ -147,8 +153,9 @@ spotless {
 }
 
 tasks.named("processTestResources") {
+    dependsOn tasks.named("generateProto")
+    from(rpcDescriptorSet)
     from(rootProject.file("operations/check-email-identities.sql"))
-    // The files of the web interface that need no build, for WebFilesTest.
     from("${webDir}/public") {
         into "web"
     }

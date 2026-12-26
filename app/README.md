@@ -40,10 +40,15 @@ Take the page where an administrator adds a post, such as chairperson.
 The first step is in [people.proto](../proto/gamma/web/v1/people.proto). There is nothing else between them. Most features look like this, with one class named `...Rpc` and one
 named after the thing. The public API under `/api` has a `...Controller` instead of an `...Rpc`.
 
-A new call also needs a line in [who-may-call.txt](src/test/resources/who-may-call.txt), which a test
-tries as every kind of user. A new page needs a route in `web/src/routes` and perhaps a link in
-`web/src/components/navigation.ts`. It is the calls of a page that are protected, not the page. Only if
-it takes a recent sign-in, add it to `letInToPages` in
+For a new call, run [WhoMayCallTest](src/test/java/it/chalmers/gamma/web/WhoMayCallTest.java).
+It finds every method in the Protobuf descriptor set, including services in new files, and tries
+each one as every kind of user. Review the new row in `app/build/who-may-call.txt` before updating
+[who-may-call.txt](src/test/resources/who-may-call.txt). A `yes` means the caller reached the
+handler. The empty request may still fail validation. A missing method or server error fails the test.
+
+A new page needs a route in `web/src/routes` and perhaps a link in
+`web/src/components/navigation.ts`. Protect the calls the page makes. If the page also requires
+a recent sign-in, add it to `letInToPages` in
 [SecurityFiltersConfig](src/main/java/it/chalmers/gamma/web/SecurityFiltersConfig.java).
 
 ## How to say no
