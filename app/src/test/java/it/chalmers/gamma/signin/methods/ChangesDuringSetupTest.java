@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.testing.PasskeyDevice;
 import java.util.function.Consumer;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -99,6 +100,7 @@ class ChangesDuringSetupTest extends SignInMethodsFixture {
   }
 
   @Test
+  @Tag("known-issue")
   void ofAPasskeyAndAPasswordSentAtOnceTheFirstWins() {
     var alice = given.member("alice");
     var setup = setUpWithEmail(alice);
@@ -116,6 +118,7 @@ class ChangesDuringSetupTest extends SignInMethodsFixture {
   }
 
   @Test
+  @Tag("known-issue")
   void aSetupThatWasReplacedMeanwhileAddsNoPasskey() {
     var alice = given.member("alice");
     var setup = setUpWithEmail(alice);

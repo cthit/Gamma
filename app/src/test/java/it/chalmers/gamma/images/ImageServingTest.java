@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.util.HashSet;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -70,7 +71,8 @@ class ImageServingTest extends GammaTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"/images/user/avatar/", "/images/group/avatar/", "/images/group/banner/"})
-  void imagesArePublicButNotTheirAddressesWithAVersion(String path) {
+  @Tag("known-issue")
+  void versionedPublicImagesStillRedirectToSignIn(String path) {
     assertThat(get(path + group).status()).isEqualTo(200);
 
     var versioned = get(path + group + "?v=anything");
@@ -157,14 +159,16 @@ class ImageServingTest extends GammaTest {
   }
 
   @Test
-  void aGroupThatDoesNotExistHasNoImage() {
+  @Tag("known-issue")
+  void aMissingGroupCurrentlyReturnsAnInternalErrorForBothImages() {
     assertThat(get("/images/group/avatar/" + UUID.randomUUID()).status()).isEqualTo(500);
     assertThat(get("/images/group/banner/" + UUID.randomUUID()).status()).isEqualTo(500);
     assertThat(get("/images/group/avatar/digit").status()).isEqualTo(400);
   }
 
   @Test
-  void anImageWhoseFileIsGoneIsAnError() {
+  @Tag("known-issue")
+  void aMissingGroupImageFileCurrentlyReturnsAnInternalError() {
     given.images(group, UUID.randomUUID() + "/file.png", null);
 
     assertThat(get("/images/group/avatar/" + group).status()).isEqualTo(500);

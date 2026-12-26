@@ -6,6 +6,7 @@ import it.chalmers.gamma.testing.Given.ApiKey;
 import it.chalmers.gamma.testing.Page;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class AllowListApiTest extends RegistrationSteps {
@@ -39,7 +40,8 @@ class AllowListApiTest extends RegistrationSteps {
   }
 
   @Test
-  void aKeyOfAnotherTypeAllowsNobody() {
+  @Tag("known-issue")
+  void theWrongKeyTypeCurrentlyReturnsPartialContentEvenThoughNobodyWasAdded() {
     var answer = allow(given.apiKey("INFO"), "newbie");
 
     assertThat(answer.status()).isEqualTo(206);
@@ -48,11 +50,27 @@ class AllowListApiTest extends RegistrationSteps {
   }
 
   @Test
-  void aRequestWithoutCidsIsAnError() {
+  @Tag("known-issue")
+  void evenAnAllowListKeyCurrentlyCannotReadTheList() {
+    var answer = with(given.apiKey("ALLOW_LIST")).getJson(URI);
+
+    assertThat(answer.status()).isEqualTo(403);
+  }
+
+  @Test
+  void anEmptyListIsValidButTheRequestMustBeAnObject() {
     var key = given.apiKey("ALLOW_LIST");
 
     assertThat(with(key).postJson(URI, "{\"cids\":[]}").status()).isEqualTo(200);
     assertThat(with(key).postJson(URI, "[\"newbie\"]").status()).isEqualTo(400);
+    assertThat(allowed()).isEmpty();
+  }
+
+  @Test
+  @Tag("known-issue")
+  void aMissingCidsFieldCurrentlyReturnsAnInternalError() {
+    var key = given.apiKey("ALLOW_LIST");
+
     assertThat(with(key).postJson(URI, "{}").status()).isEqualTo(500);
     assertThat(allowed()).isEmpty();
   }

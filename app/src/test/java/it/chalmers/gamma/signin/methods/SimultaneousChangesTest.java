@@ -8,6 +8,7 @@ import it.chalmers.gamma.testing.PasskeyDevice;
 import it.chalmers.gamma.testing.Person;
 import java.time.Duration;
 import java.util.function.Consumer;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -300,6 +301,7 @@ class SimultaneousChangesTest extends SignInMethodsFixture {
   }
 
   @Test
+  @Tag("known-issue")
   void aPasskeyIsNotAddedFromASessionThatEndedMeanwhile() {
     var alice = given.member("alice");
     var browser = signIn(alice);

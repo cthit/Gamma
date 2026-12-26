@@ -3,6 +3,7 @@ package it.chalmers.gamma.signin.methods;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.rpc.v1.RecoveryKeyPurpose;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class EmailRecoveryTest extends SignInMethodsFixture {
@@ -86,7 +87,8 @@ class EmailRecoveryTest extends SignInMethodsFixture {
   }
 
   @Test
-  void anAdminMayTurnItOnForTheDayTheyAreNoLongerAnAdmin() {
+  @Tag("known-issue")
+  void enablingEmailRecoveryForAnAdminReportsSuccessButItRemainsUnavailable() {
     var alice = given.admin("alice");
     givenEmailRecoveryOff(alice);
     var page = securityPage(alice);

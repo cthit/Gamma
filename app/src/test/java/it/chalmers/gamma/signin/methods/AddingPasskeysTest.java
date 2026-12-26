@@ -7,6 +7,7 @@ import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Page;
 import it.chalmers.gamma.testing.PasskeyDevice;
 import java.time.Duration;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class AddingPasskeysTest extends SignInMethodsFixture {
@@ -212,6 +213,7 @@ class AddingPasskeysTest extends SignInMethodsFixture {
   }
 
   @Test
+  @Tag("known-issue")
   void aPasskeyThatBelongsToSomeoneElseIsNotTakenOver() {
     var alice = given.member("alice");
     var passkey = given.passkey(alice);

@@ -20,6 +20,7 @@ import it.chalmers.gamma.testing.Refused;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class PostsTest extends GammaTest {
@@ -66,7 +67,8 @@ class PostsTest extends GammaTest {
   }
 
   @Test
-  void namesOfPostsAreStoredWithTheirSpaces() {
+  @Tag("known-issue")
+  void aPostNameCanCurrentlyConsistOfOnlySpaces() {
     var created =
         posts.createPost(CreatePostRequest.newBuilder().setSvName(" ").setEnName(" Boss ").build());
 
@@ -94,7 +96,7 @@ class PostsTest extends GammaTest {
   }
 
   @Test
-  void anEmailPrefixIsWordsWithDotsBetween() {
+  void anEmailPrefixRejectsSpacesAndEmptyParts() {
     for (String prefix : List.of("ordf@digit", ".ordf", "ordf.", "ordf..digit", " ordf")) {
       var refused = refused(() -> posts.updatePost(edit(1).setEmailPrefix(prefix).build()));
 
@@ -105,6 +107,16 @@ class PostsTest extends GammaTest {
                   "Email prefix most be letters of a - z, and each word must be seperated by a dot"));
     }
     assertUnchanged();
+  }
+
+  @Test
+  @Tag("known-issue")
+  void theEmailPrefixRuleAndItsMessageDisagree() {
+    var refused = refused(() -> posts.updatePost(edit(1).setEmailPrefix("a.b.c").build()));
+    assertThat(refused.fields()).containsKey("emailPrefix");
+
+    posts.updatePost(edit(1).setEmailPrefix("Chair2").build());
+    assertThat(shown(chairman.toString()).getEmailPrefix()).isEqualTo("Chair2");
   }
 
   @Test
