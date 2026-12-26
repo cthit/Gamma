@@ -8,6 +8,7 @@ import java.net.URI;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 
 /**
@@ -27,6 +28,13 @@ final class SavedPages extends HttpSessionRequestCache {
   @Override
   public void saveRequest(HttpServletRequest request, HttpServletResponse response) {
     if (isPageLoad(request)) super.saveRequest(new WithoutFetchMetadata(request), response);
+  }
+
+  /** Not a form, which often has the address of its page. It would be answered as the page. */
+  @Override
+  public @Nullable HttpServletRequest getMatchingRequest(
+      HttpServletRequest request, HttpServletResponse response) {
+    return "GET".equals(request.getMethod()) ? super.getMatchingRequest(request, response) : null;
   }
 
   /** As if they had asked for the page. */

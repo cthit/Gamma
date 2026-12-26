@@ -221,6 +221,35 @@ class ReturnToPageTest extends SignInTest {
   }
 
   @Test
+  void behindAProxyThePagesHaveTheirPublicAddress() {
+    var nobody =
+        browser()
+            .with("X-Forwarded-Proto", "https")
+            .with("X-Forwarded-Host", "auth.example.org")
+            .with("X-Forwarded-Port", "443");
+    nobody.get("/groups?a=1");
+    var opened = enterPassword(nobody, this.alice);
+
+    nobody.get(callNeedsStep(nobody.on("/me/edit?a=1")));
+    var called = enterTotp(nobody, totp(Given.TOTP_SECRET));
+
+    assertThat(opened.location()).isEqualTo("https://auth.example.org/groups?a=1");
+    assertThat(called.location()).isEqualTo("https://auth.example.org/me/edit?a=1");
+  }
+
+  @Test
+  void aStepThatWasOpenedTooEarlyStillTakesItsForm() {
+    var nobody = browser();
+
+    assertThat(nobody.get("/login/totp").path()).isEqualTo("/login");
+    assertThat(nobody.post("/login/totp", "code", "123456").path()).isEqualTo("/login/totp?error");
+
+    assertThat(enterPassword(nobody, this.alice).path()).isEqualTo("/login/totp");
+    assertThat(nobody.get("/login/totp").status()).isEqualTo(200);
+    assertThat(enterTotp(nobody, totp(Given.TOTP_SECRET)).path()).isEqualTo("/");
+  }
+
+  @Test
   void anEncodedPathOfACallIsNeverAPage() {
     var get = this.browser.get("/%72pc/gamma.web.v1.MeService/GetMe");
     var post =
