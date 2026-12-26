@@ -108,7 +108,7 @@ public class Authorities {
   }
 
   @Snapshot
-  public Optional<Authority> find(ClientUid client, String name) {
+  Optional<Authority> find(ClientUid client, String name) {
     return describe(stored(client, name).stream().toList()).stream().findFirst();
   }
 

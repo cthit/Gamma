@@ -19,7 +19,7 @@ public final class MasterSecret {
     this.value = value.clone();
   }
 
-  public SecretKey deriveAesKey(String purpose) {
+  SecretKey deriveAesKey(String purpose) {
     return derive("AES", purpose);
   }
 

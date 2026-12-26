@@ -85,7 +85,7 @@ public class Groups {
   }
 
   @Transactional
-  public void create(GroupId id, Details group) {
+  void create(GroupId id, Details group) {
     insert(id, group, DETAILS_AND_ROSTER_VERSION_INCREMENT);
   }
 
@@ -118,7 +118,7 @@ public class Groups {
   }
 
   @Transactional
-  public void change(GroupId id, int version, Details group) {
+  void change(GroupId id, int version, Details group) {
     if (this.db.exists("SELECT 1 FROM g_group WHERE e_name=? AND group_id<>?", group.name(), id)) {
       throw nameTaken();
     }
@@ -216,7 +216,7 @@ public class Groups {
   }
 
   @Transactional
-  public void delete(GroupId id) {
+  void delete(GroupId id) {
     lockExisting(id);
     lockCurrentAndNewMembers(id, List.of());
     this.db.update("DELETE FROM g_group WHERE group_id=?", id);
@@ -225,7 +225,7 @@ public class Groups {
   record PostName(PostId post, String loaded, String wanted) {}
 
   @Transactional
-  public OptionalInt nameMyPosts(GroupId group, List<PostName> names) {
+  OptionalInt nameMyPosts(GroupId group, List<PostName> names) {
     if (names.isEmpty()) return OptionalInt.empty();
     int version = lockAndIncrementVersion(group);
     var me = Caller.me();
@@ -267,7 +267,7 @@ public class Groups {
   }
 
   @Transactional(propagation = Propagation.MANDATORY)
-  public int lockAndIncrementVersion(GroupId id) {
+  int lockAndIncrementVersion(GroupId id) {
     return this.db
         .find(
             """

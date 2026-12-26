@@ -10,7 +10,7 @@ public record GroupId(UUID value) implements Id<UUID> {
     Objects.requireNonNull(value);
   }
 
-  public static GroupId generate() {
+  static GroupId generate() {
     return new GroupId(UUID.randomUUID());
   }
 }

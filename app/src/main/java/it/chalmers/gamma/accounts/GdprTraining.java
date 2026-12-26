@@ -29,7 +29,7 @@ public class GdprTraining {
     this.db = db;
   }
 
-  public boolean has(UserId user) {
+  boolean has(UserId user) {
     return this.db.exists("SELECT 1 FROM g_gdpr_trained WHERE user_id=?", user);
   }
 
@@ -42,7 +42,7 @@ public class GdprTraining {
   }
 
   @Transactional
-  public void replace(Set<UserId> loaded, Set<UserId> after) {
+  void replace(Set<UserId> loaded, Set<UserId> after) {
     this.db.lock(Lock.GDPR_TRAINED);
     var before = list().users();
     if (!before.equals(loaded)) throw changedMeanwhile();
@@ -50,7 +50,7 @@ public class GdprTraining {
   }
 
   @Transactional
-  public String change(String loadedRevision, Set<UserId> added, Set<UserId> removed) {
+  String change(String loadedRevision, Set<UserId> added, Set<UserId> removed) {
     this.db.lock(Lock.GDPR_TRAINED);
     var before = list();
     if (!before.revision().equals(loadedRevision)) throw changedMeanwhile();

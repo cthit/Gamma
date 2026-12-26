@@ -10,7 +10,7 @@ public record SuperGroupId(UUID value) implements Id<UUID> {
     Objects.requireNonNull(value);
   }
 
-  public static SuperGroupId generate() {
+  static SuperGroupId generate() {
     return new SuperGroupId(UUID.randomUUID());
   }
 }

@@ -115,7 +115,7 @@ public class SuperGroups {
   }
 
   @Transactional
-  public void change(SuperGroupId id, int version, Details superGroup) {
+  void change(SuperGroupId id, int version, Details superGroup) {
     Optional<SuperGroupId> linkedTo =
         this.db
             .find(
@@ -178,7 +178,7 @@ public class SuperGroups {
   }
 
   @Transactional
-  public void delete(SuperGroupId id) {
+  void delete(SuperGroupId id) {
     this.db.lock(Lock.CLIENT_CASCADES);
     this.alumniLinks.lockAffectedYearbooks(id, Optional.empty());
     if (this.db.exists("SELECT 1 FROM g_group WHERE super_group_id=?", id)) {

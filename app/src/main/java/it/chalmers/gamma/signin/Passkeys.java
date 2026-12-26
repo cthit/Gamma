@@ -54,7 +54,7 @@ public class Passkeys {
         == 1;
   }
 
-  public void removeAll(UserId user) {
+  void removeAll(UserId user) {
     this.db.update("DELETE FROM user_entities WHERE name = ?", name(user));
   }
 

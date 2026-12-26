@@ -34,7 +34,7 @@ public class GrantPolicy {
   }
 
   @Transactional(propagation = Propagation.MANDATORY)
-  public void requireMayStore(OAuth2Authorization grant) {
+  void requireMayStore(OAuth2Authorization grant) {
     if (!isSignedIn(grant)) throw refused();
     var client = this.clients.lockForSharedRead(client(grant)).orElseThrow(GrantPolicy::refused);
     if (!isApprovedIfNeeded(grant)) throw refused();

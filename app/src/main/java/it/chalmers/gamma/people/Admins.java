@@ -27,10 +27,6 @@ public class Admins {
     this.db = db;
   }
 
-  public boolean isAdmin(UserId id) {
-    return this.db.exists("SELECT 1 FROM g_admin_user WHERE user_id=?", id);
-  }
-
   public List<UserId> all() {
     return this.db.list("SELECT user_id FROM g_admin_user", row -> new UserId(row.uuid("user_id")));
   }

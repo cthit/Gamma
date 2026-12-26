@@ -31,7 +31,7 @@ public class SignInAccess {
     this.setup = setup;
   }
 
-  public static boolean isPerson(@Nullable Authentication session) {
+  static boolean isPerson(@Nullable Authentication session) {
     return session != null
         && session.isAuthenticated()
         && (session instanceof UsernamePasswordAuthenticationToken

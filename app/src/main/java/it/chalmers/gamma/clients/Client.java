@@ -60,7 +60,7 @@ public record Client(
     return "Client[" + this.uid + "]";
   }
 
-  public boolean isOfficial() {
+  boolean isOfficial() {
     return this.owner == null;
   }
 

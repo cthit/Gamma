@@ -42,11 +42,7 @@ public final class Refusal extends RuntimeException {
   }
 
   public static Refusal denied() {
-    return denied("You are not authorized to view this page.");
-  }
-
-  public static Refusal denied(String message) {
-    return new Refusal(Kind.DENIED, message);
+    return new Refusal(Kind.DENIED, "You are not authorized to view this page.");
   }
 
   public static Refusal notPossible(String message) {

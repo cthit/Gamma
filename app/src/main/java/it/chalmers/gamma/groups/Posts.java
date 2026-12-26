@@ -87,7 +87,7 @@ public class Posts {
   }
 
   @Transactional
-  public void change(PostId id, int version, Text name, String emailPrefix) {
+  void change(PostId id, int version, Text name, String emailPrefix) {
     int stored =
         this.db
             .find(
@@ -110,7 +110,7 @@ public class Posts {
   }
 
   @Transactional
-  public void setOrder(List<PostId> order, Optional<List<PostId>> loaded) {
+  void setOrder(List<PostId> order, Optional<List<PostId>> loaded) {
     this.db.lock(Lock.POSTS);
     var stored =
         this.db.list(
@@ -132,7 +132,7 @@ public class Posts {
   }
 
   @Transactional
-  public void delete(PostId id) {
+  void delete(PostId id) {
     this.db.lock(Lock.CLIENT_CASCADES);
     this.db.lock(Lock.POSTS);
     get(id);

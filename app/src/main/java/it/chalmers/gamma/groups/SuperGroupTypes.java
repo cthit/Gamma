@@ -56,7 +56,7 @@ public class SuperGroupTypes {
   }
 
   @Transactional
-  public void delete(String type) {
+  void delete(String type) {
     if (!has(type)) throw notFound();
     if (this.db.exists("SELECT 1 FROM g_super_group WHERE super_group_type_name=?", type)) {
       throw usedBySuperGroups();

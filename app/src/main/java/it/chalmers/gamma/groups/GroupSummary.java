@@ -77,7 +77,7 @@ public record GroupSummary(
     return GroupYears.of(this.yearStart, this.yearEnd);
   }
 
-  public String yearsOrName() {
+  String yearsOrName() {
     return this.years != null ? this.years : this.baseName;
   }
 }

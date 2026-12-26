@@ -88,7 +88,7 @@ public class ApiKeys {
   }
 
   @Transactional
-  public Credentials createFor(ClientUid client, String clientName) {
+  Credentials createFor(ClientUid client, String clientName) {
     var key = new Credentials(ApiKeyId.generate(), newToken());
     addFor(client, clientName, key);
     return key;

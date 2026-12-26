@@ -133,12 +133,12 @@ public class Clients {
   }
 
   @Transactional
-  public Created createOfficial(NewClient client, Set<SuperGroupId> restrictedTo) {
+  Created createOfficial(NewClient client, Set<SuperGroupId> restrictedTo) {
     return create(client, null, List.copyOf(restrictedTo));
   }
 
   @Transactional
-  public Created createMine(NewClient client) {
+  Created createMine(NewClient client) {
     try {
       return create(client, Caller.me(), List.of());
     } catch (DataIntegrityViolationException e) {

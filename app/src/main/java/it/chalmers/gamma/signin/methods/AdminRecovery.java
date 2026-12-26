@@ -83,12 +83,12 @@ public class AdminRecovery {
     return this.baseUrl + "/admin-recovery?token=" + token;
   }
 
-  public boolean isValid(String token) {
+  boolean isValid(String token) {
     return this.links.owner(token, Purpose.ADMIN_RECOVERY).filter(this::allowsRecovery).isPresent();
   }
 
   @Transactional
-  public Optional<SessionStart> redeem(String token) {
+  Optional<SessionStart> redeem(String token) {
     var owner = this.links.owner(token, Purpose.ADMIN_RECOVERY);
     if (owner.isEmpty()) return Optional.empty();
     var user = owner.get();

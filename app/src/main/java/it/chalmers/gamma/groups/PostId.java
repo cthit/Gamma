@@ -10,7 +10,7 @@ public record PostId(UUID value) implements Id<UUID> {
     Objects.requireNonNull(value);
   }
 
-  public static PostId generate() {
+  static PostId generate() {
     return new PostId(UUID.randomUUID());
   }
 }

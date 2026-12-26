@@ -18,7 +18,7 @@ public final class RpcErrors {
 
   private RpcErrors() {}
 
-  public static void write(HttpServletResponse response, RpcException error) throws IOException {
+  static void write(HttpServletResponse response, RpcException error) throws IOException {
     write(response, error.httpStatus(), error.code(), error.getMessage(), error.details());
   }
 
