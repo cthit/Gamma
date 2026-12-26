@@ -90,7 +90,7 @@ class PemKeyTest {
     return new PemKey("THE_SETTING", value);
   }
 
-  private static KeyPair pair(String algorithm, int size) {
+  static KeyPair pair(String algorithm, int size) {
     try {
       var generator = KeyPairGenerator.getInstance(algorithm);
       generator.initialize(size);
@@ -100,11 +100,11 @@ class PemKeyTest {
     }
   }
 
-  private static String privatePem(KeyPair pair) {
+  static String privatePem(KeyPair pair) {
     return pem("PRIVATE KEY", pair.getPrivate());
   }
 
-  private static String publicPem(KeyPair pair) {
+  static String publicPem(KeyPair pair) {
     return pem("PUBLIC KEY", pair.getPublic());
   }
 

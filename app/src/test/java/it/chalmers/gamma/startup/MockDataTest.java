@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
@@ -92,13 +93,16 @@ class MockDataTest extends GammaTest {
   }
 
   private AnotherGamma start() throws Exception {
-    var file = Files.writeString(this.directory.resolve("mock.json"), MOCK);
+    return start(MOCK, "application.production=false");
+  }
+
+  private AnotherGamma start(String mock, String... settings) throws Exception {
+    var file = Files.writeString(this.directory.resolve("mock.json"), mock);
+    var all = new ArrayList<>(List.of(settings));
+    all.add("application.admin-setup=true");
+    all.add("application.mock-data-resource=" + file.toUri());
     return new AnotherGamma(
-        this.database,
-        redis.getConnectionFactory(),
-        "application.production=false",
-        "application.admin-setup=true",
-        "application.mock-data-resource=" + file.toUri());
+        this.database, redis.getConnectionFactory(), all.toArray(String[]::new));
   }
 
   @Test
@@ -147,6 +151,27 @@ class MockDataTest extends GammaTest {
     var before = everything();
     start().close();
     assertThat(everything()).isEqualTo(before);
+    assertThat(log).doesNotContain("Gamma runs without some of what it creates when it starts");
+  }
+
+  @Test
+  void productionIsFilledWhenItIsToldTo() throws Exception {
+    start(MOCK, "application.production=true", "application.mocking=true").close();
+
+    assertThat(texts("SELECT pretty_name FROM g_client ORDER BY pretty_name"))
+        .containsExactly("Calendar", "Own");
+  }
+
+  @Test
+  void aGroupThatCannotBeMadeDoesNotStopGamma(CapturedOutput log) throws Exception {
+    var withoutPosts = MOCK.replaceFirst("(?s)\"posts\": \\[.*?\\]", "\"posts\": []");
+
+    try (var gamma = start(withoutPosts, "application.production=false")) {
+      assertThat(gamma.browser().get("/login").status()).isEqualTo(200);
+    }
+
+    assertThat(texts("SELECT cid FROM g_user ORDER BY cid")).containsExactly("admin", "alice");
+    assertThat(log).contains("Gamma runs without some of what it creates when it starts");
   }
 
   @Test
