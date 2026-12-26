@@ -108,6 +108,10 @@ public class DataHolders {
         .build();
   }
 
+  public boolean ownsAnyClient(UserId user) {
+    return this.db.exists("SELECT 1 FROM g_client_owner_contact WHERE user_id=?", user);
+  }
+
   public List<String> ownClients() {
     return this.db
         .list(

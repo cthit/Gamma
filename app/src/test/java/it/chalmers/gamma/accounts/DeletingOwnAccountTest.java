@@ -70,6 +70,18 @@ class DeletingOwnAccountTest extends GammaTest {
   }
 
   @Test
+  void aClientWithNoDescriptionStillRequiresConfirmation() {
+    var client = given.clientOf(bob, "legacy");
+    db.update("UPDATE g_client SET description=NULL WHERE client_uid=?", client.uuid());
+
+    var refused = refused(() -> deletion.delete(Given.PASSWORD));
+
+    assertThat(refused.fields()).containsOnlyKeys("clientDataDeleted");
+    assertThat(count("g_client WHERE created_by=?", bob.uuid())).isOne();
+    assertThat(browser.session().hasUser()).isTrue();
+  }
+
+  @Test
   void thePasswordIsCheckedBeforeAnythingIsSaidAboutClients() {
     given.clientOf(bob, "of bobby");
 

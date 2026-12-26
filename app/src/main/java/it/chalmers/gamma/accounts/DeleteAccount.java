@@ -1,8 +1,8 @@
 package it.chalmers.gamma.accounts;
 
 import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.deletion.DataHolders;
 import it.chalmers.gamma.platform.Refusal;
-import it.chalmers.gamma.platform.db.Db;
 import it.chalmers.gamma.signin.Credentials;
 import it.chalmers.gamma.signin.PageRedirects;
 import it.chalmers.gamma.signin.RecentSignIn;
@@ -12,19 +12,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class DeleteAccount {
-  private final Db db;
+  private final DataHolders dataHolders;
   private final Credentials credentials;
   private final RecentSignIn recentSignIn;
   private final UsableAdminGuard admins;
   private final AccountRemoval removal;
 
   DeleteAccount(
-      Db db,
+      DataHolders dataHolders,
       Credentials credentials,
       RecentSignIn recentSignIn,
       UsableAdminGuard admins,
       AccountRemoval removal) {
-    this.db = db;
+    this.dataHolders = dataHolders;
     this.credentials = credentials;
     this.recentSignIn = recentSignIn;
     this.admins = admins;
@@ -44,7 +44,7 @@ class DeleteAccount {
     } else if (!this.recentSignIn.isRecent()) {
       throw PageRedirects.confirmSignIn();
     }
-    if (!clientDataDeleted && this.db.exists("SELECT 1 FROM g_client WHERE created_by=?", me)) {
+    if (!clientDataDeleted && this.dataHolders.ownsAnyClient(me)) {
       throw Refusal.field(
           "clientDataDeleted",
           "Confirm that you have deleted the personal data collected through your clients.");
