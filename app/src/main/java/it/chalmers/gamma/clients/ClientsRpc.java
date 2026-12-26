@@ -317,7 +317,7 @@ class ClientsRpc implements ClientsServiceRpc {
       SetClientAuthorityMembersRequest request) {
     var client = clientToManage(request.getClient());
     this.authorities.setMembers(
-        client.uid(),
+        client,
         request.getName(),
         members(request.getLoadedMembers()),
         members(request.getMembers()));
@@ -328,7 +328,7 @@ class ClientsRpc implements ClientsServiceRpc {
   @Allow(Who.MEMBER)
   public DeleteClientAuthorityResponse deleteClientAuthority(DeleteClientAuthorityRequest request) {
     var client = clientToManage(request.getClient());
-    this.authorities.delete(client.uid(), request.getName());
+    this.authorities.delete(client, request.getName());
     return DeleteClientAuthorityResponse.getDefaultInstance();
   }
 

@@ -164,6 +164,21 @@ class ClientOwnershipTest extends GammaTest {
   }
 
   @Test
+  void anAdminCanChangeAndDeleteAuthoritiesOnAClientWithoutAnOwner() {
+    var official = given.officialClient("official");
+    given.authority(official, "staff");
+    var authorities = new StoredAuthorities(db, official);
+    var admin = clients(signIn(given.admin("admin")));
+
+    admin.setClientAuthorityMembers(
+        changeAuthority(official.id(), "staff", nobody(), people(this.alice)));
+    assertThat(authorities.people("staff")).containsExactly("alice");
+
+    admin.deleteClientAuthority(deleteAuthority(official.id(), "staff"));
+    assertThat(authorities.names()).isEmpty();
+  }
+
+  @Test
   void aClientThatDoesNotExistIsNotFoundByAnAdmin() {
     var admin = clients(signIn(given.admin("admin")));
     String missing = UUID.randomUUID().toString();

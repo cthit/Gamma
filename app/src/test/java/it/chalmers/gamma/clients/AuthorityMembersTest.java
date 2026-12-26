@@ -2,6 +2,7 @@ package it.chalmers.gamma.clients;
 
 import static it.chalmers.gamma.clients.Requests.changeAuthority;
 import static it.chalmers.gamma.clients.Requests.clients;
+import static it.chalmers.gamma.clients.Requests.deleteAuthority;
 import static it.chalmers.gamma.clients.Requests.nobody;
 import static it.chalmers.gamma.clients.Requests.page;
 import static it.chalmers.gamma.clients.Requests.people;
@@ -247,6 +248,41 @@ class AuthorityMembersTest extends GammaTest {
             hold(this.alice)
                 .during(
                     () -> save(this.owner, people(this.bruno), people(this.alice)),
+                    other ->
+                        other.update("DELETE FROM g_user WHERE user_id=?", this.alice.uuid())));
+
+    assertThat(refused.code()).isEqualTo("not_found");
+    assertThat(refused.text()).isEqualTo("This authority was not found.");
+    assertThat(count("g_client")).isZero();
+    assertThat(count("g_client_authority")).isZero();
+  }
+
+  @Test
+  void deletingTheOwnerWhileTakingTheirAuthorityAwayRemovesTheClient() {
+    assertOwnerDeletionWins(() -> save(this.owner, people(this.alice), nobody()));
+  }
+
+  @Test
+  void deletingTheOwnerWhileDeletingTheirAuthorityRemovesTheClient() {
+    assertOwnerDeletionWins(() ->
+        clients(this.owner).deleteClientAuthority(deleteAuthority(this.client.id(), "staff")));
+  }
+
+  private void assertOwnerDeletionWins(Runnable change) {
+    given.authority(this.client, "staff", this.alice);
+
+    var refused =
+        refused(() ->
+            hold(
+                    """
+                    SELECT 1 FROM g_user u
+                    JOIN g_client c ON c.created_by=u.user_id
+                    JOIN g_client_authority_user m ON m.client_uid=c.client_uid AND m.user_id=u.user_id
+                    WHERE u.user_id=? FOR UPDATE
+                    """,
+                    this.alice.uuid())
+                .during(
+                    change,
                     other ->
                         other.update("DELETE FROM g_user WHERE user_id=?", this.alice.uuid())));
 

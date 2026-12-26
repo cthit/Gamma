@@ -198,11 +198,10 @@ public class Authorities {
   }
 
   @Transactional
-  public void setMembers(
-      ClientUid client, String name, AuthorityMembers loaded, AuthorityMembers members) {
-    this.people.lockReferences(members.people());
-    lockExistingAuthority(client, name);
-    var before = stored(client, name).orElseThrow(Authorities::notFound).members();
+  void setMembers(Client client, String name, AuthorityMembers loaded, AuthorityMembers members) {
+    lockOwnerAndMembers(client, members.people());
+    lockExistingAuthority(client.uid(), name);
+    var before = stored(client.uid(), name).orElseThrow(Authorities::notFound).members();
     var visible = this.profiles.find(before.people()).keySet();
     var visibleBefore = new AuthorityMembers(before.superGroups(), before.posts(), visible);
     if (!visibleBefore.equals(loaded)) {
@@ -211,7 +210,13 @@ public class Authorities {
               + " saved. Reload the page to see who has it now, then make your changes again.");
     }
     lockAndCheckMembers(members);
-    save(client, name, visible, members);
+    save(client.uid(), name, visible, members);
+  }
+
+  private void lockOwnerAndMembers(Client client, Set<UserId> members) {
+    var users = new HashSet<>(members);
+    if (client.owner() != null) users.add(client.owner());
+    this.people.lockReferences(users);
   }
 
   private void lockExistingAuthority(ClientUid client, String name) {
@@ -298,10 +303,14 @@ public class Authorities {
     return rest;
   }
 
-  void delete(ClientUid client, String name) {
+  @Transactional
+  void delete(Client client, String name) {
+    lockOwnerAndMembers(client, Set.of());
     int deleted =
         this.db.update(
-            "DELETE FROM g_client_authority WHERE client_uid=? AND authority_name=?", client, name);
+            "DELETE FROM g_client_authority WHERE client_uid=? AND authority_name=?",
+            client.uid(),
+            name);
     if (deleted == 0) throw notFound();
   }
 
