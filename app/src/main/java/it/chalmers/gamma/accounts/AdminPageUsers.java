@@ -1,7 +1,7 @@
 package it.chalmers.gamma.accounts;
 
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.people.PublicProfile;
+import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.platform.Id;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.rpc.v1.AdminPageUser;
@@ -13,16 +13,16 @@ import java.util.Set;
 final class AdminPageUsers {
   private AdminPageUsers() {}
 
-  static List<AdminPageUser> of(List<PublicProfile> users, Set<UserId> ticked) {
+  static List<AdminPageUser> of(List<Profiles.Name> users, Set<UserId> ticked) {
     return users.stream()
         .map(user ->
             AdminPageUser.newBuilder()
-                .setId(user.id().toString())
+                .setId(user.id().value().toString())
                 .setCid(user.cid())
                 .setNick(user.nick())
                 .setFirstName(user.firstName())
                 .setLastName(user.lastName())
-                .setChecked(ticked.contains(new UserId(user.id())))
+                .setChecked(ticked.contains(user.id()))
                 .build())
         .sorted(
             Comparator.comparing((AdminPageUser user) -> !user.getChecked())

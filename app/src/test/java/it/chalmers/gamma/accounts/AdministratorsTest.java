@@ -57,6 +57,13 @@ class AdministratorsTest extends GammaTest {
   }
 
   @Test
+  void anInvalidAvatarPathDoesNotHideAnyoneFromTheAdminList() {
+    given.avatar(bob, "avatar-without-an-extension");
+
+    assertThat(admins.list()).extracting(AdminPageUser::getCid).containsExactly("alice", "bobby");
+  }
+
+  @Test
   void aNewAdminLosesTheRecoveryKeyAndOnlyWhoChangedIsTouched() {
     var carol = given.admin("carol");
     for (Person person : new Person[] {alice, bob, carol}) recoveryKey(person);

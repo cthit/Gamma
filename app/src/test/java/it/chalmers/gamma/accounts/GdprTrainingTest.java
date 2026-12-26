@@ -54,6 +54,16 @@ class GdprTrainingTest extends GammaTest {
   }
 
   @Test
+  void anInvalidAvatarPathDoesNotHideWhoIsTrained() {
+    given.avatar(bob, "avatar-without-an-extension");
+
+    assertThat(list().getUsersList())
+        .filteredOn(AdminPageUser::getChecked)
+        .extracting(AdminPageUser::getCid)
+        .containsExactly("bobby");
+  }
+
+  @Test
   void aChangeIsSavedAndTheNextOneContinuesFromItsRevision() {
     var loaded = list().getRevision();
 

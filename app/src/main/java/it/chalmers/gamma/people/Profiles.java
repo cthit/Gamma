@@ -12,6 +12,7 @@ import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.db.Db;
 import it.chalmers.gamma.platform.db.Row;
 import it.chalmers.gamma.platform.db.Snapshot;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -21,6 +22,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 @Snapshot
 public class Profiles {
+  public record Name(UserId id, String cid, String nick, String firstName, String lastName) {}
+
   public record SessionProfile(
       String cid, String nick, String avatarVersion, boolean hasPassword) {}
 
@@ -45,6 +48,19 @@ public class Profiles {
 
   Profiles(Db db) {
     this.db = db;
+  }
+
+  public List<Name> namesForAdminList() {
+    if (!Caller.isAdmin()) throw Refusal.denied();
+    return this.db.list(
+        "SELECT user_id,cid,nick,first_name,last_name FROM g_user",
+        row ->
+            new Name(
+                new UserId(row.uuid("user_id")),
+                row.text("cid"),
+                row.text("nick"),
+                row.text("first_name"),
+                row.text("last_name")));
   }
 
   public Optional<SessionProfile> forSession() {

@@ -1,6 +1,6 @@
 package it.chalmers.gamma.accounts;
 
-import it.chalmers.gamma.groups.Yearbook;
+import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.rpc.v1.AdminServiceRpc;
@@ -14,17 +14,17 @@ import org.springframework.stereotype.Component;
 @Allow(Who.RECENT_ADMIN)
 class AdminRpc implements AdminServiceRpc {
   private final AdminList admins;
-  private final Yearbook yearbook;
+  private final Profiles profiles;
 
-  AdminRpc(AdminList admins, Yearbook yearbook) {
+  AdminRpc(AdminList admins, Profiles profiles) {
     this.admins = admins;
-    this.yearbook = yearbook;
+    this.profiles = profiles;
   }
 
   @Override
   public ListAdminsResponse listAdmins(ListAdminsRequest request) {
     return ListAdminsResponse.newBuilder()
-        .addAllUsers(AdminPageUsers.of(this.yearbook.profiles(), this.admins.get()))
+        .addAllUsers(AdminPageUsers.of(this.profiles.namesForAdminList(), this.admins.get()))
         .build();
   }
 

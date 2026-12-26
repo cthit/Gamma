@@ -1,6 +1,6 @@
 package it.chalmers.gamma.accounts;
 
-import it.chalmers.gamma.groups.Yearbook;
+import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.rpc.v1.ChangeGdprTrainedRequest;
@@ -16,18 +16,18 @@ import org.springframework.stereotype.Component;
 @Allow(Who.ADMIN)
 class GdprTrainingRpc implements GdprTrainingServiceRpc {
   private final GdprTraining training;
-  private final Yearbook yearbook;
+  private final Profiles profiles;
 
-  GdprTrainingRpc(GdprTraining training, Yearbook yearbook) {
+  GdprTrainingRpc(GdprTraining training, Profiles profiles) {
     this.training = training;
-    this.yearbook = yearbook;
+    this.profiles = profiles;
   }
 
   @Override
   public ListGdprTrainedResponse listGdprTrained(ListGdprTrainedRequest request) {
     var trained = this.training.list();
     return ListGdprTrainedResponse.newBuilder()
-        .addAllUsers(AdminPageUsers.of(this.yearbook.profiles(), trained.users()))
+        .addAllUsers(AdminPageUsers.of(this.profiles.namesForAdminList(), trained.users()))
         .setRevision(trained.revision())
         .build();
   }
