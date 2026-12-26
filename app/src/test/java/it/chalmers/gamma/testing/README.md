@@ -11,7 +11,7 @@ class PostsTest extends GammaTest {
   @Test
   void aPostThatSomeoneHoldsIsNotDeleted() {
     var chairman = given.post("Chairman");
-    var digit = given.group("digit25", given.superGroup("digit", "committee"));
+    var digit = given.group("digit25", given.committee("digit"));
     given.membership(given.member("bruno"), digit, chairman);
     var posts = signIn(given.admin("alice")).rpc(PostServiceRpc.class);
 

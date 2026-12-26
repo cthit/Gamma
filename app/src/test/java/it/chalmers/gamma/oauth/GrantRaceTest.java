@@ -103,7 +103,7 @@ class GrantRaceTest extends OAuthTest {
 
   @Test
   void anExchangeThatComesAfterAliceLeftTheGroupIsRefused() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     given.membership(this.alice, given.group("digit-25", digit), given.post("Member"));
     given.restriction(this.wiki, digit);
 

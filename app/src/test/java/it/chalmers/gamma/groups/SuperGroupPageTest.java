@@ -23,7 +23,7 @@ class SuperGroupPageTest extends GammaTest {
   @Test
   void theYearbookHasEveryYearWithItsMembersNewestFirst() {
     var chairman = given.post("Chairman");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var newest = given.group("digit24", digit, 2024, 2025);
     var older = given.group("digit22", digit, 2022, null);
     var undated = given.group("digit23", digit);
@@ -84,7 +84,7 @@ class SuperGroupPageTest extends GammaTest {
 
   @Test
   void linkedAlumniAddTheirYearsInOneCommonOrder() {
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     given.group("digit24", digit, 2024, null);
     given.group("digit22", digit, 2022, null);
     var veterans = given.alumniOf(digit, "veterans");
@@ -109,7 +109,7 @@ class SuperGroupPageTest extends GammaTest {
 
   @Test
   void anAlumniGroupLinksToItsCurrentGroupAndShowsOnlyItsOwnYears() {
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     given.group("digit24", digit, 2024, null);
     var didit = given.alumniOf(digit, "didIT");
     given.alumniOf(digit, "veterans");
@@ -126,7 +126,7 @@ class SuperGroupPageTest extends GammaTest {
 
   @Test
   void anAdminAlsoSeesWhatTheEditFormNeeds() {
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     db.update("UPDATE g_super_group SET version=NULL WHERE super_group_id=?", digit);
     given.superGroupType("board");
     given.superGroupType("alumni");

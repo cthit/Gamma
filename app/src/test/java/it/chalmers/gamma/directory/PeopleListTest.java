@@ -42,9 +42,9 @@ class PeopleListTest extends GammaTest {
     var alice = given.member("alice");
     var chairman = given.post("Chairman");
     var treasurer = given.post("Treasurer");
-    var styrit = given.superGroup("styrIT", "board");
-    var digit = given.superGroup("DigIT", "committee");
-    var armit = given.superGroup("armIT", "committee");
+    var styrit = given.board("styrIT");
+    var digit = given.committee("DigIT");
+    var armit = given.committee("armIT");
     for (UUID superGroup : List.of(styrit, digit, armit)) {
       var group = given.group("current-" + superGroup, superGroup, 2024, null);
       given.membership(alice, group, chairman);
@@ -59,7 +59,7 @@ class PeopleListTest extends GammaTest {
   void olderGroupsAndAlumniAreNotSomeonesCurrentGroups() {
     var alice = given.member("alice");
     var chairman = given.post("Chairman");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     given.membership(alice, given.group("digit23", digit, 2023, null), chairman);
     given.group("digit24", digit, 2024, null);
     var alumni = given.superGroup("Old boys", "alumni");

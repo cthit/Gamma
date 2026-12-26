@@ -153,7 +153,7 @@ class ClientCredentialsTest extends GammaTest {
     var gone = given.officialClient("gone");
     given.keyOf(gone);
     given.authority(gone, "staff");
-    given.restriction(gone, given.superGroup("digit", "committee"));
+    given.restriction(gone, given.committee("digit"));
     var kept = given.officialClient("kept");
     for (var client : List.of(gone, kept)) {
       given.approval(this.alice, client);

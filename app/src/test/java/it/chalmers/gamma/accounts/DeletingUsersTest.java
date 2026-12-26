@@ -28,9 +28,7 @@ class DeletingUsersTest extends GammaTest {
   void nothingAboutThePersonIsLeft() {
     given.passkey(bob);
     given.membership(
-        bob,
-        given.group("digit-25", given.superGroup("digit", "committee")),
-        given.post("Chairman"));
+        bob, given.group("digit-25", given.committee("digit")), given.post("Chairman"));
     var client = given.clientOf(alice, "of alice");
     for (var person : List.of(alice, bob)) {
       given.approval(person, client);

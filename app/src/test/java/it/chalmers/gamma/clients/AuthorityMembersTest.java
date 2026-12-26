@@ -43,8 +43,8 @@ class AuthorityMembersTest extends GammaTest {
 
   @Test
   void theMembersAreReplaced() {
-    var digit = given.superGroup("digit", "committee");
-    var armit = given.superGroup("armit", "committee");
+    var digit = given.committee("digit");
+    var armit = given.committee("armit");
     var chairman = given.post("Chairman");
     given.authority(this.client, "staff", this.alice);
     given.authorityOfSuperGroup(this.client, "staff", digit);
@@ -75,7 +75,7 @@ class AuthorityMembersTest extends GammaTest {
   @Test
   void theSameNameAtAnotherClientIsAnotherAuthority() {
     var other = given.clientOf(this.alice, "other");
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var chairman = given.post("Chairman");
     for (var each : List.of(this.client, other)) {
       given.authority(each, "staff", this.alice);
@@ -103,7 +103,7 @@ class AuthorityMembersTest extends GammaTest {
 
   @Test
   void whatSomeoneElseChangedIsNotSavedOver() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var chairman = given.post("Chairman");
     given.authority(this.client, "staff", this.alice);
     given.authorityOfSuperGroup(this.client, "staff", digit);
@@ -241,7 +241,7 @@ class AuthorityMembersTest extends GammaTest {
 
   @Test
   void nothingIsSavedWhenAPostIsDeletedMeanwhile() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var chairman = given.post("Chairman");
     given.authority(this.client, "staff", this.alice);
 

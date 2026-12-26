@@ -51,7 +51,7 @@ class LockedAccountsTest extends GammaTest {
     this.alice = given.member("alice");
     this.bruno = given.lockedMember("bruno");
     this.chairman = given.post("Chairman");
-    this.digit = given.superGroup("digIT", "committee");
+    this.digit = given.committee("digIT");
     this.group = given.group("digIT24", this.digit, 2024, null);
     this.deserted = given.group("digIT23", this.digit, 2023, null);
     given.membership(this.alice, this.group, this.chairman);
@@ -113,7 +113,7 @@ class LockedAccountsTest extends GammaTest {
 
   @Test
   void theyDoNotHoldAPostAndASuperGroupWithoutOtherHoldersIsNotListed() {
-    var armit = given.superGroup("armIT", "committee");
+    var armit = given.committee("armIT");
     given.membership(this.bruno, given.group("armIT24", armit, 2024, null), this.chairman);
 
     assertThat(holders(this.member)).containsExactly(List.of("alice"));

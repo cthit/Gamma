@@ -29,7 +29,7 @@ class MyPostNamesTest extends GammaTest {
   @BeforeEach
   void brunoHasTwoPosts() {
     this.bruno = this.given.member("bruno");
-    this.digit25 = this.given.group("digit-25", this.given.superGroup("digit", "committee"));
+    this.digit25 = this.given.group("digit-25", this.given.committee("digit"));
     this.chairman = post("Chairman", 1);
     this.cashier = post("Cashier", 2);
     this.given.membership(this.bruno, this.digit25, this.chairman, "Boss");
@@ -71,7 +71,7 @@ class MyPostNamesTest extends GammaTest {
 
   @Test
   void theSamePostInAnotherGroupKeepsItsName() {
-    var digit26 = given.group("digit-26", given.superGroup("styrit", "board"));
+    var digit26 = given.group("digit-26", given.board("styrit"));
     given.membership(bruno, digit26, chairman, "Boss");
 
     rename(name(chairman, "Boss", "King"));

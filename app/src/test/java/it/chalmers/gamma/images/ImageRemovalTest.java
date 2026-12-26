@@ -25,7 +25,7 @@ class ImageRemovalTest extends GammaTest {
 
   @Test
   void theFilesOfADeletedGroupAreQueuedAndThenDeleted() throws IOException {
-    var group = given.group("digit-25", given.superGroup("digit", "committee"));
+    var group = given.group("digit-25", given.committee("digit"));
     String avatar = upload();
     String banner = upload();
     given.images(group, avatar, banner);
@@ -78,8 +78,7 @@ class ImageRemovalTest extends GammaTest {
     String groupAvatar = upload();
     String banner = upload();
     given.avatar(given.member("alice"), avatar);
-    given.images(
-        given.group("digit-25", given.superGroup("digit", "committee")), groupAvatar, banner);
+    given.images(given.group("digit-25", given.committee("digit")), groupAvatar, banner);
     List.of(avatar, groupAvatar, banner).forEach(this::queue);
 
     jobs.removeQueuedImages();

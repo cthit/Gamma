@@ -15,7 +15,7 @@ class AccountScaffoldApiTest extends GammaTest {
   @Test
   void superGroupsHaveTheirGroupsWithEveryoneAndTheirEmail() {
     var chairman = given.post("Chairman", "ordf");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var group = given.group("digit24", "digIT", digit, 2024, 2025);
     given.membership(given.member("alice", "Ali", "Alice", "Åberg"), group, chairman, "Boss");
 
@@ -43,10 +43,10 @@ class AccountScaffoldApiTest extends GammaTest {
     var treasurer = given.post("Treasurer");
     var chairman = given.post("Chairman");
     db.update("UPDATE g_post SET post_order=1-post_order");
-    var styrit = given.superGroup("styrIT", "board");
+    var styrit = given.board("styrIT");
     var styrit24 = given.group("styrit24", "A newer name", styrit, 2024, null);
     given.group("styrit23", "Before that", styrit, 2023, null);
-    given.group("armIT24", given.superGroup("armIT", "committee"));
+    given.group("armIT24", given.committee("armIT"));
     var bella = given.member("bella");
     given.membership(bella, styrit24, treasurer);
     given.membership(bella, styrit24, chairman);
@@ -63,9 +63,9 @@ class AccountScaffoldApiTest extends GammaTest {
 
   @Test
   void onlyTheChosenTypesAreShownAndASuperGroupWithoutGroupsIsNot() {
-    given.group("styrIT24", given.superGroup("styrIT", "board"));
-    given.superGroup("armIT", "committee");
-    given.group("digIT24", given.superGroup("digIT", "committee"));
+    given.group("styrIT24", given.board("styrIT"));
+    given.committee("armIT");
+    given.group("digIT24", given.committee("digIT"));
 
     var body = with(given.apiKey("ACCOUNT_SCAFFOLD", "committee")).getJson(SUPER_GROUPS).body();
 
@@ -75,7 +75,7 @@ class AccountScaffoldApiTest extends GammaTest {
 
   @Test
   void aKeyWithoutTypesSeesNothing() {
-    var group = given.group("digIT24", given.superGroup("digIT", "committee"));
+    var group = given.group("digIT24", given.committee("digIT"));
     var alice = given.member("alice");
     given.membership(alice, group, given.post("Chairman"));
     given.gdprTraining(alice);
@@ -87,7 +87,7 @@ class AccountScaffoldApiTest extends GammaTest {
 
   @Test
   void theTypesOfAnotherKeyAreNotShown() {
-    var group = given.group("digIT24", given.superGroup("digIT", "committee"));
+    var group = given.group("digIT24", given.committee("digIT"));
     var alice = given.member("alice");
     given.membership(alice, group, given.post("Chairman"));
     given.gdprTraining(alice);
@@ -102,7 +102,7 @@ class AccountScaffoldApiTest extends GammaTest {
   void whereAccountsAreManagedOnlyThoseWithGdprTrainingAreIncludedLockedOrNot() {
     var chairman = given.post("Chairman");
     var member = given.post("Member");
-    var group = given.group("digIT24", given.superGroup("digIT", "committee"));
+    var group = given.group("digIT24", given.committee("digIT"));
     var bruno = given.lockedMember("bruno");
     var alice = given.member("alice");
     given.membership(alice, group, chairman);
@@ -131,7 +131,7 @@ class AccountScaffoldApiTest extends GammaTest {
 
   @Test
   void aManagedGroupIsShownEvenWhenNobodyThereHasTheTraining() {
-    var group = given.group("digIT24", given.superGroup("digIT", "committee"));
+    var group = given.group("digIT24", given.committee("digIT"));
     given.membership(given.member("alice"), group, given.post("Chairman"));
     var sync = with(managed(given.apiKey("ACCOUNT_SCAFFOLD", "committee"), "committee"));
 
@@ -143,7 +143,7 @@ class AccountScaffoldApiTest extends GammaTest {
   @Test
   void whereAccountsAreNotManagedEveryoneIsIncludedButNobodyIsAManagedUser() {
     var chairman = given.post("Chairman");
-    var group = given.group("digIT24", given.superGroup("digIT", "committee"));
+    var group = given.group("digIT24", given.committee("digIT"));
     var alice = given.member("alice");
     given.membership(alice, group, chairman);
     given.membership(given.lockedMember("bruno"), group, chairman);
@@ -161,11 +161,10 @@ class AccountScaffoldApiTest extends GammaTest {
     var bella = given.member("bella");
     given.gdprTraining(alice);
     given.gdprTraining(bella);
-    var styrit = given.superGroup("styrIT", "board");
+    var styrit = given.board("styrIT");
     given.membership(alice, given.group("styrIT23", styrit, 2023, null), chairman);
     given.membership(alice, given.group("styrIT24", styrit, 2024, null), chairman);
-    given.membership(
-        bella, given.group("digIT24", given.superGroup("digIT", "committee")), chairman);
+    given.membership(bella, given.group("digIT24", given.committee("digIT")), chairman);
     var sync = with(managed(given.apiKey("ACCOUNT_SCAFFOLD", "board", "committee"), "board"));
 
     assertThat(values(sync.getJson(USERS).body(), "cid")).containsExactly("alice");
@@ -181,9 +180,7 @@ class AccountScaffoldApiTest extends GammaTest {
       var person = given.member("person" + (char) ('a' + i));
       given.gdprTraining(person);
       given.membership(
-          person,
-          given.group("group" + i + "-24", given.superGroup("group" + i, "committee")),
-          chairman);
+          person, given.group("group" + i + "-24", given.committee("group" + i)), chairman);
     }
 
     var superGroups = withinQueries(2, () -> sync.getJson(SUPER_GROUPS));

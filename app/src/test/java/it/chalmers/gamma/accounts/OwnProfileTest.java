@@ -59,7 +59,7 @@ class OwnProfileTest extends GammaTest {
 
   @Test
   void theNewestGroupComesFirst() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var retired = given.superGroup("didit", "alumni");
     var chairman = given.post("Chairman");
     var member = given.post("Member");
@@ -91,7 +91,7 @@ class OwnProfileTest extends GammaTest {
 
   @Test
   void severalPostsInAGroupComeInTheOrderOfThePosts() {
-    var digit = given.group("digit-24", given.superGroup("digit", "committee"));
+    var digit = given.group("digit-24", given.committee("digit"));
     for (String post : new String[] {"Member", "Auditor", "Cashier", "Chairman"}) {
       given.membership(bob, digit, given.post(post));
     }

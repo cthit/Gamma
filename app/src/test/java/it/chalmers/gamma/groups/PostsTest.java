@@ -214,7 +214,7 @@ class PostsTest extends GammaTest {
 
   @Test
   void aPostThatSomeoneHoldsIsNotDeleted() {
-    var digit25 = given.group("digit-25", given.superGroup("digit", "committee"));
+    var digit25 = given.group("digit-25", given.committee("digit"));
     given.membership(given.lockedMember("locke"), digit25, chairman);
 
     var refused = refused(() -> delete(chairman.toString()));
@@ -224,7 +224,7 @@ class PostsTest extends GammaTest {
 
   @Test
   void aPostGivenToSomeoneWhileItIsDeletedIsKept() {
-    var digit25 = given.group("digit-25", given.superGroup("digit", "committee"));
+    var digit25 = given.group("digit-25", given.committee("digit"));
 
     var refused =
         refused(() ->
@@ -236,7 +236,7 @@ class PostsTest extends GammaTest {
 
   @Test
   void aDeletedPostDisappearsFromTheAuthoritiesOfClients() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var client = given.officialClient("calendar").uuid();
     db.update(
         "INSERT INTO g_client_authority(client_uid,authority_name,created_at) VALUES(?,'editor',now())",

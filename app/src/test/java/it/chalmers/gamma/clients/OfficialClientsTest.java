@@ -35,7 +35,7 @@ class OfficialClientsTest extends GammaTest {
 
   @Test
   void aNewClientHasEverythingThatWasEntered() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
 
     var created =
         clients(this.admin)
@@ -103,7 +103,7 @@ class OfficialClientsTest extends GammaTest {
 
   @Test
   void theSameSuperGroupTwiceIsOneRestriction() {
-    var digit = given.superGroup("digit", "committee").toString();
+    var digit = given.committee("digit").toString();
 
     var created =
         clients(this.admin)
@@ -118,7 +118,7 @@ class OfficialClientsTest extends GammaTest {
     var request =
         officialClient("Calendar")
             .setGenerateApiKey(true)
-            .addRestrictions(given.superGroup("digit", "committee").toString())
+            .addRestrictions(given.committee("digit").toString())
             .addRestrictions(UUID.randomUUID().toString())
             .build();
     int texts = count("g_text");
@@ -152,7 +152,7 @@ class OfficialClientsTest extends GammaTest {
 
   @Test
   void aClientIsNotOpenedToEveryoneBecauseItsSuperGroupIsDeletedMeanwhile() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var request = officialClient("Calendar").addRestrictions(digit.toString()).build();
 
     var refused =
@@ -166,7 +166,7 @@ class OfficialClientsTest extends GammaTest {
 
   @Test
   void onlyMembersOfTheChosenSuperGroupsMaySignIn() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var alice = given.member("alice");
     given.membership(alice, given.group("digit25", digit), given.post("Member"));
     String client = create(officialClient("Calendar").addRestrictions(digit.toString()));

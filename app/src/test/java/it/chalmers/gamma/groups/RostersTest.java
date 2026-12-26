@@ -34,7 +34,7 @@ class RostersTest extends GammaTest {
   void digitWithoutMembers() {
     this.alice = this.given.admin("alice");
     this.bruno = this.given.member("bruno");
-    this.digit = this.given.superGroup("digit", "committee");
+    this.digit = this.given.committee("digit");
     this.digit25 = this.given.group("digit-25", this.digit);
     this.chairman = this.given.post("Chairman");
     this.cashier = this.given.post("Cashier");

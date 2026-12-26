@@ -33,7 +33,7 @@ class SuperGroupsTest extends GammaTest {
   @BeforeEach
   void digit() {
     this.alice = this.given.admin("alice");
-    this.digit = this.given.superGroup("digit", "committee");
+    this.digit = this.given.committee("digit");
     this.given.superGroupType("board");
     this.superGroups = signIn(this.alice).rpc(SuperGroupsServiceRpc.class);
   }
@@ -166,7 +166,7 @@ class SuperGroupsTest extends GammaTest {
 
   @Test
   void anEditToATakenNameOrAMissingTypeChangesNothing() {
-    given.superGroup("styrit", "board");
+    given.board("styrit");
 
     var taken =
         refused(() ->

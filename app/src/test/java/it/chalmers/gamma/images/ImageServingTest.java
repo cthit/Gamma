@@ -25,7 +25,7 @@ class ImageServingTest extends GammaTest {
 
   @BeforeEach
   void aGroup() {
-    superGroup = given.superGroup("digit", "committee");
+    superGroup = given.committee("digit");
     group = given.group("digit-25", superGroup);
   }
 
@@ -128,10 +128,7 @@ class ImageServingTest extends GammaTest {
 
   @Test
   void aSuperGroupDoesNotShowTheImagesOfAnother() throws IOException {
-    uploads(
-        given.group("styrit-25", given.superGroup("styrit", "board")),
-        Picture.png(1),
-        Picture.png(2));
+    uploads(given.group("styrit-25", given.board("styrit")), Picture.png(1), Picture.png(2));
     uploads(group, null, null);
 
     assertThat(get("/images/super-group/avatar/" + superGroup).body())

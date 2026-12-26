@@ -19,7 +19,7 @@ class NextGroupSuggestionTest extends GammaTest {
 
   @Test
   void theLatestGroupIsContinuedThisYear() {
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     given.group("digit20", "digIT", digit, 2020, null);
     given.group("other10", "other", digit, 2010, null);
 
@@ -35,7 +35,7 @@ class NextGroupSuggestionTest extends GammaTest {
 
   @Test
   void whenThisYearHasAGroupTheNextYearIsSuggested() {
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     given.group("digit" + this.year + (this.year + 1), digit, this.year, this.year + 1);
 
     var suggestion = suggestion(digit.toString());
@@ -47,7 +47,7 @@ class NextGroupSuggestionTest extends GammaTest {
 
   @Test
   void afterAGroupWithoutYearsOnlyTheNameIsSuggested() {
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     given.group("digit20", digit, 2020, null);
     given.group("kandidatmiddagen", digit);
 
@@ -64,7 +64,7 @@ class NextGroupSuggestionTest extends GammaTest {
     var nothing =
         SuggestNextGroupResponse.newBuilder().setYearKind(YearKind.YEAR_KIND_NONE).build();
 
-    assertThat(suggestion(given.superGroup("digIT", "committee").toString())).isEqualTo(nothing);
+    assertThat(suggestion(given.committee("digIT").toString())).isEqualTo(nothing);
     assertThat(suggestion(UUID.randomUUID().toString())).isEqualTo(nothing);
     var refused = refused(() -> suggestion("../admins"));
     assertThat(refused.code()).isEqualTo("not_found");

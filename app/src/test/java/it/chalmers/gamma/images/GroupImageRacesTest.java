@@ -27,7 +27,7 @@ class GroupImageRacesTest extends GammaTest {
   @BeforeEach
   void aGroupWithAMemberAndABanner() {
     this.alice = given.member("alice");
-    this.group = given.group("digit-25", given.superGroup("digit", "committee"));
+    this.group = given.group("digit-25", given.committee("digit"));
     given.membership(this.alice, this.group, given.post("Chairman"));
     this.member = new GroupPictures(signIn(this.alice), this.group);
     this.member.set(GROUP_IMAGE_KIND_BANNER, BLUE);

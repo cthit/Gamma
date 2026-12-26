@@ -51,10 +51,8 @@ class ApiKeySettingsTest extends GammaTest {
     var bruno = given.member("bruno");
     given.gdprTraining(bruno);
     given.membership(
-        bruno,
-        given.group("digit24", given.superGroup("digit", "committee")),
-        given.post("Chairman"));
-    given.superGroup("styrit", "board");
+        bruno, given.group("digit24", given.committee("digit")), given.post("Chairman"));
+    given.board("styrit");
     var info = given.apiKey("INFO", "committee");
     var scaffold = given.apiKey("ACCOUNT_SCAFFOLD", "committee");
     assertThat(with(scaffold).getJson("/api/account-scaffold/v1/users").body()).isEqualTo("[]");

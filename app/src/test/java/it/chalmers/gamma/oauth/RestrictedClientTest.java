@@ -25,7 +25,7 @@ class RestrictedClientTest extends OAuthTest {
   void onlyForDigit() {
     this.alice = given.member("alice");
     this.browser = signIn(this.alice);
-    this.digit = given.superGroup("digit", "committee");
+    this.digit = given.committee("digit");
     this.digit25 = given.group("digit-25", this.digit);
     this.member = given.post("Member");
     this.wiki = given.officialClient("Wiki");
@@ -45,8 +45,7 @@ class RestrictedClientTest extends OAuthTest {
   @Test
   void anyoneElseIsToldThatTheyHaveNoAccess() {
     given.restriction(this.wiki, this.digit);
-    given.membership(
-        this.alice, given.group("prit-25", given.superGroup("prit", "committee")), this.member);
+    given.membership(this.alice, given.group("prit-25", given.committee("prit")), this.member);
 
     var answer = this.app.authorize(this.browser);
 
@@ -65,7 +64,7 @@ class RestrictedClientTest extends OAuthTest {
 
   @Test
   void oneOfTheSuperGroupsIsEnough() {
-    given.restriction(this.wiki, given.superGroup("prit", "committee"), this.digit);
+    given.restriction(this.wiki, given.committee("prit"), this.digit);
     given.membership(this.alice, this.digit25, this.member);
 
     assertThat(this.app.authorize(this.browser).location()).contains("/oauth2/consent?");

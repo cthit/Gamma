@@ -40,7 +40,7 @@ class ClientApiAuthoritiesTest extends GammaTest {
 
   @Test
   void anAuthority() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var chairman = given.post("Chairman");
     given.authority(this.client, "staff", this.alice);
     given.authorityOfSuperGroup(this.client, "staff", digit);
@@ -108,7 +108,7 @@ class ClientApiAuthoritiesTest extends GammaTest {
 
   @Test
   void anAuthorityIsShownAsItWasAtOneMoment() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     given.authorityOfSuperGroup(this.client, "staff", digit);
 
     var answer =
@@ -140,7 +140,7 @@ class ClientApiAuthoritiesTest extends GammaTest {
   private void fillStaff(String name) {
     var person = given.member(name);
     given.approval(person, this.client);
-    var superGroup = given.superGroup(name, "committee");
+    var superGroup = given.committee(name);
     given.authority(this.client, "staff", person);
     given.authorityOfSuperGroup(this.client, "staff", superGroup);
     given.authorityOfPost(this.client, "staff", superGroup, given.post(name));
@@ -161,8 +161,8 @@ class ClientApiAuthoritiesTest extends GammaTest {
 
   @Test
   void anAuthorityIsHeldDirectlyOrThroughAGroupOrAPostInOne() {
-    var digit = given.superGroup("digit", "committee");
-    var armit = given.superGroup("armit", "committee");
+    var digit = given.committee("digit");
+    var armit = given.committee("armit");
     var chairman = given.post("Chairman");
     var treasurer = given.post("Treasurer");
     given.membership(this.alice, given.group("digit25", digit), chairman);
@@ -179,7 +179,7 @@ class ClientApiAuthoritiesTest extends GammaTest {
 
   @Test
   void anAuthorityThatIsHeldInEveryWayIsNamedOnce() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var chairman = given.post("Chairman");
     given.membership(this.alice, given.group("digit24", digit), chairman);
     given.membership(this.alice, given.group("digit25", digit), chairman);
@@ -193,7 +193,7 @@ class ClientApiAuthoritiesTest extends GammaTest {
   @Test
   void theAuthoritiesOfAnotherClientAreNotNamed() {
     var other = given.officialClient("other");
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var chairman = given.post("Chairman");
     given.membership(this.alice, given.group("digit25", digit), chairman);
     given.authority(other, "direct", this.alice);

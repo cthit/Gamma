@@ -64,7 +64,7 @@ class ClientApiTest extends GammaTest {
 
   @Test
   void theSuperGroups() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     db.update("UPDATE g_super_group SET pretty_name='digIT'");
 
     assertThat(ok("superGroups")).isEqualTo("[" + digitJson(digit) + "]");
@@ -72,7 +72,7 @@ class ClientApiTest extends GammaTest {
 
   @Test
   void theGroupsAreNamedWithTheirYears() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     db.update("UPDATE g_super_group SET pretty_name='digIT'");
     var spanning = given.group("digit2526", digit, 2025, 2026);
     assertThat(ok("groups")).isEqualTo(groupsJson(spanning, "digit2526", "digit2526 25/26", digit));
@@ -94,7 +94,7 @@ class ClientApiTest extends GammaTest {
 
   @Test
   void everyGroupIsListedOnceHoweverManyMembersItHas() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var group = given.group("digit24", digit);
     var empty = given.group("digit23", digit);
     for (String cid : List.of("bruno", "carol", "david")) {
@@ -108,7 +108,7 @@ class ClientApiTest extends GammaTest {
 
   @Test
   void theGroupsOfAPersonWithTheirPosts() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     db.update("UPDATE g_super_group SET pretty_name='digIT'");
     var group = given.group("digit25", digit, 2025, null);
     var chairman = given.post("Chairman");
@@ -138,7 +138,7 @@ class ClientApiTest extends GammaTest {
 
   @Test
   void twoPostsInOneGroupAreTwoEntries() {
-    var group = given.group("digit25", given.superGroup("digit", "committee"));
+    var group = given.group("digit25", given.committee("digit"));
     given.membership(this.alice, group, given.post("Chairman"));
     given.membership(this.alice, group, given.post("Treasurer"));
 
@@ -180,9 +180,8 @@ class ClientApiTest extends GammaTest {
   void aKeyOfTheTypeInfoSeesPeopleWithoutApprovalButOnlyGroupsOfItsTypes() {
     var bruno = given.member("bruno");
     var chairman = given.post("Chairman");
-    given.membership(
-        bruno, given.group("digit24", given.superGroup("digit", "committee")), chairman);
-    given.membership(bruno, given.group("styrit24", given.superGroup("styrit", "board")), chairman);
+    given.membership(bruno, given.group("digit24", given.committee("digit")), chairman);
+    given.membership(bruno, given.group("styrit24", given.board("styrit")), chairman);
 
     this.program = with(given.apiKey("INFO", "board"));
     assertThat(values(ok("users/" + bruno.id()), "cid")).containsExactly("bruno");
@@ -195,7 +194,7 @@ class ClientApiTest extends GammaTest {
 
   @Test
   void aMembershipFromAfterTheApprovalWasWithdrawnIsNeverSeen() {
-    var group = given.group("digit25", given.superGroup("digit", "committee"));
+    var group = given.group("digit25", given.committee("digit"));
     given.membership(this.alice, group, given.post("Chairman"));
     var treasurer = given.post("Treasurer");
 
@@ -214,14 +213,14 @@ class ClientApiTest extends GammaTest {
 
   @Test
   void manyGroupsTakeNoMoreQueriesThanOne() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var chairman = given.post("Chairman");
     given.membership(this.alice, given.group("digit0", digit), chairman);
     everyList();
 
     withinQueries(20, this::everyList);
     for (int i = 1; i <= 20; i++) {
-      var group = given.group("digit" + i, given.superGroup("super" + i, "committee"));
+      var group = given.group("digit" + i, given.committee("super" + i));
       given.membership(this.alice, group, chairman);
       given.approval(given.member("cidx" + (char) ('a' + i)), this.client);
     }

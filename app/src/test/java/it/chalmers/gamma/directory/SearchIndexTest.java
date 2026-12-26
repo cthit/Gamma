@@ -22,7 +22,7 @@ class SearchIndexTest extends GammaTest {
   @Test
   void theIndexHasEverythingThatCanBeSearched() {
     var chairman = given.post("Chairman", "ordf");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var digit24 = given.group("digit24", "digIT", digit, 2024, 2025);
     given.images(digit24, "us.png", "cover.jpg");
     var alice = given.member("alice", "Ali", "Alice", "Andersson");
@@ -89,7 +89,7 @@ class SearchIndexTest extends GammaTest {
     var treasurer = given.post("Treasurer");
     var chairman = given.post("Chairman");
     db.update("UPDATE g_post SET post_order=1-post_order");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     given.group("digit22", digit, 2022, null);
     var digit24 = given.group("digit24", digit, 2024, null);
     given.group("digit23", digit, 2023, null);

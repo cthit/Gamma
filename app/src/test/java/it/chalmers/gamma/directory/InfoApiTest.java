@@ -17,12 +17,12 @@ class InfoApiTest extends GammaTest {
   @Test
   void theBlobHasTheMembersOfTheChosenTypes() {
     var chairman = given.post("Chairman", "ordf");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var group = given.group("digIT24", digit, 2024, null);
     given.images(group, null, "cover.jpg");
     var alice = given.member("alice", "Ali", "Alice", "Åberg");
     given.membership(alice, group, chairman, "Boss");
-    given.superGroup("styrIT", "board");
+    given.board("styrIT");
 
     var answer = with(given.apiKey("INFO", "committee")).getJson(BLOB);
 
@@ -49,7 +49,7 @@ class InfoApiTest extends GammaTest {
   void whatIsMissingIsNullOrEmptyButAlwaysThere() {
     var chairman = given.post("Chairman");
     db.update("UPDATE g_post SET email_prefix=NULL");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var alice = given.member("alice");
     given.membership(alice, given.group("digIT24", digit), chairman);
 
@@ -64,9 +64,9 @@ class InfoApiTest extends GammaTest {
     var treasurer = given.post("Treasurer");
     var chairman = given.post("Chairman");
     db.update("UPDATE g_post SET post_order=1-post_order");
-    var styrit = given.superGroup("styrIT", "board");
-    given.superGroup("Zebra", "committee");
-    given.superGroup("armIT", "committee");
+    var styrit = given.board("styrIT");
+    given.committee("Zebra");
+    given.committee("armIT");
     var group = given.group("styrIT24", styrit);
     var bella = given.member("bella");
     given.membership(bella, group, treasurer);
@@ -85,7 +85,7 @@ class InfoApiTest extends GammaTest {
   @Test
   void aTypeOrSuperGroupWithNothingInItIsAnEmptyList() {
     var key = given.apiKey("INFO", "committee", "society");
-    given.superGroup("digIT", "committee");
+    given.committee("digIT");
 
     assertThat(with(key).getJson(BLOB).body())
         .contains("\"members\":[]")
@@ -94,7 +94,7 @@ class InfoApiTest extends GammaTest {
 
   @Test
   void aKeyWithoutTypesSeesNothing() {
-    given.superGroup("digIT", "committee");
+    given.committee("digIT");
 
     assertThat(with(given.apiKey("INFO")).getJson(BLOB).body()).isEqualTo("[]");
   }
@@ -103,9 +103,7 @@ class InfoApiTest extends GammaTest {
   void theTypesOfAnotherKeyAreNotShown() {
     var alice = given.member("alice");
     given.membership(
-        alice,
-        given.group("digIT24", given.superGroup("digIT", "committee")),
-        given.post("Chairman"));
+        alice, given.group("digIT24", given.committee("digIT")), given.post("Chairman"));
     given.apiKey("INFO", "committee");
     var website = with(given.apiKey("INFO", "board"));
 
@@ -116,7 +114,7 @@ class InfoApiTest extends GammaTest {
   @Test
   void theMembersOfAllYearsAreIncludedAndTheImagesOfAnyYearCount() {
     var chairman = given.post("Chairman");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var older = given.group("digIT23", digit, 2023, null);
     given.images(older, "us.png", null);
     given.membership(given.member("bella"), older, chairman);
@@ -131,7 +129,7 @@ class InfoApiTest extends GammaTest {
   @Test
   void lockedPeopleAreNotIncluded() {
     var chairman = given.post("Chairman");
-    var group = given.group("digIT24", given.superGroup("digIT", "committee"));
+    var group = given.group("digIT24", given.committee("digIT"));
     var bruno = given.lockedMember("bruno");
     given.membership(bruno, group, chairman);
     given.membership(given.member("alice"), group, chairman);
@@ -144,7 +142,7 @@ class InfoApiTest extends GammaTest {
   @Test
   void aPersonIsShownWithTheirGroupsOfTheChosenTypes() {
     var chairman = given.post("Chairman", "ordf");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var group = given.group("digit24", "digIT", digit, 2024, 2025);
     db.update("UPDATE g_super_group SET version=2");
     db.update("UPDATE g_group SET version=4,created_at='2024-09-01 12:30:15.25'");
@@ -152,7 +150,7 @@ class InfoApiTest extends GammaTest {
     given.images(group, null, "cover.jpg");
     var alice = given.member("alice", "Ali", "Alice", "Andersson");
     given.membership(alice, group, chairman, "Boss");
-    given.membership(alice, given.group("styrIT24", given.superGroup("styrIT", "board")), chairman);
+    given.membership(alice, given.group("styrIT24", given.board("styrIT")), chairman);
 
     var answer = with(given.apiKey("INFO", "committee")).getJson(USERS + alice.id());
 
@@ -185,9 +183,7 @@ class InfoApiTest extends GammaTest {
   void aGroupWithoutYearsHasNullYears() {
     var alice = given.member("alice");
     given.membership(
-        alice,
-        given.group("digIT24", given.superGroup("digIT", "committee")),
-        given.post("Chairman"));
+        alice, given.group("digIT24", given.committee("digIT")), given.post("Chairman"));
 
     assertThat(with(given.apiKey("INFO", "committee")).getJson(USERS + alice.id()).body())
         .contains(
@@ -217,7 +213,7 @@ class InfoApiTest extends GammaTest {
     var website = with(given.apiKey("INFO", "committee"));
     var alice = given.member("alice");
     for (int i = 0; i < 12; i++) {
-      var superGroup = given.superGroup("group" + i, "committee");
+      var superGroup = given.committee("group" + i);
       given.membership(alice, given.group("group" + i + "-24", superGroup), chairman);
       given.membership(
           given.member("person" + (char) ('a' + i)),

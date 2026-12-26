@@ -21,6 +21,14 @@ interface GivenGroups {
             name);
   }
 
+  default UUID committee(String name) {
+    return superGroup(name, "committee");
+  }
+
+  default UUID board(String name) {
+    return superGroup(name, "board");
+  }
+
   /** A super group. Its type is added when it does not exist. */
   default UUID superGroup(String name, String type) {
     superGroupType(type);

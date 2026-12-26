@@ -43,8 +43,8 @@ class ClientAuthoritiesTest extends GammaTest {
 
   @Test
   void aNewAuthorityGetsItsMembersAtOnce() {
-    var digit = given.superGroup("digit", "committee");
-    var armit = given.superGroup("armit", "committee");
+    var digit = given.committee("digit");
+    var armit = given.committee("armit");
     var chairman = given.post("Chairman");
 
     this.owner.createClientAuthority(
@@ -68,7 +68,7 @@ class ClientAuthoritiesTest extends GammaTest {
 
   @Test
   void aMemberChosenTwiceIsAddedOnce() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var chairman = given.post("Chairman");
     var members =
         people(this.alice)
@@ -161,7 +161,7 @@ class ClientAuthoritiesTest extends GammaTest {
 
   @Test
   void aMemberThatDoesNotExistStopsTheWholeAuthority() {
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     var chairman = given.post("Chairman");
     var unknown = UUID.randomUUID();
 
@@ -197,7 +197,7 @@ class ClientAuthoritiesTest extends GammaTest {
   @Test
   void aDeletedAuthorityTakesItsMembersWithIt() {
     given.authority(this.client, "staff", this.alice);
-    given.authorityOfSuperGroup(this.client, "staff", given.superGroup("digit", "committee"));
+    given.authorityOfSuperGroup(this.client, "staff", given.committee("digit"));
     given.authority(this.client, "board", this.alice);
 
     this.owner.deleteClientAuthority(deleteAuthority(this.client.id(), "staff"));

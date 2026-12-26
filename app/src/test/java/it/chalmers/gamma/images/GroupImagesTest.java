@@ -33,7 +33,7 @@ class GroupImagesTest extends GammaTest {
   @BeforeEach
   void aGroupWithAMember() {
     var alice = given.member("alice");
-    this.group = given.group("digit-25", given.superGroup("digit", "committee"));
+    this.group = given.group("digit-25", given.committee("digit"));
     given.membership(alice, this.group, given.post("Chairman"));
     this.member = new GroupPictures(signIn(alice), this.group);
   }
@@ -84,7 +84,7 @@ class GroupImagesTest extends GammaTest {
 
   @Test
   void theImagesOfOtherGroupsStay() {
-    var styrit = given.group("styrit-25", given.superGroup("styrit", "board"));
+    var styrit = given.group("styrit-25", given.board("styrit"));
     given.images(styrit, "us.png", "cover.jpg");
     this.member.set(GROUP_IMAGE_KIND_AVATAR, RED);
     this.member.set(GROUP_IMAGE_KIND_BANNER, GREEN);
@@ -119,8 +119,7 @@ class GroupImagesTest extends GammaTest {
   @ParameterizedTest
   @EnumSource(names = {"GROUP_IMAGE_KIND_AVATAR", "GROUP_IMAGE_KIND_BANNER"})
   void removingAnImageThatIsNotThereChangesNothing(GroupImageKind kind) {
-    given.images(
-        given.group("styrit-25", given.superGroup("styrit", "board")), "us.png", "cover.jpg");
+    given.images(given.group("styrit-25", given.board("styrit")), "us.png", "cover.jpg");
     int before = this.member.shown().getVersion();
 
     var answer = this.member.remove(kind);
@@ -161,9 +160,7 @@ class GroupImagesTest extends GammaTest {
   void someoneOutsideTheGroupMayNot() {
     var bruno = given.member("bruno");
     given.membership(
-        bruno,
-        given.group("styrit-25", given.superGroup("styrit", "board")),
-        given.post("Treasurer"));
+        bruno, given.group("styrit-25", given.board("styrit")), given.post("Treasurer"));
     var outsider = new GroupPictures(signIn(bruno), this.group);
     this.member.set(GROUP_IMAGE_KIND_BANNER, GREEN);
     var files = Uploads.in(uploads);

@@ -36,7 +36,7 @@ class DeletingSuperGroupsTest extends GammaTest {
   @BeforeEach
   void digitAndAClient() {
     this.alice = this.given.admin("alice");
-    this.digit = this.given.superGroup("digit", "committee");
+    this.digit = this.given.committee("digit");
     this.client = this.given.officialClient("calendar");
     this.superGroups = signIn(this.alice).rpc(SuperGroupsServiceRpc.class);
   }
@@ -86,7 +86,7 @@ class DeletingSuperGroupsTest extends GammaTest {
 
   @Test
   void aSuperGroupIsDeletedWhenAnotherStillKeepsTheClientClosed() {
-    var styrit = given.superGroup("styrit", "board");
+    var styrit = given.board("styrit");
     given.restriction(client, digit, styrit);
 
     delete(digit);
@@ -107,7 +107,7 @@ class DeletingSuperGroupsTest extends GammaTest {
 
   @Test
   void theLastTwoSuperGroupsOfAClientAreNotDeletedAtTheSameTime() {
-    var styrit = given.superGroup("styrit", "board");
+    var styrit = given.board("styrit");
     given.restriction(client, digit, styrit);
 
     // Each deletion has decided that the other super group keeps the client closed when it waits.

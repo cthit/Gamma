@@ -72,7 +72,7 @@ class SuperGroupTypesTest extends GammaTest {
 
   @Test
   void aTypeShowsItsSuperGroups() {
-    var styrit = given.superGroup("styrit", "board");
+    var styrit = given.board("styrit");
     given.superGroup("drawit", "society");
 
     assertThat(shown("board"))
@@ -105,7 +105,7 @@ class SuperGroupTypesTest extends GammaTest {
 
   @Test
   void aTypeThatSuperGroupsHaveIsNotDeleted() {
-    given.superGroup("styrit", "board");
+    given.board("styrit");
     given.apiKey("INFO", "board");
 
     assertUsed(refused(() -> delete("board")), USED_BY_SUPER_GROUPS);

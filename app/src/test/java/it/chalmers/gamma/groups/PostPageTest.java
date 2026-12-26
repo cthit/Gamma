@@ -27,7 +27,7 @@ class PostPageTest extends GammaTest {
   void holdersAreGroupedBySuperGroupNewestFirst() {
     var chairman = given.post("Chairman");
     var treasurer = given.post("Treasurer");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var digit22 = given.group("digit22", digit, 2022, null);
     var digit24 = given.group("digit24", digit, 2024, 2025);
     given.images(digit24, "us.png", null);
@@ -91,13 +91,13 @@ class PostPageTest extends GammaTest {
   @Test
   void theNewestGroupIsLinkedEvenWhenNobodyThereHoldsThePost() {
     var chairman = given.post("Chairman");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var alice = given.member("alice");
     var digit22 = given.group("digit22", digit, 2022, null);
     given.membership(alice, digit22, chairman);
     var digit24 = given.group("digit24", digit, 2024, null);
     given.images(digit24, "us.png", null);
-    given.group("other", given.superGroup("other", "committee"));
+    given.group("other", given.committee("other"));
 
     var holders = page(signIn(alice), chairman).getHoldersList();
 
@@ -112,7 +112,7 @@ class PostPageTest extends GammaTest {
   @Test
   void twoPeopleCanHoldThePostInTheSameGroup() {
     var chairman = given.post("Chairman");
-    var group = given.group("digit24", given.superGroup("digIT", "committee"));
+    var group = given.group("digit24", given.committee("digIT"));
     var alice = given.member("alice");
     given.membership(alice, group, chairman);
     given.membership(given.member("bella"), group, chairman);

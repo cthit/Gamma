@@ -22,7 +22,7 @@ class GroupPageTest extends GammaTest {
   void aMemberSeesEveryoneInTheOrderOfTheirPostsAndTheirOwnPosts() {
     var chairman = given.post("Chairman");
     var treasurer = given.post("Treasurer");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var group = given.group("digit24", "digIT", digit, 2024, 2025);
     db.update("UPDATE g_group SET version=7 WHERE group_id=?", group);
     var alice = given.member("alice", "Ali", "Alice", "Andersson");
@@ -77,7 +77,7 @@ class GroupPageTest extends GammaTest {
 
   @Test
   void aGroupWithoutYearsIsShownByItsName() {
-    var group = given.group("kandidatmiddagen", given.superGroup("digIT", "committee"));
+    var group = given.group("kandidatmiddagen", given.committee("digIT"));
 
     var shown = page(signIn(given.member("alice")), group).getGroup();
 
@@ -87,7 +87,7 @@ class GroupPageTest extends GammaTest {
 
   @Test
   void someoneElseMayNotEditTheImagesAndHasNoPosts() {
-    var group = given.group("digit24", given.superGroup("digIT", "committee"), 2024, null);
+    var group = given.group("digit24", given.committee("digIT"), 2024, null);
     given.membership(given.member("alice"), group, given.post("Chairman"));
 
     var page = page(signIn(given.member("bella")), group);
@@ -99,7 +99,7 @@ class GroupPageTest extends GammaTest {
 
   @Test
   void anAdminAlsoSeesWhatTheEditFormNeeds() {
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var span = given.group("digit24", "digIT", digit, 2024, 2025);
     var single = given.group("digit23", digit, 2023, null);
     var undated = given.group("digit", digit);
@@ -128,7 +128,7 @@ class GroupPageTest extends GammaTest {
 
   @Test
   void thePageTellsWhichImagesWereUploaded() {
-    var group = given.group("digit24", given.superGroup("digIT", "committee"));
+    var group = given.group("digit24", given.committee("digIT"));
     given.images(group, null, "cover.jpg");
 
     var shown = page(signIn(given.member("alice")), group).getGroup();

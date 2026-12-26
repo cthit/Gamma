@@ -34,14 +34,14 @@ class AlumniLinksTest extends GammaTest {
   @BeforeEach
   void digitAndItsAlumni() {
     this.alice = this.given.admin("alice");
-    this.digit = this.given.superGroup("digit", "committee");
+    this.digit = this.given.committee("digit");
     this.didit = this.given.superGroup("didit", "alumni");
     this.superGroups = signIn(this.alice).rpc(SuperGroupsServiceRpc.class);
   }
 
   @Test
   void aNewAlumniGroupIsLinkedToItsCurrentGroup() {
-    var styrit = given.superGroup("styrit", "board");
+    var styrit = given.board("styrit");
 
     var created =
         superGroups.createSuperGroup(
@@ -90,7 +90,7 @@ class AlumniLinksTest extends GammaTest {
 
   @Test
   void movingALinkRaisesTheVersionOfEveryoneInvolved() {
-    var styrit = given.superGroup("styrit", "board");
+    var styrit = given.board("styrit");
     link();
 
     superGroups.updateSuperGroup(

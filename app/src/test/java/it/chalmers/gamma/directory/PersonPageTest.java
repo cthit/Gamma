@@ -25,7 +25,7 @@ class PersonPageTest extends GammaTest {
   @Test
   void aPersonIsShownWithTheirPostsAndWhoTheyWorkedWith() {
     var chairman = given.post("Chairman");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var group = given.group("digIT", digit, 2024, 2025);
     given.images(group, null, "cover.jpg");
     var alice = given.member("alice", "Ali", "Alice", "Andersson");
@@ -70,11 +70,11 @@ class PersonPageTest extends GammaTest {
   void postsAreListedNewestGroupFirst() {
     var chairman = given.post("Chairman");
     var treasurer = given.post("Treasurer");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var didit = given.superGroup("didIT", "alumni");
     var alice = given.member("alice");
     given.membership(alice, given.group("digIT", digit, 2023, null), treasurer);
-    var newest = given.group("styrIT", given.superGroup("styrIT", "board"), 2024, null);
+    var newest = given.group("styrIT", given.board("styrIT"), 2024, null);
     given.membership(alice, newest, treasurer);
     given.membership(alice, newest, chairman);
     given.membership(alice, given.group("didIT", didit, 2020, null), chairman);
@@ -96,7 +96,7 @@ class PersonPageTest extends GammaTest {
   void everyMateIsListedOnceWithTheNewestGroupTheyShared() {
     var chairman = given.post("Chairman");
     var member = given.post("Member");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var older = given.group("digIT-b", digit, 2023, null);
     var newer = given.group("digIT-a", digit, 2024, null);
     var alice = given.member("alice");
@@ -109,8 +109,7 @@ class PersonPageTest extends GammaTest {
     }
     given.membership(bella, newer, chairman);
     given.membership(caesar, older, member);
-    given.membership(
-        stranger, given.group("other", given.superGroup("other", "committee")), member);
+    given.membership(stranger, given.group("other", given.committee("other")), member);
 
     assertThat(page(signIn(alice), alice.id()).getMatesList())
         .extracting(PersonMate::getNick, PersonMate::getGroupName)
@@ -141,7 +140,7 @@ class PersonPageTest extends GammaTest {
   @Test
   void aNewAvatarHasTheSameVersionEverywhereUntilItIsRemoved() {
     var alice = given.member("alice");
-    var group = given.group("digIT", given.superGroup("digIT", "committee"));
+    var group = given.group("digIT", given.committee("digIT"));
     given.membership(alice, group, given.post("Chairman"));
     var browser = signIn(alice);
     var me = browser.rpc(MeServiceRpc.class);

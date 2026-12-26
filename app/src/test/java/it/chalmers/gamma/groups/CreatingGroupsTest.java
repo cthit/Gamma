@@ -40,7 +40,7 @@ class CreatingGroupsTest extends GammaTest {
   void digitWithTwoPosts() {
     this.alice = this.given.admin("alice");
     this.bruno = this.given.member("bruno");
-    this.digit = this.given.superGroup("digit", "committee");
+    this.digit = this.given.committee("digit");
     this.chairman = this.given.post("Chairman");
     this.cashier = this.given.post("Cashier");
     this.groups = signIn(this.alice).rpc(GroupsServiceRpc.class);
@@ -249,7 +249,7 @@ class CreatingGroupsTest extends GammaTest {
   @Test
   void theFormOffersSuperGroupsAndPostsInTheOrderOfTheAlphabet() {
     given.superGroup("armIT", "society");
-    given.superGroup("StyrIT", "board");
+    given.board("StyrIT");
     var auditor = given.post("auditor");
 
     var options = groups.getGroupFormOptions(GetGroupFormOptionsRequest.getDefaultInstance());

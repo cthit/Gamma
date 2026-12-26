@@ -40,7 +40,7 @@ class EditingGroupsTest extends GammaTest {
   void digitWithTwoMembers() {
     this.alice = this.given.admin("alice");
     this.bruno = this.given.member("bruno");
-    this.digit = this.given.superGroup("digit", "committee");
+    this.digit = this.given.committee("digit");
     this.digit25 = this.given.group("digit-25", this.digit);
     this.chairman = this.given.post("Chairman");
     this.cashier = this.given.post("Cashier");
@@ -51,7 +51,7 @@ class EditingGroupsTest extends GammaTest {
 
   @Test
   void theDetailsAndTheRosterAreSavedTogether() {
-    var styrit = given.superGroup("styrit", "board");
+    var styrit = given.board("styrit");
 
     groups.updateGroup(
         update(

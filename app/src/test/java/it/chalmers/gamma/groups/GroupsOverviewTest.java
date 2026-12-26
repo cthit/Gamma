@@ -23,10 +23,10 @@ class GroupsOverviewTest extends GammaTest {
     given.superGroup("Workshop", "other");
     given.superGroup("Auditors", "functionaries");
     given.superGroup("DrawIT", "society");
-    given.superGroup("styrIT", "board");
-    given.superGroup("DigIT", "committee");
-    given.superGroup("armIT", "committee");
-    given.superGroup("equalIT", "committee");
+    given.board("styrIT");
+    given.committee("DigIT");
+    given.committee("armIT");
+    given.committee("equalIT");
 
     assertThat(overview().getSuperGroupsList())
         .extracting(OverviewSuperGroup::getPrettyName)
@@ -58,7 +58,7 @@ class GroupsOverviewTest extends GammaTest {
     var chairman = given.post("Chairman");
     var treasurer = given.post("Treasurer");
     var member = given.post("Member");
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var current = given.group("digit24", digit, 2024, null);
     given.images(current, "us.png", "cover.jpg");
     var alice = given.member("alice");
@@ -85,7 +85,7 @@ class GroupsOverviewTest extends GammaTest {
 
   @Test
   void theCurrentGroupHasTheLatestYearNoMatterWhenItWasCreated() {
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var current = given.group("digit24", digit, 2024, null);
     given.group("digit01", digit, 2001, null);
 
@@ -94,7 +94,7 @@ class GroupsOverviewTest extends GammaTest {
 
   @Test
   void aNewYearIsCurrentBeforeItHasMembers() {
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     given.membership(
         given.member("alice"), given.group("digit24", digit, 2024, null), given.post("Chairman"));
     var empty = given.group("digit25", digit, 2025, null);
@@ -105,7 +105,7 @@ class GroupsOverviewTest extends GammaTest {
 
   @Test
   void aGroupWithoutYearsCountsAsTheYearItWasCreatedInUtc() {
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var newYearsEve = given.group("digit", digit);
     var dated = given.group("digit24", digit, 2024, null);
     createdAt(newYearsEve, "2023-12-31 23:30");
@@ -120,7 +120,7 @@ class GroupsOverviewTest extends GammaTest {
 
   @Test
   void ofTwoGroupsTheSameYearTheOneCreatedLastIsCurrent() {
-    var digit = given.superGroup("digIT", "committee");
+    var digit = given.committee("digIT");
     var last = given.group("digit24b", digit, 2024, null);
     createdAt(last, "2024-09-01 12:00");
     createdAt(given.group("digit24a", digit, 2024, 2025), "2024-08-01 12:00");
@@ -130,7 +130,7 @@ class GroupsOverviewTest extends GammaTest {
 
   @Test
   void aSuperGroupWithoutGroupsHasNoCurrentGroup() {
-    given.superGroup("digIT", "committee");
+    given.committee("digIT");
 
     assertThat(overview().getSuperGroupsList()).singleElement().matches(card -> !card.hasLatest());
   }

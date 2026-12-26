@@ -154,7 +154,7 @@ class ClientPageTest extends GammaTest {
   @Test
   void theAuthoritiesOfAnotherClientAreNotShown() {
     var other = given.clientOf(this.alice, "other");
-    var digit = given.superGroup("digit", "committee");
+    var digit = given.committee("digit");
     given.authority(other, "staff", this.alice);
     given.authorityOfSuperGroup(other, "staff", digit);
     given.authorityOfPost(other, "staff", digit, given.post("Chairman"));
@@ -177,7 +177,7 @@ class ClientPageTest extends GammaTest {
   }
 
   private void fillAuthority(String name) {
-    var superGroup = given.superGroup(name, "committee");
+    var superGroup = given.committee(name);
     given.authority(this.client, name, given.member(name), given.member(name + "too"));
     given.authorityOfSuperGroup(this.client, name, superGroup);
     given.authorityOfPost(this.client, name, superGroup, given.post(name));
@@ -203,7 +203,7 @@ class ClientPageTest extends GammaTest {
   }
 
   private UUID superGroup(String name, String prettyName) {
-    var id = given.superGroup(name, "committee");
+    var id = given.committee(name);
     db.update("UPDATE g_super_group SET pretty_name=? WHERE super_group_id=?", prettyName, id);
     return id;
   }

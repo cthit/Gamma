@@ -41,7 +41,7 @@ class OneMomentTest extends GammaTest {
     this.alice = given.member("alice");
     this.bella = given.member("bella");
     this.chairman = given.post("Chairman");
-    this.digit = given.superGroup("digIT", "committee");
+    this.digit = given.committee("digIT");
     this.digit24 = given.group("digIT24", this.digit, 2024, null);
     given.membership(this.alice, this.digit24, this.chairman);
     this.browser = signIn(this.bella);

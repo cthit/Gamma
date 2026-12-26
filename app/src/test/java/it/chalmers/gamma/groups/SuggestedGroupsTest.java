@@ -23,7 +23,7 @@ class SuggestedGroupsTest extends GammaTest {
 
   @BeforeEach
   void digit() {
-    this.digit = this.given.superGroup("digit", "committee");
+    this.digit = this.given.committee("digit");
     this.groups = signIn(this.given.admin("alice")).rpc(GroupsServiceRpc.class);
   }
 
@@ -68,7 +68,7 @@ class SuggestedGroupsTest extends GammaTest {
 
   @Test
   void nothingIsSuggestedForTheFirstGroup() {
-    given.group("styrit25", given.superGroup("styrit", "board"), 2025, null);
+    given.group("styrit25", given.board("styrit"), 2025, null);
 
     var suggested = suggestion(digit.toString());
 
