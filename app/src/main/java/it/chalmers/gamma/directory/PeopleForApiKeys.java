@@ -27,18 +27,13 @@ public class PeopleForApiKeys {
   }
 
   public Optional<PublicProfile> find(UUID id) {
+    if (!(Caller.current() instanceof Caller.Service service)) throw Refusal.denied();
     var user = new UserId(id);
-    if (!mayAskFor(user)) throw Refusal.denied();
-    return this.profiles.find(user);
-  }
-
-  private boolean mayAskFor(UserId user) {
-    return Caller.current() instanceof Caller.Service service
-        && switch (service.keyType()) {
-          case INFO -> true;
-          case CLIENT -> this.profiles.isApprovedBy(user);
-          case ALLOW_LIST, ACCOUNT_SCAFFOLD -> false;
-        };
+    return switch (service.keyType()) {
+      case INFO -> this.profiles.find(user);
+      case CLIENT -> this.profiles.findForClient(user);
+      case ALLOW_LIST, ACCOUNT_SCAFFOLD -> throw Refusal.denied();
+    };
   }
 
   public record WithGroups(PublicProfile user, List<Membership> groups) {}

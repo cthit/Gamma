@@ -217,7 +217,21 @@ class InfoApiTest extends GammaTest {
 
     given.approval(alice, client);
 
-    assertThat(program.getJson(USERS + alice.id()).status()).isEqualTo(200);
+    var response = withinQueries(3, () -> program.getJson(USERS + alice.id()));
+    assertThat(response.status()).isEqualTo(200);
+  }
+
+  @Test
+  void aClientCannotLookUpALockedPersonOrUseAWithdrawnApproval() {
+    var client = given.officialClient("calendar");
+    var locked = given.lockedMember("locked");
+    var withdrawn = given.member("withdrawn");
+    given.approval(locked, client);
+    given.contactReminder(withdrawn, client);
+    var program = with(given.keyOf(client));
+
+    assertNotFound(program.getJson(USERS + locked.id()));
+    assertThat(program.getJson(USERS + withdrawn.id()).status()).isEqualTo(403);
   }
 
   @Test

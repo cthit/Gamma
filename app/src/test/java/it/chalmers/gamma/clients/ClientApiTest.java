@@ -33,8 +33,10 @@ class ClientApiTest extends GammaTest {
   }
 
   @Test
-  void aPerson() {
-    assertThat(ok("users/" + this.alice.id())).isEqualTo(aliceJson());
+  void aPersonAndTheirApprovalAreReadTogetherAfterCheckingTheKey() {
+    var person = withinQueries(2, () -> ok("users/" + this.alice.id()));
+
+    assertThat(person).isEqualTo(aliceJson());
   }
 
   @Test
@@ -149,7 +151,9 @@ class ClientApiTest extends GammaTest {
 
   @Test
   void someoneInNoGroupHasNone() {
-    assertThat(ok("groups/for/" + this.alice.id())).isEqualTo("[]");
+    var groups = withinQueries(3, () -> ok("groups/for/" + this.alice.id()));
+
+    assertThat(groups).isEqualTo("[]");
   }
 
   @Test
