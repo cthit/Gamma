@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -108,11 +109,8 @@ class MockDataTest extends GammaTest {
               .browser()
               .with("Authorization", "pre-shared 00000000-0000-4000-8000-000000000008:token");
       assertThat(calendar.getJson("/api/client/v1/authorities").body()).isEqualTo("[\"editor\"]");
-      var info = Pattern.compile("type INFO has been generated with id: (\\S+) and code: (\\w+)");
-      var key = info.matcher(log);
-      assertThat(key.find()).isTrue();
-      var other =
-          gamma.browser().with("Authorization", "pre-shared " + key.group(1) + ":" + key.group(2));
+      var key = lastInfoKey(log);
+      var other = gamma.browser().with("Authorization", "pre-shared " + key);
       assertThat(other.getJson("/api/info/v1/blob").status()).isEqualTo(200);
     }
 
@@ -169,6 +167,16 @@ class MockDataTest extends GammaTest {
     assertThat(texts("SELECT pretty_name FROM g_client")).isEmpty();
   }
 
+  /** The shared Gamma of the other tests may have logged one before. */
+  private static String lastInfoKey(CapturedOutput log) {
+    return Pattern.compile("type INFO has been generated with id: (\\S+) and code: (\\w+)")
+        .matcher(log)
+        .results()
+        .map(key -> key.group(1) + ":" + key.group(2))
+        .reduce((earlier, later) -> later)
+        .orElseThrow();
+  }
+
   private String everything() {
     return String.join(
         "\n",
@@ -183,7 +191,7 @@ class MockDataTest extends GammaTest {
             """));
   }
 
-  private java.util.List<String> texts(String sql) {
+  private List<String> texts(String sql) {
     return this.database.queryForList(sql, String.class);
   }
 }
