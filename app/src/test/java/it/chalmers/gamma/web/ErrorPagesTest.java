@@ -9,22 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.annotation.Import;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RestController;
 
-@Import(ErrorPagesTest.BrokenPage.class)
 class ErrorPagesTest extends GammaTest {
-
-  private static final String BROKEN_PAGE = "/test/broken-page";
-
-  @RestController
-  static class BrokenPage {
-    @GetMapping(BROKEN_PAGE)
-    String fail() {
-      throw new IllegalStateException("Test failure <example>");
-    }
-  }
 
   private static final String UNKNOWN_CLIENT =
       "/oauth2/authorize?response_type=code&client_id=nope&scope=openid";
@@ -86,8 +72,8 @@ class ErrorPagesTest extends GammaTest {
 
   @Test
   void aCrashShowsItsStackOnlyToAnAdmin() {
-    var admin = signIn(given.admin("root")).get(BROKEN_PAGE);
-    var member = signIn(given.member("alice")).get(BROKEN_PAGE);
+    var admin = signIn(given.admin("root")).get(BrokenPage.PATH);
+    var member = signIn(given.member("alice")).get(BrokenPage.PATH);
 
     assertThat(admin.status()).isEqualTo(500);
     assertThat(error(admin).get("message")).contains("IllegalStateException", "\tat ");
@@ -102,7 +88,7 @@ class ErrorPagesTest extends GammaTest {
 
   @Test
   void whatAnErrorSaysCannotBecomeMarkup() {
-    var page = signIn(given.admin("root")).get(BROKEN_PAGE);
+    var page = signIn(given.admin("root")).get(BrokenPage.PATH);
 
     assertThat(page.status()).isEqualTo(500);
     assertThat(error(page).get("message")).contains("Test failure &lt;example&gt;");

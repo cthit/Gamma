@@ -1,7 +1,6 @@
 package it.chalmers.gamma.testing;
 
 import com.eatthepath.otp.TimeBasedOneTimePasswordGenerator;
-import it.chalmers.gamma.GammaApplication;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,9 +47,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    classes = {GammaApplication.class, GammaTest.JobsRunOnRequest.class})
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public abstract class GammaTest {
 
   public enum Factor {
