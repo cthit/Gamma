@@ -50,6 +50,8 @@ class MailOutbox {
   @Transactional
   public void replace(UUID challenge, UUID id, String content, Duration lifetime) {
     this.db.lock(Lock.MAIL, challenge.toString());
+    // Not left to ON CONFLICT, which can miss a row that is being delivered and then fail.
+    if (this.db.exists("SELECT 1 FROM g_notification_outbox WHERE delivery_id = ?", id)) return;
     this.db.update(
         """
         INSERT INTO g_notification_outbox (challenge_id, delivery_id, payload, expires_at)
@@ -57,7 +59,6 @@ class MailOutbox {
         ON CONFLICT (challenge_id) DO UPDATE SET
           delivery_id = excluded.delivery_id, payload = excluded.payload,
           expires_at = excluded.expires_at, attempts = 0, retry_after = clock_timestamp()
-        WHERE g_notification_outbox.delivery_id <> excluded.delivery_id
         """,
         challenge,
         id,
