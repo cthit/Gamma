@@ -56,6 +56,7 @@ public class Approvals {
         SELECT a.user_id,a.client_uid
         FROM g_user_approval a JOIN g_client c ON c.client_uid=a.client_uid
         WHERE a.user_id=? AND a.client_uid=? AND NOT c.official
+        FOR KEY SHARE OF c
         ON CONFLICT DO NOTHING
         """,
         user,

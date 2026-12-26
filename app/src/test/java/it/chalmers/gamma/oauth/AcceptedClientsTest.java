@@ -134,6 +134,18 @@ class AcceptedClientsTest extends OAuthTest {
   }
 
   @Test
+  void retractingWhileAPersonalClientIsDeletedLeavesNoReminder() {
+    given.approval(this.alice, this.project);
+
+    hold("DELETE FROM g_client WHERE client_uid=? RETURNING client_uid", this.project.uuid())
+        .during(() -> retract(this.project));
+
+    assertThat(count("g_user_approval")).isZero();
+    assertThat(count("g_withdrawn_client_contact")).isZero();
+    assertThat(deletionRequests()).isZero();
+  }
+
+  @Test
   void aReminderCanBeDismissed() {
     given.contactReminder(this.alice, this.project);
     given.contactReminder(this.bruno, this.project);
