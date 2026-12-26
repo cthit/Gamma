@@ -47,6 +47,8 @@ class RecordingTest extends GammaTest {
 
   @Test
   void retractingTheApprovalOfAnOfficialClientAsksForDeletion() {
+    given.approval(alice, given.officialClient("Still used"));
+
     retract(official);
 
     assertThat(open())
@@ -140,13 +142,36 @@ class RecordingTest extends GammaTest {
     var bruno = given.member("bruno");
     given.approval(bruno, official);
     signIn(bruno).rpc(AcceptedClientsServiceRpc.class).retractApproval(retraction(official.id()));
+    var other = given.officialClient("Other");
+    given.approval(alice, other);
+    retract(other);
     retract(official);
 
     approveAgain();
 
     assertThat(open())
-        .extracting(OpenDataDeletionRequest::getCid, OpenDataDeletionRequest::getReApprovedOn)
-        .containsExactlyInAnyOrder(tuple("bruno", ""), tuple("alice", Requests.today().toString()));
+        .extracting(
+            OpenDataDeletionRequest::getCid,
+            OpenDataDeletionRequest::getClientName,
+            OpenDataDeletionRequest::getReApprovedOn)
+        .containsExactlyInAnyOrder(
+            tuple("bruno", "Official", ""),
+            tuple("alice", "Other", ""),
+            tuple("alice", "Official", Requests.today().toString()));
+  }
+
+  @Test
+  void whenTheyApprovedAgainStaysAsItWasFirstNoted() {
+    retract(official);
+    approveAgain();
+    db.update("UPDATE g_data_deletion_request SET re_approved_at=re_approved_at-INTERVAL '3 days'");
+    retract(official);
+
+    approveAgain();
+
+    assertThat(open())
+        .extracting(OpenDataDeletionRequest::getReApprovedOn)
+        .containsExactly(Requests.daysAgo(3).toString(), Requests.today().toString());
   }
 
   private void approveAgain() {

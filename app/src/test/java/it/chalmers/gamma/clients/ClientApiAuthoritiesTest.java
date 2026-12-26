@@ -107,6 +107,24 @@ class ClientApiAuthoritiesTest extends GammaTest {
   }
 
   @Test
+  void anAuthorityIsShownAsItWasAtOneMoment() {
+    var digit = given.superGroup("digit", "committee");
+    given.authorityOfSuperGroup(this.client, "staff", digit);
+
+    var answer =
+        holdTable("g_super_group")
+            .during(
+                () -> ok("authorities/staff"),
+                other -> {
+                  other.update("DELETE FROM g_client_authority");
+                  other.update("DELETE FROM g_super_group");
+                });
+
+    assertThat(answer).contains(digit.toString());
+    assertThat(call("authorities/staff").status()).isEqualTo(404);
+  }
+
+  @Test
   void anAuthorityOfManyTakesNoMoreQueriesThanOfOne() {
     given.authority(this.client, "staff", this.alice);
     fillStaff("first");
@@ -174,7 +192,13 @@ class ClientApiAuthoritiesTest extends GammaTest {
 
   @Test
   void theAuthoritiesOfAnotherClientAreNotNamed() {
-    given.authority(given.officialClient("other"), "staff", this.alice);
+    var other = given.officialClient("other");
+    var digit = given.superGroup("digit", "committee");
+    var chairman = given.post("Chairman");
+    given.membership(this.alice, given.group("digit25", digit), chairman);
+    given.authority(other, "direct", this.alice);
+    given.authorityOfSuperGroup(other, "group", digit);
+    given.authorityOfPost(other, "post", digit, chairman);
 
     assertThat(heldByAlice()).isEmpty();
   }

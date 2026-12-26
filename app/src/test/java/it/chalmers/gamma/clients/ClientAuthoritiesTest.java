@@ -136,6 +136,7 @@ class ClientAuthoritiesTest extends GammaTest {
     assertThat(refusedName("")).isEqualTo(Map.of("name", "Cannot be empty"));
     assertThat(refusedName("a")).isEqualTo(Map.of("name", wrong));
     assertThat(refusedName("Staff")).isEqualTo(Map.of("name", wrong));
+    assertThat(refusedName("staff\n")).isEqualTo(Map.of("name", wrong));
     assertThat(refusedName("a".repeat(31))).isEqualTo(Map.of("name", wrong));
     this.owner.createClientAuthority(newAuthority(this.client.id(), "a".repeat(30), nobody()));
     assertThat(authorities()).hasSize(1);

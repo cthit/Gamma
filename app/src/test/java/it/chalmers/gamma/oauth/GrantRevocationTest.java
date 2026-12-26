@@ -74,7 +74,12 @@ class GrantRevocationTest extends OAuthTest {
 
   @Test
   void anApprovalThatIsGoneEndsTheAccessEvenWhenTheGrantsWereLeft() {
-    db.update("DELETE FROM g_user_approval WHERE user_id=?", this.alice.uuid());
+    app(given.officialClient("Calendar")).tokensFor(this.browser);
+
+    db.update(
+        "DELETE FROM g_user_approval WHERE user_id=? AND client_uid=?",
+        this.alice.uuid(),
+        this.wiki.uuid());
 
     assertAccessEnded();
   }

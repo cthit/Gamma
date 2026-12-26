@@ -73,6 +73,26 @@ class AuthorityMembersTest extends GammaTest {
   }
 
   @Test
+  void theSameNameAtAnotherClientIsAnotherAuthority() {
+    var other = given.clientOf(this.alice, "other");
+    var digit = given.superGroup("digit", "committee");
+    var chairman = given.post("Chairman");
+    for (var each : List.of(this.client, other)) {
+      given.authority(each, "staff", this.alice);
+      given.authorityOfSuperGroup(each, "staff", digit);
+      given.authorityOfPost(each, "staff", digit, chairman);
+    }
+    var before = page(this.owner, other.id());
+
+    save(
+        this.owner,
+        all(people(this.alice), superGroup(digit), post(digit, chairman)),
+        people(this.bruno));
+
+    assertThat(page(this.owner, other.id())).isEqualTo(before);
+  }
+
+  @Test
   void theOrderOfWhatWasLoadedDoesNotMatter() {
     given.authority(this.client, "staff", this.alice, this.bruno);
 

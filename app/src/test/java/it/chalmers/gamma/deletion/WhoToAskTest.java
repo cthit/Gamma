@@ -65,23 +65,25 @@ class WhoToAskTest extends GammaTest {
     var zoe = named(given.member("zoe" + "zoe"), "Zoe", "Zz", "Öberg");
     var bruno = named(given.member("bruno"), "bruno", "Bee", "Berg");
     given.approval(alice, given.clientOf(zoe, "Zoo"));
-    given.approval(alice, given.clientOf(zoe, "alpha & beta"));
+    given.approval(alice, given.clientOf(zoe, "alpha & C++"));
     given.approval(alice, given.clientOf(bruno, "Tool"));
     given.approval(bruno, given.clientOf(zoe, "Only for bruno"));
 
-    var owners = page(alice).getClientOwnersList();
+    var page = page(alice);
 
+    assertThat(page.getOfficialClientsList()).isEmpty();
+    var owners = page.getClientOwnersList();
     assertThat(owners)
         .extracting(ClientOwnerContact::getName)
         .containsExactly("bruno 'Bee' Berg", "Zoe 'Zz' Öberg");
     var contact = owners.getLast();
     assertThat(contact.getEmail()).isEqualTo("zoezoe@example.org");
-    assertThat(contact.getClientsList()).containsExactly("alpha & beta", "Zoo");
+    assertThat(contact.getClientsList()).containsExactly("alpha & C++", "Zoo");
     assertThat(contact.getMailto())
         .isEqualTo(
-            ("mailto:zoezoe@example.org?subject=Delete%20my%20data%20from%20alpha%20%26%20beta%2C%20Zoo"
+            ("mailto:zoezoe@example.org?subject=Delete%20my%20data%20from%20alpha%20%26%20C%2B%2B%2C%20Zoo"
                     + "&body=Hi%20Zoe%2C%0D%0A%0D%0A"
-                    + "Please%20delete%20all%20personal%20data%20you%20have%20about%20me%20in%20alpha%20%26%20beta%2C%20Zoo.%0D%0A%0D%0A"
+                    + "Please%20delete%20all%20personal%20data%20you%20have%20about%20me%20in%20alpha%20%26%20C%2B%2B%2C%20Zoo.%0D%0A%0D%0A"
                     + "My%20Gamma%20user%20id%20is%20ID%20and%20my%20cid%20is%20alice.%0D%0A%0D%0A"
                     + "Thanks%2C%0D%0ATest%0D%0A")
                 .replace("ID", alice.id()));

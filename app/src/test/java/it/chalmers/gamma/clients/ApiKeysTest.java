@@ -74,6 +74,16 @@ class ApiKeysTest extends GammaTest {
   }
 
   @Test
+  void aKeyWhoseSettingsCannotBeStoredIsNotMade() {
+    try (var _ = failing("INSERT ON g_api_key_settings")) {
+      assertThat(refused(() -> create(newKey("INFO"))).code()).isEqualTo("internal");
+    }
+
+    assertThat(list()).isEmpty();
+    assertThat(count("g_text")).isZero();
+  }
+
+  @Test
   void theTokenOfANewKeyWorksAtOnce() {
     var credentials = create(newKey("INFO"));
 
@@ -115,6 +125,7 @@ class ApiKeysTest extends GammaTest {
   @Test
   void aNewTokenReplacesTheOldOne() {
     var old = create(newKey("INFO"));
+    var another = create(newKey("INFO"));
 
     var reset =
         this.keys
@@ -125,6 +136,7 @@ class ApiKeysTest extends GammaTest {
     assertThat(reset.getToken()).matches("[A-Za-z0-9]{32}");
     assertThat(blobStatus(old)).isEqualTo(401);
     assertThat(blobStatus(reset)).isEqualTo(200);
+    assertThat(blobStatus(another)).isEqualTo(200);
   }
 
   @Test

@@ -59,6 +59,7 @@ class ClientCredentialsTest extends GammaTest {
   @Test
   void aNewSecretReplacesTheOldOne() {
     var created = clients(this.owner).createMyClient(myClient("Calendar").build());
+    var another = clients(this.owner).createMyClient(myClient("Another").build());
     String old = created.getCredentials().getClientSecret();
 
     String secret =
@@ -67,6 +68,34 @@ class ClientCredentialsTest extends GammaTest {
     assertThat(secret).matches("[A-Za-z0-9]{32}").isNotEqualTo(old);
     assertRefused(tokenRequest(created.getId(), old));
     assertAccepted(tokenRequest(created.getId(), secret));
+    assertAccepted(tokenRequest(another.getId(), another.getCredentials().getClientSecret()));
+  }
+
+  @Test
+  void aClientThatIsDeletedMeanwhileGetsNoNewSecret() {
+    var client = given.clientOf(this.alice, "Calendar");
+
+    var refused =
+        refused(() ->
+            hold("DELETE FROM g_client WHERE client_uid=? RETURNING client_uid", client.uuid())
+                .during(() -> clients(this.owner).resetClientSecret(resetSecret(client.id()))));
+
+    assertThat(refused.code()).isEqualTo("not_found");
+    assertThat(refused.text()).isEqualTo("This client was not found.");
+  }
+
+  @Test
+  void aClientWhoseApiKeyCannotBeStoredIsNotMade() {
+    int texts = count("g_text");
+    var request = myClient("Calendar").setGenerateApiKey(true).build();
+
+    try (var _ = failing("INSERT ON g_api_key")) {
+      assertThat(refused(() -> clients(this.owner).createMyClient(request)).code())
+          .isEqualTo("internal");
+    }
+
+    assertThat(count("g_client")).isZero();
+    assertThat(count("g_text")).isEqualTo(texts);
   }
 
   @Test

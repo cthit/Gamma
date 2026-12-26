@@ -43,8 +43,9 @@ record Requests(JdbcTemplate db) {
     return id;
   }
 
+  /** What was cleared last was made first, so that the one order is not taken for the other. */
   UUID cleared(int daysAgo, UUID by) {
-    var id = open(daysAgo(400));
+    var id = open(daysAgo(800 - daysAgo));
     db.update(
         """
         UPDATE g_data_deletion_request

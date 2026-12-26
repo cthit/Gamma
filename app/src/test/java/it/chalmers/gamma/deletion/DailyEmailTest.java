@@ -7,8 +7,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Mailbox.Mail;
+import it.chalmers.gamma.testing.StoredMasterSecret;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+import javax.crypto.Mac;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -230,6 +236,25 @@ class DailyEmailTest extends GammaTest {
     db.update("DELETE FROM g_notification_outbox");
 
     assertThat(digest().deliveryId()).isEqualTo(id);
+  }
+
+  /**
+   * The mail of yesterday is still in the queue when the next is sent, so that has to have another
+   * id. After an upgrade it is still the same, or the mail of that day would be sent twice.
+   */
+  @Test
+  void theEmailOfEveryDayHasItsOwnId() throws GeneralSecurityException {
+    recipient(FIRST);
+    requests.open(daysAgo(1));
+
+    assertThat(digest().deliveryId()).isEqualTo(idOf(today() + "|" + FIRST));
+  }
+
+  private String idOf(String mail) throws GeneralSecurityException {
+    var mac = Mac.getInstance("HmacSHA256");
+    mac.init(StoredMasterSecret.of(db).key("Gamma daily digest id v1", "HmacSHA256"));
+    var bytes = ByteBuffer.wrap(mac.doFinal(mail.getBytes(StandardCharsets.UTF_8)));
+    return new UUID(bytes.getLong(), bytes.getLong()).toString();
   }
 
   @Test

@@ -165,6 +165,17 @@ class ApiKeySettingsTest extends GammaTest {
   }
 
   @Test
+  void onlyTheKeyThatAskedForManagedAccountsAsksForThem() {
+    var asks = given.apiKey("ACCOUNT_SCAFFOLD");
+    var other = given.apiKey("ACCOUNT_SCAFFOLD");
+    saveScaffold(asks, 0, type("committee", true));
+    saveScaffold(other, 0, type("committee", false));
+
+    assertThat(open(other).getAccountScaffoldSettings())
+        .isEqualTo(scaffold(1, type("committee", false)));
+  }
+
+  @Test
   void ofATypeChosenTwiceTheFirstCounts() {
     var key = given.apiKey("ACCOUNT_SCAFFOLD");
 
