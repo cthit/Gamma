@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { env } from "node:process";
 import { test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
 import { codeFile, commentRanges, sourceViolation } from "./source-lint.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+
+function assertNoComments(directory, files) {
+  const violations = [];
+  for (const file of files) {
+    const violation = sourceViolation(file, readFileSync(join(directory, file), "utf8"));
+    if (violation) violations.push(violation);
+  }
+  assert.deepEqual(violations, [], violations.join("\n"));
+}
 
 test("source files contain no comments", () => {
   const files = execFileSync(
@@ -14,16 +24,22 @@ test("source files contain no comments", () => {
     ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
     { cwd: root, encoding: "utf8" },
   ).split("\0");
-  const violations = [];
-  for (const file of files) {
-    if (!file || !codeFile(file)) continue;
-    const path = join(root, file);
-    if (!existsSync(path)) continue;
-    const violation = sourceViolation(file, readFileSync(path, "utf8"));
-    if (violation) violations.push(violation);
-  }
-  assert.deepEqual(violations, [], violations.join("\n"));
+  assertNoComments(
+    root,
+    files.filter((file) => file && codeFile(file) && existsSync(join(root, file))),
+  );
 });
+
+const generatedRpc = env.GAMMA_RPC_SOURCES;
+if (generatedRpc) {
+  test("Gamma's generated RPC sources contain no comments", () => {
+    const files = readdirSync(generatedRpc, { recursive: true }).filter((file) =>
+      file.endsWith(".java"),
+    );
+    assert.ok(files.length > 0, "Expected generated RPC sources");
+    assertNoComments(generatedRpc, files);
+  });
+}
 
 test("literals, regexes and executable directives remain valid", () => {
   for (const [file, source] of [

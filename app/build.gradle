@@ -99,8 +99,9 @@ def installWeb = tasks.register("installWeb", Exec) {
 
 def checkSourceComments = tasks.register("checkSourceComments", Exec) {
     group = "verification"
-    dependsOn installWeb
+    dependsOn installWeb, generateRpcServices
     workingDir webDir
+    environment "GAMMA_RPC_SOURCES", generateRpcServices.get().outputDirectory.get().asFile
     commandLine("node", "--test", "source-lint.test.js")
 }
 
