@@ -1,17 +1,15 @@
 package it.chalmers.gamma.web;
 
 import it.chalmers.gamma.access.Caller;
-import it.chalmers.gamma.access.SessionStart;
 import it.chalmers.gamma.access.SignInSetupAuthentication;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.registration.UserResetPasswordFacade;
+import it.chalmers.gamma.registration.ForgottenPassword;
 import it.chalmers.gamma.signin.ConfirmStep;
 import it.chalmers.gamma.signin.CurrentSignIn;
 import it.chalmers.gamma.signin.EmailCodeAuthenticationFilter;
 import it.chalmers.gamma.signin.EmailSignInCodes;
 import it.chalmers.gamma.signin.EmailSignInCodes.MailedCode;
 import it.chalmers.gamma.signin.PageRedirects;
-import it.chalmers.gamma.signin.PasswordResetRepository;
 import it.chalmers.gamma.signin.PendingEmailCode;
 import it.chalmers.gamma.signin.SignInFactors;
 import it.chalmers.gamma.signin.SignInSetupSessions;
@@ -42,7 +40,7 @@ public class SignInPagesController {
   private final CurrentSignIn currentSignIn;
   private final ConfirmStep confirmStep;
   private final AdminRecovery adminRecovery;
-  private final UserResetPasswordFacade userResetPasswordFacade;
+  private final ForgottenPassword forgottenPassword;
   private final SignInSetupSessions signInSetupSessions;
   private final SpaShell shell;
 
@@ -52,7 +50,7 @@ public class SignInPagesController {
       CurrentSignIn currentSignIn,
       ConfirmStep confirmStep,
       AdminRecovery adminRecovery,
-      UserResetPasswordFacade userResetPasswordFacade,
+      ForgottenPassword forgottenPassword,
       SignInSetupSessions signInSetupSessions,
       SpaShell shell) {
     this.emailSignInCodes = emailSignInCodes;
@@ -60,7 +58,7 @@ public class SignInPagesController {
     this.currentSignIn = currentSignIn;
     this.confirmStep = confirmStep;
     this.adminRecovery = adminRecovery;
-    this.userResetPasswordFacade = userResetPasswordFacade;
+    this.forgottenPassword = forgottenPassword;
     this.signInSetupSessions = signInSetupSessions;
     this.shell = shell;
   }
@@ -144,14 +142,10 @@ public class SignInPagesController {
       HttpServletRequest request,
       HttpServletResponse response) {
     sensitive(response);
-    SessionStart setup;
-    try {
-      setup = this.adminRecovery.redeem(token);
-    } catch (PasswordResetRepository.TokenNotFoundRuntimeException | IllegalArgumentException e) {
-      return this.shell.page();
-    }
+    var setup = this.adminRecovery.redeem(token);
+    if (setup.isEmpty()) return this.shell.page();
     this.signInSetupSessions.start(
-        setup, SignInSetupAuthentication.Reason.ADMIN_RECOVERY, request, response);
+        setup.get(), SignInSetupAuthentication.Reason.ADMIN_RECOVERY, request, response);
     return new ModelAndView("redirect:" + SignInSetupSessions.SETUP_URL);
   }
 
@@ -160,14 +154,10 @@ public class SignInPagesController {
       @RequestParam("token") String token,
       HttpServletRequest request,
       HttpServletResponse response) {
-    SessionStart setup;
-    try {
-      setup = this.userResetPasswordFacade.useTokenToSetUpPasskey(token);
-    } catch (PasswordResetRepository.TokenNotFoundRuntimeException | IllegalArgumentException e) {
-      return this.shell.page();
-    }
+    var setup = this.forgottenPassword.startOver(token);
+    if (setup.isEmpty()) return this.shell.page();
     this.signInSetupSessions.start(
-        setup, SignInSetupAuthentication.Reason.EMAIL, request, response);
+        setup.get(), SignInSetupAuthentication.Reason.EMAIL, request, response);
     return new ModelAndView("redirect:" + SignInSetupSessions.SETUP_URL);
   }
 

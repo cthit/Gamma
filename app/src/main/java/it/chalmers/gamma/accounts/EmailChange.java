@@ -12,8 +12,7 @@ import it.chalmers.gamma.platform.DailyCounters;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.signin.Credentials;
-import it.chalmers.gamma.signin.EmailChangeRepository;
-import it.chalmers.gamma.signin.EmailChangeToken;
+import it.chalmers.gamma.signin.EmailChanges;
 import it.chalmers.gamma.signin.PageRedirects;
 import it.chalmers.gamma.signin.RecentSignIn;
 import java.util.Optional;
@@ -40,7 +39,7 @@ public class EmailChange {
   private final People people;
   private final Credentials credentials;
   private final RecentSignIn recentSignIn;
-  private final EmailChangeRepository pending;
+  private final EmailChanges pending;
   private final Mail mail;
   private final DailyCounters limits;
   private final LinkMailLimit deliveryLimit;
@@ -51,7 +50,7 @@ public class EmailChange {
       People people,
       Credentials credentials,
       RecentSignIn recentSignIn,
-      EmailChangeRepository pending,
+      EmailChanges pending,
       Mail mail,
       DailyCounters limits,
       LinkMailLimit deliveryLimit,
@@ -107,17 +106,16 @@ public class EmailChange {
   }
 
   /** The address a link is for, if it is still usable by the person who is signed in. */
-  Optional<Email> requested(EmailChangeToken token) {
-    return this.pending.get(token, Caller.me()).map(EmailChangeRepository.EmailChange::newEmail);
+  Optional<Email> requested(String token) {
+    return this.pending.find(token, Caller.me());
   }
 
   @Transactional
-  public Email confirm(EmailChangeToken token) {
+  public Email confirm(String token) {
     var me = lockMe();
     var newEmail =
         this.pending
             .use(token, me.id())
-            .map(EmailChangeRepository.EmailChange::newEmail)
             .orElseThrow(() ->
                 Refusal.notPossible(
                     "The confirmation link is invalid, has expired or has already been used."
@@ -148,8 +146,8 @@ public class EmailChange {
     return me;
   }
 
-  private void mailLink(UserId owner, Email newEmail, EmailChangeToken token) {
-    String link = this.baseUrl + "/me/confirm-email?token=" + token.value();
+  private void mailLink(UserId owner, Email newEmail, String token) {
+    String link = this.baseUrl + "/me/confirm-email?token=" + token;
     this.mail.sendChallenge(
         new Challenge(Flow.EMAIL_CHANGE, owner.value().toString()),
         newEmail,
@@ -161,8 +159,8 @@ public class EmailChange {
 
         If you didn't ask for this, you can ignore this mail and nothing will change.
         """
-            .formatted(EmailChangeRepository.VALIDITY.toMinutes(), link),
-        EmailChangeRepository.VALIDITY);
+            .formatted(EmailChanges.VALIDITY.toMinutes(), link),
+        EmailChanges.VALIDITY);
   }
 
   private void tellPreviousAddress(Person me, Email newEmail) {

@@ -8,14 +8,14 @@ import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.platform.Refusal;
-import it.chalmers.gamma.signin.PasswordResetRepository;
-import it.chalmers.gamma.signin.PasswordResetRepository.TokenNotFoundRuntimeException;
-import it.chalmers.gamma.signin.PasswordResetToken;
+import it.chalmers.gamma.signin.PasswordResets;
+import it.chalmers.gamma.signin.PasswordResets.Purpose;
 import it.chalmers.gamma.signin.RecentSignIn;
 import it.chalmers.gamma.signin.RecoveryCredentials;
 import it.chalmers.gamma.signin.SignInNotices;
 import it.chalmers.gamma.signin.SignInRequirements;
 import it.chalmers.gamma.signin.UsableAdminGuard;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,7 +30,7 @@ public class AdminRecovery {
   private final RecentSignIn recent;
   private final People accounts;
   private final SignInRequirements requirements;
-  private final PasswordResetRepository tokens;
+  private final PasswordResets tokens;
   private final RecoveryCredentials credentials;
   private final SignInNotices notices;
   private final String baseUrl;
@@ -41,7 +41,7 @@ public class AdminRecovery {
       RecentSignIn recent,
       People accounts,
       SignInRequirements requirements,
-      PasswordResetRepository tokens,
+      PasswordResets tokens,
       RecoveryCredentials credentials,
       SignInNotices notices,
       @Value("${application.base-url}") String baseUrl) {
@@ -74,8 +74,7 @@ public class AdminRecovery {
             .recovery()
             .orElseThrow(
                 () -> Refusal.notPossible("Unlock this user before resetting how they sign in.")));
-    var token = PasswordResetToken.generate();
-    tokens.issue(user, token, PasswordResetRepository.Purpose.ADMIN_RECOVERY);
+    var token = tokens.issue(user, Purpose.ADMIN_RECOVERY);
     notices.changed(
         user,
         "An admin reset how you sign in. Your old credentials and sessions were revoked. Email recovery is off until you verify a current email address.");
@@ -83,37 +82,32 @@ public class AdminRecovery {
         "Admin {} reset how the user {} signs in and issued a recovery link",
         actor.value(),
         user.value());
-    return baseUrl + "/admin-recovery?token=" + token.value();
+    return baseUrl + "/admin-recovery?token=" + token;
   }
 
   public boolean isValid(String input) {
     access.require(isNotSignedIn());
     return tokens
-        .getUserOfValidAdminRecoveryToken(new PasswordResetToken(input))
+        .owner(input, Purpose.ADMIN_RECOVERY)
         .flatMap(requirements::find)
         .filter(methods -> methods.account().allowsRecovery())
         .isPresent();
   }
 
+  /** Empty if the link is not valid. */
   @Transactional
-  public SessionStart redeem(String input) {
+  public Optional<SessionStart> redeem(String token) {
     access.require(isNotSignedIn());
-    var token = new PasswordResetToken(input);
-    var user =
-        tokens
-            .getUserOfValidAdminRecoveryToken(token)
-            .orElseThrow(TokenNotFoundRuntimeException::new);
+    var owner = tokens.owner(token, Purpose.ADMIN_RECOVERY);
+    if (owner.isEmpty()) return Optional.empty();
+    var user = owner.get();
     accounts.lock(user);
-    var recovery =
-        requirements
-            .find(user)
-            .flatMap(SignInRequirements.UserSignInMethods::recovery)
-            .orElseThrow(TokenNotFoundRuntimeException::new);
-    tokens.useAdminRecoveryToken(token);
-    var start = credentials.resetByAdmin(recovery);
+    var recovery = requirements.find(user).flatMap(SignInRequirements.UserSignInMethods::recovery);
+    if (recovery.isEmpty() || !tokens.use(token, Purpose.ADMIN_RECOVERY)) return Optional.empty();
+    var start = credentials.resetByAdmin(recovery.get());
     notices.changed(
         user,
         "An admin-issued recovery link was used to set up new sign-in credentials. Email recovery remains off.");
-    return start;
+    return Optional.of(start);
   }
 }

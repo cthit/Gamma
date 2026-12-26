@@ -3,7 +3,6 @@ package it.chalmers.gamma.registration;
 import it.chalmers.gamma.people.Cid;
 import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.rpc.Allow;
-import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.rpc.v1.AllowCidRequest;
 import it.chalmers.gamma.rpc.v1.AllowCidResponse;
@@ -13,37 +12,27 @@ import it.chalmers.gamma.rpc.v1.ListAllowedCidsRequest;
 import it.chalmers.gamma.rpc.v1.ListAllowedCidsResponse;
 import it.chalmers.gamma.rpc.v1.RemoveAllowedCidRequest;
 import it.chalmers.gamma.rpc.v1.RemoveAllowedCidResponse;
-import java.util.Comparator;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
 @Allow(Who.ADMIN)
 public class AllowListRpc implements AllowListServiceRpc {
 
-  private final AllowListFacade allowListFacade;
-  private final ActivationCodeFacade activationCodeFacade;
+  private final AllowList allowList;
 
-  public AllowListRpc(AllowListFacade allowListFacade, ActivationCodeFacade activationCodeFacade) {
-    this.allowListFacade = allowListFacade;
-    this.activationCodeFacade = activationCodeFacade;
+  AllowListRpc(AllowList allowList) {
+    this.allowList = allowList;
   }
 
   @Override
   public ListAllowedCidsResponse listAllowedCids(ListAllowedCidsRequest request) {
-    Set<String> activated =
-        this.activationCodeFacade.getAllUserActivations().stream()
-            .map(ActivationCodeFacade.UserActivationDTO::cid)
-            .collect(Collectors.toSet());
     return ListAllowedCidsResponse.newBuilder()
         .addAllAllowedCids(
-            this.allowListFacade.getAllowList().stream()
-                .sorted(Comparator.comparing(String::toLowerCase))
-                .map(cid ->
+            this.allowList.list().stream()
+                .map(allowed ->
                     AllowedCid.newBuilder()
-                        .setCid(cid)
-                        .setHasActivationCode(activated.contains(cid))
+                        .setCid(allowed.cid())
+                        .setHasActivationCode(allowed.hasActivationCode())
                         .build())
                 .toList())
         .build();
@@ -53,25 +42,13 @@ public class AllowListRpc implements AllowListServiceRpc {
   public AllowCidResponse allowCid(AllowCidRequest request) {
     String cid = request.getCid().trim();
     new FieldErrors().check("cid", Cid.RULE, cid).throwIfAny();
-    try {
-      this.allowListFacade.allow(cid);
-    } catch (AllowListRepository.AlreadyAllowedException e) {
-      throw RpcException.invalidField("cid", "The cid is already allowed");
-    } catch (AllowListFacade.AlreadyAUserException e) {
-      throw RpcException.invalidField("cid", "The cid already has an account");
-    }
+    this.allowList.add(new Cid(cid));
     return AllowCidResponse.getDefaultInstance();
   }
 
   @Override
   public RemoveAllowedCidResponse removeAllowedCid(RemoveAllowedCidRequest request) {
-    try {
-      this.allowListFacade.removeFromAllowList(request.getCid());
-    } catch (IllegalArgumentException | AllowListRepository.NotOnAllowListException e) {
-    } catch (AllowListRepository.HasActivationCodeException e) {
-      throw RpcException.failedPrecondition(
-          "This cid has an activation code. Delete the code on the activation codes page first.");
-    }
+    this.allowList.remove(request.getCid());
     return RemoveAllowedCidResponse.getDefaultInstance();
   }
 }

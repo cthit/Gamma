@@ -10,9 +10,9 @@ import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.people.PersonRules;
 import it.chalmers.gamma.platform.Email;
 import it.chalmers.gamma.platform.FieldErrors;
+import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.RpcContext;
-import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.rpc.v1.ActivateCidRequest;
 import it.chalmers.gamma.rpc.v1.ActivateCidResponse;
@@ -37,40 +37,37 @@ import it.chalmers.gamma.rpc.v1.StartRegistrationRequest;
 import it.chalmers.gamma.rpc.v1.StartRegistrationResponse;
 import it.chalmers.gamma.signin.SignInSetupSessions;
 import it.chalmers.gamma.signin.TrustedBrowsers;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import java.time.Year;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
+/**
+ * The pages where people create their own account. {@link Registration} tells the steps.
+ *
+ * <p>The session remembers which registration the browser has begun. It is forgotten as soon as it
+ * can't be finished, and the person is sent back to the start.
+ */
 @Component
 @Allow(Who.SIGNED_OUT)
 public class RegistrationRpc implements RegistrationServiceRpc {
 
-  private static final Logger LOGGER = LoggerFactory.getLogger(RegistrationRpc.class);
+  private static final String START_URL = "/activate-cid";
+  private static final String CONFIRM_EMAIL_URL = "/register/confirm-email";
 
-  static final String CONFIRM_EMAIL_URL = "/register/confirm-email";
-  static final String ACTIVATE_CID_URL = "/activate-cid";
-  static final String SIGN_IN_WITH_PASSWORD = "password";
-
-  private static final String PENDING_REGISTRATION =
+  /** Sessions that began before an update have it by this name, which was once a class. */
+  private static final String ID_IN_SESSION =
       "it.chalmers.gamma.adapter.primary.rpc.signin.RegistrationRpc.PENDING";
 
-  private static final String NOT_UNIQUE =
-      "Please double check what you have entered. Contact IT support if the problem persists.";
-
-  private final RegistrationFacade registrations;
+  private final Registration registration;
   private final SignInSetupSessions signInSetupSessions;
   private final TrustedBrowsers trustedBrowsers;
 
-  public RegistrationRpc(
-      RegistrationFacade registrations,
+  RegistrationRpc(
+      Registration registration,
       SignInSetupSessions signInSetupSessions,
       TrustedBrowsers trustedBrowsers) {
-    this.registrations = registrations;
+    this.registration = registration;
     this.signInSetupSessions = signInSetupSessions;
     this.trustedBrowsers = trustedBrowsers;
   }
@@ -78,159 +75,144 @@ public class RegistrationRpc implements RegistrationServiceRpc {
   @Override
   public ActivateCidResponse activateCid(ActivateCidRequest request) {
     new FieldErrors().check("cid", Cid.RULE, request.getCid()).throwIfAny();
-    this.registrations.tryToActivateUser(request.getCid());
+    this.registration.mailLink(new Cid(request.getCid()));
     return ActivateCidResponse.getDefaultInstance();
   }
 
   @Override
   public GetRegistrationResponse getRegistration(GetRegistrationRequest request) {
-    String token = request.getToken();
-    if (!isValidToken(token)) {
-      return badLink();
+    var response = GetRegistrationResponse.newBuilder();
+    if (!this.registration.isLinkValid(request.getToken())) {
+      return response.setBadLink(BadRegistrationLink.getDefaultInstance()).build();
     }
-
-    Optional<RegistrationFacade.RegistrationView> pending =
-        pending().filter(view -> view.token().equals(token));
-    if (pending.isPresent() && !request.getChangeEmail()) {
-      if (!pending.get().emailConfirmed()) {
-        return GetRegistrationResponse.newBuilder().setLocation(CONFIRM_EMAIL_URL).build();
-      }
-      return GetRegistrationResponse.newBuilder()
-          .setDetails(
-              RegistrationDetailsStep.newBuilder()
-                  .setEmail(pending.get().email())
-                  .setCurrentYear(Year.now().getValue())
-                  .setTrustedDays((int) TrustedBrowsers.VALIDITY.toDays()))
-          .build();
+    var begun = begun().filter(pending -> pending.token().equals(request.getToken()));
+    if (begun.isEmpty() || request.getChangeEmail()) {
+      String email = begun.map(pending -> pending.email().value()).orElse("");
+      return response.setEmail(RegistrationEmailStep.newBuilder().setEmail(email)).build();
     }
-
-    return GetRegistrationResponse.newBuilder()
-        .setEmail(
-            RegistrationEmailStep.newBuilder()
-                .setEmail(pending.map(RegistrationFacade.RegistrationView::email).orElse("")))
+    if (!begun.get().emailConfirmed()) return response.setLocation(CONFIRM_EMAIL_URL).build();
+    return response
+        .setDetails(
+            RegistrationDetailsStep.newBuilder()
+                .setEmail(begun.get().email().value())
+                .setCurrentYear(Year.now().getValue())
+                .setTrustedDays((int) TrustedBrowsers.VALIDITY.toDays()))
         .build();
   }
 
   @Override
   public StartRegistrationResponse startRegistration(StartRegistrationRequest request) {
     new FieldErrors().check("email", Email.RULE, request.getEmail()).throwIfAny();
-
-    HttpServletRequest http = RpcContext.request();
-    String id;
-    try {
-      id =
-          this.registrations.startRegistration(
-              request.getToken(), request.getEmail(), pendingId(http));
-    } catch (AccountRegistration.RegistrationConflictException e) {
-      LOGGER.info("An email in use was given when registering");
-      throw RpcException.failedPrecondition(NOT_UNIQUE);
-    } catch (UserActivationRepository.TokenNotActivatedRuntimeException
-        | IllegalArgumentException e) {
-      return StartRegistrationResponse.newBuilder().setBadLink(true).build();
-    } catch (RegistrationFacade.TooManyRegistrationCodesException e) {
-      throw RpcException.failedPrecondition(
-          "No more codes can be mailed for this registration link. Request a new registration link to try again, or contact IT support for help.");
-    }
-
-    http.getSession().setAttribute(PENDING_REGISTRATION, id);
+    var id =
+        this.registration.start(request.getToken(), new Email(request.getEmail()), idInSession());
+    if (id.isEmpty()) return StartRegistrationResponse.newBuilder().setBadLink(true).build();
+    RpcContext.request().getSession().setAttribute(ID_IN_SESSION, id.get());
     return StartRegistrationResponse.getDefaultInstance();
   }
 
   @Override
   public GetEmailConfirmationResponse getEmailConfirmation(GetEmailConfirmationRequest request) {
-    Optional<RegistrationFacade.RegistrationView> pending = pending();
-    if (pending.isEmpty()) {
-      return GetEmailConfirmationResponse.newBuilder().setLocation(ACTIVATE_CID_URL).build();
-    }
-    if (pending.get().emailConfirmed()) {
-      return GetEmailConfirmationResponse.newBuilder()
-          .setLocation(registerUrl(pending.get().token()))
-          .build();
-    }
-    return GetEmailConfirmationResponse.newBuilder()
-        .setEmail(pending.get().email())
-        .setToken(pending.get().token())
-        .build();
+    var response = GetEmailConfirmationResponse.newBuilder();
+    var begun = begun();
+    if (begun.isEmpty()) return response.setLocation(START_URL).build();
+    if (begun.get().emailConfirmed()) return response.setLocation(detailsUrl(begun.get())).build();
+    return response.setEmail(begun.get().email().value()).setToken(begun.get().token()).build();
   }
 
   @Override
   public ConfirmRegistrationEmailResponse confirmRegistrationEmail(
       ConfirmRegistrationEmailRequest request) {
-    HttpServletRequest http = RpcContext.request();
-    Optional<String> id = pendingId(http);
-    Optional<RegistrationFacade.RegistrationView> pending = id.flatMap(this::view);
-    if (pending.isEmpty()) {
-      clearPendingId(http);
-      return confirmResult(ConfirmRegistrationEmailResponse.Result.RESULT_NO_REGISTRATION)
-          .setLocation(ACTIVATE_CID_URL)
+    var response = ConfirmRegistrationEmailResponse.newBuilder();
+    var begun = begun();
+    if (begun.isEmpty()) {
+      return response
+          .setResult(ConfirmRegistrationEmailResponse.Result.RESULT_NO_REGISTRATION)
+          .setLocation(START_URL)
           .build();
     }
-
-    try {
-      this.registrations.confirmRegistrationEmail(id.get(), request.getCode());
-    } catch (RegistrationFacade.WrongRegistrationCodeException e) {
-      return confirmResult(ConfirmRegistrationEmailResponse.Result.RESULT_WRONG_CODE).build();
-    } catch (RegistrationFacade.RegistrationCodeExpiredException e) {
-      return confirmResult(ConfirmRegistrationEmailResponse.Result.RESULT_EXPIRED).build();
-    } catch (RegistrationFacade.TooManyWrongRegistrationCodesException e) {
-      clearPendingId(http);
-      return confirmResult(ConfirmRegistrationEmailResponse.Result.RESULT_STOPPED).build();
-    } catch (RegistrationFacade.RegistrationGoneException e) {
-      clearPendingId(http);
-      return confirmResult(ConfirmRegistrationEmailResponse.Result.RESULT_BAD_LINK).build();
+    switch (this.registration.confirmEmail(begun.get().id(), request.getCode())) {
+      case CONFIRMED ->
+          response
+              .setResult(ConfirmRegistrationEmailResponse.Result.RESULT_CONFIRMED)
+              .setLocation(detailsUrl(begun.get()));
+      case WRONG -> response.setResult(ConfirmRegistrationEmailResponse.Result.RESULT_WRONG_CODE);
+      case EXPIRED -> response.setResult(ConfirmRegistrationEmailResponse.Result.RESULT_EXPIRED);
+      case TOO_MANY_WRONG -> {
+        forgetId();
+        response.setResult(ConfirmRegistrationEmailResponse.Result.RESULT_STOPPED);
+      }
+      case NO_REGISTRATION -> {
+        forgetId();
+        response.setResult(ConfirmRegistrationEmailResponse.Result.RESULT_BAD_LINK);
+      }
     }
-    return confirmResult(ConfirmRegistrationEmailResponse.Result.RESULT_CONFIRMED)
-        .setLocation(registerUrl(pending.get().token()))
-        .build();
+    return response.build();
   }
 
   @Override
   public ResendRegistrationCodeResponse resendRegistrationCode(
       ResendRegistrationCodeRequest request) {
-    HttpServletRequest http = RpcContext.request();
-    Optional<String> id = pendingId(http);
-    if (id.isEmpty()) {
-      return resendResult(ResendRegistrationCodeResponse.Result.RESULT_NO_REGISTRATION);
-    }
-
-    try {
-      this.registrations.resendRegistrationCode(id.get());
-    } catch (RegistrationFacade.RegistrationGoneException e) {
-      clearPendingId(http);
-      return resendResult(ResendRegistrationCodeResponse.Result.RESULT_NO_REGISTRATION);
-    } catch (RegistrationFacade.ResendTooSoonException e) {
-      return resendResult(ResendRegistrationCodeResponse.Result.RESULT_WAIT);
-    } catch (RegistrationFacade.TooManyRegistrationCodesException e) {
-      return resendResult(ResendRegistrationCodeResponse.Result.RESULT_TOO_MANY_SENT);
-    }
-    return resendResult(ResendRegistrationCodeResponse.Result.RESULT_RESENT);
+    var resent =
+        idInSession()
+            .map(this.registration::resendCode)
+            .orElse(Registration.Resent.NO_REGISTRATION);
+    if (resent == Registration.Resent.NO_REGISTRATION) forgetId();
+    return ResendRegistrationCodeResponse.newBuilder()
+        .setResult(
+            switch (resent) {
+              case SENT -> ResendRegistrationCodeResponse.Result.RESULT_RESENT;
+              case TOO_SOON -> ResendRegistrationCodeResponse.Result.RESULT_WAIT;
+              case TOO_MANY -> ResendRegistrationCodeResponse.Result.RESULT_TOO_MANY_SENT;
+              case NO_REGISTRATION -> ResendRegistrationCodeResponse.Result.RESULT_NO_REGISTRATION;
+            })
+        .build();
   }
 
   @Override
   public CancelRegistrationResponse cancelRegistration(CancelRegistrationRequest request) {
-    HttpServletRequest http = RpcContext.request();
-    pendingId(http).ifPresent(this.registrations::cancelRegistration);
-    clearPendingId(http);
+    idInSession().ifPresent(this.registration::cancel);
+    forgetId();
     return CancelRegistrationResponse.getDefaultInstance();
   }
 
   @Override
   public CreateAccountResponse createAccount(CreateAccountRequest request) {
-    HttpServletRequest http = RpcContext.request();
-    Optional<String> id = pendingId(http);
-    Optional<RegistrationFacade.RegistrationView> pending =
-        id.flatMap(this::view).filter(view -> view.token().equals(request.getToken()));
-    if (pending.isEmpty()) {
-      id.ifPresent(this.registrations::discardRegistration);
-      clearPendingId(http);
-      return badCreateLink();
+    var id = idInSession();
+    var begun = begun().filter(pending -> pending.token().equals(request.getToken()));
+    if (begun.isEmpty()) {
+      // Perhaps the form of another link. The address was confirmed for one cid only.
+      id.ifPresent(this.registration::giveUp);
+      forgetId();
+      return badLink();
     }
-    if (!pending.get().emailConfirmed()) {
-      return CreateAccountResponse.newBuilder().setLocation(CONFIRM_EMAIL_URL).build();
-    }
+    if (!begun.get().emailConfirmed()) return goTo(CONFIRM_EMAIL_URL);
 
-    boolean withPasskey = !SIGN_IN_WITH_PASSWORD.equals(request.getSignInMethod());
-    FieldErrors errors =
+    boolean withPassword = request.getSignInMethod().equals("password");
+    check(request, withPassword);
+    var outcome =
+        this.registration.createAccount(
+            begun.get().id(),
+            new Person.Profile(
+                request.getNick(),
+                request.getFirstName(),
+                request.getLastName(),
+                Language.orNull(request.getLanguage())),
+            request.getAcceptanceYear(),
+            withPassword ? new NewPassword(request.getPassword()) : null);
+    forgetId();
+    return switch (outcome) {
+      case Registration.Outcome.NoRegistration() -> badLink();
+      case Registration.Outcome.Taken() ->
+          CreateAccountResponse.newBuilder()
+              .setEmailTaken(RegistrationEmailTaken.getDefaultInstance())
+              .build();
+      case Registration.Outcome.Created(var user) ->
+          withPassword ? goToSignIn(user, request.getRemember()) : goToAddPasskey(user);
+    };
+  }
+
+  private static void check(CreateAccountRequest request, boolean withPassword) {
+    var errors =
         new FieldErrors()
             .check("nick", PersonRules.NAME, request.getNick())
             .check("firstName", PersonRules.NAME, request.getFirstName())
@@ -238,125 +220,70 @@ public class RegistrationRpc implements RegistrationServiceRpc {
             .check(
                 "acceptanceYear",
                 PersonRules.ACCEPTANCE_YEAR,
-                String.valueOf(request.getAcceptanceYear()));
-    errors.check("language", PersonRules.LANGUAGE, request.getLanguage());
-    if (!withPasskey) {
+                String.valueOf(request.getAcceptanceYear()))
+            .check("language", PersonRules.LANGUAGE, request.getLanguage());
+    if (withPassword) {
       errors
           .check("password", NewPassword.RULE, request.getPassword())
           .check("confirmPassword", NewPassword.RULE, request.getConfirmPassword());
     }
     errors.throwIfAny();
-
-    AccountRegistration.Registered registered;
-    try {
-      registered =
-          this.registrations.createAccount(
-              id.get(),
-              new AccountRegistration.NewUserByCode(
-                  withPasskey ? null : request.getPassword(),
-                  new Person.Profile(
-                      request.getNick(),
-                      request.getFirstName(),
-                      request.getLastName(),
-                      Language.orNull(request.getLanguage())),
-                  request.getAcceptanceYear()),
-              request.getConfirmPassword(),
-              request.getAcceptUserAgreement());
-    } catch (IllegalArgumentException e) {
-      throw RpcException.failedPrecondition(e.getMessage());
-    } catch (RegistrationFacade.EmailNotConfirmedException e) {
-      return CreateAccountResponse.newBuilder().setLocation(CONFIRM_EMAIL_URL).build();
-    } catch (RegistrationFacade.RegistrationGoneException
-        | UserActivationRepository.TokenNotActivatedRuntimeException e) {
-      clearPendingId(http);
-      return badCreateLink();
-    } catch (AccountRegistration.RegistrationConflictException e) {
-      LOGGER.info("Some property wasn't unique when a user tried to create an account");
-      clearPendingId(http);
-      return CreateAccountResponse.newBuilder()
-          .setEmailTaken(RegistrationEmailTaken.getDefaultInstance())
-          .build();
+    if (withPassword && !request.getPassword().equals(request.getConfirmPassword())) {
+      throw Refusal.notPossible("Password not confirmed");
     }
-    clearPendingId(http);
+    if (!request.getAcceptUserAgreement()) throw Refusal.notPossible("Must accept user agreement");
+  }
 
-    if (!registered.withPassword()) {
-      this.signInSetupSessions.start(
-          SessionStart.newAccount(new UserId(registered.userId())),
-          SignInSetupAuthentication.Reason.NEW_ACCOUNT,
-          http,
-          RpcContext.response());
-      return CreateAccountResponse.newBuilder().setLocation(SignInSetupSessions.SETUP_URL).build();
-    }
-
-    if (request.getRemember()) {
+  private CreateAccountResponse goToSignIn(UserId user, boolean remember) {
+    if (remember) {
       this.trustedBrowsers.trust(
-          http, RpcContext.response(), SessionStart.newAccount(new UserId(registered.userId())));
+          RpcContext.request(), RpcContext.response(), SessionStart.newAccount(user));
     }
-    return CreateAccountResponse.newBuilder().setLocation("/login?account-created").build();
+    return goTo("/login?account-created");
   }
 
-  private boolean isValidToken(String token) {
-    try {
-      return !token.isBlank() && this.registrations.isValidToken(token);
-    } catch (IllegalArgumentException e) {
-      return false;
-    }
+  private CreateAccountResponse goToAddPasskey(UserId user) {
+    this.signInSetupSessions.start(
+        SessionStart.newAccount(user),
+        SignInSetupAuthentication.Reason.NEW_ACCOUNT,
+        RpcContext.request(),
+        RpcContext.response());
+    return goTo(SignInSetupSessions.SETUP_URL);
   }
 
-  private Optional<RegistrationFacade.RegistrationView> pending() {
-    HttpServletRequest http = RpcContext.request();
-    Optional<RegistrationFacade.RegistrationView> pending = pendingId(http).flatMap(this::view);
-    if (pending.isEmpty()) {
-      clearPendingId(http);
-    }
-    return pending;
+  private static CreateAccountResponse goTo(String location) {
+    return CreateAccountResponse.newBuilder().setLocation(location).build();
   }
 
-  private Optional<RegistrationFacade.RegistrationView> view(String id) {
-    return this.registrations.pendingRegistration(id);
-  }
-
-  private static Optional<String> pendingId(HttpServletRequest request) {
-    HttpSession session = request.getSession(false);
-    if (session != null && session.getAttribute(PENDING_REGISTRATION) instanceof String id) {
-      return Optional.of(id);
-    }
-    return Optional.empty();
-  }
-
-  private static void clearPendingId(HttpServletRequest request) {
-    HttpSession session = request.getSession(false);
-    if (session != null) {
-      session.removeAttribute(PENDING_REGISTRATION);
-    }
-  }
-
-  private static String registerUrl(String token) {
-    return UriComponentsBuilder.fromPath("/register")
-        .queryParam("token", token)
-        .encode()
-        .toUriString();
-  }
-
-  private static GetRegistrationResponse badLink() {
-    return GetRegistrationResponse.newBuilder()
-        .setBadLink(BadRegistrationLink.getDefaultInstance())
-        .build();
-  }
-
-  private static CreateAccountResponse badCreateLink() {
+  private static CreateAccountResponse badLink() {
     return CreateAccountResponse.newBuilder()
         .setBadLink(BadRegistrationLink.getDefaultInstance())
         .build();
   }
 
-  private static ConfirmRegistrationEmailResponse.Builder confirmResult(
-      ConfirmRegistrationEmailResponse.Result result) {
-    return ConfirmRegistrationEmailResponse.newBuilder().setResult(result);
+  private static String detailsUrl(PendingRegistration begun) {
+    return UriComponentsBuilder.fromPath("/register")
+        .queryParam("token", begun.token())
+        .encode()
+        .toUriString();
   }
 
-  private static ResendRegistrationCodeResponse resendResult(
-      ResendRegistrationCodeResponse.Result result) {
-    return ResendRegistrationCodeResponse.newBuilder().setResult(result).build();
+  /** The registration this browser has begun, if it can still be finished. */
+  private Optional<PendingRegistration> begun() {
+    var begun = idInSession().flatMap(this.registration::find);
+    if (begun.isEmpty()) forgetId();
+    return begun;
+  }
+
+  private static Optional<String> idInSession() {
+    var session = RpcContext.request().getSession(false);
+    return session != null && session.getAttribute(ID_IN_SESSION) instanceof String id
+        ? Optional.of(id)
+        : Optional.empty();
+  }
+
+  private static void forgetId() {
+    var session = RpcContext.request().getSession(false);
+    if (session != null) session.removeAttribute(ID_IN_SESSION);
   }
 }
