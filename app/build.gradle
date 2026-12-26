@@ -52,13 +52,6 @@ dependencies {
     testImplementation "org.testcontainers:testcontainers-postgresql:2.0.5"
 }
 
-tasks.named("test", Test) {
-    useJUnitPlatform()
-    inputs.files(fileTree("src/main/java"), fileTree("src/test/java"))
-            .withPropertyName("javaSources")
-            .withPathSensitivity(PathSensitivity.RELATIVE)
-}
-
 sourceSets {
     main {
         proto {
@@ -87,6 +80,13 @@ def generateRpcServices = tasks.register("generateRpcServices", it.chalmers.gamm
 }
 
 sourceSets.main.java.srcDir(generateRpcServices)
+
+tasks.named("test", Test) {
+    useJUnitPlatform()
+    inputs.files(fileTree("src/main/java"), fileTree("src/test/java"), generateRpcServices)
+            .withPropertyName("javaSources")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+}
 
 def pnpm = OperatingSystem.current().isWindows() ? ["cmd", "/c", "pnpm"] : ["pnpm"]
 

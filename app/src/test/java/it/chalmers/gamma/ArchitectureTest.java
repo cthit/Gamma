@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.MemberSelectTree;
+import com.sun.source.tree.MethodTree;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreeScanner;
 import java.io.File;
@@ -42,18 +43,22 @@ public class ArchitectureTest {
           "web",
           "bootstrap");
 
-  private static final Path MAIN = Path.of("src/main/java/it/chalmers/gamma");
+  private static final Path JAVA = Path.of("src/main/java");
+  private static final Path MAIN = JAVA.resolve("it/chalmers/gamma");
   private static final Path TEST = Path.of("src/test/java/it/chalmers/gamma");
+  private static final Path GENERATED_RPC = Path.of("build/generated/sources/rpc/java/main");
   private static final String ROOT = "it.chalmers.gamma.";
 
   @Test
   void aPackageOnlyUsesPackagesBeforeIt() throws IOException {
     var wrong = new TreeSet<String>();
     for (var source : parse(MAIN)) {
-      for (var name : source.names()) {
-        if (!name.startsWith(ROOT)) continue;
+      for (var name : source.qualifiedNames()) {
         var used = name.substring(ROOT.length()).split("\\.", 2)[0];
-        if (DEPENDENCY_ORDER.indexOf(used) > DEPENDENCY_ORDER.indexOf(packageOf(source.path()))) {
+        if (used.equals("rpc")) continue;
+        if (!DEPENDENCY_ORDER.contains(used)
+            || DEPENDENCY_ORDER.indexOf(used)
+                > DEPENDENCY_ORDER.indexOf(packageOf(source.path()))) {
           wrong.add(source.path() + " uses " + used);
         }
       }
@@ -63,8 +68,14 @@ public class ArchitectureTest {
 
   @Test
   void everyPackageHasItsPlace() throws IOException {
+    var files = pathsBelow(JAVA);
+    assertThat(files)
+        .filteredOn(path -> !path.startsWith(MAIN) || path.getParent().equals(MAIN))
+        .containsExactlyInAnyOrder(
+            MAIN.resolve("GammaApplication.java"), MAIN.resolve("JobScheduling.java"));
     assertThat(
-            pathsBelow(MAIN).stream()
+            files.stream()
+                .filter(path -> !path.getParent().equals(MAIN))
                 .map(MAIN::relativize)
                 .map(ArchitectureTest::packageOf)
                 .distinct()
@@ -75,19 +86,22 @@ public class ArchitectureTest {
   @Test
   void declaredPackagesMatchTheDirectoriesUsedForDependencyChecks() throws IOException {
     for (var source : parse(MAIN)) {
-      var directory = source.path().getParent().toString().replace(File.separatorChar, '.');
-      assertThat(source.packageName()).as("%s", source.path()).isEqualTo(ROOT + directory);
+      var directory = JAVA.relativize(MAIN.resolve(source.path()).getParent());
+      assertThat(source.packageName())
+          .as("%s", source.path())
+          .isEqualTo(directory.toString().replace(File.separatorChar, '.'));
     }
   }
 
   @Test
-  void aClassIsOnlyPublicIfAnotherPackageUsesIt() throws IOException {
+  void publicTypesAreUsedByAnotherPackageOrReturnedByAPublicMethod() throws IOException {
     var main = parse(MAIN);
     var all = new ArrayList<>(main);
     all.addAll(parse(TEST));
+    all.addAll(parse(GENERATED_RPC));
     var needless = new TreeSet<Path>();
     for (var source : main) {
-      if (packageOf(source.path()).equals("platform") || !source.isPublic()) continue;
+      if (!source.isPublic()) continue;
       if (all.stream().noneMatch(other -> other.uses(source))) {
         needless.add(source.path());
       }
@@ -95,12 +109,18 @@ public class ArchitectureTest {
     assertThat(needless).isEmpty();
   }
 
-  private record Source(Path path, String packageName, boolean isPublic, Set<String> names) {
+  private record Source(
+      Path path,
+      String packageName,
+      boolean isPublic,
+      Set<String> qualifiedNames,
+      Set<String> publicReturnTypes) {
     boolean uses(Source other) {
       if (this == other) return false;
       var name = other.path.getFileName().toString().replace(".java", "");
-      if (packageName.equals(other.packageName)) return isPublic && names.contains(name);
-      return names.contains(other.packageName + "." + name);
+      if (packageName.equals(other.packageName))
+        return isPublic && publicReturnTypes.contains(name);
+      return qualifiedNames.contains(other.packageName + "." + name);
     }
   }
 
@@ -114,27 +134,42 @@ public class ArchitectureTest {
       var task = (JavacTask) compiler.getTask(null, files, null, null, null, inputs);
       for (var unit : task.parse()) {
         var path = root.toAbsolutePath().relativize(Path.of(unit.getSourceFile().toUri()));
-        var names = new HashSet<String>();
-        new TreeScanner<Void, Void>() {
+        var qualifiedNames = new HashSet<String>();
+        var publicReturnTypes = new HashSet<String>();
+        new TreeScanner<Void, Boolean>() {
           @Override
-          public Void visitIdentifier(IdentifierTree node, Void unused) {
-            names.add(node.getName().toString());
+          public Void visitMethod(MethodTree method, Boolean unused) {
+            if (method.getModifiers().getFlags().contains(Modifier.PUBLIC)) {
+              scan(method.getReturnType(), true);
+            }
+            return super.visitMethod(method, false);
+          }
+
+          @Override
+          public Void visitIdentifier(IdentifierTree node, Boolean inPublicReturnType) {
+            if (inPublicReturnType) publicReturnTypes.add(node.getName().toString());
             return null;
           }
 
           @Override
-          public Void visitMemberSelect(MemberSelectTree node, Void unused) {
+          public Void visitMemberSelect(MemberSelectTree node, Boolean inPublicReturnType) {
             var name = node.toString();
-            if (name.startsWith(ROOT)) names.add(name);
-            return super.visitMemberSelect(node, unused);
+            if (name.startsWith(ROOT)) qualifiedNames.add(name);
+            return super.visitMemberSelect(node, inPublicReturnType);
           }
-        }.scan(unit, null);
+        }.scan(unit, false);
         boolean isPublic =
             unit.getTypeDecls().stream()
                 .anyMatch(type ->
                     type instanceof ClassTree declared
                         && declared.getModifiers().getFlags().contains(Modifier.PUBLIC));
-        sources.add(new Source(path, unit.getPackageName().toString(), isPublic, names));
+        sources.add(
+            new Source(
+                path,
+                unit.getPackageName().toString(),
+                isPublic,
+                qualifiedNames,
+                publicReturnTypes));
       }
     }
     return sources;
@@ -154,9 +189,7 @@ public class ArchitectureTest {
 
   private static List<Path> pathsBelow(Path root) throws IOException {
     try (var files = Files.walk(root)) {
-      return files
-          .filter(file -> file.toString().endsWith(".java") && !file.getParent().equals(root))
-          .toList();
+      return files.filter(file -> file.toString().endsWith(".java")).toList();
     }
   }
 }
