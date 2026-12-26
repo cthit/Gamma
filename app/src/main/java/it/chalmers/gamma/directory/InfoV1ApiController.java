@@ -1,6 +1,6 @@
 package it.chalmers.gamma.directory;
 
-import it.chalmers.gamma.groups.PostSummary;
+import it.chalmers.gamma.groups.Post;
 import it.chalmers.gamma.groups.RosterEntry;
 import it.chalmers.gamma.groups.SuperGroupSummary;
 import it.chalmers.gamma.people.PublicProfile;
@@ -98,7 +98,7 @@ public class InfoV1ApiController {
   }
 
   public record BlobPost(UUID id, String svName, String enName, String emailPrefix) {
-    public BlobPost(PostSummary post) {
+    public BlobPost(Post post) {
       this(post.id(), post.svName(), post.enName(), post.emailPrefix());
     }
   }

@@ -17,7 +17,7 @@ public record SuperGroupSummary(
         superGroup.name().value(),
         superGroup.prettyName().value(),
         superGroup.type().value(),
-        superGroup.description().sv().value(),
-        superGroup.description().en().value());
+        superGroup.description().sv(),
+        superGroup.description().en());
   }
 }

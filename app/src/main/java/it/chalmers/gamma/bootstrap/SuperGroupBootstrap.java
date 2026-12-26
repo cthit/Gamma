@@ -63,7 +63,7 @@ public class SuperGroupBootstrap {
                   new Name(mockSuperGroup.name()),
                   new PrettyName(mockSuperGroup.prettyName()),
                   new SuperGroupType(mockSuperGroup.type().toLowerCase()),
-                  new Text()));
+                  Text.EMPTY));
         });
 
     LOGGER.info("Supergroups created");

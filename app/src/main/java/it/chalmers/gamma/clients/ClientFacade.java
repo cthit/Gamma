@@ -272,8 +272,8 @@ public class ClientFacade {
         client.clientId().value(),
         client.clientRedirectUrl().value(),
         client.prettyName().value(),
-        client.description().sv().value(),
-        client.description().en().value(),
+        client.description().sv(),
+        client.description().en(),
         client.clientApiKey().map(ApiKeyFacade.ApiKeyDTO::new),
         client
             .restrictions()

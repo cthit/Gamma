@@ -6,8 +6,8 @@ import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.groups.DirectoryReferences;
+import it.chalmers.gamma.groups.Post;
 import it.chalmers.gamma.groups.PostId;
-import it.chalmers.gamma.groups.PostSummary;
 import it.chalmers.gamma.groups.SuperGroupId;
 import it.chalmers.gamma.groups.SuperGroupSummary;
 import it.chalmers.gamma.people.Profiles;
@@ -146,7 +146,7 @@ public class ClientAuthorityFacade {
       List<SuperGroupPostDTO> superGroupPosts,
       List<PublicProfile> users) {}
 
-  public record SuperGroupPostDTO(SuperGroupSummary superGroup, PostSummary post) {}
+  public record SuperGroupPostDTO(SuperGroupSummary superGroup, Post post) {}
 
   public record AuthorityMembers(
       List<UUID> superGroupIds, List<SuperGroupPostIds> superGroupPosts, List<UUID> userIds) {

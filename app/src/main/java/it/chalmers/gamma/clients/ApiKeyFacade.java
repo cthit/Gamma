@@ -124,8 +124,8 @@ public class ApiKeyFacade {
       this(
           apiKey.id().value(),
           apiKey.prettyName().value(),
-          apiKey.description().sv().value(),
-          apiKey.description().en().value(),
+          apiKey.description().sv(),
+          apiKey.description().en(),
           apiKey.keyType().name());
     }
   }

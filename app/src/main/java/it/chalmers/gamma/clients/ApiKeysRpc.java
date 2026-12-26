@@ -2,7 +2,7 @@ package it.chalmers.gamma.clients;
 
 import it.chalmers.gamma.groups.SuperGroupFacade;
 import it.chalmers.gamma.platform.FieldErrors;
-import it.chalmers.gamma.platform.TextValue;
+import it.chalmers.gamma.platform.Rule;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
@@ -117,8 +117,8 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
     FieldErrors errors =
         new FieldErrors()
             .check("prettyName", CredentialNames.RULE, request.getPrettyName())
-            .check("svDescription", TextValue.RULE, request.getSvDescription())
-            .check("enDescription", TextValue.RULE, request.getEnDescription());
+            .check("svDescription", Rule.TEXT, request.getSvDescription())
+            .check("enDescription", Rule.TEXT, request.getEnDescription());
     if (!Arrays.asList(this.apiKeyFacade.getApiKeyTypes()).contains(request.getKeyType())) {
       errors.add("keyType", "Choose a key type");
     }

@@ -2,15 +2,15 @@ package it.chalmers.gamma.directory;
 
 import static it.chalmers.gamma.access.AccessGuard.*;
 
+import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.ApiKeyType;
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.groups.GroupSummary;
 import it.chalmers.gamma.groups.MembershipQueries;
-import it.chalmers.gamma.groups.PostSummary;
+import it.chalmers.gamma.groups.Post;
 import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
-import it.chalmers.gamma.platform.Refusal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,7 +29,7 @@ public class UserProfiles {
     this.memberships = memberships;
   }
 
-  /** A client may only ask about people who have approved it. */
+  /** A client only sees people who have approved it. */
   public Optional<PublicProfile> forApiKey(UUID id) {
     var user = new UserId(id);
     boolean allowed =
@@ -39,7 +39,7 @@ public class UserProfiles {
               case CLIENT -> this.profiles.isApprovedBy(user);
               case ALLOW_LIST, ACCOUNT_SCAFFOLD -> false;
             };
-    if (!allowed) throw Refusal.denied();
+    if (!allowed) throw new AccessGuard.AccessDeniedException();
     return this.profiles.find(user);
   }
 
@@ -60,7 +60,7 @@ public class UserProfiles {
         profile, groups.stream().map(m -> new Membership(m.group(), m.post())).toList());
   }
 
-  public record Membership(GroupSummary group, PostSummary post) {}
+  public record Membership(GroupSummary group, Post post) {}
 
   public record WithGroups(PublicProfile user, List<Membership> groups) {
     public WithGroups {

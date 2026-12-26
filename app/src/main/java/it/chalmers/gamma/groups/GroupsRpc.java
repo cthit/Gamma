@@ -69,7 +69,7 @@ public class GroupsRpc implements GroupsServiceRpc {
   private final GroupCatalog catalog;
   private final Yearbook yearbook;
   private final SuperGroupFacade superGroupFacade;
-  private final PostFacade postFacade;
+  private final Posts posts;
   private final ImageFacade imageFacade;
   private final DataSize maxImageSize;
 
@@ -78,14 +78,14 @@ public class GroupsRpc implements GroupsServiceRpc {
       GroupFacade groupFacade,
       GroupCatalog catalog,
       SuperGroupFacade superGroupFacade,
-      PostFacade postFacade,
+      Posts posts,
       ImageFacade imageFacade,
       @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
     this.groupFacade = groupFacade;
     this.catalog = catalog;
     this.yearbook = yearbook;
     this.superGroupFacade = superGroupFacade;
-    this.postFacade = postFacade;
+    this.posts = posts;
     this.imageFacade = imageFacade;
     this.maxImageSize = maxImageSize;
   }
@@ -208,7 +208,7 @@ public class GroupsRpc implements GroupsServiceRpc {
         .sorted(
             Comparator.comparing(superGroup -> superGroup.prettyName().toLowerCase(Locale.ROOT)))
         .forEach(superGroup -> options.addSuperGroups(GroupsSupport.superGroupRef(superGroup)));
-    this.postFacade.getAll().stream()
+    this.posts.list().stream()
         .sorted(Comparator.comparing(post -> post.enName().toLowerCase(Locale.ROOT)))
         .forEach(post ->
             options.addPosts(

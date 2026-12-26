@@ -4,7 +4,7 @@ import it.chalmers.gamma.groups.SuperGroup.InvalidAlumniLinkException;
 import it.chalmers.gamma.groups.SuperGroupFacade.AlumniEdit;
 import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.PrettyName;
-import it.chalmers.gamma.platform.TextValue;
+import it.chalmers.gamma.platform.Rule;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
@@ -275,8 +275,8 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
     new FieldErrors()
         .check("name", Name.RULE, trimmed.getName())
         .check("prettyName", PrettyName.RULE, trimmed.getPrettyName())
-        .check("svDescription", TextValue.RULE, trimmed.getSvDescription())
-        .check("enDescription", TextValue.RULE, trimmed.getEnDescription())
+        .check("svDescription", Rule.TEXT, trimmed.getSvDescription())
+        .check("enDescription", Rule.TEXT, trimmed.getEnDescription())
         .check("type", SuperGroupType.RULE, trimmed.getType())
         .throwIfAny();
     return trimmed;

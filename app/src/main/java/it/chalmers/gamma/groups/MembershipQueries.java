@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Set;
 
 public interface MembershipQueries {
-  record Membership(GroupSummary group, PostSummary post, String unofficialPostName) {}
+  record Membership(GroupSummary group, Post post, String unofficialPostName) {}
 
   List<Membership> memberships(UserId user);
 

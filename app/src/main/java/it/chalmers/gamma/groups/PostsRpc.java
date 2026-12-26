@@ -1,18 +1,9 @@
 package it.chalmers.gamma.groups;
 
-import static it.chalmers.gamma.platform.Rule.NOT_EMPTY;
-import static it.chalmers.gamma.platform.Rule.NO_HTML;
-import static it.chalmers.gamma.platform.Rule.all;
-import static it.chalmers.gamma.platform.Rule.atMost;
-
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.platform.FieldErrors;
-import it.chalmers.gamma.platform.Id;
-import it.chalmers.gamma.platform.Refusal;
-import it.chalmers.gamma.platform.Rule;
+import it.chalmers.gamma.platform.Text;
 import it.chalmers.gamma.platform.rpc.Allow;
-import it.chalmers.gamma.platform.rpc.RpcCode;
-import it.chalmers.gamma.platform.rpc.RpcException;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.rpc.v1.CreatePostRequest;
 import it.chalmers.gamma.rpc.v1.CreatePostResponse;
@@ -30,22 +21,17 @@ import it.chalmers.gamma.rpc.v1.SetPostOrderRequest;
 import it.chalmers.gamma.rpc.v1.SetPostOrderResponse;
 import it.chalmers.gamma.rpc.v1.UpdatePostRequest;
 import it.chalmers.gamma.rpc.v1.UpdatePostResponse;
-import java.util.Comparator;
-import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
 public class PostsRpc implements PostServiceRpc {
 
-  static final Rule NAME = all(NOT_EMPTY, NO_HTML, atMost(2048));
-
-  private final PostFacade postFacade;
+  private final Posts posts;
   private final Yearbook yearbook;
 
-  public PostsRpc(PostFacade postFacade, Yearbook yearbook) {
-    this.postFacade = postFacade;
+  PostsRpc(Posts posts, Yearbook yearbook) {
+    this.posts = posts;
     this.yearbook = yearbook;
   }
 
@@ -54,8 +40,7 @@ public class PostsRpc implements PostServiceRpc {
   public ListPostsResponse listPosts(ListPostsRequest request) {
     return ListPostsResponse.newBuilder()
         .addAllPosts(
-            this.postFacade.getAll().stream()
-                .sorted(Comparator.comparingInt(PostSummary::order))
+            this.posts.list().stream()
                 .map(post ->
                     ListedPost.newBuilder()
                         .setId(post.id().toString())
@@ -70,8 +55,7 @@ public class PostsRpc implements PostServiceRpc {
   @Override
   @Allow(Who.MEMBER)
   public GetPostResponse getPost(GetPostRequest request) {
-    UUID id = postId(request.getId());
-    PostSummary post = this.postFacade.get(id).orElseThrow(PostsRpc::postNotFound);
+    var post = this.posts.get(Post.id(request.getId()));
 
     GetPostResponse.Builder response =
         GetPostResponse.newBuilder()
@@ -79,10 +63,10 @@ public class PostsRpc implements PostServiceRpc {
             .setSvName(post.svName())
             .setEnName(post.enName())
             .setVersion(post.version());
-    if (isAdmin()) {
+    if (Caller.isAdmin()) {
       response.setEmailPrefix(nullToEmpty(post.emailPrefix()));
     }
-    for (Yearbook.HolderRow row : this.yearbook.holders(id)) {
+    for (Yearbook.HolderRow row : this.yearbook.holders(post.id())) {
       response.addHolders(
           PostHolderGroup.newBuilder()
               .setSuperGroupId(row.superGroup().id().toString())
@@ -108,79 +92,48 @@ public class PostsRpc implements PostServiceRpc {
   @Override
   @Allow(Who.ADMIN)
   public CreatePostResponse createPost(CreatePostRequest request) {
-    validate(request.getSvName(), request.getEnName(), request.getEmailPrefix());
-    UUID id =
-        this.postFacade.create(
-            new PostFacade.NewPost(
-                request.getSvName(), request.getEnName(), request.getEmailPrefix()));
-    return CreatePostResponse.newBuilder().setId(id.toString()).build();
+    check(request.getSvName(), request.getEnName(), request.getEmailPrefix());
+    var id = PostId.generate();
+    this.posts.add(
+        id, new Text(request.getSvName(), request.getEnName()), request.getEmailPrefix());
+    return CreatePostResponse.newBuilder().setId(id.value().toString()).build();
   }
 
   @Override
   @Allow(Who.ADMIN)
   public UpdatePostResponse updatePost(UpdatePostRequest request) {
-    UUID id = postId(request.getId());
-    validate(request.getSvName(), request.getEnName(), request.getEmailPrefix());
-    try {
-      this.postFacade.update(
-          new PostFacade.UpdatePost(
-              id,
-              request.getVersion(),
-              request.getSvName(),
-              request.getEnName(),
-              request.getEmailPrefix()));
-    } catch (PostRepository.PostNotFoundException e) {
-      throw postNotFound();
-    }
+    var id = Post.id(request.getId());
+    check(request.getSvName(), request.getEnName(), request.getEmailPrefix());
+    this.posts.change(
+        id,
+        request.getVersion(),
+        new Text(request.getSvName(), request.getEnName()),
+        request.getEmailPrefix());
     return UpdatePostResponse.getDefaultInstance();
   }
 
   @Override
   @Allow(Who.ADMIN)
   public DeletePostResponse deletePost(DeletePostRequest request) {
-    try {
-      this.postFacade.delete(postId(request.getId()));
-    } catch (PostRepository.PostNotFoundException e) {
-      throw postNotFound();
-    } catch (PostRepository.PostIsUsedException e) {
-      throw RpcException.failedPrecondition(
-          "Members of groups still have this post. Remove them from it first.");
-    }
+    this.posts.delete(Post.id(request.getId()));
     return DeletePostResponse.getDefaultInstance();
   }
 
   @Override
   @Allow(Who.ADMIN)
   public SetPostOrderResponse setPostOrder(SetPostOrderRequest request) {
-    List<UUID> ids = request.getIdsList().stream().map(PostsRpc::postId).toList();
-    List<UUID> loaded = request.getLoadedIdsList().stream().map(PostsRpc::postId).toList();
-    try {
-      this.postFacade.setOrder(ids, loaded.isEmpty() ? Optional.empty() : Optional.of(loaded));
-    } catch (PostRepository.PostsChangedException e) {
-      throw new RpcException(
-          RpcCode.FAILED_PRECONDITION, "The posts have changed. Reload the page and try again.");
-    }
+    var order = request.getIdsList().stream().map(Post::id).toList();
+    var loaded = request.getLoadedIdsList().stream().map(Post::id).toList();
+    this.posts.setOrder(order, loaded.isEmpty() ? Optional.empty() : Optional.of(loaded));
     return SetPostOrderResponse.getDefaultInstance();
   }
 
-  private static void validate(String svName, String enName, String emailPrefix) {
+  private static void check(String svName, String enName, String emailPrefix) {
     new FieldErrors()
-        .check("svName", NAME, svName)
-        .check("enName", NAME, enName)
-        .check("emailPrefix", EmailPrefix.RULE, emailPrefix)
+        .check("svName", Posts.NAME, svName)
+        .check("enName", Posts.NAME, enName)
+        .check("emailPrefix", Posts.EMAIL_PREFIX, emailPrefix)
         .throwIfAny();
-  }
-
-  private static UUID postId(String id) {
-    return Id.parse(id, () -> Refusal.notFound("The post was not found."));
-  }
-
-  private static RpcException postNotFound() {
-    return RpcException.notFound("The post was not found.");
-  }
-
-  private static boolean isAdmin() {
-    return Caller.current() instanceof Caller.Member signedIn && signedIn.isAdmin();
   }
 
   private static String nullToEmpty(String value) {

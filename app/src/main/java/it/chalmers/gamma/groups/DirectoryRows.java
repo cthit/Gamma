@@ -36,8 +36,8 @@ public final class DirectoryRows {
       """
           .formatted(SUPER_FROM);
 
-  public static PostSummary post(ResultSet r, String emailPrefix) throws SQLException {
-    return new PostSummary(
+  public static Post post(ResultSet r, String emailPrefix) throws SQLException {
+    return new Post(
         uuid(r, "post_id"),
         r.getInt("post_version"),
         r.getString("post_sv"),

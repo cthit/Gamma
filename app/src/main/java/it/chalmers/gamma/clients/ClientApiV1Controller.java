@@ -4,7 +4,7 @@ import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.directory.UserProfiles;
 import it.chalmers.gamma.groups.GroupCatalog;
 import it.chalmers.gamma.groups.GroupSummary;
-import it.chalmers.gamma.groups.PostSummary;
+import it.chalmers.gamma.groups.Post;
 import it.chalmers.gamma.groups.SuperGroupFacade;
 import it.chalmers.gamma.groups.SuperGroupSummary;
 import it.chalmers.gamma.people.PublicProfile;
@@ -62,7 +62,7 @@ public class ClientApiV1Controller {
   }
 
   record ClientV1Post(UUID id, int version, String svName, String enName) {
-    public ClientV1Post(PostSummary post) {
+    public ClientV1Post(Post post) {
       this(post.id(), post.version(), post.svName(), post.enName());
     }
   }

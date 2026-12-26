@@ -1,7 +1,7 @@
 package it.chalmers.gamma.directory;
 
 import it.chalmers.gamma.groups.DirectoryQueries;
-import it.chalmers.gamma.groups.PostSummary;
+import it.chalmers.gamma.groups.Post;
 import it.chalmers.gamma.groups.SuperGroupTypes;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.rpc.Allow;
@@ -64,7 +64,7 @@ public class SearchRpc implements SearchServiceRpc {
 
     boolean showEmailPrefix = result.admin();
     data.posts().stream()
-        .sorted(Comparator.comparingInt(PostSummary::order))
+        .sorted(Comparator.comparingInt(Post::order))
         .forEach(post -> {
           SearchPost.Builder searchPost =
               SearchPost.newBuilder()

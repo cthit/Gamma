@@ -33,7 +33,7 @@ public class JdbcDirectoryReferences implements DirectoryReferences {
   }
 
   @Override
-  public Map<PostId, PostSummary> posts(Set<PostId> ids) {
+  public Map<PostId, Post> posts(Set<PostId> ids) {
     if (ids.isEmpty()) return Map.of();
     return db
         .query(

@@ -4,15 +4,14 @@ import static it.chalmers.gamma.platform.Rule.all;
 import static it.chalmers.gamma.platform.Rule.that;
 
 import it.chalmers.gamma.access.Caller;
-import it.chalmers.gamma.groups.PostFacade;
-import it.chalmers.gamma.groups.PostSummary;
+import it.chalmers.gamma.groups.Post;
+import it.chalmers.gamma.groups.Posts;
 import it.chalmers.gamma.groups.SuperGroupFacade;
 import it.chalmers.gamma.groups.SuperGroupSummary;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.Rule;
 import it.chalmers.gamma.platform.StaleDomainObjectException;
-import it.chalmers.gamma.platform.TextValue;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.MailtoLink;
 import it.chalmers.gamma.platform.rpc.RpcException;
@@ -76,19 +75,19 @@ public class ClientsRpc implements ClientsServiceRpc {
   private final ClientAuthorityFacade clientAuthorityFacade;
   private final ClientApprovalFacade clientApprovalFacade;
   private final SuperGroupFacade superGroupFacade;
-  private final PostFacade postFacade;
+  private final Posts posts;
 
   public ClientsRpc(
       ClientFacade clientFacade,
       ClientAuthorityFacade clientAuthorityFacade,
       ClientApprovalFacade clientApprovalFacade,
       SuperGroupFacade superGroupFacade,
-      PostFacade postFacade) {
+      Posts posts) {
     this.clientFacade = clientFacade;
     this.clientAuthorityFacade = clientAuthorityFacade;
     this.clientApprovalFacade = clientApprovalFacade;
     this.superGroupFacade = superGroupFacade;
-    this.postFacade = postFacade;
+    this.posts = posts;
   }
 
   @Override
@@ -190,7 +189,7 @@ public class ClientsRpc implements ClientsServiceRpc {
                 .map(ClientsRpc::superGroup)
                 .toList())
         .addAllPosts(
-            this.postFacade.getAll().stream()
+            this.posts.list().stream()
                 .sorted(Comparator.comparing(post -> post.enName().toLowerCase(Locale.ROOT)))
                 .map(ClientsRpc::post)
                 .toList())
@@ -408,8 +407,8 @@ public class ClientsRpc implements ClientsServiceRpc {
       String prettyName, String svDescription, String enDescription, String redirectUrl) {
     return new FieldErrors()
         .check("prettyName", CredentialNames.RULE, prettyName)
-        .check("svDescription", TextValue.RULE, svDescription)
-        .check("enDescription", TextValue.RULE, enDescription)
+        .check("svDescription", Rule.TEXT, svDescription)
+        .check("enDescription", Rule.TEXT, enDescription)
         .check("redirectUrl", REDIRECT_URL, redirectUrl);
   }
 
@@ -477,7 +476,7 @@ public class ClientsRpc implements ClientsServiceRpc {
         .build();
   }
 
-  private static ClientPost post(PostSummary post) {
+  private static ClientPost post(Post post) {
     return ClientPost.newBuilder().setId(post.id().toString()).setEnName(post.enName()).build();
   }
 

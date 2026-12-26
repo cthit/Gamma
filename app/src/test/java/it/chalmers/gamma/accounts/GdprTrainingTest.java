@@ -1,97 +1,247 @@
 package it.chalmers.gamma.accounts;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.platform.StaleDomainObjectException;
-import it.chalmers.gamma.testing.IdentityFixture;
+import it.chalmers.gamma.rpc.v1.AdminPageUser;
+import it.chalmers.gamma.rpc.v1.ChangeGdprTrainedRequest;
+import it.chalmers.gamma.rpc.v1.GdprTrainingServiceRpc;
+import it.chalmers.gamma.rpc.v1.ListGdprTrainedRequest;
+import it.chalmers.gamma.rpc.v1.ListGdprTrainedResponse;
+import it.chalmers.gamma.rpc.v1.SetGdprTrainedRequest;
+import it.chalmers.gamma.testing.GammaTest;
+import it.chalmers.gamma.testing.Person;
+import it.chalmers.gamma.testing.Refused;
 import java.util.List;
-import java.util.UUID;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-class GdprTrainingTest extends IdentityFixture {
+class GdprTrainingTest extends GammaTest {
 
-  @Override
-  protected void configure() {
-    super.configure();
-    context.register(GdprTrainedRepositoryAdapter.class, UserGdprTrainingFacade.class);
+  private static final String STALE =
+      "Someone else changed who is GDPR trained since this page was loaded, so nothing was saved."
+          + " Reload the page to see who is GDPR trained now, then make your changes again.";
+
+  private Person alice;
+  private Person bob;
+  private Person carol;
+  private GdprTrainingServiceRpc training;
+
+  @BeforeEach
+  void anAdminIsSignedInAndBobIsTrained() {
+    this.alice = given.admin("alice");
+    this.bob = given.member("bobby");
+    this.carol = given.member("carol");
+    this.training = signIn(alice).rpc(GdprTrainingServiceRpc.class);
+    train(bob);
   }
 
   @Test
-  void aChangeAmongThousandsOfTrainedPeopleSendsAndWritesOnlyWhatChanged() {
-    var training = context.getBean(UserGdprTrainingFacade.class);
+  void thoseWhoAreTrainedAreListedFirstAndEveryoneIsSortedByNick() {
+    given.lockedMember("aaron");
+    train(carol);
+
+    var listed = list().getUsersList();
+
+    assertThat(listed)
+        .extracting(AdminPageUser::getCid)
+        .containsExactly("bobby", "carol", "aaron", "alice");
+    assertThat(listed)
+        .extracting(AdminPageUser::getChecked)
+        .containsExactly(true, true, false, false);
+  }
+
+  @Test
+  void aChangeIsSavedAndTheNextOneContinuesFromItsRevision() {
+    var loaded = list().getRevision();
+
+    var next = change(loaded, List.of(carol, alice), List.of(bob));
+
+    assertThat(trained()).containsExactly("alice", "carol");
+    assertThat(next).isNotEqualTo(loaded).isEqualTo(list().getRevision());
+    change(next, List.of(), List.of(alice));
+    assertThat(trained()).containsExactly("carol");
+  }
+
+  @Test
+  void theSamePeopleHaveTheSameRevision() {
+    var loaded = list().getRevision();
+
+    var changed = change(loaded, List.of(carol), List.of());
+    var changedBack = change(changed, List.of(), List.of(carol));
+
+    assertThat(changedBack).isEqualTo(loaded);
+  }
+
+  @Test
+  void aChangeToAListThatSomeoneElseChangedIsRefused() {
+    var loaded = list().getRevision();
+    change(loaded, List.of(carol), List.of());
+
+    var refused = refused(() -> change(loaded, List.of(alice), List.of(bob)));
+
+    assertThat(refused.code()).isEqualTo("aborted");
+    assertThat(refused.text()).isEqualTo(STALE);
+    assertThat(trained()).containsExactly("bobby", "carol");
+  }
+
+  @Test
+  void trainingWhoIsTrainedAndUntrainingWhoIsNotChangesNothing() {
+    var before = Stored.everything(db);
+
+    var next = change(list().getRevision(), List.of(bob), List.of(carol));
+
+    assertThat(next).isEqualTo(list().getRevision());
+    assertThat(Stored.everything(db)).isEqualTo(before);
+  }
+
+  @Test
+  void thePageThatSendsTheWholeListSavesIt() {
+    replace(List.of(bob), carol, alice, carol);
+
+    assertThat(trained()).containsExactly("alice", "carol");
+  }
+
+  @Test
+  void theWholeListIsRefusedWhenSomeoneElseChangedIt() {
+    for (var loaded : List.of(List.<Person>of(), List.of(bob, carol))) {
+      var refused = refused(() -> replace(loaded, alice));
+
+      assertThat(refused.code()).isEqualTo("aborted");
+      assertThat(refused.text()).isEqualTo(STALE);
+    }
+    assertThat(trained()).containsExactly("bobby");
+  }
+
+  @Test
+  void whenOneOfThemNoLongerExistsNobodyIsChanged() {
+    var gone = given.member("gone");
+    var loaded = list().getRevision();
+    db.update("DELETE FROM g_user WHERE user_id=?", gone.uuid());
+
+    var change = refused(() -> change(loaded, List.of(carol, gone), List.of(bob)));
+    var wholeList = refused(() -> replace(List.of(bob), carol, gone));
+
+    assertThat(change.text()).isEqualTo(STALE);
+    assertThat(wholeList.text()).isEqualTo(STALE);
+    assertThat(trained()).containsExactly("bobby");
+  }
+
+  @Test
+  void whenOneOfThemIsDeletedAtTheSameTimeNobodyIsChanged() throws Exception {
+    var loaded = list().getRevision();
+    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", carol.uuid())) {
+      var changing = inBackground(() -> change(loaded, List.of(alice, carol), List.of(bob)));
+      lock.awaitWaiter().db().update("DELETE FROM g_user WHERE user_id=?", carol.uuid());
+      lock.commit();
+
+      assertThat(refused(changing::answer).text()).isEqualTo(STALE);
+    }
+    assertThat(trained()).containsExactly("bobby");
+  }
+
+  @Test
+  void ofTwoChangesToTheSameListAtTheSameTimeOneIsRefused() throws Exception {
+    var loaded = list().getRevision();
+    try (var lock = hold("SELECT pg_advisory_xact_lock(7102464)")) {
+      var changes =
+          Stream.of(alice, carol)
+              .map(person ->
+                  inBackground(() -> {
+                    change(loaded, List.of(person), List.of());
+                    return "saved";
+                  }))
+              .toList();
+      lock.awaitWaiters(2).commit();
+
+      assertThat(changes)
+          .extracting(change -> {
+            try {
+              return change.answer();
+            } catch (Refused refused) {
+              return refused.code();
+            }
+          })
+          .containsExactlyInAnyOrder("saved", "aborted");
+    }
+    assertThat(trained()).hasSize(2);
+  }
+
+  @Test
+  void whatIsNotAnIdIsReportedAtItsField() {
+    var set = SetGdprTrainedRequest.newBuilder();
+    var change = ChangeGdprTrainedRequest.newBuilder().setLoadedRevision(list().getRevision());
+
+    var wrong =
+        List.of(
+            refused(() -> training.setGdprTrained(set.clone().addUserIds("x").build())),
+            refused(() -> training.setGdprTrained(set.clone().addLoadedUserIds("x").build())),
+            refused(() -> training.changeGdprTrained(change.clone().addAddedUserIds("x").build())),
+            refused(
+                () -> training.changeGdprTrained(change.clone().addRemovedUserIds("x").build())));
+
+    assertThat(wrong).extracting(Refused::code).containsOnly("invalid_argument");
+    assertThat(wrong)
+        .extracting(Refused::fields)
+        .containsExactly(
+            Map.of("userIds", "Not a user"),
+            Map.of("loadedUserIds", "Not a user"),
+            Map.of("addedUserIds", "Not a user"),
+            Map.of("removedUserIds", "Not a user"));
+    assertThat(trained()).containsExactly("bobby");
+  }
+
+  @Test
+  void aChangeAmongThousandsTakesOnlyAFewQueries() {
     db.update(
         """
-        INSERT INTO g_user(user_id,cid,nick,first_name,last_name,email,language,acceptance_year,version,locked,created_at,updated_at)
-        SELECT gen_random_uuid(),'m'||n,'m'||n,'Test','Person','m'||n||'@example.org','EN',2020,1,false,now(),now()
+        INSERT INTO g_user(user_id,cid,nick,first_name,last_name,email,language,acceptance_year,version,created_at,updated_at)
+        SELECT gen_random_uuid(),'p'||n,'p'||n,'x','x','p'||n||'@example.org','EN',2020,1,now(),now()
         FROM generate_series(1,6000) n
         """);
     db.update(
-        """
-        INSERT INTO g_gdpr_trained(user_id,created_at)
-        SELECT user_id,now() FROM g_user WHERE cid LIKE 'm%' ORDER BY cid LIMIT 5000
-        """);
-    UUID trained = db.queryForObject("SELECT user_id FROM g_gdpr_trained LIMIT 1", UUID.class);
-    UUID untrained =
-        db.queryForObject(
-            """
-            SELECT user_id FROM g_user u
-            WHERE cid LIKE 'm%' AND NOT EXISTS (SELECT 1 FROM g_gdpr_trained t WHERE t.user_id=u.user_id)
-            LIMIT 1
-            """,
-            UUID.class);
-    signIn(admin);
-    var loaded = training.getGdprTrained();
-    assertEquals(5000, loaded.users().size());
+        "INSERT INTO g_gdpr_trained(user_id,created_at) SELECT user_id,now() FROM g_user WHERE cid LIKE 'p%' LIMIT 5000");
+    assertThat(list().getUsersCount()).isEqualTo(6003);
 
-    String saved =
-        withinQueries(
-            4,
-            () ->
-                training.changeGdprTrained(
-                    loaded.revision(), List.of(untrained), List.of(trained)));
+    var loaded = withinQueries(4, this::list);
+    var next = withinQueries(5, () -> change(loaded.getRevision(), List.of(carol), List.of(bob)));
 
-    var after = training.getGdprTrained();
-    assertEquals(saved, after.revision());
-    assertNotEquals(loaded.revision(), saved);
-    assertEquals(5000, after.users().size());
-    assertTrue(after.users().contains(untrained));
-    assertFalse(after.users().contains(trained));
-    assertThrows(
-        StaleDomainObjectException.class,
-        () -> training.changeGdprTrained(loaded.revision(), List.of(trained), List.of()));
-    assertEquals(after, training.getGdprTrained());
-    signIn(new UserId(untrained));
-    assertThrows(
-        it.chalmers.gamma.access.AccessGuard.AccessDeniedException.class,
-        () -> training.changeGdprTrained(saved, List.of(trained), List.of()));
+    assertThat(list().getRevision()).isEqualTo(next);
+    assertThat(trained()).hasSize(5001).contains("carol").doesNotContain("bobby");
   }
 
-  @Test
-  void aChangeThatTrainsAnAccountRemovedMeanwhileIsRefusedWhole() {
-    var training = context.getBean(UserGdprTrainingFacade.class);
-    UUID removed = UUID.randomUUID();
-    signIn(admin);
-    training.changeGdprTrained(
-        training.getGdprTrained().revision(), List.of(admin.value()), List.of());
-    var loaded = training.getGdprTrained();
+  private ListGdprTrainedResponse list() {
+    return training.listGdprTrained(ListGdprTrainedRequest.getDefaultInstance());
+  }
 
-    assertThrows(
-        StaleDomainObjectException.class,
-        () ->
-            training.changeGdprTrained(
-                loaded.revision(), List.of(user.value(), removed), List.of(admin.value())));
-    assertEquals(loaded, training.getGdprTrained());
-    assertThrows(
-        StaleDomainObjectException.class,
-        () -> training.setGdprTrained(loaded.users(), List.of(user.value(), removed)));
-    assertEquals(loaded, training.getGdprTrained());
+  private List<String> trained() {
+    return list().getUsersList().stream()
+        .filter(AdminPageUser::getChecked)
+        .map(AdminPageUser::getCid)
+        .toList();
+  }
 
-    training.changeGdprTrained(loaded.revision(), List.of(user.value()), List.of(admin.value()));
-    assertEquals(java.util.Set.of(user.value()), training.getGdprTrained().users());
+  private String change(String revision, List<Person> added, List<Person> removed) {
+    return training
+        .changeGdprTrained(
+            ChangeGdprTrainedRequest.newBuilder()
+                .setLoadedRevision(revision)
+                .addAllAddedUserIds(added.stream().map(Person::id).toList())
+                .addAllRemovedUserIds(removed.stream().map(Person::id).toList())
+                .build())
+        .getRevision();
+  }
+
+  private void replace(List<Person> loaded, Person... chosen) {
+    training.setGdprTrained(
+        SetGdprTrainedRequest.newBuilder()
+            .addAllLoadedUserIds(loaded.stream().map(Person::id).toList())
+            .addAllUserIds(Stream.of(chosen).map(Person::id).toList())
+            .build());
+  }
+
+  private void train(Person person) {
+    db.update("INSERT INTO g_gdpr_trained(user_id,created_at) VALUES(?,now())", person.uuid());
   }
 }

@@ -1,256 +1,252 @@
 package it.chalmers.gamma.groups;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static it.chalmers.gamma.groups.Requests.group;
+import static it.chalmers.gamma.groups.Requests.roster;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
-import it.chalmers.gamma.access.AccessGuard;
-import it.chalmers.gamma.access.AuthenticationExtractor;
-import it.chalmers.gamma.access.UserAuthentication;
-import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.platform.StaleDomainObjectException;
-import it.chalmers.gamma.platform.rpc.RpcCode;
-import it.chalmers.gamma.platform.rpc.RpcException;
-import it.chalmers.gamma.rpc.v1.FieldViolation;
-import it.chalmers.gamma.rpc.v1.FieldViolations;
+import it.chalmers.gamma.rpc.v1.GroupsServiceRpc;
 import it.chalmers.gamma.rpc.v1.MyPostName;
 import it.chalmers.gamma.rpc.v1.UpdateMyPostNamesRequest;
-import java.util.ArrayList;
+import it.chalmers.gamma.rpc.v1.UpdateMyPostNamesResponse;
+import it.chalmers.gamma.testing.GammaTest;
+import it.chalmers.gamma.testing.Person;
+import it.chalmers.gamma.testing.Refused;
 import java.util.List;
-import java.util.OptionalInt;
 import java.util.UUID;
-import java.util.function.Supplier;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.function.Executable;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.util.unit.DataSize;
 
-class MyPostNamesTest {
+/** The unofficial names that members give to their own posts. */
+class MyPostNamesTest extends GammaTest {
 
-  private static final int GROUP_VERSION = 8;
-
-  private final UUID me = UUID.randomUUID();
-  private final UUID group = UUID.randomUUID();
-  private final UUID post = UUID.randomUUID();
+  private Person bruno;
+  private UUID digit25;
+  private UUID chairman;
+  private UUID cashier;
+  private GroupsServiceRpc groups;
 
   @BeforeEach
-  void signIn() {
-    SecurityContextHolder.getContext()
-        .setAuthentication(
-            UsernamePasswordAuthenticationToken.authenticated(
-                new UserAuthentication(new UserId(this.me), false), null, List.of()));
-  }
-
-  @AfterEach
-  void signOut() {
-    SecurityContextHolder.clearContext();
-  }
-
-  @Test
-  void onlyTheSignedInUsersMembershipsChange() {
-    List<Object> changed = new ArrayList<>();
-    GroupsRpc rpc = rpc(recording(changed));
-
-    assertEquals(
-        List.of("Boss"),
-        rpc.updateMyPostNames(request(name(this.post, "Chairman", " Boss ")))
-            .getUnofficialPostNamesList());
-    assertEquals(
-        List.of(
-            this.group,
-            this.me,
-            List.of(new GroupFacade.UnofficialPostNameChange(this.post, "Chairman", "Boss"))),
-        changed);
-
-    changed.clear();
-    assertEquals(
-        List.of(""),
-        rpc.updateMyPostNames(request(name(this.post, "", "  "))).getUnofficialPostNamesList());
-    assertEquals(
-        List.of(
-            this.group,
-            this.me,
-            List.of(new GroupFacade.UnofficialPostNameChange(this.post, "", null))),
-        changed);
+  void brunoHasTwoPosts() {
+    this.bruno = this.given.member("bruno");
+    this.digit25 = this.given.group("digit-25", this.given.superGroup("digit", "committee"));
+    this.chairman = post("Chairman", 1);
+    this.cashier = post("Cashier", 2);
+    this.given.membership(this.bruno, this.digit25, this.chairman, "Boss");
+    this.given.membership(this.bruno, this.digit25, this.cashier);
+    this.groups = signIn(this.bruno).rpc(GroupsServiceRpc.class);
   }
 
   @Test
-  void onlyTheNamesSentChange() {
-    List<Object> changed = new ArrayList<>();
-    UUID other = UUID.randomUUID();
+  void severalNamesAreChangedAtOnce() {
+    given.membership(given.member("carl"), digit25, chairman, "Carl the first");
 
-    rpc(recording(changed))
-        .updateMyPostNames(request(name(other, "Second in command", "Deputy boss")));
+    var saved = rename(name(cashier, "", "  Banker "), name(chairman, "Boss", "Big boss"));
 
-    assertEquals(
-        List.of(
-            this.group,
-            this.me,
-            List.of(
-                new GroupFacade.UnofficialPostNameChange(
-                    other, "Second in command", "Deputy boss"))),
-        changed);
+    assertThat(saved.getUnofficialPostNamesList()).containsExactly("Banker", "Big boss");
+    assertThat(saved.getGroupVersion()).isEqualTo(2);
+    assertThat(shown())
+        .containsExactlyInAnyOrder(
+            "bruno: Chairman (Big boss)",
+            "carl: Chairman (Carl the first)",
+            "bruno: Cashier (Banker)");
+    assertThat(storedVersion()).isEqualTo(2);
   }
 
   @Test
-  void theGroupsNewVersionComesBackWhenANameChanged() {
-    GroupsRpc rpc = rpc(recording(new ArrayList<>()));
+  void aBlankNameRemovesTheName() {
+    var saved = rename(name(chairman, "Boss", "   "));
 
-    var changed = rpc.updateMyPostNames(request(name(this.post, "Chairman", "Boss")));
-    assertEquals(true, changed.hasGroupVersion());
-    assertEquals(GROUP_VERSION, changed.getGroupVersion());
-
-    assertEquals(false, rpc.updateMyPostNames(request()).hasGroupVersion());
+    assertThat(saved.getUnofficialPostNamesList()).containsExactly("");
+    assertThat(shown()).containsExactly("bruno: Chairman", "bruno: Cashier");
+    assertThat(
+            db.queryForObject(
+                "SELECT count(*) FROM g_membership WHERE unofficial_post_name IS NULL",
+                Integer.class))
+        .isEqualTo(2);
   }
 
   @Test
-  void nothingChangesWhenOneOfTheNamesIsInvalid() {
-    List<Object> changed = new ArrayList<>();
-    GroupsRpc rpc = rpc(recording(changed));
+  void onlyTheNamesThatAreSentChange() {
+    rename(name(cashier, "", "Banker"));
 
-    RpcException invalid =
-        fails(
-            RpcCode.INVALID_ARGUMENT,
-            () ->
-                rpc.updateMyPostNames(
-                    request(
-                        name(this.post, "", "Boss"), name(UUID.randomUUID(), "", "x".repeat(51)))));
-    assertEquals(
-        List.of("posts[1].unofficialPostName"),
-        ((FieldViolations) invalid.details().getFirst())
-            .getViolationsList().stream().map(FieldViolation::getField).toList());
-
-    fails(
-        RpcCode.NOT_FOUND,
-        () ->
-            rpc.updateMyPostNames(
-                request(
-                    name(this.post, "", "Boss"),
-                    MyPostName.newBuilder()
-                        .setPostId("not-a-uuid")
-                        .setUnofficialPostName("Deputy")
-                        .build())));
-    fails(
-        RpcCode.INVALID_ARGUMENT,
-        () ->
-            rpc.updateMyPostNames(
-                request(name(this.post, "", "Boss"), name(this.post, "", "Big boss"))));
-
-    assertEquals(List.of(), changed);
+    assertThat(shown()).containsExactly("bruno: Chairman (Boss)", "bruno: Cashier (Banker)");
   }
 
   @Test
-  void aNameSomeoneElseChangedMeanwhileAbortsTheSave() {
-    GroupsRpc rpc =
-        rpc(
-            new GroupFacade(new AccessGuard(new AuthenticationExtractor(), null), null) {
-              @Override
-              public OptionalInt changeUnofficialPostNames(
-                  UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {
-                throw new StaleDomainObjectException();
-              }
-            });
+  void savingNoNamesChangesNothing() {
+    var saved = rename();
 
-    RpcException aborted =
-        fails(
-            RpcCode.ABORTED,
-            () -> rpc.updateMyPostNames(request(name(this.post, "Chairman", "Boss"))));
-    assertEquals(GroupsRpc.POST_NAME_CHANGED_MEANWHILE, aborted.getMessage());
+    assertThat(saved.hasGroupVersion()).isFalse();
+    assertThat(saved.getUnofficialPostNamesList()).isEmpty();
+    assertUnchanged();
   }
 
   @Test
-  void aNameChangedFromAnInvalidNameAbortsTheSaveWithoutComparingIt() {
-    List<Object> changed = new ArrayList<>();
-    GroupsRpc rpc = rpc(recording(changed));
+  void savingNoNamesIsAcceptedForAGroupThatDoesNotExist() {
+    var saved =
+        groups.updateMyPostNames(
+            UpdateMyPostNamesRequest.newBuilder().setGroupId(UUID.randomUUID().toString()).build());
 
-    for (String loaded : List.of("x".repeat(51), "<b>", "Big\0boss")) {
-      RpcException aborted =
-          fails(
-              RpcCode.ABORTED,
-              () ->
-                  rpc.updateMyPostNames(
-                      request(
-                          name(this.post, "Chairman", "Boss"),
-                          name(UUID.randomUUID(), loaded, "Deputy"))));
-      assertEquals(GroupsRpc.POST_NAME_CHANGED_MEANWHILE, aborted.getMessage());
+    assertThat(saved).isEqualTo(UpdateMyPostNamesResponse.getDefaultInstance());
+  }
+
+  @Test
+  void anInvalidNameIsReportedAndNoneIsSaved() {
+    var refused =
+        refused(
+            () -> rename(name(chairman, "Boss", "Big boss"), name(cashier, "", "x".repeat(51))));
+
+    assertThat(refused.code()).isEqualTo("invalid_argument");
+    assertThat(refused.fields())
+        .containsExactly(entry("posts[1].unofficialPostName", "Must be between 1 and 50"));
+    assertUnchanged();
+  }
+
+  @Test
+  void aPostIsNamedOnlyOnce() {
+    var refused =
+        refused(() -> rename(name(chairman, "Boss", "Big boss"), name(chairman, "Boss", "King")));
+
+    assertThat(refused.code()).isEqualTo("invalid_argument");
+    assertThat(refused.text()).isEqualTo("Each post can only be named once.");
+    assertUnchanged();
+  }
+
+  @Test
+  void aNameThatSomeoneElseChangedIsKeptAndNoneIsSaved() {
+    var refused =
+        refused(() -> rename(name(cashier, "Outdated", "Banker"), name(chairman, "Boss", "King")));
+
+    assertChangedMeanwhile(refused);
+    assertUnchanged();
+  }
+
+  @Test
+  void aNameThatIsChangedDuringTheSaveIsKept() throws Exception {
+    try (var admin = hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", digit25)) {
+      var save = inBackground(() -> rename(name(chairman, "Boss", "King")));
+      admin.awaitWaiter();
+      admin
+          .db()
+          .update("UPDATE g_membership SET unofficial_post_name='Queen' WHERE post_id=?", chairman);
+      admin.commit();
+
+      assertChangedMeanwhile(refused(save::answer));
     }
-    assertEquals(List.of(), changed);
-
-    fails(
-        RpcCode.INVALID_ARGUMENT,
-        () -> rpc.updateMyPostNames(request(name(this.post, "<b>", "x".repeat(51)))));
+    assertThat(shown()).containsExactly("bruno: Chairman (Queen)", "bruno: Cashier");
+    assertThat(storedVersion()).isEqualTo(1);
   }
 
   @Test
-  void aPostTheUserDoesNotHoldIsNotFound() {
-    for (Supplier<RuntimeException> notHeld :
-        List.<Supplier<RuntimeException>>of(
-            GroupFacade.PostNotFoundRuntimeException::new,
-            GroupFacade.GroupNotFoundRuntimeException::new)) {
-      GroupsRpc rpc =
-          rpc(
-              new GroupFacade(new AccessGuard(new AuthenticationExtractor(), null), null) {
-                @Override
-                public OptionalInt changeUnofficialPostNames(
-                    UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {
-                  throw notHeld.get();
-                }
-              });
+  void aLoadedNameThatNobodyCanHaveHasChangedMeanwhile() {
+    assertChangedMeanwhile(refused(() -> rename(name(chairman, "x".repeat(51), "King"))));
+    assertChangedMeanwhile(refused(() -> rename(name(chairman, "<b>", "King"))));
+    assertUnchanged();
+  }
 
-      fails(RpcCode.NOT_FOUND, () -> rpc.updateMyPostNames(request(name(this.post, "", "Boss"))));
+  @Test
+  void anInvalidNewNameIsReportedBeforeAChangedOne() {
+    var refused = refused(() -> rename(name(chairman, "<b>", "<i>")));
+
+    assertThat(refused.fields())
+        .containsExactly(
+            entry("posts[0].unofficialPostName", "Cannot have illegal html characters"));
+  }
+
+  @Test
+  void aPostThatOneDoesNotHaveIsNotFoundAndNoneIsSaved() {
+    var secretary = post("Secretary", 3);
+    given.membership(given.member("carl"), digit25, secretary, "Carl");
+
+    var refused =
+        refused(() -> rename(name(chairman, "Boss", "King"), name(secretary, "Carl", "Bruno")));
+
+    assertThat(refused.code()).isEqualTo("not_found");
+    assertThat(refused.text()).isEqualTo("You don't have that post in the group");
+    assertThat(shown())
+        .containsExactly("bruno: Chairman (Boss)", "bruno: Cashier", "carl: Secretary (Carl)");
+    assertThat(storedVersion()).isEqualTo(1);
+  }
+
+  @Test
+  void aMalformedPostIsNotFoundAndNoneIsSaved() {
+    var malformed = MyPostName.newBuilder().setPostId("cashier").setUnofficialPostName("Banker");
+
+    var refused = refused(() -> rename(name(chairman, "Boss", "King"), malformed.build()));
+
+    assertThat(refused.code()).isEqualTo("not_found");
+    assertThat(refused.text()).isEqualTo("You don't have that post in the group");
+    assertUnchanged();
+  }
+
+  @Test
+  void aGroupThatDoesNotExistIsNotFound() {
+    for (String id : List.of("digit-25", UUID.randomUUID().toString())) {
+      var refused =
+          refused(() ->
+              groups.updateMyPostNames(
+                  UpdateMyPostNamesRequest.newBuilder()
+                      .setGroupId(id)
+                      .addPosts(name(chairman, "Boss", "King"))
+                      .build()));
+
+      assertThat(refused.code()).isEqualTo("not_found");
+      assertThat(refused.text()).isEqualTo("Group not found");
     }
-
-    GroupsRpc rpc = rpc(null);
-    fails(
-        RpcCode.NOT_FOUND,
-        () ->
-            rpc.updateMyPostNames(
-                UpdateMyPostNamesRequest.newBuilder().setGroupId("not-a-uuid").build()));
+    assertUnchanged();
   }
 
   @Test
-  void noOneWhoIsSignedOutCanNameAPost() {
-    SecurityContextHolder.clearContext();
-    fails(
-        RpcCode.PERMISSION_DENIED,
-        () -> rpc(null).updateMyPostNames(request(name(this.post, "", "Boss"))));
+  void lockedMembersStayInTheGroup() {
+    given.membership(given.lockedMember("locke"), digit25, cashier, "John");
+
+    rename(name(chairman, "Boss", "King"));
+
+    var toAdmin = signIn(given.admin("alice")).rpc(GroupsServiceRpc.class).getGroup(group(digit25));
+    assertThat(roster(toAdmin.getGroup().getMembersList())).contains("locke: Cashier (John)");
   }
 
-  private static GroupFacade recording(List<Object> changed) {
-    return new GroupFacade(new AccessGuard(new AuthenticationExtractor(), null), null) {
-      @Override
-      public OptionalInt changeUnofficialPostNames(
-          UUID groupId, UUID userId, List<UnofficialPostNameChange> changes) {
-        changed.addAll(List.of(groupId, userId, changes));
-        return changes.isEmpty() ? OptionalInt.empty() : OptionalInt.of(GROUP_VERSION);
-      }
-    };
+  private UUID post(String name, int id) {
+    var uuid = new UUID(0, id);
+    db.update("UPDATE g_post SET post_id=? WHERE post_id=?", uuid, given.post(name));
+    return uuid;
   }
 
-  private static MyPostName name(UUID post, String loaded, String name) {
+  private static MyPostName name(UUID post, String loaded, String now) {
     return MyPostName.newBuilder()
         .setPostId(post.toString())
         .setLoadedUnofficialPostName(loaded)
-        .setUnofficialPostName(name)
+        .setUnofficialPostName(now)
         .build();
   }
 
-  private UpdateMyPostNamesRequest request(MyPostName... posts) {
-    return UpdateMyPostNamesRequest.newBuilder()
-        .setGroupId(this.group.toString())
-        .addAllPosts(List.of(posts))
-        .build();
+  private UpdateMyPostNamesResponse rename(MyPostName... names) {
+    return groups.updateMyPostNames(
+        UpdateMyPostNamesRequest.newBuilder()
+            .setGroupId(digit25.toString())
+            .addAllPosts(List.of(names))
+            .build());
   }
 
-  private static GroupsRpc rpc(GroupFacade groups) {
-    return new GroupsRpc(null, groups, null, null, null, null, DataSize.ofMegabytes(2));
+  private List<String> shown() {
+    return roster(groups.getGroup(group(digit25)).getGroup().getMembersList());
   }
 
-  private static RpcException fails(RpcCode code, Executable call) {
-    RpcException error = assertThrows(RpcException.class, call);
-    assertEquals(code, error.code(), error.getMessage());
-    return error;
+  private int storedVersion() {
+    return db.queryForObject("SELECT version FROM g_group", Integer.class);
+  }
+
+  private void assertUnchanged() {
+    assertThat(shown()).containsExactly("bruno: Chairman (Boss)", "bruno: Cashier");
+    assertThat(storedVersion()).isEqualTo(1);
+  }
+
+  private static void assertChangedMeanwhile(Refused refused) {
+    assertThat(refused.code()).isEqualTo("aborted");
+    assertThat(refused.text())
+        .isEqualTo(
+            "Someone else changed your unofficial post name since this page was loaded, so nothing"
+                + " was saved. Reload the page to see it, then make your changes again.");
   }
 }

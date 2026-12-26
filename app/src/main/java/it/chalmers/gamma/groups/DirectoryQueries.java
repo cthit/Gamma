@@ -35,5 +35,5 @@ public interface DirectoryQueries {
       List<PublicProfile> people,
       List<SuperGroupSummary> superGroups,
       List<SearchGroup> groups,
-      List<PostSummary> posts) {}
+      List<Post> posts) {}
 }

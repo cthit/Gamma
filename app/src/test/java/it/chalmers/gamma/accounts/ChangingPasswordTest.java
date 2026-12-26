@@ -1,0 +1,222 @@
+package it.chalmers.gamma.accounts;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import it.chalmers.gamma.rpc.v1.GetPasswordResetRequest;
+import it.chalmers.gamma.rpc.v1.PasswordResetServiceRpc;
+import it.chalmers.gamma.testing.Browser;
+import it.chalmers.gamma.testing.GammaTest;
+import it.chalmers.gamma.testing.Given;
+import it.chalmers.gamma.testing.Person;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.crypto.bcrypt.BCrypt;
+
+class ChangingPasswordTest extends GammaTest {
+
+  private static final String NEXT = "another long password";
+
+  private Person bob;
+  private Browser browser;
+  private OwnAccount own;
+
+  @BeforeEach
+  void someoneIsSignedIn() {
+    this.bob = given.member("bobby");
+    this.browser = signIn(bob);
+    this.own = new OwnAccount(browser);
+  }
+
+  @Test
+  void theNewPasswordReplacesTheOldOne() {
+    own.changePassword(Given.PASSWORD, NEXT);
+
+    assertThat(Passwords.accepted(browser(), "bobby", NEXT)).isTrue();
+    assertThat(Passwords.accepted(browser(), "bobby", Given.PASSWORD)).isFalse();
+  }
+
+  @Test
+  void aNewPasswordSignsThePersonOutEverywhere() {
+    var other = signIn(bob);
+    var alice = signIn(given.member("alice"));
+
+    own.changePassword(Given.PASSWORD, NEXT);
+
+    assertThat(browser.session().hasUser()).isFalse();
+    assertThat(other.session().hasUser()).isFalse();
+    assertThat(alice.session().hasUser()).isTrue();
+  }
+
+  @Test
+  void thePersonIsToldOfTheNewPassword() {
+    own.changePassword(Given.PASSWORD, NEXT);
+
+    assertThat(mailTo("bobby@example.org"))
+        .singleElement()
+        .satisfies(mail -> {
+          assertThat(mail.subject())
+              .isEqualTo("Your sign-in security at the IT division of Chalmers changed");
+          assertThat(mail.body())
+              .isEqualTo(
+                  """
+                  The sign-in security of account bobby changed.
+
+                  Your password was changed and your previous sessions were revoked.
+
+                  If you did not do this, contact ita@chalmers.it immediately.\
+                  """);
+        });
+  }
+
+  @Test
+  void aWrongCurrentPasswordChangesNothingHoweverShortItIs() {
+    var before = Stored.everything(db);
+
+    for (String wrong : List.of("", "short", "wrong horse battery", Given.PASSWORD + " ")) {
+      var refused = refused(() -> own.changePassword(wrong, NEXT));
+
+      assertThat(refused.code()).isEqualTo("invalid_argument");
+      assertThat(refused.fields()).isEqualTo(Map.of("currentPassword", "Passwords not correct"));
+    }
+    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(browser.session().hasUser()).isTrue();
+  }
+
+  @Test
+  void aNewPasswordHasToBeLongEnoughAndRepeated() {
+    var tooShort = refused(() -> own.changePassword(Given.PASSWORD, "eleven char", ""));
+    var tooLong = refused(() -> own.changePassword(Given.PASSWORD, "å".repeat(37)));
+    var notRepeated = refused(() -> own.changePassword(Given.PASSWORD, NEXT, NEXT + "!"));
+
+    assertThat(tooShort.fields())
+        .isEqualTo(
+            Map.of("newPassword", "Must be at least 12", "confirmNewPassword", "Cannot be empty"));
+    assertThat(tooLong.fields()).containsEntry("newPassword", "Must be at most 72 bytes");
+    assertThat(notRepeated.fields())
+        .isEqualTo(Map.of("confirmNewPassword", "Passwords were not the same"));
+    assertThat(Passwords.accepted(browser(), "bobby", Given.PASSWORD)).isTrue();
+  }
+
+  @Test
+  void aCurrentPasswordFromBeforeTheLimitIsAcceptedAsItIsTyped() {
+    String old = "å".repeat(40);
+    db.update(
+        "UPDATE g_user SET password=? WHERE user_id=?",
+        "{bcrypt}" + BCrypt.hashpw("å".repeat(36), BCrypt.gensalt(4)),
+        bob.uuid());
+
+    own.changePassword(old, NEXT);
+
+    assertThat(Passwords.accepted(browser(), "bobby", NEXT)).isTrue();
+  }
+
+  @Test
+  void someoneWithoutAPasswordCannotGetOneHere() {
+    given.passkey(bob);
+    given.noPassword(bob);
+    var withPasskey = new OwnAccount(signIn(bob));
+
+    for (String current : List.of("", Given.PASSWORD)) {
+      var refused = refused(() -> withPasskey.changePassword(current, NEXT));
+
+      assertThat(refused.fields()).isEqualTo(Map.of("currentPassword", "Passwords not correct"));
+    }
+    assertThat(db.queryForObject("SELECT password FROM g_user", String.class)).isNull();
+  }
+
+  @Test
+  void anAccountWithoutAPasswordAcceptsNone() {
+    given.noPassword(bob);
+
+    assertThat(Passwords.accepted(browser(), "bobby", Given.PASSWORD)).isFalse();
+    assertThat(Passwords.accepted(browser(), "bobby", "")).isFalse();
+  }
+
+  @Test
+  void aSessionThatIsRevokedMeanwhileDoesNotChangeThePassword() throws Exception {
+    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", bob.uuid())) {
+      var changing =
+          inBackground(() -> {
+            own.changePassword(Given.PASSWORD, NEXT);
+            return null;
+          });
+      lock.awaitWaiter()
+          .db()
+          .update("UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?", bob.uuid());
+      lock.commit();
+
+      assertThat(refused(changing::answer).code()).isEqualTo("permission_denied");
+    }
+    assertThat(Passwords.accepted(browser(), "bobby", Given.PASSWORD)).isTrue();
+  }
+
+  @Test
+  void aNewPasswordEndsAMailedResetLink() {
+    var token = passwordResetLink();
+    assertThat(resetLinkWorks(token)).isTrue();
+
+    own.changePassword(Given.PASSWORD, NEXT);
+
+    assertThat(resetLinkWorks(token)).isFalse();
+  }
+
+  @Test
+  void aNewPasswordGivesFreshAttemptsAtCodes() {
+    useUpCodes();
+
+    own.changePassword(Given.PASSWORD, NEXT);
+
+    assertThat(redis.keys("throttle:*" + bob.id())).isEmpty();
+  }
+
+  @Test
+  void aNewPasswordThatIsNotSavedGivesNoFreshAttempts() {
+    useUpCodes();
+    var before = Stored.everything(db);
+
+    try (var broken = new Broken(db, "INSERT", "g_notification_outbox")) {
+      assertThat(refused(() -> own.changePassword(Given.PASSWORD, NEXT)).code())
+          .isEqualTo("internal");
+    }
+
+    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(browser.session().hasUser()).isTrue();
+    assertThat(redis.keys("throttle:*" + bob.id())).hasSize(3);
+  }
+
+  @Test
+  void settingUpAPasskeyFromTheResetLinkGivesFreshAttemptsAtCodes() {
+    useUpCodes();
+    var forgetful = browser();
+
+    var answer = forgetful.post("/forgot-password/finalize/passkey", "token", passwordResetLink());
+
+    assertThat(answer.location()).isEqualTo("/sign-in-setup");
+    assertThat(redis.keys("throttle:*" + bob.id())).isEmpty();
+  }
+
+  private void useUpCodes() {
+    for (String limit : List.of("totp:", "sign-in-email-code:", "sign-in-email-mail:")) {
+      redis.opsForValue().set("throttle:" + limit + bob.id(), "10");
+    }
+  }
+
+  private String passwordResetLink() {
+    db.update(
+        """
+        INSERT INTO g_password_reset(token,user_id,created_at)
+        VALUES(encode(sha256('resettoken'),'hex'),?,now())
+        """,
+        bob.uuid());
+    return "resettoken";
+  }
+
+  private boolean resetLinkWorks(String token) {
+    return browser()
+        .rpc(PasswordResetServiceRpc.class)
+        .getPasswordReset(GetPasswordResetRequest.newBuilder().setToken(token).build())
+        .getValid();
+  }
+}

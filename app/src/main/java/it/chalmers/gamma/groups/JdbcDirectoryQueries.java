@@ -261,7 +261,7 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
             FROM g_post p JOIN g_text pt ON pt.text_id=p.post_name ORDER BY p.post_order
             """,
             (r, n) ->
-                new PostSummary(
+                new Post(
                     uuid(r, "post_id"),
                     r.getInt("version"),
                     r.getString("sv"),

@@ -3,11 +3,10 @@ package it.chalmers.gamma.clients;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.clients.ClientAuthorityFacade.*;
 import it.chalmers.gamma.groups.DirectoryReferences;
+import it.chalmers.gamma.groups.Post;
 import it.chalmers.gamma.groups.PostId;
-import it.chalmers.gamma.groups.PostSummary;
 import it.chalmers.gamma.groups.SuperGroupId;
 import it.chalmers.gamma.groups.SuperGroupSummary;
-import it.chalmers.gamma.people.Person;
 import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
 import java.util.Comparator;
@@ -17,7 +16,7 @@ import java.util.Map;
 
 record AuthorityDetails(
     Map<SuperGroupId, SuperGroupSummary> groups,
-    Map<PostId, PostSummary> posts,
+    Map<PostId, Post> posts,
     Map<UserId, PublicProfile> people) {
   static AuthorityDetails load(
       List<Authority> authorities, DirectoryReferences directory, Profiles profiles) {
@@ -43,7 +42,7 @@ record AuthorityDetails(
       if (!groups.containsKey(pair.superGroup())) throw new SuperGroupNotFoundException();
       if (!posts.containsKey(pair.post())) throw new PostNotFoundException();
     }
-    if (!people.keySet().containsAll(authority.users())) throw Person.notFound();
+    if (!people.keySet().containsAll(authority.users())) throw new UserNotFoundException();
   }
 
   List<UserId> visibleUsers(Authority authority) {
