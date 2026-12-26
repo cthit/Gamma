@@ -56,7 +56,13 @@ public class Clients {
       String name, Text description, String redirectUrl, boolean emailScope, boolean withApiKey) {}
 
   /** A new client with its secrets, which can't be read again. */
-  record Created(ClientUid client, String secret, ApiKeys.@Nullable Credentials apiKey) {}
+  record Created(ClientUid client, String secret, ApiKeys.@Nullable Credentials apiKey) {
+    /** Without the secrets, which must not end up in a log. */
+    @Override
+    public String toString() {
+      return "Created[" + this.client + "]";
+    }
+  }
 
   record OwnedClient(Client client, OwnerContact owner) {}
 

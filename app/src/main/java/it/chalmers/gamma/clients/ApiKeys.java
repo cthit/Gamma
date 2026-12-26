@@ -30,7 +30,13 @@ public class ApiKeys {
       List.of(ApiKeyType.ACCOUNT_SCAFFOLD, ApiKeyType.INFO, ApiKeyType.ALLOW_LIST);
 
   /** What a service calls with. Only a hash of the token is stored, so it can't be shown again. */
-  public record Credentials(ApiKeyId id, String token) {}
+  public record Credentials(ApiKeyId id, String token) {
+    /** Without the token, which must not end up in a log. */
+    @Override
+    public String toString() {
+      return "Credentials[" + this.id + "]";
+    }
+  }
 
   private static final String SELECT =
       "SELECT " + ApiKey.COLUMNS + " FROM g_api_key k JOIN g_text kt ON kt.text_id=k.description";
