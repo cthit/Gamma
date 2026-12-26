@@ -1,7 +1,7 @@
 package it.chalmers.gamma.accounts;
 
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.deletion.DataDeletionRecorder;
+import it.chalmers.gamma.deletion.DeletionRequests;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.signin.AccountRevocations;
 import it.chalmers.gamma.signin.SessionCleanupQueue;
@@ -13,13 +13,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class AccountRemoval {
   private final People people;
-  private final DataDeletionRecorder deletion;
+  private final DeletionRequests deletion;
   private final SessionCleanupQueue sessions;
   private final AccountRevocations revocations;
 
   AccountRemoval(
       People people,
-      DataDeletionRecorder deletion,
+      DeletionRequests deletion,
       SessionCleanupQueue sessions,
       AccountRevocations revocations) {
     this.people = people;

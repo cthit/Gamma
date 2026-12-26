@@ -4,7 +4,7 @@ import it.chalmers.gamma.access.AccessGuard;
 import it.chalmers.gamma.access.ClientUid;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.clients.ClientApprovalsRepository;
-import it.chalmers.gamma.deletion.DataDeletionRecorder;
+import it.chalmers.gamma.deletion.DeletionRequests;
 import it.chalmers.gamma.people.People;
 import it.chalmers.gamma.signin.AuthorizationRevocations;
 import java.util.List;
@@ -24,7 +24,7 @@ public class ClientApprovals {
   private final AccessGuard accessGuard;
   private final ApprovedClients clients;
   private final ClientApprovalsRepository approvals;
-  private final DataDeletionRecorder dataDeletionRecorder;
+  private final DeletionRequests deletionRequests;
   private final AuthorizationRevocations authorizations;
 
   public ClientApprovals(
@@ -32,13 +32,13 @@ public class ClientApprovals {
       AccessGuard accessGuard,
       ApprovedClients clients,
       ClientApprovalsRepository approvals,
-      DataDeletionRecorder dataDeletionRecorder,
+      DeletionRequests deletionRequests,
       AuthorizationRevocations authorizations) {
     this.users = users;
     this.accessGuard = accessGuard;
     this.clients = clients;
     this.approvals = approvals;
-    this.dataDeletionRecorder = dataDeletionRecorder;
+    this.deletionRequests = deletionRequests;
     this.authorizations = authorizations;
   }
 
@@ -54,7 +54,7 @@ public class ClientApprovals {
     if (!terms.consentScopes().equals(requested)) throw new ConsentDeniedException();
     approvals.addClientApproval(user, client);
     approvals.dismissWithdrawnContact(user, client);
-    dataDeletionRecorder.recordReApproval(user, client);
+    deletionRequests.recordReApproval(user, client);
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -75,7 +75,7 @@ public class ClientApprovals {
     UserId me = accessGuard.requireUser().userId();
     ClientUid uid = new ClientUid(clientUid);
     users.lock(me);
-    this.dataDeletionRecorder.recordApprovalRevoked(me, uid);
+    this.deletionRequests.recordApprovalRevoked(me, uid);
     this.approvals.rememberWithdrawnContact(me, uid);
     this.approvals.deleteUserApproval(uid, me);
     this.authorizations.revokeApproval(me, uid);

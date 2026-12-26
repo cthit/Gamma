@@ -1,7 +1,7 @@
 package it.chalmers.gamma.web;
 
 import it.chalmers.gamma.access.Caller;
-import it.chalmers.gamma.deletion.DataDeletionFacade;
+import it.chalmers.gamma.deletion.DeletionMail;
 import it.chalmers.gamma.images.ImageUri;
 import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
@@ -25,17 +25,17 @@ public class SessionRpc implements SessionServiceRpc {
 
   private final Credentials credentials;
   private final Profiles profiles;
-  private final DataDeletionFacade dataDeletionFacade;
+  private final DeletionMail deletionMail;
   private final DataSize maxImageSize;
 
   public SessionRpc(
       Credentials credentials,
       Profiles profiles,
-      DataDeletionFacade dataDeletionFacade,
+      DeletionMail deletionMail,
       @Value("${spring.servlet.multipart.max-file-size}") DataSize maxImageSize) {
     this.credentials = credentials;
     this.profiles = profiles;
-    this.dataDeletionFacade = dataDeletionFacade;
+    this.deletionMail = deletionMail;
     this.maxImageSize = maxImageSize;
   }
 
@@ -65,13 +65,13 @@ public class SessionRpc implements SessionServiceRpc {
               .setAvatarVersion(user.avatarVersion()));
 
       if (signedIn.isAdmin()) {
-        this.dataDeletionFacade
-            .getActionRequired()
+        this.deletionMail
+            .actionRequired()
             .ifPresent(required ->
                 session.setDataDeletionActionRequired(
                     DataDeletionActionRequired.newBuilder()
                         .setOpen(required.open())
-                        .setOverdue((int) required.overdue())
+                        .setOverdue(required.overdue())
                         .setNoRecipients(required.noRecipients())));
       }
     }

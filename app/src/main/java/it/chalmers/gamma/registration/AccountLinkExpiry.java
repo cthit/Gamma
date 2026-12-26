@@ -2,8 +2,10 @@ package it.chalmers.gamma.registration;
 
 import it.chalmers.gamma.signin.EmailChangeRepository;
 import it.chalmers.gamma.signin.PasswordResetRepository;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -23,6 +25,7 @@ public class AccountLinkExpiry {
     this.changes = changes;
   }
 
+  @Scheduled(timeUnit = TimeUnit.MINUTES, fixedRate = 15)
   public void expire() {
     int activationCount = activations.removeInvalidActivationCodes();
     int resetCount = resets.removeInvalidPasswordResetTokens();

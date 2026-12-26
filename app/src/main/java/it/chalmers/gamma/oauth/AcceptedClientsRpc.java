@@ -1,7 +1,6 @@
 package it.chalmers.gamma.oauth;
 
-import it.chalmers.gamma.deletion.ClientOwnerContacts;
-import it.chalmers.gamma.deletion.DeletionOverview;
+import it.chalmers.gamma.deletion.DataHolders;
 import it.chalmers.gamma.platform.Id;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.rpc.Allow;
@@ -21,10 +20,10 @@ import org.springframework.stereotype.Component;
 public class AcceptedClientsRpc implements AcceptedClientsServiceRpc {
 
   private final ClientApprovals approvals;
-  private final DeletionOverview overview;
+  private final DataHolders dataHolders;
 
-  public AcceptedClientsRpc(ClientApprovals approvals, DeletionOverview overview) {
-    this.overview = overview;
+  public AcceptedClientsRpc(ClientApprovals approvals, DataHolders dataHolders) {
+    this.dataHolders = dataHolders;
     this.approvals = approvals;
   }
 
@@ -39,7 +38,7 @@ public class AcceptedClientsRpc implements AcceptedClientsServiceRpc {
             this.approvals.getWithdrawnContacts().stream()
                 .map(AcceptedClientsRpc::toMessage)
                 .toList())
-        .addAllClientOwners(ClientOwnerContacts.of(overview.forCurrentUser()))
+        .addAllClientOwners(this.dataHolders.owners())
         .build();
   }
 
