@@ -6,14 +6,17 @@ import static it.chalmers.gamma.startup.OldDatabase.GROUP;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.rpc.v1.AcceptedClientsServiceRpc;
+import it.chalmers.gamma.rpc.v1.ActivateCidRequest;
 import it.chalmers.gamma.rpc.v1.GetAcceptedClientsRequest;
 import it.chalmers.gamma.rpc.v1.GetMeRequest;
 import it.chalmers.gamma.rpc.v1.GetPasswordResetRequest;
 import it.chalmers.gamma.rpc.v1.MeServiceRpc;
 import it.chalmers.gamma.rpc.v1.PasswordResetServiceRpc;
+import it.chalmers.gamma.rpc.v1.RegistrationServiceRpc;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
+import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
@@ -33,7 +36,7 @@ class UpgradedGammaTest extends GammaTest {
   private static AnotherGamma gamma;
 
   @BeforeEach
-  void upgrade() throws Exception {
+  void upgrade() throws IOException {
     if (gamma != null) return;
     old = OldDatabase.with("upgrade-v18.sql");
     old.update(
@@ -111,8 +114,19 @@ class UpgradedGammaTest extends GammaTest {
     assertThat(link.getValid()).isTrue();
   }
 
+  /** Other tests set the time much shorter, so this is the only one that sees the default. */
   @Test
-  void theDailyEmailIsMadeAndSentByItself() throws Exception {
+  void whetherACidMayRegisterIsHiddenForThreeSeconds() {
+    var registration = gamma.browser().rpc(RegistrationServiceRpc.class);
+    var start = Instant.now();
+
+    registration.activateCid(ActivateCidRequest.newBuilder().setCid("nobody").build());
+
+    assertThat(Duration.between(start, Instant.now())).isGreaterThan(Duration.ofSeconds(3));
+  }
+
+  @Test
+  void theDailyEmailIsMadeAndSentByItself() {
     var received = new CompletableFuture<Void>();
     gamma.onMailTo("daily@example.org", mail -> received.complete(null));
 

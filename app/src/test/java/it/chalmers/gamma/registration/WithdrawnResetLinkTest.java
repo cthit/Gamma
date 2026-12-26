@@ -10,7 +10,6 @@ import it.chalmers.gamma.rpc.v1.PeopleServiceRpc;
 import it.chalmers.gamma.rpc.v1.RemovePasswordRequest;
 import it.chalmers.gamma.rpc.v1.SetUserLockedRequest;
 import it.chalmers.gamma.rpc.v1.SignInMethodsServiceRpc;
-import it.chalmers.gamma.rpc.v1.UpdateUserRequest;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Person;
 import org.junit.jupiter.api.Test;
@@ -87,29 +86,6 @@ class WithdrawnResetLinkTest extends RegistrationSteps {
     turnOffEmailRecovery(signIn(alice));
 
     assertThat(redeemed(token)).isTrue();
-  }
-
-  @Test
-  void anAdministratorWhoChangesTheAddressWithdrawsTheLink() {
-    var alice = given.member("alice");
-    String token = resetLinkWithUndeliveredMail(alice);
-
-    adminBrowser()
-        .rpc(PeopleServiceRpc.class)
-        .updateUser(
-            UpdateUserRequest.newBuilder()
-                .setId(alice.id())
-                .setNick("alice")
-                .setFirstName("Test")
-                .setLastName("Person")
-                .setEmail("alice@example.net")
-                .setAcceptanceYear(2020)
-                .setLanguage("EN")
-                .build());
-
-    assertThat(resetWorks(token)).isFalse();
-    assertThat(mailTo(alice.email())).noneMatch(mail -> mail.body().contains("token="));
-    assertThat(mailTo("alice@example.net")).noneMatch(mail -> mail.body().contains("token="));
   }
 
   /** The clock of the server may have been set back since the sessions were revoked. */

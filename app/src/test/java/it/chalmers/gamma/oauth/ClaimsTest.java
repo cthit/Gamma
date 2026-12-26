@@ -60,7 +60,7 @@ class ClaimsTest extends OAuthTest {
             "picture",
             "cid",
             "email")
-        .containsEntry("iss", address())
+        .containsEntry("iss", browser().address())
         .containsEntry("aud", client.clientId())
         .containsEntry("azp", client.clientId())
         .containsEntry("nonce", OAuthApp.NONCE)

@@ -43,9 +43,7 @@ class WhoMayCallTest extends GammaTest {
     MUST_ENTER_EMAIL_CODE(test -> test.signIn(test.member(), Duration.ZERO, Factor.PASSWORD)),
     MUST_ENTER_TOTP(test -> {
       var member = test.member();
-      test.db.update(
-          "INSERT INTO g_user_totp(user_id,secret,last_used_time_step,created_at) VALUES(?,'x',0,now())",
-          member.uuid());
+      test.given.authenticatorApp(member);
       return test.signIn(member, Duration.ZERO, Factor.PASSWORD);
     }),
     SETTING_UP(test -> {

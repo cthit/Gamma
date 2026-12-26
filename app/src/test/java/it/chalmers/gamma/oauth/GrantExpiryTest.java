@@ -35,12 +35,7 @@ class GrantExpiryTest extends OAuthTest {
   void aLargeBacklogIsRemovedOldestFirstOverSeveralRuns() {
     grants(10_001, "now()-n*interval '1 second'");
 
-    withinQueries(
-        20,
-        () -> {
-          jobs.removeExpiredGrants();
-          return true;
-        });
+    withinQueries(20, () -> jobs.removeExpiredGrants());
 
     assertThat(db.queryForList("SELECT authorization_id FROM g_oauth_authorization", String.class))
         .containsExactly("1");
@@ -49,17 +44,12 @@ class GrantExpiryTest extends OAuthTest {
   }
 
   @Test
-  void aGrantThatIsBusyIsLeftForTheNextRun() throws Exception {
+  void aGrantThatIsBusyIsLeftForTheNextRun() {
     grants(3, "now()-interval '1 minute'");
 
     try (var _ =
         hold("SELECT 1 FROM g_oauth_authorization WHERE authorization_id='2' FOR UPDATE")) {
-      inBackground(
-              () -> {
-                jobs.removeExpiredGrants();
-                return true;
-              })
-          .answer();
+      inBackground(() -> jobs.removeExpiredGrants()).answer();
       assertThat(
               db.queryForList("SELECT authorization_id FROM g_oauth_authorization", String.class))
           .containsExactly("2");

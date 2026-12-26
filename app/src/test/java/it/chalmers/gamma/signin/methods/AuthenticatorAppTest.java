@@ -49,7 +49,7 @@ class AuthenticatorAppTest extends SignInMethodsFixture {
   @Test
   void startingAgainGivesAnotherSecret() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var page = securityPage(alice);
     String first = page.newAppSecret();
     String second = page.newAppSecret();
@@ -62,7 +62,7 @@ class AuthenticatorAppTest extends SignInMethodsFixture {
   @Test
   void aWrongCodeCanBeCorrected() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var page = securityPage(alice);
     String secret = page.newAppSecret();
 
@@ -81,7 +81,7 @@ class AuthenticatorAppTest extends SignInMethodsFixture {
   @Test
   void aCodeMayBeTypedWithSpaces() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var page = securityPage(alice);
 
     String code = totp(page.newAppSecret());
@@ -104,7 +104,7 @@ class AuthenticatorAppTest extends SignInMethodsFixture {
 
     assertThat(page.confirmRecoveryKey(key.getRecoveryKey())).isEqualTo(ENABLED);
     assertThat(stored(alice).app()).isNotNull();
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
     assertThat(useRecoveryKey(browser(), "alice", key.getRecoveryKey()).location())
         .endsWith("/sign-in-setup");
   }
@@ -112,7 +112,7 @@ class AuthenticatorAppTest extends SignInMethodsFixture {
   @Test
   void withARecoveryKeyTheRightCodeIsEnough() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var browser = signIn(alice);
     var page = new SecurityPage(browser);
     var key = stored(alice).recoveryKey();
@@ -128,38 +128,38 @@ class AuthenticatorAppTest extends SignInMethodsFixture {
   @Test
   void theSessionThatEnabledTheAppHasPassedItsStep() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var browser = signIn(alice, Duration.ZERO, Factor.PASSWORD, Factor.EMAIL);
     var other = signIn(alice, Duration.ZERO, Factor.PASSWORD, Factor.EMAIL);
 
     enableApp(browser);
 
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
     assertThat(refused(() -> new SecurityPage(other).show()).location()).startsWith("/login/totp?");
   }
 
   @Test
   void theNextSignInAsksForACodeThatWasNotUsedBefore() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var page = securityPage(alice);
     String secret = page.newAppSecret();
     String code = totp(secret);
     page.confirmApp(code);
     var browser = browser();
-    enterPassword(browser, alice, Given.PASSWORD);
+    browser.enterPassword(alice.cid(), Given.PASSWORD);
 
     assertThat(enterCode(browser, code)).endsWith("/login/totp?error");
-    assertThat(isSignedIn(browser)).isFalse();
+    assertThat(browser.isSignedIn()).isFalse();
     db.update("UPDATE g_user_totp SET last_used_time_step=0");
     assertThat(enterCode(browser, totp(secret))).doesNotContain("error");
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
   }
 
   @Test
   void theSecretIsNotReadableInTheDatabase() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
 
     String secret = enableApp(signIn(alice));
 
@@ -169,7 +169,7 @@ class AuthenticatorAppTest extends SignInMethodsFixture {
   @Test
   void replacingTheAppSignsOutAndStopsTheOldCodes() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     String old = enableApp(signIn(alice));
     var browser = signIn(alice);
 
@@ -178,7 +178,7 @@ class AuthenticatorAppTest extends SignInMethodsFixture {
     assertSignedOut(refused, browser);
     assertThat(notices(alice)).hasSize(2);
     var next = browser();
-    enterPassword(next, alice, Given.PASSWORD);
+    next.enterPassword(alice.cid(), Given.PASSWORD);
     db.update("UPDATE g_user_totp SET last_used_time_step=0");
     assertThat(enterCode(next, totp(old))).endsWith("/login/totp?error");
   }
@@ -220,7 +220,7 @@ class AuthenticatorAppTest extends SignInMethodsFixture {
     var page = new SecurityPage(browser);
     String secret = page.newAppSecret();
     var bruno = given.member("bruno");
-    givenRecoveryKey(bruno);
+    given.recoveryKey(bruno);
     given.passkey(bruno).signIn(browser);
     assertThat(browser.session().getUser().getCid()).isEqualTo("bruno");
 
@@ -253,7 +253,7 @@ class AuthenticatorAppTest extends SignInMethodsFixture {
   @Test
   void aStartedSetupIsDroppedWhenAPasskeyReplacedThePassword() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var browser = signIn(alice);
     var page = new SecurityPage(browser);
     String secret = page.newAppSecret();
@@ -315,7 +315,7 @@ class AuthenticatorAppTest extends SignInMethodsFixture {
     page.confirmApp(code);
     page.confirmRecoveryKey(page.showRecoveryKey().getRecoveryKey());
     var browser = browser();
-    enterPassword(browser, alice, Given.PASSWORD);
+    browser.enterPassword(alice.cid(), Given.PASSWORD);
 
     assertThat(enterCode(browser, code)).endsWith("/login/totp?error");
   }

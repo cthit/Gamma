@@ -33,8 +33,8 @@ class ChangingPasswordTest extends GammaTest {
   void theNewPasswordReplacesTheOldOne() {
     own.changePassword(Given.PASSWORD, NEXT);
 
-    assertThat(Passwords.accepted(browser(), "bobby", NEXT)).isTrue();
-    assertThat(Passwords.accepted(browser(), "bobby", Given.PASSWORD)).isFalse();
+    assertThat(passwordWorks("bobby", NEXT)).isTrue();
+    assertThat(passwordWorks("bobby", Given.PASSWORD)).isFalse();
   }
 
   @Test
@@ -72,7 +72,7 @@ class ChangingPasswordTest extends GammaTest {
 
   @Test
   void aWrongCurrentPasswordChangesNothingHoweverShortItIs() {
-    var before = Stored.everything(db);
+    var before = everythingStored();
 
     for (String wrong : List.of("", "short", "wrong horse battery", Given.PASSWORD + " ")) {
       var refused = refused(() -> own.changePassword(wrong, NEXT));
@@ -80,7 +80,7 @@ class ChangingPasswordTest extends GammaTest {
       assertThat(refused.code()).isEqualTo("invalid_argument");
       assertThat(refused.fields()).isEqualTo(Map.of("currentPassword", "Passwords not correct"));
     }
-    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(everythingStored()).isEqualTo(before);
     assertThat(browser.session().hasUser()).isTrue();
   }
 
@@ -96,7 +96,7 @@ class ChangingPasswordTest extends GammaTest {
     assertThat(tooLong.fields()).containsEntry("newPassword", "Must be at most 72 bytes");
     assertThat(notRepeated.fields())
         .isEqualTo(Map.of("confirmNewPassword", "Passwords were not the same"));
-    assertThat(Passwords.accepted(browser(), "bobby", Given.PASSWORD)).isTrue();
+    assertThat(passwordWorks("bobby", Given.PASSWORD)).isTrue();
   }
 
   @Test
@@ -109,7 +109,7 @@ class ChangingPasswordTest extends GammaTest {
 
     own.changePassword(old, NEXT);
 
-    assertThat(Passwords.accepted(browser(), "bobby", NEXT)).isTrue();
+    assertThat(passwordWorks("bobby", NEXT)).isTrue();
   }
 
   @Test
@@ -130,26 +130,24 @@ class ChangingPasswordTest extends GammaTest {
   void anAccountWithoutAPasswordAcceptsNone() {
     given.noPassword(bob);
 
-    assertThat(Passwords.accepted(browser(), "bobby", Given.PASSWORD)).isFalse();
-    assertThat(Passwords.accepted(browser(), "bobby", "")).isFalse();
+    assertThat(passwordWorks("bobby", Given.PASSWORD)).isFalse();
+    assertThat(passwordWorks("bobby", "")).isFalse();
   }
 
   @Test
-  void aSessionThatIsRevokedMeanwhileDoesNotChangeThePassword() throws Exception {
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", bob.uuid())) {
-      var changing =
-          inBackground(() -> {
-            own.changePassword(Given.PASSWORD, NEXT);
-            return null;
-          });
-      lock.awaitWaiter()
-          .db()
-          .update("UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?", bob.uuid());
-      lock.commit();
+  void aSessionThatIsRevokedMeanwhileDoesNotChangeThePassword() {
+    var refused =
+        refused(() ->
+            hold(bob)
+                .during(
+                    () -> own.changePassword(Given.PASSWORD, NEXT),
+                    other ->
+                        other.update(
+                            "UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?",
+                            bob.uuid())));
 
-      assertThat(refused(changing::answer).code()).isEqualTo("permission_denied");
-    }
-    assertThat(Passwords.accepted(browser(), "bobby", Given.PASSWORD)).isTrue();
+    assertThat(refused.code()).isEqualTo("permission_denied");
+    assertThat(passwordWorks("bobby", Given.PASSWORD)).isTrue();
   }
 
   @Test
@@ -174,14 +172,14 @@ class ChangingPasswordTest extends GammaTest {
   @Test
   void aNewPasswordThatIsNotSavedGivesNoFreshAttempts() {
     useUpCodes();
-    var before = Stored.everything(db);
+    var before = everythingStored();
 
-    try (var broken = new Broken(db, "INSERT", "g_notification_outbox")) {
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
       assertThat(refused(() -> own.changePassword(Given.PASSWORD, NEXT)).code())
           .isEqualTo("internal");
     }
 
-    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(everythingStored()).isEqualTo(before);
     assertThat(browser.session().hasUser()).isTrue();
     assertThat(redis.keys("throttle:*" + bob.id())).hasSize(3);
   }

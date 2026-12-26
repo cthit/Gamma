@@ -47,7 +47,11 @@ record Users(PeopleServiceRpc rpc) {
   }
 
   GetUserForEditResponse editable(Person person) {
-    return this.rpc.getUserForEdit(GetUserForEditRequest.newBuilder().setId(person.id()).build());
+    return editable(person.id());
+  }
+
+  GetUserForEditResponse editable(String id) {
+    return this.rpc.getUserForEdit(GetUserForEditRequest.newBuilder().setId(id).build());
   }
 
   /** Opens the form of a person. What it shows is sent along when it is saved. */

@@ -111,21 +111,19 @@ class ClientAuthoritiesTest extends GammaTest {
   }
 
   @Test
-  void aNameThatIsTakenMeanwhileIsReportedAsTaken() throws Exception {
-    try (var other =
-        hold(
-            "INSERT INTO g_client_authority(client_uid,authority_name,created_at) VALUES(?,'staff',now()) RETURNING 1",
-            this.client.uuid())) {
-      var creation =
-          inBackground(() ->
-              this.owner.createClientAuthority(
-                  newAuthority(this.client.id(), "staff", people(this.alice))));
-      other.awaitWaiter().commit();
+  void aNameThatIsTakenMeanwhileIsReportedAsTaken() {
+    var refused =
+        refused(() ->
+            hold(
+                    "INSERT INTO g_client_authority(client_uid,authority_name,created_at) VALUES(?,'staff',now()) RETURNING 1",
+                    this.client.uuid())
+                .during(() ->
+                    this.owner.createClientAuthority(
+                        newAuthority(this.client.id(), "staff", people(this.alice)))));
 
-      assertThat(refused(creation::answer).fields())
-          .isEqualTo(
-              Map.of("name", "An authority with the name 'staff' already exists for this client"));
-    }
+    assertThat(refused.fields())
+        .isEqualTo(
+            Map.of("name", "An authority with the name 'staff' already exists for this client"));
     assertThat(authorities().getFirst().getUsersList()).isEmpty();
   }
 
@@ -197,10 +195,9 @@ class ClientAuthoritiesTest extends GammaTest {
 
   @Test
   void aDeletedAuthorityTakesItsMembersWithIt() {
-    new StoredAuthorities(db, this.client)
-        .add("staff", this.alice)
-        .giveSuperGroup("staff", given.superGroup("digit", "committee"))
-        .add("board", this.alice);
+    given.authority(this.client, "staff", this.alice);
+    given.authorityOfSuperGroup(this.client, "staff", given.superGroup("digit", "committee"));
+    given.authority(this.client, "board", this.alice);
 
     this.owner.deleteClientAuthority(deleteAuthority(this.client.id(), "staff"));
     assertThat(authorities()).extracting(ClientAuthority::getName).containsExactly("board");
@@ -213,7 +210,7 @@ class ClientAuthoritiesTest extends GammaTest {
 
   @Test
   void anAuthorityThatDoesNotExistIsNotDeleted() {
-    new StoredAuthorities(db, given.clientOf(this.alice, "other")).add("staff");
+    given.authority(given.clientOf(this.alice, "other"), "staff");
 
     for (String name : List.of("staff", "", "Not a name")) {
       var refused =

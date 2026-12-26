@@ -12,7 +12,7 @@ class EmailRecoveryTest extends SignInMethodsFixture {
   @Test
   void itIsTurnedOffOnlyWhenANewRecoveryKeyIsSaved() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var before = stored(alice);
     var page = securityPage(alice);
 
@@ -32,7 +32,7 @@ class EmailRecoveryTest extends SignInMethodsFixture {
   @Test
   void turningItOffWithdrawsAMailedLink() {
     var alice = given.member("alice");
-    var token = givenEmailedResetLink(alice);
+    var token = given.passwordResetLink(alice);
     assertThat(isValidMailedLink(token)).isTrue();
     var page = securityPage(alice);
 
@@ -47,7 +47,7 @@ class EmailRecoveryTest extends SignInMethodsFixture {
   @Test
   void turningItOnRemovesTheRecoveryKey() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     givenEmailRecoveryOff(alice);
     var page = securityPage(alice);
 
@@ -61,8 +61,8 @@ class EmailRecoveryTest extends SignInMethodsFixture {
   @Test
   void theRecoveryKeyStaysForAnAccountWithAnApp() {
     var alice = given.member("alice");
-    givenApp(alice);
-    givenRecoveryKey(alice);
+    given.authenticatorApp(alice);
+    given.recoveryKey(alice);
     givenEmailRecoveryOff(alice);
     var key = stored(alice).recoveryKey();
 
@@ -74,7 +74,7 @@ class EmailRecoveryTest extends SignInMethodsFixture {
   @Test
   void itIsNotTurnedOnForAnAddressThatIsNotVerified() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     db.update("UPDATE g_user SET email_recovery=false,email_recovery_requires_verification=true");
     var before = stored(alice);
 

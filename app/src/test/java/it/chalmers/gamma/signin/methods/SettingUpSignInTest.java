@@ -44,9 +44,9 @@ class SettingUpSignInTest extends SignInMethodsFixture {
   @Test
   void aRecoveryKeyIsReplacedFirstOnlyWhenItIsTheOnlyWayBack() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var bruno = given.member("bruno");
-    givenRecoveryKey(bruno);
+    given.recoveryKey(bruno);
     givenEmailRecoveryOff(bruno);
 
     assertThat(setUpWithRecoveryKey(alice).show().getNeedsRecoveryKey()).isFalse();
@@ -77,8 +77,8 @@ class SettingUpSignInTest extends SignInMethodsFixture {
     assertThat(setup.show().getDone()).isTrue();
     assertThat(setup.show().getHasPassword()).isTrue();
     assertThat(notices(alice)).last().isEqualTo("A password was set for your account.");
-    assertThat(isSignedIn(setup.browser())).isFalse();
-    assertThat(enterPassword(browser(), alice, SetupPage.PASSWORD).location())
+    assertThat(setup.browser().isSignedIn()).isFalse();
+    assertThat(browser().enterPassword(alice.cid(), SetupPage.PASSWORD).location())
         .doesNotContain("error");
   }
 
@@ -116,7 +116,7 @@ class SettingUpSignInTest extends SignInMethodsFixture {
   void onePasskeyFinishesASetupOfAnyKind() {
     var alice = given.member("alice");
     var bruno = given.member("bruno");
-    givenRecoveryKey(bruno);
+    given.recoveryKey(bruno);
     var carol = given.member("carol");
     var withLink = setUpWithAdminLink(carol);
     withLink.saveRecoveryKey();
@@ -194,8 +194,19 @@ class SettingUpSignInTest extends SignInMethodsFixture {
 
     assertEnded(refused(setup::finish), "/login?sign-in-ready");
 
-    assertThat(isSignedIn(setup.browser())).isFalse();
+    assertThat(setup.browser().isSignedIn()).isFalse();
     assertThat(refused(setup::show).location()).startsWith("/login?");
+  }
+
+  @Test
+  void aSetupLeadsEveryOtherPageBackToItself() {
+    var browser = setUpWithAdminLink(given.member("alice")).browser();
+
+    for (String page : List.of("/admin-recovery", "/", "/me/security", "/login/confirm")) {
+      assertThat(browser.get(page).path()).isEqualTo("/sign-in-setup");
+    }
+    assertThat(browser.isSignedIn()).isFalse();
+    assertThat(browser.get("/sign-in-setup").status()).isEqualTo(200);
   }
 
   @Test
@@ -216,7 +227,7 @@ class SettingUpSignInTest extends SignInMethodsFixture {
   void theBrowserIsTrustedAfterARecoveryButNotAfterANewAccountOrAMailedLink() {
     var alice = given.member("alice");
     var bruno = given.member("bruno");
-    givenRecoveryKey(bruno);
+    given.recoveryKey(bruno);
     var carol = given.member("carol");
     var withLink = setUpWithAdminLink(alice);
     withLink.saveRecoveryKey();
@@ -230,7 +241,7 @@ class SettingUpSignInTest extends SignInMethodsFixture {
       var shown = setup.show();
       setup.setPassword();
       refused(setup::finish);
-      enterPassword(setup.browser(), person(shown.getCid()), SetupPage.PASSWORD);
+      setup.browser().enterPassword(person(shown.getCid()).cid(), SetupPage.PASSWORD);
       setup.browser().get("/login/email");
 
       boolean recovered =
@@ -238,14 +249,14 @@ class SettingUpSignInTest extends SignInMethodsFixture {
                   SignInSetupReason.SIGN_IN_SETUP_REASON_ADMIN_RECOVERY,
                   SignInSetupReason.SIGN_IN_SETUP_REASON_RECOVERY_KEY)
               .contains(shown.getReason());
-      assertThat(isSignedIn(setup.browser())).as(shown.getReason().name()).isEqualTo(recovered);
+      assertThat(setup.browser().isSignedIn()).as(shown.getReason().name()).isEqualTo(recovered);
     }
   }
 
   @Test
   void showingTheSetupTakesFewQueries() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     givenEmailRecoveryOff(alice);
     var setup = setUpWithRecoveryKey(alice);
     setup.show();
@@ -256,8 +267,8 @@ class SettingUpSignInTest extends SignInMethodsFixture {
   @Test
   void aMailedLinkCannotPutAPasskeyInPlaceOfAnApp() {
     var alice = given.member("alice");
-    givenApp(alice);
-    String token = givenEmailedResetLink(alice);
+    given.authenticatorApp(alice);
+    String token = given.passwordResetLink(alice);
     var before = stored(alice);
 
     var page = browser().post("/forgot-password/finalize/passkey", "token", token);

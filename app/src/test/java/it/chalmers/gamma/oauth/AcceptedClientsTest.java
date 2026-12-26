@@ -65,11 +65,14 @@ class AcceptedClientsTest extends OAuthTest {
   @Test
   void retractingFromAnOfficialClientAsksItToDeleteTheData() {
     given.approval(this.alice, this.wiki);
+    given.approval(this.alice, this.project);
     given.approval(this.bruno, this.wiki);
 
     retract(this.wiki);
 
-    assertThat(page().getAcceptedClientsList()).isEmpty();
+    assertThat(page().getAcceptedClientsList())
+        .extracting(AcceptedClient::getName)
+        .containsExactly("Side project");
     assertThat(page().getWithdrawnContactsList()).isEmpty();
     assertThat(approved(this.bruno, this.wiki)).isTrue();
     assertThat(
@@ -133,10 +136,10 @@ class AcceptedClientsTest extends OAuthTest {
 
   @Test
   void aReminderCanBeDismissed() {
-    contactReminder(this.alice, this.project);
-    contactReminder(this.bruno, this.project);
+    given.contactReminder(this.alice, this.project);
+    given.contactReminder(this.bruno, this.project);
     var calendar = given.clientOf(this.bruno, "Calendar");
-    contactReminder(this.alice, calendar);
+    given.contactReminder(this.alice, calendar);
 
     dismiss(this.project);
 
@@ -153,7 +156,7 @@ class AcceptedClientsTest extends OAuthTest {
 
   @Test
   void approvingAgainRemovesTheReminder() {
-    contactReminder(this.alice, this.project);
+    given.contactReminder(this.alice, this.project);
 
     app(this.project).codeFor(this.browser);
 
@@ -165,8 +168,8 @@ class AcceptedClientsTest extends OAuthTest {
   void ownersAreListedOnceEachWithAMailThatIsReadyToSend() {
     given.approval(this.alice, this.wiki);
     given.approval(this.alice, this.project);
-    contactReminder(this.alice, given.clientOf(this.bruno, "calendar"));
-    contactReminder(this.alice, given.clientOf(given.member("adam"), "Bakery"));
+    given.contactReminder(this.alice, given.clientOf(this.bruno, "calendar"));
+    given.contactReminder(this.alice, given.clientOf(given.member("adam"), "Bakery"));
 
     var owners = page().getClientOwnersList();
 
@@ -198,7 +201,7 @@ class AcceptedClientsTest extends OAuthTest {
 
   @Test
   void aLockedOwnerIsOnlyKnownByTheirEmail() {
-    contactReminder(this.alice, this.project);
+    given.contactReminder(this.alice, this.project);
     db.update("UPDATE g_user SET locked=true WHERE user_id=?", this.bruno.uuid());
 
     var contact = page().getClientOwners(0);
@@ -216,16 +219,9 @@ class AcceptedClientsTest extends OAuthTest {
     String token = app.tokensFor(this.browser).access();
     app(this.wiki).codeFor(this.browser);
 
-    db.execute(
-        """
-        CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
-        CREATE TRIGGER refuse BEFORE DELETE ON g_oauth_authorization FOR EACH ROW EXECUTE FUNCTION refuse();
-        """);
-    try {
+    try (var _ = failing("DELETE ON g_oauth_authorization")) {
       assertThat(refused(() -> retract(this.wiki)).code()).isEqualTo("internal");
       assertThat(refused(() -> retract(this.project)).code()).isEqualTo("internal");
-    } finally {
-      db.execute("DROP FUNCTION refuse CASCADE");
     }
 
     assertThat(page().getAcceptedClientsList()).hasSize(2);
@@ -266,13 +262,14 @@ class AcceptedClientsTest extends OAuthTest {
     assertThat(retract.code()).isEqualTo("not_found");
     assertThat(retract.text()).isEqualTo("Not found");
     assertThat(dismiss.code()).isEqualTo("not_found");
+    assertThat(dismiss.text()).isEqualTo("Not found");
   }
 
   @Test
   void manyClientsTakeNoMoreQueries() {
     for (int i = 0; i < 20; i++) {
       given.approval(this.alice, given.officialClient("Official " + i));
-      contactReminder(this.alice, given.clientOf(this.bruno, "Personal " + i));
+      given.contactReminder(this.alice, given.clientOf(this.bruno, "Personal " + i));
     }
 
     var page = withinQueries(11, this::page);
@@ -309,7 +306,7 @@ class AcceptedClientsTest extends OAuthTest {
   }
 
   private int deletionRequests() {
-    return db.queryForObject("SELECT count(*) FROM g_data_deletion_request", Integer.class);
+    return count("g_data_deletion_request");
   }
 
   /** For each request to delete data, whether the client was approved again since. */

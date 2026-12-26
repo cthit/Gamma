@@ -4,23 +4,24 @@ import static it.chalmers.gamma.groups.Requests.STALE;
 import static it.chalmers.gamma.groups.Requests.group;
 import static it.chalmers.gamma.groups.Requests.groupFields;
 import static it.chalmers.gamma.groups.Requests.holds;
-import static it.chalmers.gamma.groups.Requests.outcome;
 import static it.chalmers.gamma.groups.Requests.roster;
-import static it.chalmers.gamma.groups.Requests.setImage;
 import static it.chalmers.gamma.groups.Requests.update;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 
+import com.google.protobuf.ByteString;
 import it.chalmers.gamma.rpc.v1.DeleteGroupRequest;
 import it.chalmers.gamma.rpc.v1.GetGroupResponse;
 import it.chalmers.gamma.rpc.v1.GroupImageKind;
 import it.chalmers.gamma.rpc.v1.GroupsServiceRpc;
+import it.chalmers.gamma.rpc.v1.SetGroupImageRequest;
 import it.chalmers.gamma.rpc.v1.UpdateGroupRequest;
 import it.chalmers.gamma.rpc.v1.YearKind;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Person;
+import it.chalmers.gamma.testing.Picture;
 import it.chalmers.gamma.testing.Refused;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -79,16 +80,13 @@ class EditingGroupsTest extends GammaTest {
 
   @Test
   void theImagesAndTheAgeOfTheGroupStayWhenItsDetailsChange() {
-    var avatar = Picture.png(0xff0000);
-    var banner = Picture.jpg(0x00ff00);
-    groups.setGroupImage(setImage(digit25, GroupImageKind.GROUP_IMAGE_KIND_AVATAR, avatar));
-    groups.setGroupImage(setImage(digit25, GroupImageKind.GROUP_IMAGE_KIND_BANNER, banner));
+    given.images(digit25, "avatar.png", "banner.jpg");
     db.update("UPDATE g_group SET created_at='2020-05-01'");
 
-    groups.updateGroup(update(digit25, 3, groupFields("digit-26", digit)));
+    groups.updateGroup(update(digit25, 1, groupFields("digit-26", digit)));
 
-    assertThat(browser().get("/images/group/avatar/" + digit25).body()).isEqualTo(avatar.asBody());
-    assertThat(browser().get("/images/group/banner/" + digit25).body()).isEqualTo(banner.asBody());
+    assertThat(shown().getGroup().getAvatarVersion()).isEqualTo(Picture.versionOf("avatar.png"));
+    assertThat(shown().getGroup().getBannerVersion()).isEqualTo(Picture.versionOf("banner.jpg"));
     assertThat(db.queryForObject("SELECT created_at::date::text FROM g_group", String.class))
         .isEqualTo("2020-05-01");
   }
@@ -129,24 +127,19 @@ class EditingGroupsTest extends GammaTest {
   }
 
   @Test
-  void aNameTakenAfterItWasCheckedIsRefusedToo() throws Exception {
-    try (var other = hold("SELECT 1")) {
-      other
-          .db()
-          .update(
-              """
-              INSERT INTO g_group(group_id,e_name,pretty_name,super_group_id,version,created_at,updated_at)
-              VALUES(gen_random_uuid(),'digit-26','digit-26',?,1,now(),now())
-              """,
-              digit);
-      var save =
-          inBackground(
-              () -> groups.updateGroup(update(digit25, 1, groupFields("digit-26", digit))));
-      other.awaitWaiter();
-      other.commit();
+  void aNameTakenAfterItWasCheckedIsRefusedToo() {
+    var refused =
+        refused(() ->
+            hold(
+                    """
+                    INSERT INTO g_group(group_id,e_name,pretty_name,super_group_id,version,created_at,updated_at)
+                    VALUES(gen_random_uuid(),'digit-26','digit-26',?,1,now(),now())
+                    """,
+                    digit)
+                .during(
+                    () -> groups.updateGroup(update(digit25, 1, groupFields("digit-26", digit)))));
 
-      assertNameIsTaken(refused(save::answer));
-    }
+    assertNameIsTaken(refused);
   }
 
   @Test
@@ -189,55 +182,45 @@ class EditingGroupsTest extends GammaTest {
         refused(() ->
             groups.updateGroup(
                 UpdateGroupRequest.newBuilder().setId("digit-25").setGroup(fields).build())));
-    assertThat(db.queryForObject("SELECT count(*) FROM g_group", Integer.class)).isOne();
+    assertThat(count("g_group")).isOne();
   }
 
   @Test
-  void onlyOneOfTwoSavesAtTheSameTimeIsAccepted() throws Exception {
+  void onlyOneOfTwoSavesAtTheSameTimeIsAccepted() {
     var other = signIn(alice).rpc(GroupsServiceRpc.class);
-    try (var lock = hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", digit25)) {
-      var first =
-          inBackground(() -> groups.updateGroup(update(digit25, 1, groupFields("first", digit))));
-      var second =
-          inBackground(() -> other.updateGroup(update(digit25, 1, groupFields("second", digit))));
-      lock.awaitWaiters(2);
-      lock.commit();
+    var calls =
+        hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", digit25)
+            .inOrder(
+                () -> groups.updateGroup(update(digit25, 1, groupFields("first", digit))),
+                () -> other.updateGroup(update(digit25, 1, groupFields("second", digit))));
 
-      assertThat(List.of(outcome(first::answer), outcome(second::answer)))
-          .containsExactlyInAnyOrder("ok", "aborted");
-    }
+    assertThat(calls).extracting(Background::outcome).containsExactlyInAnyOrder("done", "aborted");
     assertThat(shown().getGroup().getVersion()).isEqualTo(3);
     assertThat(shown().getGroup().getMembersList()).isEmpty();
   }
 
   @Test
-  void aGroupDeletedDuringTheSaveDoesNotComeBack() throws Exception {
-    try (var lock = hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", digit25)) {
-      var save =
-          inBackground(
-              () -> groups.updateGroup(update(digit25, 1, groupFields("digit-26", digit))));
-      lock.awaitWaiter();
-      lock.db().update("DELETE FROM g_group WHERE group_id=?", digit25);
-      lock.commit();
+  void aGroupDeletedDuringTheSaveDoesNotComeBack() {
+    var refused =
+        refused(() ->
+            hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", digit25)
+                .during(
+                    () -> groups.updateGroup(update(digit25, 1, groupFields("digit-26", digit))),
+                    other -> other.update("DELETE FROM g_group WHERE group_id=?", digit25)));
 
-      assertThat(refused(save::answer).code()).isEqualTo("aborted");
-    }
-    assertThat(db.queryForObject("SELECT count(*) FROM g_group", Integer.class)).isZero();
+    assertThat(refused.code()).isEqualTo("aborted");
+    assertThat(count("g_group")).isZero();
   }
 
   @Test
-  void anOldGroupWithoutAVersionThatIsDeletedDuringTheSaveComesBack() throws Exception {
+  void anOldGroupWithoutAVersionThatIsDeletedDuringTheSaveComesBack() {
     db.update("UPDATE g_group SET version=NULL");
-    try (var lock = hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", digit25)) {
-      var save =
-          inBackground(
-              () -> groups.updateGroup(update(digit25, 0, groupFields("digit-26", digit))));
-      lock.awaitWaiter();
-      lock.db().update("DELETE FROM g_group WHERE group_id=?", digit25);
-      lock.commit();
 
-      assertThat(outcome(save::answer)).isEqualTo("ok");
-    }
+    hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", digit25)
+        .during(
+            () -> groups.updateGroup(update(digit25, 0, groupFields("digit-26", digit))),
+            other -> other.update("DELETE FROM g_group WHERE group_id=?", digit25));
+
     assertThat(shown().getAdmin().getName()).isEqualTo("digit-26");
   }
 
@@ -260,7 +243,11 @@ class EditingGroupsTest extends GammaTest {
     db.update("UPDATE g_group SET version=NULL");
     var changed =
         groups.setGroupImage(
-            setImage(digit25, GroupImageKind.GROUP_IMAGE_KIND_AVATAR, Picture.png(0)));
+            SetGroupImageRequest.newBuilder()
+                .setGroupId(digit25.toString())
+                .setKind(GroupImageKind.GROUP_IMAGE_KIND_AVATAR)
+                .setImage(ByteString.copyFrom(Picture.png(0).bytes()))
+                .build());
 
     var refused =
         refused(() -> groups.updateGroup(update(digit25, 0, groupFields("digit-26", digit))));
@@ -281,7 +268,7 @@ class EditingGroupsTest extends GammaTest {
     assertNotFound(refused(() -> groups.getGroup(group(digit25))));
     assertThat(db.queryForList("SELECT group_id FROM g_membership", UUID.class))
         .containsExactly(other);
-    assertThat(db.queryForObject("SELECT count(*) FROM g_user", Integer.class)).isEqualTo(2);
+    assertThat(count("g_user")).isEqualTo(2);
   }
 
   @Test

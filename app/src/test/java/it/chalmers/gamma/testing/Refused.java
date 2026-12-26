@@ -19,6 +19,7 @@ public final class Refused extends RuntimeException {
   private final Map<String, String> fields = new LinkedHashMap<>();
   private String location;
   private boolean sessionEnded;
+  private boolean reload;
 
   Refused(int status, String body) {
     super(status + " " + body);
@@ -51,6 +52,7 @@ public final class Refused extends RuntimeException {
       var redirect = Redirect.parseFrom(value);
       this.location = redirect.getLocation();
       this.sessionEnded = redirect.getSessionEnded();
+      this.reload = redirect.getReload();
     }
   }
 
@@ -80,5 +82,10 @@ public final class Refused extends RuntimeException {
 
   public boolean sessionEnded() {
     return this.sessionEnded;
+  }
+
+  /** Whether the page has to be loaded again to get there. */
+  public boolean reload() {
+    return this.reload;
   }
 }

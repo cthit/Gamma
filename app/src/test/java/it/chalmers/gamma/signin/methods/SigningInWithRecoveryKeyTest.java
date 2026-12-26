@@ -17,10 +17,13 @@ class SigningInWithRecoveryKeyTest extends SignInMethodsFixture {
   void theKeyClearsTheOldWaysToSignInAndStartsASetup() {
     var alice = given.member("alice");
     given.passkey(alice);
-    givenApp(alice);
-    givenRecoveryKey(alice);
+    given.authenticatorApp(alice);
+    given.recoveryKey(alice);
     givenGrant(alice);
     var elsewhere = signIn(alice);
+    var bruno = given.member("bruno");
+    given.passkey(bruno);
+    var ofBruno = stored(bruno);
 
     var setup = setUpWithRecoveryKey(alice);
 
@@ -31,9 +34,10 @@ class SigningInWithRecoveryKeyTest extends SignInMethodsFixture {
     assertThat(after.passkeys()).isEmpty();
     assertThat(after.app()).isNull();
     assertThat(after.emailRecovery()).isTrue();
-    assertThat(isSignedIn(elsewhere)).isFalse();
+    assertThat(elsewhere.isSignedIn()).isFalse();
     assertThat(hasGrant(alice)).isFalse();
-    assertThat(isSignedIn(setup.browser())).isFalse();
+    assertThat(stored(bruno)).isEqualTo(ofBruno);
+    assertThat(setup.browser().isSignedIn()).isFalse();
     assertThat(notices(alice))
         .containsExactly(
             "Your recovery key was used. Your sign-in credentials and sessions were revoked.");
@@ -41,12 +45,13 @@ class SigningInWithRecoveryKeyTest extends SignInMethodsFixture {
 
   @Test
   void theSetupGetsItsOwnSession() {
-    givenRecoveryKey(given.member("alice"));
+    given.recoveryKey(given.member("alice"));
     var browser = browser();
+    assertThat(browser.get("/login/recovery").status()).isEqualTo(200);
     browser.csrf();
     String anonymousSession = browser.sessionId();
 
-    useRecoveryKey(browser, "alice", KEY);
+    useRecoveryKey(browser, "alice", Given.RECOVERY_KEY);
 
     assertThat(browser.sessionId()).isNotEqualTo(anonymousSession);
   }
@@ -54,8 +59,9 @@ class SigningInWithRecoveryKeyTest extends SignInMethodsFixture {
   @Test
   void theKeyWorksWithCidOrEmailAndHoweverItIsTyped() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
-    String sloppy = KEY.toLowerCase().replace("0", "o").replace("1", "i").replace(" ", "-");
+    given.recoveryKey(alice);
+    String sloppy =
+        Given.RECOVERY_KEY.toLowerCase().replace("0", "o").replace("1", "i").replace(" ", "-");
 
     for (String username : List.of("alice", " ALICE ", "Alice@Example.org")) {
       assertThat(useRecoveryKey(browser(), username, sloppy).location())
@@ -67,31 +73,33 @@ class SigningInWithRecoveryKeyTest extends SignInMethodsFixture {
   @Test
   void aWrongKeyOrSomeoneElsesKeyChangesNothing() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var bruno = given.member("bruno");
     var before = List.of(stored(alice), stored(bruno));
 
     assertRefused("alice", "Z".repeat(64));
-    assertRefused("alice", KEY.substring(1));
+    assertRefused("alice", Given.RECOVERY_KEY.substring(1));
     assertRefused("alice", "");
-    assertRefused("bruno", KEY);
-    assertRefused("nobody", KEY);
-    assertRefused("not a cid", KEY);
+    assertRefused("bruno", Given.RECOVERY_KEY);
+    assertRefused("nobody", Given.RECOVERY_KEY);
+    assertRefused("not a cid", Given.RECOVERY_KEY);
+    assertThat(browser().post("/login/recovery").path()).isEqualTo(REFUSED);
 
     assertThat(List.of(stored(alice), stored(bruno))).isEqualTo(before);
-    assertThat(enterPassword(browser(), alice, Given.PASSWORD).location()).doesNotContain("error");
+    assertThat(browser().enterPassword(alice.cid(), Given.PASSWORD).location())
+        .doesNotContain("error");
   }
 
   @Test
   void aLockedAccountOrAnAdminHasNoUseForAKey() {
     var locked = given.lockedMember("alice");
-    givenRecoveryKey(locked);
+    given.recoveryKey(locked);
     var admin = given.admin("bruno");
-    givenRecoveryKey(admin);
+    given.recoveryKey(admin);
     var before = List.of(stored(locked), stored(admin));
 
-    assertRefused("alice", KEY);
-    assertRefused("bruno", KEY);
+    assertRefused("alice", Given.RECOVERY_KEY);
+    assertRefused("bruno", Given.RECOVERY_KEY);
 
     assertThat(List.of(stored(locked), stored(admin))).isEqualTo(before);
   }
@@ -99,20 +107,20 @@ class SigningInWithRecoveryKeyTest extends SignInMethodsFixture {
   @Test
   void theKeyWorksAgainUntilANewWayToSignInIsSaved() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var first = setUpWithRecoveryKey(alice);
 
     var second = setUpWithRecoveryKey(alice);
 
     assertThat(refused(first::show).location()).isEqualTo("/login?sign-in-setup-expired");
     second.setPassword();
-    assertRefused("alice", KEY);
+    assertRefused("alice", Given.RECOVERY_KEY);
   }
 
   @Test
   void theWrongCodesOfTheDayAreForgiven() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     givenWrongCodes(alice);
 
     setUpWithRecoveryKey(alice);
@@ -121,44 +129,42 @@ class SigningInWithRecoveryKeyTest extends SignInMethodsFixture {
   }
 
   @Test
-  void twoBrowsersWithTheKeyGetOneSetupThatWorks() throws Exception {
+  void twoBrowsersWithTheKeyGetOneSetupThatWorks() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
 
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", alice.uuid())) {
-      var one = inBackground(() -> setUpWithRecoveryKey(alice));
-      var two = inBackground(() -> setUpWithRecoveryKey(alice));
-      lock.awaitWaiters(2);
-      lock.commit();
+    var calls =
+        hold(alice).inOrder(() -> setUpWithRecoveryKey(alice), () -> setUpWithRecoveryKey(alice));
 
-      assertThat(List.of(works(one.answer()), works(two.answer())))
-          .containsExactlyInAnyOrder(true, false);
-    }
+    assertThat(calls).extracting(setup -> works(setup.answer())).containsExactly(false, true);
   }
 
   @Test
-  void aKeyThatStoppedCountingWhileItWasUsedIsRefused() throws Exception {
+  void aKeyThatStoppedCountingWhileItWasUsedIsRefused() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var bruno = given.member("bruno");
-    givenRecoveryKey(bruno);
+    given.recoveryKey(bruno);
+    var carol = given.member("carol");
+    given.recoveryKey(carol);
 
     assertRefusedAfter("DELETE FROM g_user_recovery_key WHERE user_id=?", alice);
     assertRefusedAfter("INSERT INTO g_admin_user(user_id,created_at) VALUES(?,now())", bruno);
+    assertRefusedAfter("UPDATE g_user SET locked=true WHERE user_id=?", carol);
 
     assertThat(stored(alice).password()).isNotNull();
     assertThat(stored(bruno).password()).isNotNull();
+    assertThat(stored(carol).password()).isNotNull();
   }
 
-  private void assertRefusedAfter(String change, Person person) throws Exception {
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", person.uuid())) {
-      var call = inBackground(() -> useRecoveryKey(browser(), person.cid(), KEY));
-      lock.awaitWaiter();
-      lock.db().update(change, person.uuid());
-      lock.commit();
+  private void assertRefusedAfter(String change, Person person) {
+    var call =
+        hold(person)
+            .during(
+                () -> useRecoveryKey(browser(), person.cid(), Given.RECOVERY_KEY),
+                other -> other.update(change, person.uuid()));
 
-      assertThat(call.answer().location()).as(change).endsWith(REFUSED);
-    }
+    assertThat(call.location()).as(change).endsWith(REFUSED);
   }
 
   private void assertRefused(String username, String key) {

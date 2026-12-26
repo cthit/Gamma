@@ -7,7 +7,6 @@ import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Page;
 import java.net.URI;
 import java.net.URLDecoder;
-import java.net.URLEncoder;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.nio.charset.StandardCharsets;
@@ -74,7 +73,7 @@ final class OAuthApp {
     for (int i = 0; i < usual.size(); i += 2) {
       if (!parameters.contains(usual.get(i))) parameters.addAll(usual.subList(i, i + 2));
     }
-    return "/oauth2/authorize?" + form(parameters);
+    return "/oauth2/authorize?" + Browser.form(parameters.toArray(String[]::new));
   }
 
   /** Sends someone to Gamma who has to answer first. Returns what the consent page gets to know. */
@@ -176,7 +175,7 @@ final class OAuthApp {
     return browser
         .request(path)
         .header("Content-Type", "application/x-www-form-urlencoded")
-        .POST(BodyPublishers.ofString(form(fields)));
+        .POST(BodyPublishers.ofString(Browser.form(fields.toArray(String[]::new))));
   }
 
   /** The parameters of the address that an answer redirects to. */
@@ -196,14 +195,6 @@ final class OAuthApp {
   @SuppressWarnings("unchecked")
   static Map<String, Object> claims(String token) {
     return JSON.readValue(Base64.getUrlDecoder().decode(token.split("\\.")[1]), Map.class);
-  }
-
-  private static String form(List<String> fields) {
-    var form = new ArrayList<String>();
-    for (int i = 0; i < fields.size(); i += 2) {
-      form.add(fields.get(i) + "=" + URLEncoder.encode(fields.get(i + 1), StandardCharsets.UTF_8));
-    }
-    return String.join("&", form);
   }
 
   private static String decode(String value) {

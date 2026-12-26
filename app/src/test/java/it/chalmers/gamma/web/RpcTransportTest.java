@@ -312,7 +312,7 @@ class RpcTransportTest extends GammaTest {
   }
 
   private int posts() {
-    return db.queryForObject("SELECT count(*) FROM g_post", Integer.class);
+    return count("g_post");
   }
 
   private String nick(java.util.UUID user) {

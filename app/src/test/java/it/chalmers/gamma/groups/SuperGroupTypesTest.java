@@ -111,33 +111,27 @@ class SuperGroupTypesTest extends GammaTest {
   }
 
   @Test
-  void aTypeThatASuperGroupGetsWhileItIsDeletedIsKept() throws Exception {
+  void aTypeThatASuperGroupGetsWhileItIsDeletedIsKept() {
     UUID styrit = given.superGroup("styrit", "society");
-    try (var other = hold("SELECT 1")) {
-      other
-          .db()
-          .update(
-              "UPDATE g_super_group SET super_group_type_name='board' WHERE super_group_id=?",
-              styrit);
-      var delete = inBackground(() -> delete("board"));
-      other.awaitWaiter();
-      other.commit();
+    var refused =
+        refused(() ->
+            hold(
+                    "UPDATE g_super_group SET super_group_type_name='board' WHERE super_group_id=?",
+                    styrit)
+                .during(() -> delete("board")));
 
-      assertUsed(refused(delete::answer), USED_BY_SUPER_GROUPS);
-    }
+    assertUsed(refused, USED_BY_SUPER_GROUPS);
   }
 
   @Test
-  void aTypeThatAnApiKeyGetsWhileItIsDeletedIsKept() throws Exception {
+  void aTypeThatAnApiKeyGetsWhileItIsDeletedIsKept() {
     given.apiKey("INFO", "society");
-    try (var other = hold("SELECT 1")) {
-      other.db().update("UPDATE g_api_key_to_super_group_type SET super_group_type_name='board'");
-      var delete = inBackground(() -> delete("board"));
-      other.awaitWaiter();
-      other.commit();
+    var refused =
+        refused(() ->
+            hold("UPDATE g_api_key_to_super_group_type SET super_group_type_name='board'")
+                .during(() -> delete("board")));
 
-      assertUsed(refused(delete::answer), USED_BY_API_KEYS);
-    }
+    assertUsed(refused, USED_BY_API_KEYS);
   }
 
   private CreateSuperGroupTypeResponse create(String type) {

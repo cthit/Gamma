@@ -25,14 +25,12 @@ class ClientPageTest extends GammaTest {
 
   private Person alice;
   private Given.Client client;
-  private StoredAuthorities authorities;
   private Browser owner;
 
   @BeforeEach
   void aliceOwnsAClient() {
     this.alice = given.member("alice");
     this.client = given.clientOf(this.alice, "own");
-    this.authorities = new StoredAuthorities(db, this.client);
     this.owner = signIn(this.alice);
   }
 
@@ -96,7 +94,7 @@ class ClientPageTest extends GammaTest {
   @Test
   void aLockedAccountWithAnAuthorityIsShownOnlyToAdmins() {
     var bruno = given.lockedMember("bruno");
-    this.authorities.add("staff", this.alice, bruno);
+    given.authority(this.client, "staff", this.alice, bruno);
 
     assertThat(page(this.owner, this.client.id()).getAuthorities(0).getUsersList())
         .containsExactly(user(this.alice, "alice"));
@@ -113,13 +111,12 @@ class ClientPageTest extends GammaTest {
     var armit = superGroup("armit", "ArmIT");
     var bruno = given.member("bruno");
     db.update("UPDATE g_user SET nick='Zed' WHERE cid='alice'");
-    this.authorities
-        .add("staff", this.alice, bruno)
-        .giveSuperGroup("staff", digit)
-        .giveSuperGroup("staff", armit)
-        .givePost("staff", digit, member)
-        .givePost("staff", digit, chairman)
-        .givePost("staff", armit, member);
+    given.authority(this.client, "staff", this.alice, bruno);
+    given.authorityOfSuperGroup(this.client, "staff", digit);
+    given.authorityOfSuperGroup(this.client, "staff", armit);
+    given.authorityOfPost(this.client, "staff", digit, member);
+    given.authorityOfPost(this.client, "staff", digit, chairman);
+    given.authorityOfPost(this.client, "staff", armit, member);
 
     assertThat(page(this.owner, this.client.id()).getAuthoritiesList())
         .containsExactly(
@@ -137,8 +134,8 @@ class ClientPageTest extends GammaTest {
 
   @Test
   void theAuthoritiesOfAnotherClientAreNotShown() {
-    new StoredAuthorities(db, given.clientOf(this.alice, "other")).add("staff", this.alice);
-    this.authorities.add("staff");
+    given.authority(given.clientOf(this.alice, "other"), "staff", this.alice);
+    given.authority(this.client, "staff");
 
     assertThat(page(this.owner, this.client.id()).getAuthoritiesList())
         .containsExactly(ClientAuthority.newBuilder().setName("staff").build());
@@ -158,10 +155,9 @@ class ClientPageTest extends GammaTest {
 
   private void fillAuthority(String name) {
     var superGroup = given.superGroup(name, "committee");
-    this.authorities
-        .add(name, given.member(name))
-        .giveSuperGroup(name, superGroup)
-        .givePost(name, superGroup, given.post(name));
+    given.authority(this.client, name, given.member(name), given.member(name + "too"));
+    given.authorityOfSuperGroup(this.client, name, superGroup);
+    given.authorityOfPost(this.client, name, superGroup, given.post(name));
   }
 
   @Test

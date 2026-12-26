@@ -130,27 +130,17 @@ class DataDeletionPageTest extends GammaTest {
   }
 
   @Test
-  void whoClearsFirstIsTheOneRemembered() throws Exception {
+  void whoClearsFirstIsTheOneRemembered() {
     var id = requests.open(daysAgo(3));
     var other = given.admin("other");
 
-    try (var lock =
-        hold(
-            "SELECT 1 FROM g_data_deletion_request WHERE data_deletion_request_id=? FOR UPDATE",
-            id)) {
-      var call =
-          inBackground(() -> {
-            clear(id.toString());
-            return "cleared";
-          });
-      lock.awaitWaiter();
-      lock.db()
-          .update(
-              "UPDATE g_data_deletion_request SET cid=NULL,client_name=NULL,cleared_by=?,cleared_at=now()",
-              other.uuid());
-      lock.commit();
-      call.answer();
-    }
+    hold("SELECT 1 FROM g_data_deletion_request WHERE data_deletion_request_id=? FOR UPDATE", id)
+        .during(
+            () -> clear(id.toString()),
+            change ->
+                change.update(
+                    "UPDATE g_data_deletion_request SET cid=NULL,client_name=NULL,cleared_by=?,cleared_at=now()",
+                    other.uuid()));
 
     assertThat(shown().getClearedRequests(0).getClearedByName()).isEqualTo("Test 'other' Person");
   }

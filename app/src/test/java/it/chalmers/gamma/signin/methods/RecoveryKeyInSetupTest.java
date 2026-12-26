@@ -2,6 +2,7 @@ package it.chalmers.gamma.signin.methods;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import it.chalmers.gamma.testing.Given;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -19,7 +20,7 @@ class RecoveryKeyInSetupTest extends SignInMethodsFixture {
     String key = setup.showRecoveryKey().getRecoveryKey();
     assertThat(key).matches("(\\w{4} ){15}\\w{4}");
     assertThat(setup.askForRecoveryKey()).isEmpty();
-    assertThat(refused(() -> setup.confirmRecoveryKey(KEY)).fields())
+    assertThat(refused(() -> setup.confirmRecoveryKey(Given.RECOVERY_KEY)).fields())
         .isEqualTo(
             Map.of(
                 "recoveryKey",
@@ -80,7 +81,7 @@ class RecoveryKeyInSetupTest extends SignInMethodsFixture {
     var setup = setUpWithAdminLink(alice);
     setup.startRecoveryKey();
     String key = setup.showRecoveryKey().getRecoveryKey();
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var saved = stored(alice).recoveryKey();
 
     assertThat(setup.confirmRecoveryKey(key)).isEqualTo(PAGE);
@@ -91,13 +92,13 @@ class RecoveryKeyInSetupTest extends SignInMethodsFixture {
   @Test
   void aKeyOfTheSecurityPageIsNotSavedHere() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     givenEmailRecoveryOff(alice);
     var browser = signIn(alice);
     var page = new SecurityPage(browser);
     page.startRecoveryKey();
     String key = page.showRecoveryKey().getRecoveryKey();
-    assertThat(useRecoveryKey(browser, "alice", KEY).location()).endsWith(PAGE);
+    assertThat(useRecoveryKey(browser, "alice", Given.RECOVERY_KEY).location()).endsWith(PAGE);
     var setup = new SetupPage(browser);
     var before = stored(alice);
 
@@ -111,21 +112,22 @@ class RecoveryKeyInSetupTest extends SignInMethodsFixture {
   @Test
   void theUsedKeyWorksUntilTheNewOneIsSaved() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     givenEmailRecoveryOff(alice);
     setUpWithRecoveryKey(alice).startRecoveryKey();
     var setup = setUpWithRecoveryKey(alice);
 
     String key = setup.saveRecoveryKey();
 
-    assertThat(useRecoveryKey(browser(), "alice", KEY).location()).endsWith("?error");
+    assertThat(useRecoveryKey(browser(), "alice", Given.RECOVERY_KEY).location())
+        .endsWith("?error");
     assertThat(useRecoveryKey(browser(), "alice", key).location()).endsWith(PAGE);
   }
 
   @Test
   void theNewKeyStaysWhenThePasswordIsSet() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     givenEmailRecoveryOff(alice);
     var setup = setUpWithRecoveryKey(alice);
     setup.saveRecoveryKey();
@@ -140,7 +142,7 @@ class RecoveryKeyInSetupTest extends SignInMethodsFixture {
   @Test
   void aNewKeyIsNewAlsoWhenTheClockOfTheDatabaseWentBack() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     givenEmailRecoveryOff(alice);
     var setup = setUpWithRecoveryKey(alice);
     setup.saveRecoveryKey();
@@ -156,7 +158,7 @@ class RecoveryKeyInSetupTest extends SignInMethodsFixture {
   @Test
   void theUsedKeyIsRetiredWhenThePasswordIsSet() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var setup = setUpWithRecoveryKey(alice);
     assertThat(stored(alice).recoveryKey()).isNotNull();
 
@@ -169,11 +171,11 @@ class RecoveryKeyInSetupTest extends SignInMethodsFixture {
   @Test
   void aMailedLinkLeavesTheSavedKeyAlone() {
     var alice = given.member("alice");
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
     var setup = setUpWithEmail(alice);
 
     setup.setPassword();
 
-    assertThat(useRecoveryKey(browser(), "alice", KEY).location()).endsWith(PAGE);
+    assertThat(useRecoveryKey(browser(), "alice", Given.RECOVERY_KEY).location()).endsWith(PAGE);
   }
 }

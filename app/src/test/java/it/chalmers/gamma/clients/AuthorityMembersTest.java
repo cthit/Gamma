@@ -46,11 +46,10 @@ class AuthorityMembersTest extends GammaTest {
     var digit = given.superGroup("digit", "committee");
     var armit = given.superGroup("armit", "committee");
     var chairman = given.post("Chairman");
-    this.authorities
-        .add("staff", this.alice)
-        .giveSuperGroup("staff", digit)
-        .givePost("staff", digit, chairman)
-        .add("board", this.alice);
+    given.authority(this.client, "staff", this.alice);
+    given.authorityOfSuperGroup(this.client, "staff", digit);
+    given.authorityOfPost(this.client, "staff", digit, chairman);
+    given.authority(this.client, "board", this.alice);
 
     save(
         this.owner,
@@ -75,7 +74,7 @@ class AuthorityMembersTest extends GammaTest {
 
   @Test
   void theOrderOfWhatWasLoadedDoesNotMatter() {
-    this.authorities.add("staff", this.alice, this.bruno);
+    given.authority(this.client, "staff", this.alice, this.bruno);
 
     save(this.owner, people(this.bruno, this.alice, this.bruno), people(this.alice));
 
@@ -86,10 +85,9 @@ class AuthorityMembersTest extends GammaTest {
   void whatSomeoneElseChangedIsNotSavedOver() {
     var digit = given.superGroup("digit", "committee");
     var chairman = given.post("Chairman");
-    this.authorities
-        .add("staff", this.alice)
-        .giveSuperGroup("staff", digit)
-        .givePost("staff", digit, chairman);
+    given.authority(this.client, "staff", this.alice);
+    given.authorityOfSuperGroup(this.client, "staff", digit);
+    given.authorityOfPost(this.client, "staff", digit, chairman);
 
     for (var loaded :
         List.of(
@@ -108,7 +106,7 @@ class AuthorityMembersTest extends GammaTest {
 
   @Test
   void aMemberThatDoesNotExistLeavesEverythingAsItWas() {
-    this.authorities.add("staff", this.alice);
+    given.authority(this.client, "staff", this.alice);
     var unknown = UUID.randomUUID();
 
     var refused =
@@ -137,7 +135,7 @@ class AuthorityMembersTest extends GammaTest {
 
   @Test
   void aLockedMemberTheOwnerCannotSeeKeepsTheAuthority() {
-    this.authorities.add("staff", this.alice, given.lockedMember("carol"));
+    given.authority(this.client, "staff", this.alice, given.lockedMember("carol"));
 
     save(this.owner, people(this.alice), nobody());
 
@@ -147,7 +145,7 @@ class AuthorityMembersTest extends GammaTest {
   @Test
   void anAdminRemovesALockedMember() {
     var carol = given.lockedMember("carol");
-    this.authorities.add("staff", this.alice, carol);
+    given.authority(this.client, "staff", this.alice, carol);
 
     save(signIn(given.admin("admin")), people(this.alice, carol), people(this.alice));
 
@@ -157,7 +155,7 @@ class AuthorityMembersTest extends GammaTest {
   @Test
   void anOwnerCannotFindOutThatALockedAccountHasTheAuthority() {
     var carol = given.lockedMember("carol");
-    this.authorities.add("staff", this.alice, carol);
+    given.authority(this.client, "staff", this.alice, carol);
 
     var added = refused(() -> save(this.owner, people(this.alice), people(this.alice, carol)));
     assertThat(added.fields()).isEqualTo(Map.of("members", "A user was not found."));
@@ -168,7 +166,7 @@ class AuthorityMembersTest extends GammaTest {
 
   @Test
   void someoneUnlockedSinceTheFormWasLoadedKeepsTheAuthority() {
-    this.authorities.add("staff", this.alice, given.lockedMember("carol"));
+    given.authority(this.client, "staff", this.alice, given.lockedMember("carol"));
     db.update("UPDATE g_user SET locked=false WHERE cid='carol'");
 
     assertStale(refused(() -> save(this.owner, people(this.alice), nobody())));
@@ -177,68 +175,63 @@ class AuthorityMembersTest extends GammaTest {
   }
 
   @Test
-  void someoneUnlockedWhileTheFormIsSavedKeepsTheAuthority() throws Exception {
-    this.authorities.add("staff", this.alice, given.lockedMember("carol"));
+  void someoneUnlockedWhileTheFormIsSavedKeepsTheAuthority() {
+    given.authority(this.client, "staff", this.alice, given.lockedMember("carol"));
 
-    try (var lock =
-        hold(
-            "SELECT 1 FROM g_client_authority_user WHERE user_id=? FOR UPDATE",
-            this.alice.uuid())) {
-      var saving = inBackground(() -> save(this.owner, people(this.alice), nobody()));
-      lock.awaitWaiter();
-      db.update("UPDATE g_user SET locked=false WHERE cid='carol'");
-      lock.commit();
-      saving.answer();
-    }
+    hold("SELECT 1 FROM g_client_authority_user WHERE user_id=? FOR UPDATE", this.alice.uuid())
+        .during(
+            () -> save(this.owner, people(this.alice), nobody()),
+            other -> db.update("UPDATE g_user SET locked=false WHERE cid='carol'"));
 
     assertThat(this.authorities.people("staff")).containsExactly("carol");
   }
 
   @Test
-  void aChangeThatIsSavedFirstIsNotSavedOver() throws Exception {
-    this.authorities.add("staff", this.alice);
+  void aChangeThatIsSavedFirstIsNotSavedOver() {
+    given.authority(this.client, "staff", this.alice);
 
-    try (var other = holdStaff()) {
-      var saving = inBackground(() -> save(this.owner, people(this.alice), nobody()));
-      other.awaitWaiter();
-      new StoredAuthorities(other.db(), this.client).give("staff", this.bruno);
-      other.commit();
+    var refused =
+        refused(() ->
+            holdStaff()
+                .during(
+                    () -> save(this.owner, people(this.alice), nobody()),
+                    other -> new Given(other).authority(this.client, "staff", this.bruno)));
 
-      assertStale(refused(saving::answer));
-    }
+    assertStale(refused);
     assertThat(this.authorities.people("staff")).containsExactly("alice", "bruno");
   }
 
   @Test
-  void anAuthorityThatIsReplacedMeanwhileKeepsItsNewMembers() throws Exception {
-    this.authorities.add("staff", this.alice);
+  void anAuthorityThatIsReplacedMeanwhileKeepsItsNewMembers() {
+    given.authority(this.client, "staff", this.alice);
 
-    try (var other = holdStaff()) {
-      var saving = inBackground(() -> save(this.owner, people(this.alice), nobody()));
-      other.awaitWaiter();
-      other.db().update("DELETE FROM g_client_authority");
-      new StoredAuthorities(other.db(), this.client).add("staff", this.bruno);
-      other.commit();
+    var refused =
+        refused(() ->
+            holdStaff()
+                .during(
+                    () -> save(this.owner, people(this.alice), nobody()),
+                    other -> {
+                      other.update("DELETE FROM g_client_authority");
+                      new Given(other).authority(this.client, "staff", this.bruno);
+                    }));
 
-      assertThat(refused(saving::answer).code()).isEqualTo("not_found");
-    }
+    assertThat(refused.code()).isEqualTo("not_found");
     assertThat(this.authorities.people("staff")).containsExactly("bruno");
   }
 
   @Test
-  void nothingIsSavedWhenAPostIsDeletedMeanwhile() throws Exception {
+  void nothingIsSavedWhenAPostIsDeletedMeanwhile() {
     var digit = given.superGroup("digit", "committee");
     var chairman = given.post("Chairman");
-    this.authorities.add("staff", this.alice);
+    given.authority(this.client, "staff", this.alice);
 
-    try (var deletion = hold("DELETE FROM g_post WHERE post_id=? RETURNING post_id", chairman)) {
-      var saving = inBackground(() -> save(this.owner, people(this.alice), post(digit, chairman)));
-      deletion.awaitWaiter().commit();
+    var refused =
+        refused(() ->
+            hold("DELETE FROM g_post WHERE post_id=? RETURNING post_id", chairman)
+                .during(() -> save(this.owner, people(this.alice), post(digit, chairman))));
 
-      var refused = refused(saving::answer);
-      assertThat(refused.code()).isEqualTo("internal");
-      assertThat(refused.text()).isEqualTo("Something went wrong. Try again.");
-    }
+    assertThat(refused.code()).isEqualTo("internal");
+    assertThat(refused.text()).isEqualTo("Something went wrong. Try again.");
     assertThat(this.authorities.people("staff")).containsExactly("alice");
   }
 

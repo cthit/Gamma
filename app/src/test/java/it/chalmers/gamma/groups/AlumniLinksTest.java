@@ -64,15 +64,15 @@ class AlumniLinksTest extends GammaTest {
   @Test
   void aNewAlumniGroupWithABadLinkIsNotCreated() {
     var other = given.superGroup("dstyrit", "alumni");
-    int texts = db.queryForObject("SELECT count(*) FROM g_text", Integer.class);
+    int texts = count("g_text");
 
     for (String target : List.of(UUID.randomUUID().toString(), other.toString(), "digit")) {
       assertInvalidLink(superGroupFields("new", "alumni").setAlumniOf(target));
     }
     assertInvalidLink(superGroupFields("new", "committee").setAlumniOf(digit.toString()));
 
-    assertThat(db.queryForObject("SELECT count(*) FROM g_super_group", Integer.class)).isEqualTo(3);
-    assertThat(db.queryForObject("SELECT count(*) FROM g_text", Integer.class)).isEqualTo(texts);
+    assertThat(count("g_super_group")).isEqualTo(3);
+    assertThat(count("g_text")).isEqualTo(texts);
   }
 
   @Test

@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.rpc.v1.MyMembership;
 import it.chalmers.gamma.rpc.v1.UpdateMeRequest;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
-import it.chalmers.gamma.testing.Refused;
+import it.chalmers.gamma.testing.Picture;
 import java.util.Map;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -49,7 +49,7 @@ class OwnProfileTest extends GammaTest {
   @Test
   void adminRightsAndTrainingAreShown() {
     var alice = given.admin("alice");
-    db.update("INSERT INTO g_gdpr_trained(user_id,created_at) VALUES(?,now())", alice.uuid());
+    given.gdprTraining(alice);
 
     var me = new OwnAccount(signIn(alice)).show();
 
@@ -146,7 +146,7 @@ class OwnProfileTest extends GammaTest {
     var form = own.open().setNick("Bobban");
     var admin = Users.of(signIn(given.admin("alice")));
     admin.save(admin.open(bob).setEmail("right@example.org").setAcceptanceYear(2018));
-    own.setAvatar(Pictures.png());
+    own.setAvatar(Picture.png(0));
 
     own.save(form);
 
@@ -164,34 +164,19 @@ class OwnProfileTest extends GammaTest {
 
     new OwnAccount(signIn(bob)).save(form);
 
-    assertThat(Passwords.accepted(browser(), "bobby", "another long password")).isTrue();
+    assertThat(passwordWorks("bobby", "another long password")).isTrue();
     assertThat(new OwnAccount(signIn(bob)).show().getNick()).isEqualTo("Bobban");
   }
 
   @Test
-  void ofTwoFormsOpenedTogetherAndSavedTogetherOneIsRefused() throws Exception {
-    var forms = Stream.of(own.open().setNick("First"), own.open().setNick("Second")).toList();
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", bob.uuid())) {
-      var saves =
-          forms.stream()
-              .map(form ->
-                  inBackground(() -> {
-                    own.save(form);
-                    return "saved";
-                  }))
-              .toList();
-      lock.awaitWaiters(2).commit();
+  void ofTwoFormsOpenedTogetherAndSavedTogetherOneIsRefused() {
+    var first = own.open().setNick("First");
+    var second = own.open().setNick("Second");
 
-      assertThat(saves)
-          .extracting(save -> {
-            try {
-              return save.answer();
-            } catch (Refused refused) {
-              return refused.code();
-            }
-          })
-          .containsExactlyInAnyOrder("saved", "aborted");
-    }
+    var saves = hold(bob).inOrder(() -> own.save(first), () -> own.save(second));
+
+    assertThat(saves).extracting(Background::outcome).containsExactly("done", "aborted");
+    assertThat(own.show().getNick()).isEqualTo("First");
   }
 
   @Test
@@ -206,19 +191,17 @@ class OwnProfileTest extends GammaTest {
   }
 
   @Test
-  void anAccountDeletedWhileItsProfileIsSavedDoesNotComeBack() throws Exception {
+  void anAccountDeletedWhileItsProfileIsSavedDoesNotComeBack() {
     var form = own.open().setNick("Bobban");
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", bob.uuid())) {
-      var saving =
-          inBackground(() -> {
-            own.save(form);
-            return null;
-          });
-      lock.awaitWaiter().db().update("DELETE FROM g_user WHERE user_id=?", bob.uuid());
-      lock.commit();
-      assertThat(refused(saving::answer).code()).isEqualTo("not_found");
-    }
+    var refused =
+        refused(() ->
+            hold(bob)
+                .during(
+                    () -> own.save(form),
+                    other -> other.update("DELETE FROM g_user WHERE user_id=?", bob.uuid())));
 
-    assertThat(Stored.tablesWith(db, bob.id())).isEmpty();
+    assertThat(refused.code()).isEqualTo("not_found");
+
+    assertThat(tablesWith(bob.id())).isEmpty();
   }
 }

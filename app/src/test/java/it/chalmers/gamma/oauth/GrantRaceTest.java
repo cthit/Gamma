@@ -7,6 +7,7 @@ import it.chalmers.gamma.rpc.v1.PeopleServiceRpc;
 import it.chalmers.gamma.rpc.v1.RetractApprovalRequest;
 import it.chalmers.gamma.rpc.v1.RetractApprovalResponse;
 import it.chalmers.gamma.rpc.v1.SetUserLockedRequest;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.HeldLock;
@@ -37,7 +38,7 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
-  void anExchangeThatComesAfterTheRetractionIsRefused() throws Exception {
+  void anExchangeThatComesAfterTheRetractionIsRefused() {
     String code = this.app.codeFor(this.browser);
 
     var exchanged = inLine(this::retract, () -> this.app.exchange(code)).second();
@@ -47,7 +48,7 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
-  void aTokenFromAnExchangeThatComesBeforeTheRetractionStopsWorking() throws Exception {
+  void aTokenFromAnExchangeThatComesBeforeTheRetractionStopsWorking() {
     String code = this.app.codeFor(this.browser);
 
     var exchanged = inLine(() -> this.app.exchange(code), this::retract).first();
@@ -57,83 +58,74 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
-  void anExchangeDuringTheRetractionIsRefusedEvenWhenAliceApprovesAgain() throws Exception {
+  void anExchangeDuringTheRetractionIsRefusedEvenWhenAliceApprovesAgain() {
     String code = this.app.codeFor(this.browser);
 
-    Page exchanged;
-    try (var lock = holdAlice()) {
-      var exchange = inBackground(() -> this.app.exchange(code));
-      lock.awaitWaiter();
-      lock.db().update("DELETE FROM g_oauth_authorization");
-      lock.db().update("DELETE FROM g_user_approval");
-      lock.db()
-          .update(
-              "INSERT INTO g_user_approval(user_id,client_uid,created_at) VALUES(?,?,now())",
-              this.alice.uuid(),
-              this.wiki.uuid());
-      lock.commit();
-      exchanged = exchange.answer();
-    }
+    var exchanged =
+        holdAlice()
+            .during(
+                () -> this.app.exchange(code),
+                other -> {
+                  other.update("DELETE FROM g_oauth_authorization");
+                  other.update("DELETE FROM g_user_approval");
+                  new Given(other).approval(this.alice, this.wiki);
+                });
 
     assertRefusedGrant(exchanged);
     assertThat(storedGrants()).isZero();
   }
 
   @Test
-  void anExchangeThatComesAfterTheApprovalIsGoneIsRefused() throws Exception {
+  void anExchangeThatComesAfterTheApprovalIsGoneIsRefused() {
     assertExchangeIsRefusedAfter("DELETE FROM g_user_approval WHERE user_id=?");
   }
 
   @Test
-  void anExchangeThatComesAfterAllSessionsEndedIsRefused() throws Exception {
+  void anExchangeThatComesAfterAllSessionsEndedIsRefused() {
     assertExchangeIsRefusedAfter("UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?");
   }
 
   @Test
-  void anExchangeThatComesAfterTheAccountWasLockedIsRefused() throws Exception {
+  void anExchangeThatComesAfterTheAccountWasLockedIsRefused() {
     assertExchangeIsRefusedAfter("UPDATE g_user SET locked=true WHERE user_id=?");
   }
 
   @Test
-  void anExchangeThatComesAfterTheAccountWasDeletedIsRefused() throws Exception {
+  void anExchangeThatComesAfterTheAccountWasDeletedIsRefused() {
     assertExchangeIsRefusedAfter("DELETE FROM g_user WHERE user_id=?");
   }
 
   @Test
-  void anExchangeDoesNotReviveAGrantThatExpiredMeanwhile() throws Exception {
+  void anExchangeDoesNotReviveAGrantThatExpiredMeanwhile() {
     assertExchangeIsRefusedAfter(
         "UPDATE g_oauth_authorization SET expires_at=now() WHERE user_id=?");
   }
 
   @Test
-  void anExchangeThatComesAfterAliceLeftTheGroupIsRefused() throws Exception {
+  void anExchangeThatComesAfterAliceLeftTheGroupIsRefused() {
     var digit = given.superGroup("digit", "committee");
     given.membership(this.alice, given.group("digit-25", digit), given.post("Member"));
-    restrict(this.wiki, digit);
+    given.restriction(this.wiki, digit);
 
     assertExchangeIsRefusedAfter("DELETE FROM g_membership WHERE user_id=?");
   }
 
   @Test
-  void anExchangeWaitsForTheClientToBeDeletedAndIsRefused() throws Exception {
+  void anExchangeWaitsForTheClientToBeDeletedAndIsRefused() {
     String code = this.app.codeFor(this.browser);
 
-    Page exchanged;
-    try (var lock =
-        hold("SELECT 1 FROM g_client WHERE client_uid=? FOR UPDATE", this.wiki.uuid())) {
-      var exchange = inBackground(() -> this.app.exchange(code));
-      lock.awaitWaiter();
-      lock.db().update("DELETE FROM g_client WHERE client_uid=?", this.wiki.uuid());
-      lock.commit();
-      exchanged = exchange.answer();
-    }
+    var exchanged =
+        hold("SELECT 1 FROM g_client WHERE client_uid=? FOR UPDATE", this.wiki.uuid())
+            .during(
+                () -> this.app.exchange(code),
+                other -> other.update("DELETE FROM g_client WHERE client_uid=?", this.wiki.uuid()));
 
     assertRefusedGrant(exchanged);
     assertThat(storedGrants()).isZero();
   }
 
   @Test
-  void aRevokedCodeIsNotExchangedMeanwhile() throws Exception {
+  void aRevokedCodeIsNotExchangedMeanwhile() {
     String code = this.app.codeFor(this.browser);
 
     var answers = inLine(() -> this.app.revoke(code), () -> this.app.exchange(code));
@@ -143,7 +135,7 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
-  void aCodeThatIsExchangedFirstIsNotRevokedAnymore() throws Exception {
+  void aCodeThatIsExchangedFirstIsNotRevokedAnymore() {
     String code = this.app.codeFor(this.browser);
 
     var answers = inLine(() -> this.app.exchange(code), () -> this.app.revoke(code));
@@ -154,7 +146,7 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
-  void revokingATokenThatAliceRetractsMeanwhileDoesNotBringItBack() throws Exception {
+  void revokingATokenThatAliceRetractsMeanwhileDoesNotBringItBack() {
     String token = this.app.tokensFor(this.browser).access();
 
     var answers = inLine(this::retract, () -> this.app.revoke(token));
@@ -164,24 +156,23 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
-  void revokingATokenWhileAllSessionsEndIsStillRecorded() throws Exception {
+  void revokingATokenWhileAllSessionsEndIsStillRecorded() {
     String token = this.app.tokensFor(this.browser).access();
 
-    Page revoked;
-    try (var lock = holdAlice()) {
-      var revocation = inBackground(() -> this.app.revoke(token));
-      lock.awaitWaiter();
-      lock.db()
-          .update("UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?", this.alice.uuid());
-      lock.commit();
-      revoked = revocation.answer();
-    }
+    var revoked =
+        holdAlice()
+            .during(
+                () -> this.app.revoke(token),
+                other ->
+                    other.update(
+                        "UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?",
+                        this.alice.uuid()));
 
     assertThat(revoked.status()).isEqualTo(200);
   }
 
   @Test
-  void aNewCodeWaitsForTheRetractionAndIsRefused() throws Exception {
+  void aNewCodeWaitsForTheRetractionAndIsRefused() {
     given.approval(this.alice, this.wiki);
 
     var answer = inLine(this::retract, () -> this.app.authorize(this.browser)).second();
@@ -192,7 +183,7 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
-  void aQuestionThatWaitedForTheAccountToBeLockedIsNotAsked() throws Exception {
+  void aQuestionThatWaitedForTheAccountToBeLockedIsNotAsked() {
     var admin = signIn(given.admin("admin")).rpc(PeopleServiceRpc.class);
     var lockAlice = SetUserLockedRequest.newBuilder().setId(this.alice.id()).setLocked(true);
 
@@ -205,7 +196,7 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
-  void anApprovalThatComesAfterTheRetractionIsRefused() throws Exception {
+  void anApprovalThatComesAfterTheRetractionIsRefused() {
     withdrawnEarlier(this.alice, this.wiki);
     String state = this.app.askForConsent(this.browser).get("state");
 
@@ -216,25 +207,24 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
-  void anApprovalThatComesAfterAllSessionsEndedIsRefused() throws Exception {
+  void anApprovalThatComesAfterAllSessionsEndedIsRefused() {
     withdrawnEarlier(this.alice, this.wiki);
     String state = this.app.askForConsent(this.browser).get("state");
 
-    Page answer;
-    try (var lock = holdAlice()) {
-      var approval = inBackground(() -> this.app.approve(this.browser, state));
-      lock.awaitWaiter();
-      lock.db()
-          .update("UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?", this.alice.uuid());
-      lock.commit();
-      answer = approval.answer();
-    }
+    var answer =
+        holdAlice()
+            .during(
+                () -> this.app.approve(this.browser, state),
+                other ->
+                    other.update(
+                        "UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?",
+                        this.alice.uuid()));
 
     assertApprovalDidNotHappen(answer);
   }
 
   @Test
-  void approvingTwiceAtOnceGivesOneCode() throws Exception {
+  void approvingTwiceAtOnceGivesOneCode() {
     String state = this.app.askForConsent(this.browser).get("state");
 
     var answers =
@@ -249,36 +239,27 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
-  void decliningAnApprovalThatWentThroughMeanwhileTakesNothingBack() throws Exception {
+  void decliningAnApprovalThatWentThroughMeanwhileTakesNothingBack() {
     String state = this.app.askForConsent(this.browser).get("state");
 
-    Page declined;
-    Page approved;
-    try (var lock = hold("SELECT 1 FROM g_oauth_authorization FOR UPDATE")) {
-      var approval = inBackground(() -> this.app.approve(this.browser, state));
-      lock.awaitWaiter();
-      var refusal = inBackground(() -> this.app.decline(this.browser, state));
-      lock.awaitWaiters(2);
-      lock.commit();
-      approved = approval.answer();
-      declined = refusal.answer();
-    }
+    var calls =
+        hold("SELECT 1 FROM g_oauth_authorization FOR UPDATE")
+            .inOrder(
+                () -> this.app.approve(this.browser, state),
+                () -> this.app.decline(this.browser, state));
 
-    assertThat(OAuthApp.parameters(declined)).containsEntry("error", "access_denied");
-    assertThat(this.app.exchange(this.app.code(approved)).status()).isEqualTo(200);
+    assertThat(OAuthApp.parameters(calls.getLast().answer()))
+        .containsEntry("error", "access_denied");
+    assertThat(this.app.exchange(this.app.code(calls.getFirst().answer())).status()).isEqualTo(200);
   }
 
-  private void assertExchangeIsRefusedAfter(String change) throws Exception {
+  private void assertExchangeIsRefusedAfter(String change) {
     String code = this.app.codeFor(this.browser);
 
-    Page exchanged;
-    try (var lock = holdAlice()) {
-      var exchange = inBackground(() -> this.app.exchange(code));
-      lock.awaitWaiter();
-      lock.db().update(change, this.alice.uuid());
-      lock.commit();
-      exchanged = exchange.answer();
-    }
+    var exchanged =
+        holdAlice()
+            .during(
+                () -> this.app.exchange(code), other -> other.update(change, this.alice.uuid()));
 
     assertRefusedGrant(exchanged);
     assertRefusedGrant(this.app.exchange(code));
@@ -288,13 +269,8 @@ class GrantRaceTest extends OAuthTest {
     assertThat(answer.status()).isEqualTo(500);
     assertThat(answer.location()).isNull();
     assertThat(approved(this.alice, this.wiki)).isFalse();
-    assertThat(db.queryForObject("SELECT count(*) FROM g_withdrawn_client_contact", Integer.class))
-        .isOne();
-    assertThat(
-            db.queryForObject(
-                "SELECT count(*) FROM g_data_deletion_request WHERE re_approved_at IS NULL",
-                Integer.class))
-        .isOne();
+    assertThat(count("g_withdrawn_client_contact")).isOne();
+    assertThat(count("g_data_deletion_request WHERE re_approved_at IS NULL")).isOne();
   }
 
   private RetractApprovalResponse retract() {
@@ -311,15 +287,13 @@ class GrantRaceTest extends OAuthTest {
   private record Answers<A, B>(A first, B second) {}
 
   /** Makes both calls wait for the account, and then lets them go in this order. */
-  private <A, B> Answers<A, B> inLine(Callable<A> first, Callable<B> second) throws Exception {
+  private <A, B> Answers<A, B> inLine(Callable<A> first, Callable<B> second) {
     this.browser.csrf();
     try (var lock = holdAlice()) {
-      var one = inBackground(first);
-      lock.awaitWaiter();
-      var two = inBackground(second);
-      lock.awaitWaiters(2);
+      Background<A> earlier = lock.next(first);
+      Background<B> later = lock.next(second);
       lock.commit();
-      return new Answers<>(one.answer(), two.answer());
+      return new Answers<>(earlier.answer(), later.answer());
     }
   }
 }

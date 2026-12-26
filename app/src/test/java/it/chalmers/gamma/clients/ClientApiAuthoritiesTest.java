@@ -19,7 +19,6 @@ class ClientApiAuthoritiesTest extends GammaTest {
 
   private Person alice;
   private Given.Client client;
-  private StoredAuthorities authorities;
   private Browser program;
 
   @BeforeEach
@@ -27,14 +26,14 @@ class ClientApiAuthoritiesTest extends GammaTest {
     this.alice = given.member("alice");
     this.client = given.officialClient("app");
     given.approval(this.alice, this.client);
-    this.authorities = new StoredAuthorities(db, this.client);
     this.program = with(given.keyOf(this.client));
   }
 
   @Test
   void theNamesOfTheAuthoritiesOfThisClient() {
-    this.authorities.add("staff", this.alice).add("empty");
-    new StoredAuthorities(db, given.officialClient("other")).add("secret");
+    given.authority(this.client, "staff", this.alice);
+    given.authority(this.client, "empty");
+    given.authority(given.officialClient("other"), "secret");
 
     assertThat(names("authorities")).containsExactlyInAnyOrder("staff", "empty");
   }
@@ -43,10 +42,9 @@ class ClientApiAuthoritiesTest extends GammaTest {
   void anAuthority() {
     var digit = given.superGroup("digit", "committee");
     var chairman = given.post("Chairman");
-    this.authorities
-        .add("staff", this.alice)
-        .giveSuperGroup("staff", digit)
-        .givePost("staff", digit, chairman);
+    given.authority(this.client, "staff", this.alice);
+    given.authorityOfSuperGroup(this.client, "staff", digit);
+    given.authorityOfPost(this.client, "staff", digit, chairman);
 
     assertThat(ok("authorities/staff"))
         .isEqualTo(
@@ -97,7 +95,7 @@ class ClientApiAuthoritiesTest extends GammaTest {
     given.approval(locked, this.client);
     var elsewhere = given.member("elsewhere");
     given.approval(elsewhere, given.officialClient("other"));
-    this.authorities.add("staff", this.alice, locked, elsewhere);
+    given.authority(this.client, "staff", this.alice, locked, elsewhere);
 
     assertThat(ok("authorities/staff"))
         .contains("alice")
@@ -110,7 +108,7 @@ class ClientApiAuthoritiesTest extends GammaTest {
 
   @Test
   void anAuthorityOfManyTakesNoMoreQueriesThanOfOne() {
-    this.authorities.add("staff", this.alice);
+    given.authority(this.client, "staff", this.alice);
     fillStaff("first");
     ok("authorities/staff");
 
@@ -125,15 +123,14 @@ class ClientApiAuthoritiesTest extends GammaTest {
     var person = given.member(name);
     given.approval(person, this.client);
     var superGroup = given.superGroup(name, "committee");
-    this.authorities
-        .give("staff", person)
-        .giveSuperGroup("staff", superGroup)
-        .givePost("staff", superGroup, given.post(name));
+    given.authority(this.client, "staff", person);
+    given.authorityOfSuperGroup(this.client, "staff", superGroup);
+    given.authorityOfPost(this.client, "staff", superGroup, given.post(name));
   }
 
   @Test
   void anAuthorityThatThisClientDoesNotHaveIsNotFound() {
-    new StoredAuthorities(db, given.officialClient("other")).add("staff");
+    given.authority(given.officialClient("other"), "staff");
 
     for (String name : List.of("staff", "Not-a-name")) {
       var answer = call("authorities/" + name);
@@ -151,18 +148,13 @@ class ClientApiAuthoritiesTest extends GammaTest {
     var chairman = given.post("Chairman");
     var treasurer = given.post("Treasurer");
     given.membership(this.alice, given.group("digit25", digit), chairman);
-    this.authorities
-        .add("direct", this.alice)
-        .add("group")
-        .giveSuperGroup("group", digit)
-        .add("post")
-        .givePost("post", digit, chairman)
-        .add("othergroup")
-        .giveSuperGroup("othergroup", armit)
-        .add("otherpost")
-        .givePost("otherpost", digit, treasurer)
-        .givePost("otherpost", armit, chairman)
-        .add("otherperson", given.member("bruno"));
+    given.authority(this.client, "direct", this.alice);
+    given.authorityOfSuperGroup(this.client, "group", digit);
+    given.authorityOfPost(this.client, "post", digit, chairman);
+    given.authorityOfSuperGroup(this.client, "othergroup", armit);
+    given.authorityOfPost(this.client, "otherpost", digit, treasurer);
+    given.authorityOfPost(this.client, "otherpost", armit, chairman);
+    given.authority(this.client, "otherperson", given.member("bruno"));
 
     assertThat(heldByAlice()).containsExactlyInAnyOrder("direct", "group", "post");
   }
@@ -173,24 +165,23 @@ class ClientApiAuthoritiesTest extends GammaTest {
     var chairman = given.post("Chairman");
     given.membership(this.alice, given.group("digit24", digit), chairman);
     given.membership(this.alice, given.group("digit25", digit), chairman);
-    this.authorities
-        .add("staff", this.alice)
-        .giveSuperGroup("staff", digit)
-        .givePost("staff", digit, chairman);
+    given.authority(this.client, "staff", this.alice);
+    given.authorityOfSuperGroup(this.client, "staff", digit);
+    given.authorityOfPost(this.client, "staff", digit, chairman);
 
     assertThat(heldByAlice()).containsExactly("staff");
   }
 
   @Test
   void theAuthoritiesOfAnotherClientAreNotNamed() {
-    new StoredAuthorities(db, given.officialClient("other")).add("staff", this.alice);
+    given.authority(given.officialClient("other"), "staff", this.alice);
 
     assertThat(heldByAlice()).isEmpty();
   }
 
   @Test
   void theAuthoritiesOfSomeoneAreNamedWithoutTheirApproval() {
-    this.authorities.add("staff", given.member("bruno"), given.lockedMember("carol"));
+    given.authority(this.client, "staff", given.member("bruno"), given.lockedMember("carol"));
 
     for (String cid : List.of("bruno", "carol")) {
       var id = db.queryForObject("SELECT user_id FROM g_user WHERE cid=?", UUID.class, cid);

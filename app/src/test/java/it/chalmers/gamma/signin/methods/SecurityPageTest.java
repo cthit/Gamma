@@ -26,8 +26,8 @@ class SecurityPageTest extends SignInMethodsFixture {
   @Test
   void theAppAndTheRecoveryKeyAreShownWithTheDayInSweden() {
     var alice = given.member("alice");
-    givenApp(alice);
-    givenRecoveryKey(alice);
+    given.authenticatorApp(alice);
+    given.recoveryKey(alice);
     db.update("UPDATE g_user_recovery_key SET created_at='2026-01-31 23:30'");
 
     var shown = securityPage(alice).show();
@@ -100,8 +100,8 @@ class SecurityPageTest extends SignInMethodsFixture {
     var alice = given.member("alice");
     given.passkey(alice);
     given.passkey(alice);
-    givenApp(alice);
-    givenRecoveryKey(alice);
+    given.authenticatorApp(alice);
+    given.recoveryKey(alice);
     givenEmailRecoveryOff(alice);
 
     var shown =

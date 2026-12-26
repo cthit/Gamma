@@ -47,6 +47,29 @@ class ApiKeySettingsTest extends GammaTest {
   }
 
   @Test
+  void whatIsSavedDecidesWhatTheKeyReads() {
+    var bruno = given.member("bruno");
+    given.gdprTraining(bruno);
+    given.membership(
+        bruno,
+        given.group("digit24", given.superGroup("digit", "committee")),
+        given.post("Chairman"));
+    given.superGroup("styrit", "board");
+    var info = given.apiKey("INFO", "committee");
+    var scaffold = given.apiKey("ACCOUNT_SCAFFOLD", "committee");
+    assertThat(with(scaffold).getJson("/api/account-scaffold/v1/users").body()).isEqualTo("[]");
+
+    saveInfo(info, 0, "board");
+    saveScaffold(scaffold, 0, type("board", false), type("committee", true));
+
+    assertThat(open(info).getSuperGroupTypesList()).containsExactly("board", "committee");
+    assertThat(values(with(info).getJson("/api/info/v1/blob").body(), "name"))
+        .containsExactly("styrit");
+    assertThat(values(with(scaffold).getJson("/api/account-scaffold/v1/users").body(), "cid"))
+        .containsExactly("bruno");
+  }
+
+  @Test
   void settingsThatSomeoneElseSavedAreNotSavedOver() {
     var key = given.apiKey("INFO");
     saveInfo(key, 0, "committee");
@@ -57,16 +80,15 @@ class ApiKeySettingsTest extends GammaTest {
   }
 
   @Test
-  void ofTwoWhoSaveAtTheSameTimeOnlyTheFirstIsSaved() throws Exception {
+  void ofTwoWhoSaveAtTheSameTimeOnlyTheFirstIsSaved() {
     var key = given.apiKey("INFO", "committee");
 
-    try (var other =
-        hold("UPDATE g_api_key_settings SET version=1 WHERE version=0 RETURNING version")) {
-      var saving = inBackground(() -> saveInfo(key, 0, "board"));
-      other.awaitWaiter().commit();
+    var refused =
+        refused(() ->
+            hold("UPDATE g_api_key_settings SET version=1 WHERE version=0 RETURNING version")
+                .during(() -> saveInfo(key, 0, "board")));
 
-      assertStale(refused(saving::answer));
-    }
+    assertStale(refused);
     assertThat(open(key).getInfoSettings()).isEqualTo(info(1, "committee"));
   }
 
@@ -102,31 +124,29 @@ class ApiKeySettingsTest extends GammaTest {
   }
 
   @Test
-  void aTypeThatIsDeletedMeanwhileStopsTheWholeChange() throws Exception {
+  void aTypeThatIsDeletedMeanwhileStopsTheWholeChange() {
     var key = given.apiKey("INFO", "committee");
 
-    try (var deletion =
-        hold("DELETE FROM g_super_group_type WHERE super_group_type_name='board' RETURNING 1")) {
-      var saving = inBackground(() -> saveInfo(key, 0, "board"));
-      deletion.awaitWaiter().commit();
+    var refused =
+        refused(() ->
+            hold("DELETE FROM g_super_group_type WHERE super_group_type_name='board' RETURNING 1")
+                .during(() -> saveInfo(key, 0, "board")));
 
-      assertThat(refused(saving::answer).fields()).isEqualTo(NO_SUCH_TYPE);
-    }
+    assertThat(refused.fields()).isEqualTo(NO_SUCH_TYPE);
     assertThat(open(key).getInfoSettings()).isEqualTo(info(0, "committee"));
   }
 
   @Test
-  void aKeyThatIsDeletedMeanwhileGetsNoSettings() throws Exception {
+  void aKeyThatIsDeletedMeanwhileGetsNoSettings() {
     var key = given.apiKey("INFO");
 
-    try (var deletion =
-        hold("DELETE FROM g_api_key WHERE api_key_id=? RETURNING api_key_id", key.uuid())) {
-      var saving = inBackground(() -> saveInfo(key, 0, "board"));
-      deletion.awaitWaiter().commit();
+    var saving =
+        refused(() ->
+            hold("DELETE FROM g_api_key WHERE api_key_id=? RETURNING api_key_id", key.uuid())
+                .during(() -> saveInfo(key, 0, "board")));
 
-      assertStale(refused(saving::answer));
-    }
-    assertThat(db.queryForList("SELECT * FROM g_api_key_to_super_group_type")).isEmpty();
+    assertStale(saving);
+    assertThat(count("g_api_key_to_super_group_type")).isZero();
     var refused = refused(() -> saveInfo(key, 0));
     assertThat(refused.code()).isEqualTo("not_found");
     assertThat(refused.text()).isEqualTo("This api key was not found.");

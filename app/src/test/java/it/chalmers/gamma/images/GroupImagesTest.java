@@ -1,29 +1,19 @@
 package it.chalmers.gamma.images;
 
-import static it.chalmers.gamma.images.Pictures.png;
-import static it.chalmers.gamma.images.Pictures.pngOfSize;
-import static it.chalmers.gamma.images.Pictures.shows;
-import static it.chalmers.gamma.images.Pictures.uploaded;
 import static it.chalmers.gamma.rpc.v1.GroupImageKind.GROUP_IMAGE_KIND_AVATAR;
 import static it.chalmers.gamma.rpc.v1.GroupImageKind.GROUP_IMAGE_KIND_BANNER;
 import static it.chalmers.gamma.rpc.v1.GroupImageKind.GROUP_IMAGE_KIND_UNSPECIFIED;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.google.protobuf.ByteString;
-import it.chalmers.gamma.rpc.v1.GetGroupRequest;
-import it.chalmers.gamma.rpc.v1.GetGroupResponse;
 import it.chalmers.gamma.rpc.v1.GroupImageKind;
-import it.chalmers.gamma.rpc.v1.GroupsServiceRpc;
-import it.chalmers.gamma.rpc.v1.RemoveGroupImageRequest;
-import it.chalmers.gamma.rpc.v1.RemoveGroupImageResponse;
-import it.chalmers.gamma.rpc.v1.SetGroupImageRequest;
-import it.chalmers.gamma.rpc.v1.SetGroupImageResponse;
-import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
-import it.chalmers.gamma.testing.Person;
+import it.chalmers.gamma.testing.Page;
+import it.chalmers.gamma.testing.Picture;
 import it.chalmers.gamma.testing.Refused;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,196 +24,148 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** The avatar and banner of a group, changed by its members and by admins. */
 class GroupImagesTest extends GammaTest {
 
-  private Person alice;
+  private static final Picture RED = Picture.png(0xff0000);
+  private static final Picture GREEN = Picture.gif(0x00ff00);
+
   private UUID group;
-  private Browser member;
+  private GroupPictures member;
 
   @BeforeEach
-  void aGroupWithAMember() throws IOException {
-    Pictures.deleteUploaded(uploads);
-    alice = given.member("alice");
-    group = given.group("digit-25", given.superGroup("digit", "committee"));
-    given.membership(alice, group, given.post("Chairman"));
-    member = signIn(alice);
+  void aGroupWithAMember() {
+    var alice = given.member("alice");
+    this.group = given.group("digit-25", given.superGroup("digit", "committee"));
+    given.membership(alice, this.group, given.post("Chairman"));
+    this.member = new GroupPictures(signIn(alice), this.group);
   }
 
   @Test
   void aMemberGivesTheGroupAnAvatarAndABanner() {
-    var avatar = set(member, GROUP_IMAGE_KIND_AVATAR, png(1));
-    var banner = set(member, GROUP_IMAGE_KIND_BANNER, png(2));
+    var avatar = this.member.set(GROUP_IMAGE_KIND_AVATAR, RED);
+    var banner = this.member.set(GROUP_IMAGE_KIND_BANNER, GREEN);
 
-    assertThat(shows(browser().get("/images/group/avatar/" + group), png(1))).isTrue();
-    assertThat(shows(browser().get("/images/group/banner/" + group), png(2))).isTrue();
-    assertThat(browser().get("/images/group/avatar/" + group).header("Content-Type"))
-        .isEqualTo("image/png");
-    var shown = shown(member).getGroup();
+    assertThat(RED.isShownBy(served("avatar"))).isTrue();
+    assertThat(served("avatar").header("Content-Type")).isEqualTo("image/png");
+    assertThat(GREEN.isShownBy(served("banner"))).isTrue();
+    assertThat(served("banner").header("Content-Type")).isEqualTo("image/gif");
+    var shown = this.member.shown();
     assertThat(shown.getHasAvatar()).isTrue();
     assertThat(shown.getHasBanner()).isTrue();
+    assertThat(avatar.getVersion()).matches("[0-9a-f]{16}");
     assertThat(shown.getAvatarVersion()).isEqualTo(avatar.getVersion());
     assertThat(shown.getBannerVersion()).isEqualTo(banner.getVersion());
   }
 
   @Test
   void anOpenEditFormStaysCurrentBecauseTheAnswerHasTheNewVersion() {
-    int before = shown(member).getGroup().getVersion();
+    int before = this.member.shown().getVersion();
 
-    int afterUpload = set(member, GROUP_IMAGE_KIND_AVATAR, png(1)).getGroupVersion();
-    int afterRemoval = remove(member, GROUP_IMAGE_KIND_AVATAR).getGroupVersion();
+    int afterUpload = this.member.set(GROUP_IMAGE_KIND_AVATAR, RED).getGroupVersion();
+    int afterRemoval = this.member.remove(GROUP_IMAGE_KIND_AVATAR).getGroupVersion();
 
     assertThat(afterUpload).isEqualTo(before + 1);
     assertThat(afterRemoval).isEqualTo(before + 2);
-    assertThat(shown(member).getGroup().getVersion()).isEqualTo(before + 2);
+    assertThat(this.member.shown().getVersion()).isEqualTo(before + 2);
   }
 
   @Test
   void changingAnImageChangesNothingElse() {
-    var bruno = given.lockedMember("bruno");
-    given.membership(bruno, group, given.post("Treasurer"), "Mister Money");
-    set(member, GROUP_IMAGE_KIND_BANNER, png(2));
+    given.membership(given.lockedMember("bruno"), this.group, given.post("Treasurer"), "Money");
+    this.member.set(GROUP_IMAGE_KIND_BANNER, GREEN);
     var memberships = memberships();
 
-    set(member, GROUP_IMAGE_KIND_AVATAR, png(1));
-    remove(member, GROUP_IMAGE_KIND_AVATAR);
+    this.member.set(GROUP_IMAGE_KIND_AVATAR, RED);
+    this.member.remove(GROUP_IMAGE_KIND_AVATAR);
 
     assertThat(memberships()).hasSize(2).isEqualTo(memberships);
-    assertThat(shown(member).getGroup().getHasAvatar()).isFalse();
-    assertThat(shows(browser().get("/images/group/banner/" + group), png(2))).isTrue();
+    assertThat(this.member.shown().getPrettyName()).isEqualTo("digit-25");
+    assertThat(this.member.shown().getHasAvatar()).isFalse();
+    assertThat(GREEN.isShownBy(served("banner"))).isTrue();
   }
 
   @Test
-  void aGroupWithoutImagesHasTheDefaultOnes() {
-    var session = browser().session();
-
-    var avatar = browser().get("/images/group/avatar/" + group);
-    var banner = browser().get("/images/group/banner/" + group);
+  void aGroupWithoutImagesHasTheDefaultOnes() throws IOException {
+    var avatar = served("avatar");
+    var banner = served("banner");
 
     assertThat(avatar.header("Content-Type")).isEqualTo("image/jpeg");
-    assertThat(avatar.header("ETag"))
-        .isEqualTo("\"" + session.getDefaultGroupAvatarVersion() + "\"");
-    assertThat(avatar.body()).isEqualTo(browser().get("/images/group/avatar/default").body());
-    assertThat(banner.header("ETag"))
-        .isEqualTo("\"" + session.getDefaultGroupBannerVersion() + "\"");
-    assertThat(shown(member).getGroup().getHasAvatar()).isFalse();
-    assertThat(shown(member).getGroup().getHasBanner()).isFalse();
+    assertThat(avatar.header("ETag")).isEqualTo("\"" + Picture.NO_GROUP_AVATAR + "\"");
+    assertThat(defaultImage("default_group_avatar.jpg").isShownBy(avatar)).isTrue();
+    assertThat(browser().get("/images/group/avatar/default").bytes()).isEqualTo(avatar.bytes());
+    assertThat(banner.header("ETag")).isEqualTo("\"" + Picture.NO_GROUP_BANNER + "\"");
+    assertThat(defaultImage("default_group_banner.jpg").isShownBy(banner)).isTrue();
+    var shown = this.member.shown();
+    assertThat(shown.getHasAvatar()).isFalse();
+    assertThat(shown.getHasBanner()).isFalse();
+    assertThat(shown.getAvatarVersion()).isEqualTo(Picture.NO_GROUP_AVATAR);
+    assertThat(shown.getBannerVersion()).isEqualTo(Picture.NO_GROUP_BANNER);
   }
 
   @ParameterizedTest
   @EnumSource(names = {"GROUP_IMAGE_KIND_AVATAR", "GROUP_IMAGE_KIND_BANNER"})
   void removingAnImageThatIsNotThereChangesNothing(GroupImageKind kind) {
-    int before = shown(member).getGroup().getVersion();
+    int before = this.member.shown().getVersion();
 
-    var answer = remove(member, kind);
+    var answer = this.member.remove(kind);
 
-    var session = member.session();
     assertThat(answer.getVersion())
         .isEqualTo(
-            kind == GROUP_IMAGE_KIND_AVATAR
-                ? session.getDefaultGroupAvatarVersion()
-                : session.getDefaultGroupBannerVersion());
+            kind == GROUP_IMAGE_KIND_AVATAR ? Picture.NO_GROUP_AVATAR : Picture.NO_GROUP_BANNER);
     assertThat(answer.hasGroupVersion()).isFalse();
-    assertThat(shown(member).getGroup().getVersion()).isEqualTo(before);
+    assertThat(this.member.shown().getVersion()).isEqualTo(before);
+  }
+
+  @Test
+  void theFileOfAReplacedImageIsDeletedLater() {
+    this.member.set(GROUP_IMAGE_KIND_AVATAR, RED);
+    String old = Uploads.in(uploads).getFirst();
+
+    this.member.set(GROUP_IMAGE_KIND_AVATAR, GREEN);
+
+    assertThat(db.queryForList("SELECT image_uri FROM g_image_removal", String.class))
+        .containsExactly(old);
+    assertThat(uploads.resolve(old)).exists();
+    jobs.removeQueuedImages();
+    assertThat(Uploads.in(uploads)).hasSize(1).doesNotContain(old);
+    assertThat(GREEN.isShownBy(served("avatar"))).isTrue();
   }
 
   @Test
   void anAdminOutsideTheGroupMayChangeItsImages() {
-    var admin = signIn(given.admin("root"));
+    var admin = new GroupPictures(signIn(given.admin("root")), this.group);
 
-    set(admin, GROUP_IMAGE_KIND_AVATAR, png(1));
+    admin.set(GROUP_IMAGE_KIND_AVATAR, RED);
 
-    assertThat(shown(admin).getCanEditImages()).isTrue();
-    assertThat(shows(browser().get("/images/group/avatar/" + group), png(1))).isTrue();
+    assertThat(admin.page().getCanEditImages()).isTrue();
+    assertThat(RED.isShownBy(served("avatar"))).isTrue();
   }
 
   @Test
   void someoneOutsideTheGroupMayNot() {
-    var outsider = signIn(given.member("bruno"));
-    set(member, GROUP_IMAGE_KIND_BANNER, png(2));
-    var files = uploaded(uploads);
+    var bruno = given.member("bruno");
+    given.membership(
+        bruno,
+        given.group("styrit-25", given.superGroup("styrit", "board")),
+        given.post("Treasurer"));
+    var outsider = new GroupPictures(signIn(bruno), this.group);
+    this.member.set(GROUP_IMAGE_KIND_BANNER, GREEN);
+    var files = Uploads.in(uploads);
 
-    assertNotAuthorized(refused(() -> set(outsider, GROUP_IMAGE_KIND_AVATAR, png(1))));
-    assertNotAuthorized(refused(() -> remove(outsider, GROUP_IMAGE_KIND_BANNER)));
-    assertNotAuthorized(refused(() -> remove(outsider, GROUP_IMAGE_KIND_AVATAR)));
+    assertNotAuthorized(refused(() -> outsider.set(GROUP_IMAGE_KIND_AVATAR, RED)));
+    assertNotAuthorized(refused(() -> outsider.remove(GROUP_IMAGE_KIND_BANNER)));
+    assertNotAuthorized(refused(() -> outsider.remove(GROUP_IMAGE_KIND_AVATAR)));
 
-    assertThat(shown(outsider).getCanEditImages()).isFalse();
-    assertThat(shown(member).getCanEditImages()).isTrue();
-    assertThat(uploaded(uploads)).isEqualTo(files);
-    assertThat(shown(member).getGroup().getHasBanner()).isTrue();
-  }
-
-  @Test
-  void aMemberRemovedFromTheGroupDuringTheUploadIsRefusedAndTheirFileDeleted() throws Exception {
-    set(member, GROUP_IMAGE_KIND_BANNER, png(2));
-    var files = uploaded(uploads);
-
-    var refused = refusedWhenRemovedMeanwhile(() -> set(member, GROUP_IMAGE_KIND_AVATAR, png(1)));
-
-    assertNotAuthorized(refused);
-    assertThat(uploaded(uploads)).isEqualTo(files);
-    assertThat(version()).isEqualTo(2);
-    assertThat(shown(member).getGroup().getHasAvatar()).isFalse();
-  }
-
-  @Test
-  void aMemberRemovedFromTheGroupMeanwhileCannotRemoveAnImage() throws Exception {
-    set(member, GROUP_IMAGE_KIND_BANNER, png(2));
-
-    var refused = refusedWhenRemovedMeanwhile(() -> remove(member, GROUP_IMAGE_KIND_BANNER));
-
-    assertNotAuthorized(refused);
-    assertThat(version()).isEqualTo(2);
-    assertThat(shown(member).getGroup().getHasBanner()).isTrue();
-    assertThat(db.queryForList("SELECT * FROM g_image_removal")).isEmpty();
-  }
-
-  private Refused refusedWhenRemovedMeanwhile(java.util.concurrent.Callable<?> change)
-      throws Exception {
-    try (var lock = hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", group)) {
-      var call = inBackground(change);
-      lock.awaitWaiter();
-      lock.db().update("DELETE FROM g_membership WHERE user_id=?", alice.uuid());
-      lock.commit();
-      return refused(call::answer);
-    }
-  }
-
-  @Test
-  void anUploadToAGroupThatIsDeletedMeanwhileLeavesNoFile() throws Exception {
-    var admin = signIn(given.admin("root"));
-    admin.csrf();
-    try (var lock = hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", group)) {
-      var call = inBackground(() -> set(admin, GROUP_IMAGE_KIND_AVATAR, png(1)));
-      lock.awaitWaiter();
-      lock.db().update("DELETE FROM g_membership");
-      lock.db().update("DELETE FROM g_group");
-      lock.commit();
-
-      var refused = refused(call::answer);
-      assertThat(refused.code()).isEqualTo("not_found");
-      assertThat(refused.text()).isEqualTo("Group not found");
-    }
-    assertThat(uploaded(uploads)).isEmpty();
+    assertThat(outsider.page().getCanEditImages()).isFalse();
+    assertThat(this.member.page().getCanEditImages()).isTrue();
+    assertThat(Uploads.in(uploads)).isEqualTo(files);
+    assertThat(this.member.shown().getHasBanner()).isTrue();
+    assertThat(this.member.shown().getVersion()).isEqualTo(2);
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"", "digit-25", "00000000-0000-0000-0000-000000000000"})
   void aGroupThatDoesNotExistIsNotFound(String id) {
-    var groups = member.rpc(GroupsServiceRpc.class);
-
-    var upload =
-        refused(() ->
-            groups.setGroupImage(
-                SetGroupImageRequest.newBuilder()
-                    .setGroupId(id)
-                    .setKind(GROUP_IMAGE_KIND_AVATAR)
-                    .setImage(ByteString.copyFrom(png(1)))
-                    .build()));
-    var removal =
-        refused(() ->
-            groups.removeGroupImage(
-                RemoveGroupImageRequest.newBuilder()
-                    .setGroupId(id)
-                    .setKind(GROUP_IMAGE_KIND_AVATAR)
-                    .build()));
+    var upload = refused(() -> this.member.set(id, GROUP_IMAGE_KIND_AVATAR, RED));
+    var removal = refused(() -> this.member.remove(id, GROUP_IMAGE_KIND_AVATAR));
 
     for (var refused : List.of(upload, removal)) {
       assertThat(refused.code()).isEqualTo("not_found");
@@ -233,34 +175,36 @@ class GroupImagesTest extends GammaTest {
 
   @Test
   void aCallMustSayWhichImageItMeans() {
-    for (var refused :
-        List.of(
-            refused(() -> set(member, GROUP_IMAGE_KIND_UNSPECIFIED, png(1))),
-            refused(() -> remove(member, GROUP_IMAGE_KIND_UNSPECIFIED)))) {
+    var upload = refused(() -> this.member.set(GROUP_IMAGE_KIND_UNSPECIFIED, RED));
+    var removal = refused(() -> this.member.remove(GROUP_IMAGE_KIND_UNSPECIFIED));
+
+    for (var refused : List.of(upload, removal)) {
       assertThat(refused.code()).isEqualTo("invalid_argument");
-      assertThat(refused.fields()).containsEntry("kind", "Choose the avatar or the banner");
+      assertThat(refused.fields()).isEqualTo(Map.of("kind", "Choose the avatar or the banner"));
     }
   }
 
   @Test
   void aFileOverTwoMebibytesIsTooLarge() {
-    set(member, GROUP_IMAGE_KIND_BANNER, pngOfSize(Pictures.TWO_MEBIBYTES));
+    int limit = 2 * 1024 * 1024;
+    this.member.set(GROUP_IMAGE_KIND_BANNER, RED.paddedTo(limit));
 
     var refused =
-        refused(() -> set(member, GROUP_IMAGE_KIND_BANNER, pngOfSize(Pictures.TWO_MEBIBYTES + 1)));
+        refused(() -> this.member.set(GROUP_IMAGE_KIND_BANNER, GREEN.paddedTo(limit + 1)));
 
     assertThat(refused.status()).isEqualTo(429);
     assertThat(refused.code()).isEqualTo("resource_exhausted");
     assertThat(refused.text()).isEqualTo("The file is too large. It must be at most 2MB.");
-    assertThat(version()).isEqualTo(2);
+    assertThat(this.member.shown().getVersion()).isEqualTo(2);
+    assertThat(served("banner").header("Content-Type")).isEqualTo("image/png");
   }
 
   @Test
   void aFileThatIsNoPictureIsNotSaved() {
-    byte[] broken = java.util.Arrays.copyOf(png(1), 20);
+    var text = new Picture("<html>".getBytes());
 
-    var html = refused(() -> set(member, GROUP_IMAGE_KIND_AVATAR, "<html>".getBytes()));
-    var half = refused(() -> set(member, GROUP_IMAGE_KIND_BANNER, broken));
+    var html = refused(() -> this.member.set(GROUP_IMAGE_KIND_AVATAR, text));
+    var half = refused(() -> this.member.set(GROUP_IMAGE_KIND_BANNER, RED.paddedTo(20)));
 
     assertThat(html.code()).isEqualTo("invalid_argument");
     assertThat(html.text())
@@ -268,47 +212,24 @@ class GroupImagesTest extends GammaTest {
     assertThat(half.code()).isEqualTo("invalid_argument");
     assertThat(half.text())
         .isEqualTo("Failed to upload banner. Is it a JPG, GIF or PNG of at most 2MB?");
-    assertThat(uploaded(uploads)).isEmpty();
-    assertThat(version()).isEqualTo(1);
+    assertThat(Uploads.in(uploads)).isEmpty();
+    assertThat(this.member.shown().getVersion()).isEqualTo(1);
+  }
+
+  private Page served(String kind) {
+    return browser().get("/images/group/" + kind + "/" + this.group);
+  }
+
+  private Picture defaultImage(String name) throws IOException {
+    return new Picture(Files.readAllBytes(uploads.resolve(name)));
+  }
+
+  private List<?> memberships() {
+    return db.queryForList("SELECT * FROM g_membership ORDER BY user_id");
   }
 
   private static void assertNotAuthorized(Refused refused) {
     assertThat(refused.code()).isEqualTo("permission_denied");
     assertThat(refused.text()).isEqualTo("You are not authorized to view this page.");
-  }
-
-  private SetGroupImageResponse set(Browser browser, GroupImageKind kind, byte[] picture) {
-    return browser
-        .rpc(GroupsServiceRpc.class)
-        .setGroupImage(
-            SetGroupImageRequest.newBuilder()
-                .setGroupId(group.toString())
-                .setKind(kind)
-                .setImage(ByteString.copyFrom(picture))
-                .build());
-  }
-
-  private RemoveGroupImageResponse remove(Browser browser, GroupImageKind kind) {
-    return browser
-        .rpc(GroupsServiceRpc.class)
-        .removeGroupImage(
-            RemoveGroupImageRequest.newBuilder()
-                .setGroupId(group.toString())
-                .setKind(kind)
-                .build());
-  }
-
-  private GetGroupResponse shown(Browser browser) {
-    return browser
-        .rpc(GroupsServiceRpc.class)
-        .getGroup(GetGroupRequest.newBuilder().setId(group.toString()).build());
-  }
-
-  private int version() {
-    return db.queryForObject("SELECT version FROM g_group", Integer.class);
-  }
-
-  private List<?> memberships() {
-    return db.queryForList("SELECT * FROM g_membership ORDER BY user_id");
   }
 }

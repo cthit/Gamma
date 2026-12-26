@@ -14,7 +14,6 @@ import it.chalmers.gamma.rpc.v1.RequestEmailChangeRequest;
 import it.chalmers.gamma.rpc.v1.RequestPasswordResetRequest;
 import it.chalmers.gamma.rpc.v1.ThrottlingKey;
 import it.chalmers.gamma.rpc.v1.ThrottlingServiceRpc;
-import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Page;
 import it.chalmers.gamma.testing.Person;
@@ -32,41 +31,42 @@ class ThrottleTest extends SignInTest {
     var alice = given.member("alice");
     throttle(KEY, 49);
 
-    var last = enterPassword(from(ADDRESS), alice);
-    var tooMany = enterPassword(from(ADDRESS), alice);
-    var elsewhere = enterPassword(from("203.0.113.8"), alice);
+    var last = enterPassword(browser().at(ADDRESS), alice);
+    var tooMany = enterPassword(browser().at(ADDRESS), alice);
+    var elsewhere = enterPassword(browser().at("203.0.113.8"), alice);
 
-    assertThat(path(last)).isEqualTo("/");
-    assertThat(path(tooMany)).isEqualTo("/login?throttle=true");
-    assertThat(path(elsewhere)).isEqualTo("/");
+    assertThat(last.path()).isEqualTo("/");
+    assertThat(tooMany.path()).isEqualTo("/login?throttle=true");
+    assertThat(elsewhere.path()).isEqualTo("/");
   }
 
   @Test
   void overTheLimitNothingIsChecked() {
     var alice = memberWithTotp("alice");
-    recoveryKey(alice);
+    given.recoveryKey(alice);
     var phone = given.passkey(given.member("bruno"));
-    var nobody = from(ADDRESS);
-    var signingIn = from(ADDRESS);
+    var nobody = browser().at(ADDRESS);
+    var signingIn = browser().at(ADDRESS);
     enterPassword(signingIn, alice);
     throttle(KEY, 50);
 
     var password = enterPassword(nobody, alice);
     var encoded = nobody.post("/%6Cogin", "username", alice.cid(), "password", Given.PASSWORD);
     var passkey = phone.signIn(nobody);
-    var recovery = nobody.post("/login/recovery", "username", "alice", "recoveryKey", RECOVERY_KEY);
-    var app = enterTotp(signingIn, totp(TOTP_SECRET));
+    var recovery =
+        nobody.post("/login/recovery", "username", "alice", "recoveryKey", Given.RECOVERY_KEY);
+    var app = enterTotp(signingIn, totp(Given.TOTP_SECRET));
     var email = enterEmailCode(signingIn, "482913");
 
-    assertThat(path(password)).isEqualTo("/login?throttle=true");
-    assertThat(path(encoded)).isEqualTo("/login?throttle=true");
-    assertThat(path(passkey)).isEqualTo("/login?throttle=true");
-    assertThat(path(recovery)).isEqualTo("/login/recovery?throttle");
-    assertThat(path(app)).isEqualTo("/login/totp?throttle");
-    assertThat(path(email)).isEqualTo("/login/email?throttle");
-    assertThat(isSignedIn(nobody)).isFalse();
-    assertThat(isSignedIn(signingIn)).isFalse();
-    assertThat(path(enterPassword(browser(), alice))).isEqualTo("/");
+    assertThat(password.path()).isEqualTo("/login?throttle=true");
+    assertThat(encoded.path()).isEqualTo("/login?throttle=true");
+    assertThat(passkey.path()).isEqualTo("/login?throttle=true");
+    assertThat(recovery.path()).isEqualTo("/login/recovery?throttle");
+    assertThat(app.path()).isEqualTo("/login/totp?throttle");
+    assertThat(email.path()).isEqualTo("/login/email?throttle");
+    assertThat(nobody.isSignedIn()).isFalse();
+    assertThat(signingIn.isSignedIn()).isFalse();
+    assertThat(enterPassword(browser(), alice).path()).isEqualTo("/");
     assertThat(nobody.get("/login?throttle=true").status()).isEqualTo(200);
   }
 
@@ -74,27 +74,28 @@ class ThrottleTest extends SignInTest {
   void someoneWhoConfirmsGoesBackToTheConfirmPage() {
     var alice = given.member("alice");
     var phone = given.passkey(alice);
-    var browser = signedInEarlier(alice).with("X-Forwarded-For", ADDRESS);
+    var browser = signedInEarlier(alice).at(ADDRESS);
     throttle(KEY, 50);
 
     var password = enterPassword(browser, alice);
     var passkey = phone.signIn(browser);
     var withoutSession =
-        from(ADDRESS)
+        browser()
+            .at(ADDRESS)
             .post("/login", "username", "alice", "password", Given.PASSWORD, "confirming", "");
 
-    assertThat(path(password)).isEqualTo("/login/confirm?throttle");
-    assertThat(path(passkey)).isEqualTo("/login/confirm?throttle");
-    assertThat(path(withoutSession)).isEqualTo("/login/confirm?throttle");
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(password.path()).isEqualTo("/login/confirm?throttle");
+    assertThat(passkey.path()).isEqualTo("/login/confirm?throttle");
+    assertThat(withoutSession.path()).isEqualTo("/login/confirm?throttle");
+    assertThat(browser.isSignedIn()).isTrue();
   }
 
   @Test
   void theRightCodeDoesNotCount() {
     var alice = memberWithTotp("alice");
     var bruno = given.member("bruno");
-    var app = from(ADDRESS);
-    var email = from(ADDRESS);
+    var app = browser().at(ADDRESS);
+    var email = browser().at(ADDRESS);
     enterPassword(app, alice);
     enterPassword(email, bruno);
     nextEmailCode(email, bruno, "482913", Duration.ZERO);
@@ -105,11 +106,11 @@ class ThrottleTest extends SignInTest {
     enterEmailCode(email, "wrong");
     assertThat(throttle(KEY)).isEqualTo("4");
 
-    enterTotp(app, totp(TOTP_SECRET));
+    enterTotp(app, totp(Given.TOTP_SECRET));
     enterEmailCode(email, "482913");
     assertThat(throttle(KEY)).isEqualTo("4");
-    assertThat(isSignedIn(app)).isTrue();
-    assertThat(isSignedIn(email)).isTrue();
+    assertThat(app.isSignedIn()).isTrue();
+    assertThat(email.isSignedIn()).isTrue();
   }
 
   @Test
@@ -138,7 +139,7 @@ class ThrottleTest extends SignInTest {
   void aCounterThatIsBackAtNothingIsGone() {
     var alice = memberWithTotp("alice");
 
-    enterTotp(withPassword(alice), totp(TOTP_SECRET));
+    enterTotp(withPassword(alice), totp(Given.TOTP_SECRET));
 
     assertThat(redis.hasKey("throttle:totp:" + alice.id())).isFalse();
   }
@@ -170,7 +171,7 @@ class ThrottleTest extends SignInTest {
 
     throttling.deleteThrottlingKey(DeleteThrottlingKeyRequest.newBuilder().setKey(KEY).build());
 
-    assertThat(path(enterPassword(from(ADDRESS), alice))).isEqualTo("/");
+    assertThat(enterPassword(browser().at(ADDRESS), alice).path()).isEqualTo("/");
   }
 
   @Test
@@ -192,32 +193,28 @@ class ThrottleTest extends SignInTest {
   @Test
   void everyKindOfMailedLinkCountsForTheAddress() {
     var alice = given.member("alice");
-    db.update("INSERT INTO g_allow_list(cid,created_at) VALUES('newcid',now())");
+    given.allowed("newcid");
     throttle("email:" + ADDRESS, 5);
 
-    var reset =
-        inBackground(() ->
-            from(ADDRESS)
-                .rpc(PasswordResetServiceRpc.class)
-                .requestPasswordReset(
-                    RequestPasswordResetRequest.newBuilder().setCidOrEmail("alice").build()));
-    var activation =
-        inBackground(() ->
-            from(ADDRESS)
-                .rpc(RegistrationServiceRpc.class)
-                .activateCid(ActivateCidRequest.newBuilder().setCid("newcid").build()));
-    reset.answer();
-    activation.answer();
+    browser()
+        .at(ADDRESS)
+        .rpc(PasswordResetServiceRpc.class)
+        .requestPasswordReset(
+            RequestPasswordResetRequest.newBuilder().setCidOrEmail("alice").build());
+    browser()
+        .at(ADDRESS)
+        .rpc(RegistrationServiceRpc.class)
+        .activateCid(ActivateCidRequest.newBuilder().setCid("newcid").build());
 
     assertThat(throttle("email:" + ADDRESS)).isEqualTo("7");
     assertThat(mailTo(alice.email())).isEmpty();
     assertThat(mailTo("newcid@chalmers.se")).isEmpty();
-    assertThat(db.queryForObject("SELECT count(*) FROM g_password_reset", Integer.class)).isZero();
+    assertThat(count("g_password_reset")).isZero();
   }
 
   private void changeEmail(Person person, String email) {
     signIn(person)
-        .with("X-Forwarded-For", ADDRESS)
+        .at(ADDRESS)
         .rpc(MeServiceRpc.class)
         .requestEmailChange(
             RequestEmailChangeRequest.newBuilder()
@@ -226,12 +223,8 @@ class ThrottleTest extends SignInTest {
                 .build());
   }
 
-  private Browser from(String address) {
-    return browser().with("X-Forwarded-For", address);
-  }
-
   private Page wrongPassword() {
-    return from(ADDRESS).post("/login", "username", "nobody", "password", "wrong");
+    return browser().at(ADDRESS).post("/login", "username", "nobody", "password", "wrong");
   }
 
   private Duration ttl() {

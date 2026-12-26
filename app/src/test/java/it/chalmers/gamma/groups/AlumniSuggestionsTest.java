@@ -1,7 +1,6 @@
 package it.chalmers.gamma.groups;
 
 import static it.chalmers.gamma.groups.Requests.STALE;
-import static it.chalmers.gamma.groups.Requests.outcome;
 import static it.chalmers.gamma.groups.Requests.superGroupFields;
 import static it.chalmers.gamma.groups.Requests.update;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -13,6 +12,7 @@ import it.chalmers.gamma.rpc.v1.ListAlumniLinksRequest;
 import it.chalmers.gamma.rpc.v1.ReviewAlumniSuggestionRequest;
 import it.chalmers.gamma.rpc.v1.ReviewAlumniSuggestionResponse;
 import it.chalmers.gamma.rpc.v1.SuperGroupsServiceRpc;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Person;
 import java.util.List;
@@ -206,7 +206,7 @@ class AlumniSuggestionsTest extends GammaTest {
   }
 
   @Test
-  void anApprovalDuringARenameOfTheCurrentGroupIsDecidedAfterIt() throws Exception {
+  void anApprovalDuringARenameOfTheCurrentGroupIsDecidedAfterIt() {
     term(didit, "digIT", 2001, null);
     var second = signIn(alice).rpc(SuperGroupsServiceRpc.class);
     var third = signIn(alice).rpc(SuperGroupsServiceRpc.class);
@@ -217,24 +217,21 @@ class AlumniSuggestionsTest extends GammaTest {
             "SELECT 1 FROM g_text WHERE text_id=(SELECT description FROM g_super_group WHERE super_group_id=?) FOR UPDATE",
             digit)) {
       var rename =
-          inBackground(() ->
+          lock.next(() ->
               superGroups.updateSuperGroup(
                   update(
                       digit, 1, superGroupFields("digit", "committee").setPrettyName("New name"))));
-      lock.awaitWaiter();
       var approval =
-          inBackground(() ->
+          lock.next(() ->
               second.reviewAlumniSuggestion(
                   review(didit, 1, digit, 1, AlumniDecision.ALUMNI_DECISION_CONNECT).build()));
-      lock.awaitWaiters(2);
       var linking =
-          inBackground(() ->
+          lock.next(() ->
               third.updateSuperGroup(
                   update(
                       didit,
                       2,
                       superGroupFields("didit", "alumni").setAlumniOf(digit.toString()))));
-      lock.awaitWaiters(3);
 
       assertThat(
               db.queryForList(
@@ -244,7 +241,7 @@ class AlumniSuggestionsTest extends GammaTest {
           .hasSize(1);
 
       lock.commit();
-      assertThat(outcome(rename::answer)).isEqualTo("ok");
+      rename.answer();
       assertThat(refused(approval::answer).text()).isEqualTo(STALE);
       assertThat(refused(linking::answer).text()).isEqualTo(STALE);
     }
@@ -253,7 +250,7 @@ class AlumniSuggestionsTest extends GammaTest {
   }
 
   @Test
-  void twoAlumniGroupsCanExchangeTheirCurrentGroupsAtTheSameTime() throws Exception {
+  void twoAlumniGroupsCanExchangeTheirCurrentGroupsAtTheSameTime() {
     var styrit = superGroup("styrIT", "board");
     var dstyrit = superGroup("dstyrIT", "alumni");
     db.update("UPDATE g_super_group SET alumni_of=? WHERE super_group_id=?", digit, didit);
@@ -262,29 +259,23 @@ class AlumniSuggestionsTest extends GammaTest {
     int diditVersion = link(didit).getAlumni().getVersion();
     int dstyritVersion = link(dstyrit).getAlumni().getVersion();
 
-    try (var lock =
-        hold("SELECT 1 FROM g_super_group WHERE super_group_id=? FOR NO KEY UPDATE", didit)) {
-      var first =
-          inBackground(() ->
-              superGroups.updateSuperGroup(
-                  update(
-                      didit,
-                      diditVersion,
-                      superGroupFields("didit", "alumni").setAlumniOf(styrit.toString()))));
-      lock.awaitWaiter();
-      var second =
-          inBackground(() ->
-              other.updateSuperGroup(
-                  update(
-                      dstyrit,
-                      dstyritVersion,
-                      superGroupFields("dstyrit", "alumni").setAlumniOf(digit.toString()))));
-      lock.awaitWaiters(2);
-      lock.commit();
+    var calls =
+        hold("SELECT 1 FROM g_super_group WHERE super_group_id=? FOR NO KEY UPDATE", didit)
+            .inOrder(
+                () ->
+                    superGroups.updateSuperGroup(
+                        update(
+                            didit,
+                            diditVersion,
+                            superGroupFields("didit", "alumni").setAlumniOf(styrit.toString()))),
+                () ->
+                    other.updateSuperGroup(
+                        update(
+                            dstyrit,
+                            dstyritVersion,
+                            superGroupFields("dstyrit", "alumni").setAlumniOf(digit.toString()))));
 
-      assertThat(List.of(outcome(first::answer), outcome(second::answer)))
-          .containsExactly("ok", "ok");
-    }
+    assertThat(calls).extracting(Background::outcome).containsExactly("done", "done");
     assertThat(link(didit).getLinked().getId()).isEqualTo(styrit.toString());
     assertThat(link(dstyrit).getLinked().getId()).isEqualTo(digit.toString());
   }

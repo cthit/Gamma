@@ -7,12 +7,13 @@ import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Page;
-import java.net.URLEncoder;
 import java.net.http.HttpRequest.BodyPublishers;
-import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** A page gets its token from GetSession and sends it with everything it changes. */
 class CsrfTest extends GammaTest {
@@ -47,7 +48,7 @@ class CsrfTest extends GammaTest {
 
   @Test
   void beingSentToASignInStepIsNoReload() {
-    var browser = signIn(given.member("alice"), java.time.Duration.ZERO, Factor.PASSWORD);
+    var browser = signIn(given.member("alice"), Duration.ZERO, Factor.PASSWORD);
 
     var redirect = redirect(getMe(browser, browser.csrf()));
 
@@ -122,20 +123,40 @@ class CsrfTest extends GammaTest {
     assertThat(answer.status()).isEqualTo(403);
     assertThat(answer.header("X-Gamma-Csrf-Rejected")).isEqualTo("true");
     assertThat(answer.body()).contains("gamma-error-status\" content=\"403\"");
-    assertThat(browser.get("/").location()).isEqualTo("/login");
+    assertThat(answer.headers().allValues("Set-Cookie")).isEmpty();
+    assertThat(redis.keys("*")).isEmpty();
+    assertThat(browser.isSignedIn()).isFalse();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "/login",
+        "/login/totp",
+        "/login/email",
+        "/login/email/resend",
+        "/login/recovery",
+        "/login/webauthn",
+        "/webauthn/authenticate/options",
+        "/webauthn/register/options",
+        "/admin-recovery",
+        "/logout"
+      })
+  void noFormWorksWithoutAToken(String form) {
+    var alice = signIn(given.member("alice"));
+
+    var answer = submit(alice, form, Browser.form("username", "alice", "password", Given.PASSWORD));
+
+    assertThat(answer.status()).isEqualTo(403);
+    assertThat(answer.header("X-Gamma-Csrf-Rejected")).isEqualTo("true");
+    assertThat(alice.isSignedIn()).isTrue();
   }
 
   @Test
   void anotherRefusalDoesNotBlameTheToken() {
     var alice = signIn(given.member("alice"));
 
-    var answer =
-        alice.send(
-            alice
-                .request("/webauthn/register/nothing")
-                .header("X-CSRF-TOKEN", alice.csrf())
-                .POST(BodyPublishers.noBody())
-                .build());
+    var answer = alice.postJson("/webauthn/register/nothing", "{}");
 
     assertThat(answer.status()).isEqualTo(302);
     assertThat(answer.location()).isEqualTo("/");
@@ -156,14 +177,16 @@ class CsrfTest extends GammaTest {
   }
 
   private static Page logIn(Browser browser, String token) {
-    String form =
-        "username=alice&password="
-            + URLEncoder.encode(Given.PASSWORD, StandardCharsets.UTF_8)
-            + "&_csrf="
-            + token;
+    return submit(
+        browser,
+        "/login",
+        Browser.form("username", "alice", "password", Given.PASSWORD, "_csrf", token));
+  }
+
+  private static Page submit(Browser browser, String path, String form) {
     return browser.send(
         browser
-            .request("/login")
+            .request(path)
             .header("Accept", "text/html")
             .header("Content-Type", "application/x-www-form-urlencoded")
             .POST(BodyPublishers.ofString(form))

@@ -2,10 +2,9 @@ package it.chalmers.gamma.registration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Given;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -17,7 +16,7 @@ class ForgotPasswordTest extends RegistrationSteps {
     var alice = given.member("alice");
 
     forgotPassword("alice");
-    String token = mailedToken(alice.email(), 1);
+    String token = mailedToken(alice.email());
 
     var mail = lastMailTo(alice.email());
     assertThat(token).matches("[A-Za-z0-9]{72}");
@@ -48,8 +47,8 @@ class ForgotPasswordTest extends RegistrationSteps {
     forgotPassword("aLICE@example.ORG");
     forgotPassword("BRUNO");
 
-    assertThat(mailedToken("Alice@Example.org", 1)).isNotEmpty();
-    assertThat(mailedToken(bruno.email(), 1)).isNotEmpty();
+    assertThat(mailedToken("Alice@Example.org")).isNotEmpty();
+    assertThat(mailedToken(bruno.email())).isNotEmpty();
   }
 
   /** So nobody learns who has an account, or how they sign in. */
@@ -75,18 +74,12 @@ class ForgotPasswordTest extends RegistrationSteps {
                 "unverified@example.org",
                 "stranger",
                 "stranger@example.org")
-            .map(name ->
-                inBackground(() -> {
-                  var start = Instant.now();
-                  forgotPassword(name).answer();
-                  return Duration.between(start, Instant.now());
-                }))
+            .map(name -> timeOf(() -> forgotPassword(name)))
             .toList();
 
     assertThat(answers)
-        .allSatisfy(
-            time -> assertThat(time.answer()).isGreaterThanOrEqualTo(Duration.ofSeconds(3)));
-    assertThat(undelivered()).isEqualTo(1);
+        .allSatisfy(time -> assertThat(time).isGreaterThanOrEqualTo(SHORTEST_SECRET_ANSWER));
+    assertThat(waitingMail()).isEqualTo(1);
     assertThat(mailTo("alice@example.org")).hasSize(1);
     assertThat(count("g_password_reset")).isEqualTo(1);
     assertThat(redis.opsForValue().get(redis.keys("throttle:email:*").iterator().next()))
@@ -96,7 +89,7 @@ class ForgotPasswordTest extends RegistrationSteps {
 
   @Test
   void whatIsNeitherACidNorAnAddressIsAnErrorOfItsField() {
-    var refused = refused(() -> forgotPassword("not valid!").answer());
+    var refused = refused(() -> forgotPassword("not valid!"));
 
     assertThat(refused.code()).isEqualTo("invalid_argument");
     assertThat(refused.fields())
@@ -108,13 +101,13 @@ class ForgotPasswordTest extends RegistrationSteps {
   void anAccountGetsThreeLinksADayAndTheLastOneKeepsWorking() {
     var alice = given.member("alice");
     forgotPassword("alice");
-    String first = mailedToken(alice.email(), 1);
+    String first = mailedToken(alice.email());
     forgotPassword(alice.email());
-    mailedToken(alice.email(), 2);
+    mailedToken(alice.email());
     forgotPassword("alice");
-    String last = mailedToken(alice.email(), 3);
+    String last = mailedToken(alice.email());
 
-    forgotPassword(alice.email()).answer();
+    forgotPassword(alice.email());
 
     assertThat(mailTo(alice.email())).hasSize(3);
     assertThat(resetWorks(first)).isFalse();
@@ -127,7 +120,7 @@ class ForgotPasswordTest extends RegistrationSteps {
     String first = resetLinkWithUndeliveredMail(alice);
 
     forgotPassword("alice");
-    eventually(() -> !resetWorks(first));
+    assertThat(resetWorks(first)).isFalse();
 
     var mail = mailTo(alice.email());
     assertThat(mail).hasSize(1);
@@ -136,8 +129,8 @@ class ForgotPasswordTest extends RegistrationSteps {
 
   @Test
   void aLinkWorksForFifteenMinutes() {
-    String live = resetLink(given.member("alice"));
-    String expired = resetLink(given.member("bruno"));
+    String live = given.passwordResetLink(given.member("alice"));
+    String expired = given.passwordResetLink(given.member("bruno"));
     db.update("UPDATE g_password_reset SET created_at=now()-interval '14 minutes 30 seconds'");
     db.update(
         """
@@ -156,7 +149,7 @@ class ForgotPasswordTest extends RegistrationSteps {
 
   @Test
   void aLinkOfAnEarlierSessionGenerationIsDeadAndCleanedUp() {
-    String token = resetLink(given.member("alice"));
+    String token = given.passwordResetLink(given.member("alice"));
     db.update("UPDATE g_password_reset SET session_generation=session_generation+1");
 
     assertThat(resetWorks(token)).isFalse();
@@ -166,22 +159,23 @@ class ForgotPasswordTest extends RegistrationSteps {
   }
 
   @Test
-  void aLinkIsMadeForTheAccountAsItIsWhenTheRequestGetsToIt() throws Exception {
+  void aLinkIsMadeForTheAccountAsItIsWhenTheRequestGetsToIt() {
     given.member("alice");
     given.member("bruno");
     var cecil = given.member("cecil");
 
     try (var lock = hold("SELECT 1 FROM g_user FOR UPDATE")) {
       var requests =
-          Stream.of("alice", "bruno@example.org", "cecil").map(this::forgotPassword).toList();
-      lock.awaitWaiters(3);
+          Stream.of("alice", "bruno@example.org", "cecil")
+              .map(name -> lock.next(() -> forgotPassword(name)))
+              .toList();
       lock.db().update("UPDATE g_user SET locked=true WHERE cid='alice'");
       lock.db().update("UPDATE g_user SET email=cid || '@example.net' WHERE cid<>'alice'");
       lock.commit();
       requests.forEach(Background::answer);
     }
 
-    assertThat(undelivered()).isEqualTo(1);
+    assertThat(waitingMail()).isEqualTo(1);
     assertThat(mailTo("cecil@example.net")).hasSize(1);
     assertThat(db.queryForList("SELECT user_id::text FROM g_password_reset", String.class))
         .containsExactly(cecil.id());
@@ -190,16 +184,13 @@ class ForgotPasswordTest extends RegistrationSteps {
   @Test
   void theOldLinkStaysWhenTheMailWithANewOneCannotBeQueued() {
     var alice = given.member("alice");
-    String token = resetLink(alice);
+    String token = given.passwordResetLink(alice);
 
-    whileRefusing(
-        "INSERT",
-        "g_notification_outbox",
-        () -> {
-          var refused = refused(() -> forgotPassword("alice").answer());
-          assertThat(refused.code()).isEqualTo("internal");
-          assertThat(refused.text()).isEqualTo("Something went wrong. Try again.");
-        });
+    try (var _ = failing("INSERT ON g_notification_outbox")) {
+      var refused = refused(() -> forgotPassword("alice"));
+      assertThat(refused.code()).isEqualTo("internal");
+      assertThat(refused.text()).isEqualTo("Something went wrong. Try again.");
+    }
 
     assertThat(resetWorks(token)).isTrue();
   }

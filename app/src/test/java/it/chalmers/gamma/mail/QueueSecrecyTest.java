@@ -62,7 +62,7 @@ class QueueSecrecyTest extends GammaTest {
 
     assertThat(mailTo("alice@example.org")).isEmpty();
     assertThat(mailTo("bruno@example.org")).isEmpty();
-    assertThat(queue.waiting()).isEqualTo(2);
+    assertThat(waitingMail()).isEqualTo(2);
   }
 
   @Test
@@ -74,7 +74,7 @@ class QueueSecrecyTest extends GammaTest {
 
     assertThat(mailTo("bruno@example.org")).hasSize(1);
     assertThat(mailTo("alice@example.org")).isEmpty();
-    assertThat(queue.waiting()).isOne();
+    assertThat(waitingMail()).isOne();
     assertThat(queue.attempts("broken")).isOne();
   }
 }

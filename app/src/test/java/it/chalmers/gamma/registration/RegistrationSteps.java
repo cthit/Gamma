@@ -1,7 +1,5 @@
 package it.chalmers.gamma.registration;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import it.chalmers.gamma.rpc.v1.ActivateCidRequest;
 import it.chalmers.gamma.rpc.v1.ActivationCodeServiceRpc;
 import it.chalmers.gamma.rpc.v1.ConfirmRegistrationEmailRequest;
@@ -25,17 +23,9 @@ import it.chalmers.gamma.rpc.v1.StartRegistrationRequest;
 import it.chalmers.gamma.rpc.v1.StartRegistrationResponse;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
-import it.chalmers.gamma.testing.HeldLock;
 import it.chalmers.gamma.testing.Person;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.locks.LockSupport;
-import java.util.function.BooleanSupplier;
-import org.junit.jupiter.api.AfterAll;
 import org.springframework.data.redis.core.BoundHashOperations;
 
 /** What someone does to register or to choose a new password, for the tests of this package. */
@@ -44,74 +34,29 @@ abstract class RegistrationSteps extends GammaTest {
   static final String PASSWORD = "a-good-password-1337";
   static final String EMAIL = "new.person@example.org";
 
-  private static final List<Background<?>> SLOW_ANSWERS = new CopyOnWriteArrayList<>();
-
-  /** They came from another test, so what they answer no longer matters. */
-  @AfterAll
-  static void waitForSlowAnswers() {
-    SLOW_ANSWERS.forEach(call -> call.future().exceptionally(error -> null).join());
-    SLOW_ANSWERS.clear();
+  /** Asks for a registration link by mail. */
+  final void activate(String cid) {
+    registration(browser()).activateCid(ActivateCidRequest.newBuilder().setCid(cid).build());
   }
 
-  /**
-   * Asks for a registration link by mail. The answer is delayed for 3 to 4.5 seconds on purpose, so
-   * most tests wait for the mail instead of the answer.
-   */
-  final Background<?> activate(String cid) {
-    return slowly(() ->
-        registration(browser()).activateCid(ActivateCidRequest.newBuilder().setCid(cid).build()));
+  /** Asks for a link that sets a new password. */
+  final void forgotPassword(String cidOrEmail) {
+    browser()
+        .rpc(PasswordResetServiceRpc.class)
+        .requestPasswordReset(
+            RequestPasswordResetRequest.newBuilder().setCidOrEmail(cidOrEmail).build());
   }
 
-  /** Asks for a link that sets a new password. Its answer is as slow as that of activation. */
-  final Background<?> forgotPassword(String cidOrEmail) {
-    return slowly(() ->
-        browser()
-            .rpc(PasswordResetServiceRpc.class)
-            .requestPasswordReset(
-                RequestPasswordResetRequest.newBuilder().setCidOrEmail(cidOrEmail).build()));
-  }
-
-  private static Background<?> slowly(Callable<?> call) {
-    var answer = inBackground(call);
-    SLOW_ANSWERS.add(answer);
-    return answer;
-  }
-
-  static void eventually(BooleanSupplier condition) {
-    var deadline = Instant.now().plus(Duration.ofSeconds(20));
-    while (!condition.getAsBoolean()) {
-      if (Instant.now().isAfter(deadline)) throw new AssertionError("It never happened");
-      LockSupport.parkNanos(5_000_000);
-    }
-  }
-
-  /** The token of the link in the newest mail, once this many mails were sent to the address. */
-  final String mailedToken(String email, int count) {
-    eventually(() -> mailTo(email).size() >= count);
+  /** The token of the link in the newest mail. */
+  final String mailedToken(String email) {
     return lastMailTo(email).find("token=(\\w+)");
   }
 
-  /** Lets someone register. Returns the token in the link, which is not mailed. */
-  final String invite(String cid) {
-    String token = "activation" + UUID.randomUUID().toString().replace("-", "");
-    db.update("INSERT INTO g_allow_list(cid,created_at) VALUES(?,now())", cid);
-    db.update(
-        """
-        INSERT INTO g_user_activation(cid,token,created_at)
-        VALUES(?,encode(sha256(?::bytea),'hex'),now())
-        """,
-        cid,
-        token);
-    return token;
-  }
-
-  /** Like {@link #invite}, but the mail with the link is still waiting to be delivered. */
+  /** Lets someone register, but the mail with the link is still waiting to be delivered. */
   final String inviteWithUndeliveredMail(String cid) {
-    db.update("INSERT INTO g_allow_list(cid,created_at) VALUES(?,now())", cid);
-    int before = undelivered();
+    given.allowed(cid);
     activate(cid);
-    eventually(() -> undelivered() > before);
-    String token = "activation" + UUID.randomUUID().toString().replace("-", "");
+    String token = "activation" + cid;
     db.update(
         "UPDATE g_user_activation SET token=encode(sha256(?::bytea),'hex') WHERE cid=?",
         token,
@@ -119,21 +64,10 @@ abstract class RegistrationSteps extends GammaTest {
     return token;
   }
 
-  /** A link that sets a new password. Returns the token in the link, which is not mailed. */
-  final String resetLink(Person person) {
-    String token = given.adminRecoveryLink(person);
-    db.update("UPDATE g_password_reset SET admin_recovery=false WHERE user_id=?", person.uuid());
-    return token;
-  }
-
-  /** Mail that is queued, but was not sent yet. */
-  final int undelivered() {
-    return count("g_notification_outbox WHERE payload IS NOT NULL");
-  }
-
-  final int count(String tableAndCondition, Object... parameters) {
-    return db.queryForObject(
-        "SELECT count(*) FROM " + tableAndCondition, Integer.class, parameters);
+  static Duration timeOf(Runnable call) {
+    var start = Instant.now();
+    call.run();
+    return Duration.between(start, Instant.now());
   }
 
   static RegistrationServiceRpc registration(Browser browser) {
@@ -258,24 +192,10 @@ abstract class RegistrationSteps extends GammaTest {
     browser.rpc(PasswordResetServiceRpc.class).finishPasswordReset(request.build());
   }
 
-  /** Enters the password. What is asked for after that depends on the account. */
-  static boolean enterPassword(Browser browser, String cidOrEmail, String password) {
-    var answer = browser.post("/login", "username", cidOrEmail, "password", password);
-    if (answer.location().equals("/login?error")) return false;
-    assertThat(answer.location()).isEqualTo("/");
-    return true;
-  }
-
-  final boolean passwordWorks(String cidOrEmail, String password) {
-    return enterPassword(browser(), cidOrEmail, password);
-  }
-
   /** Asks for a link, whose mail is waiting to be delivered. Returns the token in the link. */
   final String resetLinkWithUndeliveredMail(Person person) {
-    int before = undelivered();
     forgotPassword(person.cid());
-    eventually(() -> undelivered() > before);
-    String token = "reset" + UUID.randomUUID().toString().replace("-", "");
+    String token = "reset" + person.cid();
     db.update(
         "UPDATE g_password_reset SET token=encode(sha256(?::bytea),'hex') WHERE user_id=?",
         token,
@@ -285,42 +205,10 @@ abstract class RegistrationSteps extends GammaTest {
 
   /** A client that may still fetch what it knows about the person. */
   final void clientAccess(Person person) {
-    db.update(
-        """
-        INSERT INTO g_oauth_authorization(authorization_id,revision,user_id,client_uid,token_hashes,payload,expires_at)
-        VALUES(?,gen_random_uuid(),?,?,'{}','',now()+interval '1 hour')
-        """,
-        person.cid(),
-        person.uuid(),
-        given.officialClient("client-of-" + person.cid()).uuid());
+    given.grant(person, given.officialClient("client-of-" + person.cid()));
   }
 
   final boolean clientsHaveAccess(Person person) {
     return count("g_oauth_authorization WHERE user_id=?", person.uuid()) > 0;
-  }
-
-  /** Runs something while the database refuses this kind of change of a table. */
-  final void whileRefusing(String change, String table, Runnable action) {
-    db.execute(
-        """
-        CREATE OR REPLACE FUNCTION refuse_change() RETURNS trigger LANGUAGE plpgsql AS
-        $$ BEGIN RAISE EXCEPTION 'Refused by the test'; END $$
-        """);
-    db.execute(
-        "CREATE TRIGGER refuse_change BEFORE %s ON %s EXECUTE FUNCTION refuse_change()"
-            .formatted(change, table));
-    try {
-      action.run();
-    } finally {
-      db.execute("DROP TRIGGER refuse_change ON " + table);
-      db.execute("DROP FUNCTION refuse_change");
-    }
-  }
-
-  /** Makes every reader of a table wait, unlike a lock of its rows. */
-  final HeldLock holdTable(String table) {
-    var lock = hold("SELECT 1");
-    lock.db().execute("LOCK TABLE " + table + " IN ACCESS EXCLUSIVE MODE");
-    return lock;
   }
 }

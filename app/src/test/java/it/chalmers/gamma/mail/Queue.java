@@ -23,11 +23,6 @@ record Queue(JdbcTemplate db, Jobs jobs) {
     jobs.sendDataDeletionDigest();
   }
 
-  int waiting() {
-    return db.queryForObject(
-        "SELECT count(*) FROM g_notification_outbox WHERE payload IS NOT NULL", Integer.class);
-  }
-
   int attempts() {
     return db.queryForObject("SELECT attempts FROM g_notification_outbox", Integer.class);
   }

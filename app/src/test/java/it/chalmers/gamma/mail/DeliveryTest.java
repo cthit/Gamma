@@ -2,12 +2,13 @@ package it.chalmers.gamma.mail;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.GammaTest;
+import it.chalmers.gamma.testing.Mailbox;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.UUID;
 import java.util.stream.IntStream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,17 +22,10 @@ class DeliveryTest extends GammaTest {
   private static final String BRUNO = "bruno@example.org";
 
   private Queue queue;
-  private Postman postman;
 
   @BeforeEach
-  void takeOverTheMail() {
+  void queue() {
     queue = new Queue(db, jobs);
-    postman = new Postman();
-  }
-
-  @AfterEach
-  void giveItBack() {
-    postman.close();
   }
 
   @Test
@@ -41,83 +35,84 @@ class DeliveryTest extends GammaTest {
 
     jobs.deliverMail();
 
-    assertThat(postman.requests()).hasSize(1);
-    var request = postman.requests().getFirst();
+    assertThat(mailServer.requests()).hasSize(1);
+    var request = mailServer.requests().getFirst();
     assertThat(request.method() + " " + request.path()).isEqualTo("POST /mail");
     assertThat(request.header("Authorization")).isEqualTo("pre-shared: 123abc");
     assertThat(request.header("Content-type")).isEqualTo("application/json");
-    assertThat(request.id()).isEqualTo(id.toString());
-    assertThat(request.mail().propertyNames())
+    assertThat(request.deliveryId()).isEqualTo(id.toString());
+    assertThat(request.json().propertyNames())
         .containsExactlyInAnyOrder("to", "from", "subject", "body");
     assertThat(request.to()).isEqualTo(ALICE);
-    assertThat(request.mail().get("from").asString()).isEqualTo("no-reply@chalmers.it");
-    assertThat(request.mail().get("subject").asString()).startsWith("[Gamma] Action required: 1");
-    assertThat(request.mail().get("body").asString()).startsWith("There are 1 open data deletion");
+    assertThat(request.text("from")).isEqualTo("no-reply@chalmers.it");
+    assertThat(request.text("subject")).startsWith("[Gamma] Action required: 1");
+    assertThat(request.text("body")).startsWith("There are 1 open data deletion");
   }
 
   @ParameterizedTest
   @ValueSource(ints = {200, 202, 204})
   void whatTheMailServerTookIsErasedAndNeverSentAgain(int status) {
-    postman.answers(status);
+    mailServer.answers(status);
     queue.add(ALICE);
 
     jobs.deliverMail();
     queue.waitForNextAttempt();
     jobs.deliverMail();
 
-    assertThat(postman.requests()).hasSize(1);
-    assertThat(queue.waiting()).isZero();
+    assertThat(mailServer.requests()).hasSize(1);
+    assertThat(waitingMail()).isZero();
   }
 
   @ParameterizedTest
   @ValueSource(ints = {302, 307, 400, 401, 429, 500, 503})
   void anyOtherAnswerIsAFailureAndTheMailStaysQueued(int status) {
-    postman.answers(status);
+    mailServer.answers(status);
     queue.add(ALICE);
 
     jobs.deliverMail();
 
-    assertThat(postman.requests()).extracting(Postman.Request::path).containsExactly("/mail");
-    assertThat(queue.waiting()).isOne();
+    assertThat(mailServer.requests()).extracting(Mailbox.Request::path).containsExactly("/mail");
+    assertThat(waitingMail()).isOne();
     assertThat(mailTo(ALICE)).isEmpty();
   }
 
   @Test
   void aMailWithoutAnAnswerStaysQueued() {
-    postman.answers(Postman.DROP);
+    mailServer.answers(Mailbox.DROP);
     queue.add(ALICE);
 
     jobs.deliverMail();
 
-    assertThat(queue.waiting()).isOne();
+    assertThat(waitingMail()).isOne();
     assertThat(queue.untilNextAttempt()).isBetween(Duration.ofSeconds(1), Duration.ofSeconds(5));
   }
 
   @Test
   void aFailedMailIsSentAgainWithTheSameIdSoThatNobodyGetsItTwice() {
-    postman.answers(503);
+    mailServer.answers(503);
     queue.add(ALICE);
     jobs.deliverMail();
-    postman.answers(Postman.DELIVER);
+    mailServer.answers(200);
     queue.waitForNextAttempt();
 
     assertThat(mailTo(ALICE)).hasSize(1);
-    assertThat(postman.requests()).hasSize(2);
-    assertThat(postman.requests()).extracting(Postman.Request::id).containsOnly(id());
-    assertThat(postman.requests().getLast().mail()).isEqualTo(postman.requests().getFirst().mail());
+    assertThat(mailServer.requests()).hasSize(2);
+    assertThat(mailServer.requests()).extracting(Mailbox.Request::deliveryId).containsOnly(id());
+    assertThat(mailServer.requests().getLast().json())
+        .isEqualTo(mailServer.requests().getFirst().json());
   }
 
   @ParameterizedTest
   @CsvSource({"1,5", "2,10", "3,20", "7,320", "8,640", "9,900", "30,900"})
   void theWaitGrowsWithEveryFailureUpToAQuarterOfAnHour(int attempt, int seconds) {
-    postman.answers(503);
+    mailServer.answers(503);
     queue.add(ALICE);
     db.update("UPDATE g_notification_outbox SET attempts=?", attempt - 1);
 
     jobs.deliverMail();
     jobs.deliverMail();
 
-    assertThat(postman.requests()).hasSize(1);
+    assertThat(mailServer.requests()).hasSize(1);
     assertThat(queue.attempts()).isEqualTo(attempt);
     assertThat(queue.untilNextAttempt())
         .isBetween(Duration.ofSeconds(seconds - 2), Duration.ofSeconds(seconds));
@@ -126,23 +121,23 @@ class DeliveryTest extends GammaTest {
   @Test
   void aMailThatIsBeingSentIsNotTakenByAnotherWorkerForTwoMinutes() {
     var leases = new ArrayList<Duration>();
-    postman.answers(request -> {
-      if (postman.requests().size() > 1) return Postman.DELIVER;
+    mailServer.answers(request -> {
+      if (mailServer.requests().size() > 1) return 200;
       jobs.deliverMail();
       leases.add(queue.untilNextAttempt());
-      return Postman.DELIVER;
+      return 200;
     });
     queue.add(ALICE);
 
     assertThat(mailTo(ALICE)).hasSize(1);
-    assertThat(postman.requests()).hasSize(1);
+    assertThat(mailServer.requests()).hasSize(1);
     assertThat(leases.getFirst()).isBetween(Duration.ofSeconds(115), Duration.ofMinutes(2));
   }
 
   @Test
   void aWorkerThatTookTooLongCannotEndTheAttemptOfAnother() {
-    postman.answers(request -> {
-      if (postman.requests().size() > 1) return 503;
+    mailServer.answers(request -> {
+      if (mailServer.requests().size() > 1) return 503;
       queue.waitForNextAttempt();
       jobs.deliverMail();
       return 200;
@@ -151,18 +146,19 @@ class DeliveryTest extends GammaTest {
 
     jobs.deliverMail();
 
-    assertThat(postman.requests()).hasSize(2);
-    assertThat(queue.waiting()).isOne();
+    assertThat(mailServer.requests()).hasSize(2);
+    assertThat(waitingMail()).isOne();
     assertThat(queue.attempts()).isEqualTo(2);
-    postman.answers(Postman.DELIVER);
+    mailServer.answers(200);
     queue.waitForNextAttempt();
-    assertThat(mailTo(ALICE)).hasSize(1);
+    assertThat(mailTo(ALICE)).hasSize(2).extracting(Mailbox.Mail::deliveryId).containsOnly(id());
+    assertThat(waitingMail()).isZero();
   }
 
   @Test
   void aWorkerThatFailedTooLateDoesNotBringBackDeliveredMail() {
-    postman.answers(request -> {
-      if (postman.requests().size() > 1) return Postman.DELIVER;
+    mailServer.answers(request -> {
+      if (mailServer.requests().size() > 1) return 200;
       queue.waitForNextAttempt();
       jobs.deliverMail();
       return 503;
@@ -170,7 +166,7 @@ class DeliveryTest extends GammaTest {
     queue.add(ALICE);
 
     assertThat(mailTo(ALICE)).hasSize(1);
-    assertThat(queue.waiting()).isZero();
+    assertThat(waitingMail()).isZero();
   }
 
   @Test
@@ -178,10 +174,10 @@ class DeliveryTest extends GammaTest {
     String[] receivers = receivers(15);
     queue.add(receivers);
 
-    var workers = IntStream.range(0, 4).mapToObj(n -> inBackground(this::deliver)).toList();
+    var workers = IntStream.range(0, 4).mapToObj(n -> inBackground(jobs::deliverMail)).toList();
     workers.forEach(Background::answer);
 
-    assertThat(postman.receivers()).containsExactlyInAnyOrder(receivers);
+    assertThat(mailServer.receivers()).containsExactlyInAnyOrder(receivers);
   }
 
   @Test
@@ -202,7 +198,7 @@ class DeliveryTest extends GammaTest {
 
     jobs.deliverMail();
 
-    assertThat(postman.receivers())
+    assertThat(mailServer.receivers())
         .containsExactly("first@example.org", "second@example.org", "third@example.org");
   }
 
@@ -211,32 +207,32 @@ class DeliveryTest extends GammaTest {
     queue.add(receivers(25));
 
     jobs.deliverMail();
-    assertThat(postman.requests()).hasSize(20);
+    assertThat(mailServer.requests()).hasSize(20);
     jobs.deliverMail();
 
-    assertThat(postman.requests()).hasSize(25);
-    assertThat(queue.waiting()).isZero();
+    assertThat(mailServer.requests()).hasSize(25);
+    assertThat(waitingMail()).isZero();
   }
 
   @Test
   void mailThatCannotBeSentDoesNotStopTheRest() {
-    postman.answers(request -> request.to().equals(ALICE) ? 400 : Postman.DELIVER);
+    mailServer.answers(request -> request.to().equals(ALICE) ? 400 : 200);
     queue.add(ALICE, BRUNO);
 
     assertThat(mailTo(BRUNO)).hasSize(1);
     assertThat(mailTo(ALICE)).isEmpty();
-    assertThat(queue.waiting()).isOne();
+    assertThat(waitingMail()).isOne();
   }
 
   @Test
   void aMailIsNotSentAfterItsTimeAndThenRemoved() {
-    postman.answers(503);
+    mailServer.answers(503);
     queue.add(ALICE);
     jobs.deliverMail();
     queue.expireAll();
 
     jobs.deliverMail();
-    assertThat(postman.requests()).hasSize(1);
+    assertThat(mailServer.requests()).hasSize(1);
     jobs.forgetExpiredMail();
 
     assertThat(queue.rows()).isEmpty();
@@ -245,7 +241,7 @@ class DeliveryTest extends GammaTest {
   @Test
   void onlyExpiredMailIsRemoved() {
     queue.add(ALICE, BRUNO);
-    String expired = postmanId(ALICE);
+    String expired = idOfMailTo(ALICE);
     db.update(
         "UPDATE g_notification_outbox SET expires_at=now() WHERE delivery_id=?::uuid", expired);
 
@@ -256,11 +252,11 @@ class DeliveryTest extends GammaTest {
         .noneMatch(row -> row.get("delivery_id").toString().equals(expired));
   }
 
-  private String postmanId(String receiver) {
+  private String idOfMailTo(String receiver) {
     jobs.deliverMail();
-    return postman.requests().stream()
+    return mailServer.requests().stream()
         .filter(request -> request.to().equals(receiver))
-        .map(Postman.Request::id)
+        .map(Mailbox.Request::deliveryId)
         .findFirst()
         .orElseThrow();
   }
@@ -274,11 +270,6 @@ class DeliveryTest extends GammaTest {
     return db.queryForObject(
         "SELECT delivery_id FROM g_notification_outbox ORDER BY retry_after " + order + " LIMIT 1",
         UUID.class);
-  }
-
-  private Void deliver() {
-    jobs.deliverMail();
-    return null;
   }
 
   private static String[] receivers(int count) {

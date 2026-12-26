@@ -10,7 +10,6 @@ import it.chalmers.gamma.rpc.v1.ListAllowedCidsRequest;
 import it.chalmers.gamma.rpc.v1.RemoveAllowedCidRequest;
 import it.chalmers.gamma.testing.Refused;
 import java.util.List;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +25,7 @@ class AllowListTest extends RegistrationSteps {
   @Test
   void theListIsSortedAndTellsWhoHasAnActivationCode() {
     allow("zebra");
-    invite("middle");
+    given.activationLink("middle");
     allow("aardvark");
 
     var listed = allowList.listAllowedCids(ListAllowedCidsRequest.getDefaultInstance());
@@ -38,7 +37,7 @@ class AllowListTest extends RegistrationSteps {
 
   @Test
   void aLongListIsReadWithTheSameQueriesAsAShortOne() {
-    for (int i = 0; i < 20; i++) invite("newbie" + (char) ('a' + i));
+    for (int i = 0; i < 20; i++) given.activationLink("newbie" + (char) ('a' + i));
 
     var listed =
         withinQueries(
@@ -77,17 +76,13 @@ class AllowListTest extends RegistrationSteps {
   }
 
   @Test
-  void twoAdminsWhoAllowTheSameCidAtOnceAllowItOnce() throws Exception {
-    try (var lock = hold("SELECT 1")) {
-      lock.db().update("INSERT INTO g_allow_list(cid,created_at) VALUES('newbie',now())");
-      var second = inBackground(() -> allow("newbie"));
-      lock.awaitWaiter();
-      lock.commit();
+  void twoAdminsWhoAllowTheSameCidAtOnceAllowItOnce() {
+    var refused =
+        refused(() ->
+            hold("INSERT INTO g_allow_list(cid,created_at) VALUES('newbie',now())")
+                .during(() -> allow("newbie")));
 
-      var refused = refused(second::answer);
-
-      assertThat(refused.fields()).containsEntry("cid", "The cid is already allowed");
-    }
+    assertThat(refused.fields()).containsEntry("cid", "The cid is already allowed");
     assertThat(cids()).containsExactly("newbie");
   }
 
@@ -123,7 +118,7 @@ class AllowListTest extends RegistrationSteps {
 
   @Test
   void aCidWithAnActivationCodeIsNotRemoved() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
 
     var refused = refused(() -> remove("newbie"));
 
@@ -134,7 +129,7 @@ class AllowListTest extends RegistrationSteps {
 
   @Test
   void anExpiredActivationCodeStillKeepsItsCidUntilItIsCleanedUp() {
-    invite("newbie");
+    given.activationLink("newbie");
     db.update("UPDATE g_user_activation SET created_at=now()-interval '16 minutes'");
     assertThatItSaysToDeleteTheCodeFirst(refused(() -> remove("newbie")));
 
@@ -145,18 +140,15 @@ class AllowListTest extends RegistrationSteps {
   }
 
   @Test
-  void aCidThatIsActivatedWhileItIsRemovedIsKept() throws Exception {
+  void aCidThatIsActivatedWhileItIsRemovedIsKept() {
     allow("newbie");
 
-    try (var lock = hold("SELECT 1")) {
-      lock.db()
-          .update("INSERT INTO g_user_activation(cid,token,created_at) VALUES('newbie','x',now())");
-      var removal = inBackground(() -> remove("newbie"));
-      lock.awaitWaiter();
-      lock.commit();
+    var refused =
+        refused(() ->
+            hold("INSERT INTO g_user_activation(cid,token,created_at) VALUES('newbie','x',now())")
+                .during(() -> remove("newbie")));
 
-      assertThatItSaysToDeleteTheCodeFirst(refused(removal::answer));
-    }
+    assertThatItSaysToDeleteTheCodeFirst(refused);
     assertThat(cids()).containsExactly("newbie");
   }
 
@@ -176,8 +168,10 @@ class AllowListTest extends RegistrationSteps {
   }
 
   private List<String> cids() {
-    return Stream.of(allowList.listAllowedCids(ListAllowedCidsRequest.getDefaultInstance()))
-        .flatMap(answer -> answer.getAllowedCidsList().stream())
+    return allowList
+        .listAllowedCids(ListAllowedCidsRequest.getDefaultInstance())
+        .getAllowedCidsList()
+        .stream()
         .map(AllowedCid::getCid)
         .toList();
   }

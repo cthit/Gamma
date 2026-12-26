@@ -189,11 +189,8 @@ class ConsentAnswerTest extends OAuthTest {
     String state = ask();
 
     Page failed;
-    db.execute("ALTER TABLE g_oauth_authorization ADD CONSTRAINT broken CHECK(false) NOT VALID");
-    try {
+    try (var _ = failing("INSERT OR UPDATE ON g_oauth_authorization")) {
       failed = this.app.approve(this.browser, state);
-    } finally {
-      db.execute("ALTER TABLE g_oauth_authorization DROP CONSTRAINT broken");
     }
 
     assertThat(failed.status()).isEqualTo(500);
@@ -215,7 +212,7 @@ class ConsentAnswerTest extends OAuthTest {
   }
 
   private int contactReminders() {
-    return db.queryForObject("SELECT count(*) FROM g_withdrawn_client_contact", Integer.class);
+    return count("g_withdrawn_client_contact");
   }
 
   private static void assertDeclined(Page answer) {

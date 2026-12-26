@@ -8,7 +8,6 @@ import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Mailbox;
 import it.chalmers.gamma.testing.Person;
-import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -29,7 +28,10 @@ class OutstandingLinksTest extends GammaTest {
   void bothMailsWaitToBeSent() {
     this.bob = given.member("bobby");
     this.admin = Users.of(signIn(given.admin("alice")));
-    askForPasswordReset();
+    browser()
+        .rpc(PasswordResetServiceRpc.class)
+        .requestPasswordReset(
+            RequestPasswordResetRequest.newBuilder().setCidOrEmail("bobby").build());
     new OwnAccount(signIn(bob)).changeEmail("new@example.org", Given.PASSWORD);
   }
 
@@ -99,16 +101,6 @@ class OutstandingLinksTest extends GammaTest {
 
     assertThat(resetLinkIsKept()).isFalse();
     assertThat(emailLinkIsKept()).isFalse();
-  }
-
-  /** The answer takes three seconds, but the mail is queued at once. */
-  private void askForPasswordReset() {
-    var request = RequestPasswordResetRequest.newBuilder().setCidOrEmail("bobby").build();
-    inBackground(() -> browser().rpc(PasswordResetServiceRpc.class).requestPasswordReset(request));
-    var deadline = Instant.now().plusSeconds(20);
-    while (db.queryForList("SELECT 1 FROM g_notification_outbox").isEmpty()) {
-      assertThat(Instant.now()).isBefore(deadline);
-    }
   }
 
   private boolean resetLinkIsKept() {

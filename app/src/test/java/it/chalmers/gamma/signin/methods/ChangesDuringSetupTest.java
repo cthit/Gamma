@@ -2,29 +2,27 @@ package it.chalmers.gamma.signin.methods;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import it.chalmers.gamma.testing.HeldLock;
 import it.chalmers.gamma.testing.PasskeyDevice;
-import it.chalmers.gamma.testing.Person;
-import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /** A step of a setup waits for other changes of the account, and then looks again. */
 class ChangesDuringSetupTest extends SignInMethodsFixture {
 
-  private static final Consumer<HeldLock> END_SESSIONS =
-      lock -> lock.db().update("UPDATE g_user SET sessions_revoked_at=now()");
+  private static final Consumer<JdbcTemplate> END_SESSIONS =
+      other -> other.update("UPDATE g_user SET sessions_revoked_at=now()");
 
   @Test
-  void aSecondPasswordSentAtOnceIsRefused() throws Exception {
+  void aSecondPasswordSentAtOnceIsRefused() {
     var alice = given.member("alice");
     var setup = setUpWithEmail(alice);
 
     var refused =
-        whileWaiting(
-            alice,
-            () -> refused(setup::setPassword),
-            lock -> lock.db().update("UPDATE g_user SET password='{bcrypt}$first'"));
+        hold(alice)
+            .during(
+                () -> refused(setup::setPassword),
+                other -> other.update("UPDATE g_user SET password='{bcrypt}$first'"));
 
     assertThat(refused.text())
         .isEqualTo("You have already set up how you sign in. Continue to signing in.");
@@ -32,57 +30,57 @@ class ChangesDuringSetupTest extends SignInMethodsFixture {
   }
 
   @Test
-  void aPasswordIsNotSetOnceTheRequiredKeyIsGone() throws Exception {
+  void aPasswordIsNotSetOnceTheRequiredKeyIsGone() {
     var alice = given.member("alice");
     var setup = setUpWithAdminLink(alice);
     setup.saveRecoveryKey();
 
     var refused =
-        whileWaiting(
-            alice,
-            () -> refused(setup::setPassword),
-            lock -> lock.db().update("DELETE FROM g_user_recovery_key"));
+        hold(alice)
+            .during(
+                () -> refused(setup::setPassword),
+                other -> other.update("DELETE FROM g_user_recovery_key"));
 
     assertThat(refused.text()).isEqualTo("Save a new recovery key first.");
     assertThat(stored(alice).password()).isNull();
   }
 
   @Test
-  void aSetupThatWasReplacedMeanwhileSetsNoPassword() throws Exception {
+  void aSetupThatWasReplacedMeanwhileSetsNoPassword() {
     var alice = given.member("alice");
     var setup = setUpWithEmail(alice);
 
-    var refused = whileWaiting(alice, () -> refused(setup::setPassword), END_SESSIONS);
+    var refused = hold(alice).during(() -> refused(setup::setPassword), END_SESSIONS);
 
     assertThat(refused.code()).isEqualTo("permission_denied");
     assertThat(stored(alice).password()).isNull();
   }
 
   @Test
-  void aSetupThatWasReplacedMeanwhileSavesNoKey() throws Exception {
+  void aSetupThatWasReplacedMeanwhileSavesNoKey() {
     var alice = given.member("alice");
     var setup = setUpWithAdminLink(alice);
     setup.startRecoveryKey();
     String key = setup.showRecoveryKey().getRecoveryKey();
 
     var refused =
-        whileWaiting(alice, () -> refused(() -> setup.confirmRecoveryKey(key)), END_SESSIONS);
+        hold(alice).during(() -> refused(() -> setup.confirmRecoveryKey(key)), END_SESSIONS);
 
     assertThat(refused.code()).isEqualTo("permission_denied");
     assertThat(stored(alice).recoveryKey()).isNull();
   }
 
   @Test
-  void ofAPasskeyAndAPasswordSentAtOnceTheFirstWins() throws Exception {
+  void ofAPasskeyAndAPasswordSentAtOnceTheFirstWins() {
     var alice = given.member("alice");
     var setup = setUpWithEmail(alice);
     String registration = registration(setup);
 
     var answer =
-        whileWaiting(
-            alice,
-            () -> setup.browser().postJson("/webauthn/register", registration),
-            lock -> lock.db().update("UPDATE g_user SET password='{bcrypt}$first'"));
+        hold(alice)
+            .during(
+                () -> setup.browser().postJson("/webauthn/register", registration),
+                other -> other.update("UPDATE g_user SET password='{bcrypt}$first'"));
 
     assertThat(answer.status()).isEqualTo(500);
     assertThat(stored(alice).passkeys()).isEmpty();
@@ -90,16 +88,15 @@ class ChangesDuringSetupTest extends SignInMethodsFixture {
   }
 
   @Test
-  void aSetupThatWasReplacedMeanwhileAddsNoPasskey() throws Exception {
+  void aSetupThatWasReplacedMeanwhileAddsNoPasskey() {
     var alice = given.member("alice");
     var setup = setUpWithEmail(alice);
     String registration = registration(setup);
 
     var answer =
-        whileWaiting(
-            alice,
-            () -> setup.browser().postJson("/webauthn/register", registration),
-            END_SESSIONS);
+        hold(alice)
+            .during(
+                () -> setup.browser().postJson("/webauthn/register", registration), END_SESSIONS);
 
     assertThat(answer.status()).isEqualTo(500);
     assertThat(stored(alice).passkeys()).isEmpty();
@@ -108,16 +105,5 @@ class ChangesDuringSetupTest extends SignInMethodsFixture {
   private static String registration(SetupPage setup) {
     var options = setup.browser().postJson("/webauthn/register/options", "");
     return new PasskeyDevice().registration(options.body(), "Phone");
-  }
-
-  private <T> T whileWaiting(Person person, Callable<T> call, Consumer<HeldLock> change)
-      throws Exception {
-    try (var lock = hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", person.uuid())) {
-      var running = inBackground(call);
-      lock.awaitWaiter();
-      change.accept(lock);
-      lock.commit();
-      return running.answer();
-    }
   }
 }

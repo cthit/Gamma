@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.rpc.v1.AdminPageUser;
 import it.chalmers.gamma.rpc.v1.SetAdminsRequest;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Person;
@@ -11,7 +12,6 @@ import it.chalmers.gamma.testing.Refused;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -92,7 +92,7 @@ class AdministratorsTest extends GammaTest {
   @Test
   void aListThatSomeoneElseChangedMeanwhileIsRefused() {
     var carol = given.admin("carol");
-    var before = Stored.everything(db);
+    var before = everythingStored();
 
     var withoutCarol = refused(() -> admins.replace(List.of(alice), alice, bob));
     var withoutKnowing = refused(() -> admins.replace(List.of(), alice, bob));
@@ -101,40 +101,25 @@ class AdministratorsTest extends GammaTest {
       assertThat(refused.code()).isEqualTo("aborted");
       assertThat(refused.text()).isEqualTo(STALE);
     }
-    assertThat(Stored.everything(db)).isEqualTo(before);
+    assertThat(everythingStored()).isEqualTo(before);
     admins.replace(List.of(carol, alice), alice, bob, carol);
     assertThat(admins.cids()).containsExactly("alice", "bobby", "carol");
   }
 
   @Test
-  void ofTwoAdminsWhoSaveTheSameListTogetherOneIsRefused() throws Exception {
+  void ofTwoAdminsWhoSaveTheSameListTogetherOneIsRefused() {
     var carol = given.admin("carol");
     var dave = given.member("dave");
     var ofCarol = new Admins(signIn(carol));
-    try (var lock = hold("SELECT pg_advisory_xact_lock(7102463)")) {
-      var saves =
-          Stream.<Runnable>of(
-                  () -> admins.replace(List.of(alice, carol), alice, carol, bob),
-                  () -> ofCarol.replace(List.of(alice, carol), carol, alice, dave))
-              .map(save ->
-                  inBackground(() -> {
-                    save.run();
-                    return "saved";
-                  }))
-              .toList();
-      lock.awaitWaiters(2).commit();
 
-      assertThat(saves)
-          .extracting(save -> {
-            try {
-              return save.answer();
-            } catch (Refused refused) {
-              return refused.code();
-            }
-          })
-          .containsExactlyInAnyOrder("saved", "aborted");
-    }
-    assertThat(admins.cids()).hasSize(3);
+    var saves =
+        hold("SELECT pg_advisory_xact_lock(7102463)")
+            .inOrder(
+                () -> admins.replace(List.of(alice, carol), alice, carol, bob),
+                () -> ofCarol.replace(List.of(alice, carol), carol, alice, dave));
+
+    assertThat(saves).extracting(Background::outcome).containsExactly("done", "aborted");
+    assertThat(admins.cids()).containsExactly("alice", "bobby", "carol");
   }
 
   @Test

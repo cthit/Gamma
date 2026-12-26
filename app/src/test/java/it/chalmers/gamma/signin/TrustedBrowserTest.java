@@ -22,10 +22,10 @@ class TrustedBrowserTest extends SignInTest {
 
     var later = browser().setCookie(COOKIE, cookie);
     enterPassword(later, alice);
-    assertThat(path(later.get("/me"))).isEqualTo("/login/email");
-    assertThat(path(later.get("/login/email"))).isEqualTo("/me");
+    assertThat(later.get("/me").path()).isEqualTo("/login/email");
+    assertThat(later.get("/login/email").path()).isEqualTo("/me");
 
-    assertThat(isSignedIn(later)).isTrue();
+    assertThat(later.isSignedIn()).isTrue();
     assertThat(mailTo(alice.email())).hasSize(1);
   }
 
@@ -132,9 +132,9 @@ class TrustedBrowserTest extends SignInTest {
     var browser =
         signedInEarlier(alice).setCookie(COOKIE, secrets().trustedBrowser(alice, Instant.now(), 0));
     enterPassword(browser, alice);
-    assertThat(path(browser.get("/me/security"))).isEqualTo("/login/email");
+    assertThat(browser.get("/me/security").path()).isEqualTo("/login/email");
 
-    assertThat(path(browser.get("/login/email"))).isEqualTo("/me/security");
+    assertThat(browser.get("/login/email").path()).isEqualTo("/me/security");
 
     assertThat(browser.get("/me/security").status()).isEqualTo(200);
     assertThat(mailTo(alice.email())).isEmpty();
@@ -171,7 +171,7 @@ class TrustedBrowserTest extends SignInTest {
     var browser = browser().setCookie(COOKIE, cookie);
     enterPassword(browser, person);
     browser.get("/login/email");
-    return isSignedIn(browser);
+    return browser.isSignedIn();
   }
 
   private static List<String> setCookies(Page page) {

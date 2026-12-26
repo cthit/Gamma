@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import it.chalmers.gamma.rpc.v1.ClientsServiceRpc;
 import it.chalmers.gamma.rpc.v1.CreateMyClientRequest;
 import it.chalmers.gamma.rpc.v1.ResetClientSecretRequest;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Page;
@@ -61,19 +62,14 @@ class CodeExchangeTest extends OAuthTest {
   }
 
   @Test
-  void aCodeUsedTwiceAtTheSameTimeGivesTokensOnce() throws Exception {
+  void aCodeUsedTwiceAtTheSameTimeGivesTokensOnce() {
     String code = this.app.codeFor(this.browser);
 
-    List<Page> answers;
-    try (var lock =
-        hold("SELECT 1 FROM g_user WHERE user_id=? FOR NO KEY UPDATE", this.alice.uuid())) {
-      var first = inBackground(() -> this.app.exchange(code));
-      var second = inBackground(() -> this.app.exchange(code));
-      lock.awaitWaiters(2);
-      lock.commit();
-      answers = List.of(first.answer(), second.answer());
-    }
+    var calls =
+        hold("SELECT 1 FROM g_user WHERE user_id=? FOR NO KEY UPDATE", this.alice.uuid())
+            .inOrder(() -> this.app.exchange(code), () -> this.app.exchange(code));
 
+    var answers = calls.stream().map(Background::answer).toList();
     assertThat(answers).extracting(Page::status).containsExactlyInAnyOrder(200, 400);
     for (var answer : answers) {
       if (answer.status() == 400) assertRefusedGrant(answer);
@@ -139,7 +135,7 @@ class CodeExchangeTest extends OAuthTest {
   void theSecretMayBeInTheForm() {
     String code = this.app.codeFor(this.browser);
 
-    var answer = exchangeWithSecretInForm(code, SECRET);
+    var answer = exchangeWithSecretInForm(code, Given.CLIENT_SECRET);
 
     assertThat(this.app.tokens(answer).id()).isNotNull();
   }
@@ -205,7 +201,7 @@ class CodeExchangeTest extends OAuthTest {
         db.queryForObject(
             "SELECT client_id FROM g_client WHERE client_uid=?::uuid", String.class, id);
     return new OAuthApp(
-        new Given.Client(UUID.fromString(id), clientId, secret, this.wiki.redirectUri()),
+        new Given.Client(UUID.fromString(id), "Wiki", clientId, secret, this.wiki.redirectUri()),
         this::browser,
         "openid profile");
   }

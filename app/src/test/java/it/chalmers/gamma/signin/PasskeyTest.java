@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Page;
 import it.chalmers.gamma.testing.PasskeyDevice;
-import java.sql.SQLException;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -61,7 +60,7 @@ class PasskeyTest extends SignInTest {
 
     assertThat(other.status()).isEqualTo(401);
     assertThat(none.status()).isEqualTo(401);
-    assertThat(isSignedIn(browser)).isFalse();
+    assertThat(browser.isSignedIn()).isFalse();
     assertThat(usesOf(phone)).isZero();
   }
 
@@ -69,13 +68,13 @@ class PasskeyTest extends SignInTest {
   void aLockedAccountIsRefusedBeforeItsPasskeyIsChecked() {
     var alice = given.member("alice");
     var phone = given.passkey(alice);
-    lock(alice);
+    given.locked(alice);
     var browser = browser();
 
     var answer = phone.signIn(browser);
 
     assertThat(answer.status()).isEqualTo(401);
-    assertThat(isSignedIn(browser)).isFalse();
+    assertThat(browser.isSignedIn()).isFalse();
     assertThat(usesOf(phone)).isZero();
   }
 
@@ -100,7 +99,7 @@ class PasskeyTest extends SignInTest {
 
     assertThat(phone.signIn(browser).status()).isEqualTo(401);
 
-    assertThat(isSignedIn(browser)).isFalse();
+    assertThat(browser.isSignedIn()).isFalse();
     assertThat(usesOf(phone)).isEqualTo(5);
   }
 
@@ -113,7 +112,7 @@ class PasskeyTest extends SignInTest {
   }
 
   @Test
-  void sessionsRevokedDuringTheCheckStayRevoked() throws Exception {
+  void sessionsRevokedDuringTheCheckStayRevoked() {
     var alice = given.member("alice");
     var phone = given.passkey(alice);
     var browser = browser();
@@ -127,12 +126,12 @@ class PasskeyTest extends SignInTest {
                     "UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?", alice.uuid()));
 
     assertThat(answer.status()).isEqualTo(401);
-    assertThat(isSignedIn(browser)).isFalse();
+    assertThat(browser.isSignedIn()).isFalse();
     assertThat(phone.signIn(browser).status()).isEqualTo(200);
   }
 
   @Test
-  void aPasskeyRemovedDuringTheCheckDoesNotSignIn() throws Exception {
+  void aPasskeyRemovedDuringTheCheckDoesNotSignIn() {
     var alice = given.member("alice");
     var phone = given.passkey(alice);
     var laptop = given.passkey(alice);
@@ -149,13 +148,13 @@ class PasskeyTest extends SignInTest {
             });
 
     assertThat(answer.status()).isEqualTo(401);
-    assertThat(isSignedIn(browser)).isFalse();
+    assertThat(browser.isSignedIn()).isFalse();
     assertThat(laptop.signIn(browser).status()).isEqualTo(200);
-    assertThat(isSignedIn(browser)).isTrue();
+    assertThat(browser.isSignedIn()).isTrue();
   }
 
   @Test
-  void anAccountLockedDuringTheCheckDoesNotSignIn() throws Exception {
+  void anAccountLockedDuringTheCheckDoesNotSignIn() {
     var alice = given.member("alice");
     var phone = given.passkey(alice);
     var browser = browser();
@@ -167,23 +166,16 @@ class PasskeyTest extends SignInTest {
             db -> db.update("UPDATE g_user SET locked=true WHERE user_id=?", alice.uuid()));
 
     assertThat(answer.status()).isEqualTo(401);
-    assertThat(isSignedIn(browser)).isFalse();
+    assertThat(browser.isSignedIn()).isFalse();
   }
 
   /** Changes something after the signature was checked and before the session is made. */
-  private Page signInWhile(PasskeyDevice device, Browser browser, Consumer<JdbcTemplate> change)
-      throws InterruptedException, SQLException {
+  private Page signInWhile(PasskeyDevice device, Browser browser, Consumer<JdbcTemplate> change) {
     String assertion = assertion(device, browser);
-    try (var lock =
-        hold(
+    return hold(
             "SELECT 1 FROM user_credentials WHERE credential_id=? FOR UPDATE",
-            device.credentialId())) {
-      var answer = inBackground(() -> send(browser, assertion));
-      lock.awaitWaiter();
-      change.accept(lock.db());
-      lock.commit();
-      return answer.answer();
-    }
+            device.credentialId())
+        .during(() -> send(browser, assertion), change);
   }
 
   private static String assertion(PasskeyDevice device, Browser browser) {

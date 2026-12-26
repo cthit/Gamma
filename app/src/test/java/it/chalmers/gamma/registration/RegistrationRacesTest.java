@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import it.chalmers.gamma.rpc.v1.ConfirmRegistrationEmailResponse;
 import it.chalmers.gamma.rpc.v1.CreateAccountResponse;
-import it.chalmers.gamma.rpc.v1.ResendRegistrationCodeResponse;
+import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.Browser;
 import java.time.Duration;
 import java.time.Instant;
@@ -25,15 +25,13 @@ class RegistrationRacesTest extends RegistrationSteps {
   private static final String WAITING_MAIL = "SELECT 1 FROM g_notification_outbox FOR UPDATE";
 
   @Test
-  void aLinkAskedForWhileTheAccountIsCreatedIsNeverMailed() throws Exception {
-    String token = invite("newbie");
+  void aLinkAskedForWhileTheAccountIsCreatedIsNeverMailed() {
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
 
     try (var lock = hold(WAITING_MAIL)) {
-      var account = inBackground(() -> create(browser, details(token)));
-      lock.awaitWaiter();
-      var link = activate("newbie");
-      lock.awaitWaiters(2);
+      var account = lock.next(() -> create(browser, details(token)));
+      var link = lock.next(() -> activate("newbie"));
       assertThat(count("g_user")).isZero();
       lock.commit();
 
@@ -43,68 +41,57 @@ class RegistrationRacesTest extends RegistrationSteps {
     assertThat(count("g_user WHERE cid='newbie'")).isEqualTo(1);
     assertThat(count("g_user_activation")).isZero();
     assertThat(count("g_allow_list")).isZero();
-    assertThat(undelivered()).isZero();
+    assertThat(waitingMail()).isZero();
   }
 
   @Test
-  void anAccountCreatedWhileItsLinkIsReplacedIsRefusedAndTheNewLinkWorks() throws Exception {
-    String token = invite("newbie");
+  void anAccountCreatedWhileItsLinkIsReplacedIsRefusedAndTheNewLinkWorks() {
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
 
     try (var lock = hold(WAITING_MAIL)) {
-      activate("newbie");
-      lock.awaitWaiter();
-      var account = inBackground(() -> create(browser, details(token)));
-      lock.awaitWaiters(2);
+      var link = lock.next(() -> activate("newbie"));
+      var account = lock.next(() -> create(browser, details(token)));
       lock.commit();
 
       assertThat(account.answer().hasBadLink()).isTrue();
+      link.answer();
     }
     assertThat(count("g_user")).isZero();
     assertThat(mailTo(EMAIL)).isEmpty();
-    assertThat(open(browser(), mailedToken("newbie@chalmers.se", 1)).hasEmail()).isTrue();
+    assertThat(open(browser(), mailedToken("newbie@chalmers.se")).hasEmail()).isTrue();
   }
 
   @Test
-  void aFormSentTwiceCreatesOneAccount() throws Exception {
-    String token = invite("newbie");
+  void aFormSentTwiceCreatesOneAccount() {
+    String token = given.activationLink("newbie");
     var browser = confirmed(token, EMAIL);
 
-    try (var lock = hold("SELECT 1 FROM g_allow_list WHERE cid='newbie' FOR UPDATE")) {
-      var first = inBackground(() -> create(browser, details(token)));
-      var second = inBackground(() -> create(browser, details(token)));
-      lock.awaitWaiters(2);
-      lock.commit();
+    var calls =
+        hold("SELECT 1 FROM g_allow_list WHERE cid='newbie' FOR UPDATE")
+            .inOrder(() -> create(browser, details(token)), () -> create(browser, details(token)));
 
-      assertThat(List.of(first.answer(), second.answer()))
-          .extracting(CreateAccountResponse::getResultCase)
-          .containsExactlyInAnyOrder(
-              CreateAccountResponse.ResultCase.LOCATION, CreateAccountResponse.ResultCase.BAD_LINK);
-    }
+    assertThat(calls)
+        .extracting(call -> call.answer().getResultCase())
+        .containsExactlyInAnyOrder(
+            CreateAccountResponse.ResultCase.LOCATION, CreateAccountResponse.ResultCase.BAD_LINK);
     assertThat(count("g_user")).isEqualTo(1);
   }
 
   @Test
-  void twoWhoRegisterOneAddressAtOnceGetOneAccount() throws Exception {
-    String token = invite("newbie");
-    String otherToken = invite("other");
+  void twoWhoRegisterOneAddressAtOnceGetOneAccount() {
+    String token = given.activationLink("newbie");
+    String otherToken = given.activationLink("other");
     var newbie = confirmed(token, "First.Last@Example.org");
+    var other = confirmed(otherToken, "first.last@example.ORG");
 
-    CreateAccountResponse first;
-    CreateAccountResponse second;
-    try (var lock = hold(WAITING_MAIL)) {
-      var other = confirmed(otherToken, "first.last@example.ORG");
-      var winner = inBackground(() -> create(newbie, details(token)));
-      lock.awaitWaiter();
-      var loser = inBackground(() -> create(other, details(otherToken)));
-      lock.awaitWaiters(2);
-      lock.commit();
-      first = winner.answer();
-      second = loser.answer();
-    }
+    var answers =
+        hold(WAITING_MAIL)
+            .inOrder(
+                () -> create(newbie, details(token)), () -> create(other, details(otherToken)));
 
-    assertThat(first.getLocation()).isEqualTo("/login?account-created");
-    assertThat(second.hasEmailTaken()).isTrue();
+    assertThat(answers.getFirst().answer().getLocation()).isEqualTo("/login?account-created");
+    assertThat(answers.getLast().answer().hasEmailTaken()).isTrue();
     for (String spelling :
         List.of("First.Last@Example.org", "first.last@example.ORG", "FIRST.LAST@example.org")) {
       assertThat(passwordWorks(spelling, PASSWORD)).isTrue();
@@ -112,43 +99,38 @@ class RegistrationRacesTest extends RegistrationSteps {
     assertThat(db.queryForList("SELECT cid FROM g_user", String.class)).containsExactly("newbie");
     assertThat(db.queryForList("SELECT cid FROM g_allow_list", String.class))
         .containsExactly("other");
-    assertThat(undelivered()).isEqualTo(1);
+    assertThat(waitingMail()).isEqualTo(1);
     assertThat(open(browser(), otherToken).hasEmail()).isTrue();
   }
 
   @Test
-  void aCodeIsNotMailedBeforeItsRegistrationIsStored() throws Exception {
-    String token = invite("newbie");
+  void aCodeIsNotMailedBeforeItsRegistrationIsStored() {
+    String token = given.activationLink("newbie");
     var browser = browser();
     browser.csrf();
 
-    try (var lock = hold("SELECT 1 FROM g_user_activation WHERE cid='newbie' FOR UPDATE")) {
-      var start = inBackground(() -> giveEmail(browser, token, EMAIL));
-      lock.awaitWaiter();
-      assertThat(pending().get("email")).isEqualTo(EMAIL);
-      assertThat(undelivered()).isZero();
-      lock.commit();
-      start.answer();
-    }
+    hold("SELECT 1 FROM g_user_activation WHERE cid='newbie' FOR UPDATE")
+        .during(
+            () -> giveEmail(browser, token, EMAIL),
+            other -> {
+              assertThat(pending().get("email")).isEqualTo(EMAIL);
+              assertThat(waitingMail()).isZero();
+            });
     assertThat(lastMailTo(EMAIL).code()).isEqualTo(currentCode());
   }
 
   @Test
-  void twoClicksOnResendMailOneCodeThatWorks() throws Exception {
-    String token = invite("newbie");
+  void twoClicksOnResendMailOneCodeThatWorks() {
+    String token = given.activationLink("newbie");
     var browser = browser();
     giveEmail(browser, token, EMAIL);
     codeWasSentAgo(Duration.ofMinutes(1));
     assertThat(mailTo(EMAIL)).hasSize(1);
 
-    try (var lock = holdTable("g_user_activation")) {
-      var first = inBackground(() -> resend(browser));
-      var second = inBackground(() -> resend(browser));
-      lock.awaitWaiters(2);
-      lock.commit();
-      assertThat(List.of(first.answer(), second.answer()))
-          .containsExactly(RESULT_RESENT, RESULT_RESENT);
-    }
+    var calls =
+        holdTable("g_user_activation").inOrder(() -> resend(browser), () -> resend(browser));
+
+    assertThat(calls).extracting(Background::answer).containsExactly(RESULT_RESENT, RESULT_RESENT);
 
     assertThat(mailTo(EMAIL)).hasSize(2);
     assertThat(redis.opsForValue().get(redis.keys("throttle:*").iterator().next())).isEqualTo("2");
@@ -156,20 +138,15 @@ class RegistrationRacesTest extends RegistrationSteps {
   }
 
   @Test
-  void aResendForARegistrationThatIsCancelledMeanwhileMailsNothing() throws Exception {
+  void aResendForARegistrationThatIsCancelledMeanwhileMailsNothing() {
     var browser = browser();
-    giveEmail(browser, invite("newbie"), EMAIL);
+    giveEmail(browser, given.activationLink("newbie"), EMAIL);
     codeWasSentAgo(Duration.ofMinutes(1));
     mailTo(EMAIL);
 
-    ResendRegistrationCodeResponse.Result answer;
-    try (var lock = holdTable("g_user_activation")) {
-      var again = inBackground(() -> resend(browser));
-      lock.awaitWaiter();
-      redis.delete(pending().getKey());
-      lock.commit();
-      answer = again.answer();
-    }
+    var answer =
+        holdTable("g_user_activation")
+            .during(() -> resend(browser), other -> redis.delete(pending().getKey()));
 
     assertThat(answer).isEqualTo(RESULT_NO_REGISTRATION);
     assertThat(pendingRegistrations()).isZero();
@@ -177,28 +154,26 @@ class RegistrationRacesTest extends RegistrationSteps {
   }
 
   @Test
-  void anAddressConfirmedWhileAnotherCodeIsAskedForStaysConfirmed() throws Exception {
-    String token = invite("newbie");
+  void anAddressConfirmedWhileAnotherCodeIsAskedForStaysConfirmed() {
+    String token = given.activationLink("newbie");
     var browser = browser();
     giveEmail(browser, token, EMAIL);
     codeWasSentAgo(Duration.ofMinutes(1));
 
-    try (var lock = holdTable("g_user_activation")) {
-      var again = inBackground(() -> resend(browser));
-      lock.awaitWaiter();
-      pending().put("emailConfirmed", "true");
-      lock.commit();
-      assertThat(again.answer()).isEqualTo(RESULT_RESENT);
-    }
+    var again =
+        holdTable("g_user_activation")
+            .during(() -> resend(browser), other -> pending().put("emailConfirmed", "true"));
+
+    assertThat(again).isEqualTo(RESULT_RESENT);
 
     assertThat(mailTo(EMAIL)).hasSize(1);
     assertThat(open(browser, token).hasDetails()).isTrue();
   }
 
   @Test
-  void aCodeReplacedWhileItIsConfirmedIsWrong() throws Exception {
+  void aCodeReplacedWhileItIsConfirmedIsWrong() {
     var browser = browser();
-    giveEmail(browser, invite("newbie"), EMAIL);
+    giveEmail(browser, given.activationLink("newbie"), EMAIL);
     String code = currentCode();
 
     var answer = confirmWhile(browser, code, () -> pending().put("code", not(code)));
@@ -210,9 +185,9 @@ class RegistrationRacesTest extends RegistrationSteps {
 
   /** The old mail stays old when the new code happens to have the same digits. */
   @Test
-  void aCodeReplacedByTheSameDigitsWhileItIsConfirmedIsWrongToo() throws Exception {
+  void aCodeReplacedByTheSameDigitsWhileItIsConfirmedIsWrongToo() {
     var browser = browser();
-    giveEmail(browser, invite("newbie"), EMAIL);
+    giveEmail(browser, given.activationLink("newbie"), EMAIL);
     String later = Long.toString(Instant.now().plusSeconds(1).toEpochMilli());
 
     var answer = confirmWhile(browser, currentCode(), () -> pending().put("sentAt", later));
@@ -222,9 +197,9 @@ class RegistrationRacesTest extends RegistrationSteps {
   }
 
   @Test
-  void aRegistrationCancelledWhileItIsConfirmedStaysGone() throws Exception {
+  void aRegistrationCancelledWhileItIsConfirmedStaysGone() {
     var browser = browser();
-    giveEmail(browser, invite("newbie"), EMAIL);
+    giveEmail(browser, given.activationLink("newbie"), EMAIL);
 
     var answer = confirmWhile(browser, currentCode(), () -> redis.delete(pending().getKey()));
 
@@ -233,9 +208,9 @@ class RegistrationRacesTest extends RegistrationSteps {
   }
 
   @Test
-  void theRightCodeSentTwiceIsConfirmedTwice() throws Exception {
+  void theRightCodeSentTwiceIsConfirmedTwice() {
     var browser = browser();
-    giveEmail(browser, invite("newbie"), EMAIL);
+    giveEmail(browser, given.activationLink("newbie"), EMAIL);
 
     var answer =
         confirmWhile(browser, currentCode(), () -> pending().put("emailConfirmed", "true"));
@@ -245,7 +220,7 @@ class RegistrationRacesTest extends RegistrationSteps {
 
   @Test
   void guessesSentAtOnceAreCountedOneByOne() {
-    String token = invite("newbie");
+    String token = given.activationLink("newbie");
     var browser = browser();
     giveEmail(browser, token, EMAIL);
     String wrong = not(currentCode());
@@ -268,17 +243,13 @@ class RegistrationRacesTest extends RegistrationSteps {
    * the registration for the last time.
    */
   private ConfirmRegistrationEmailResponse.Result confirmWhile(
-      Browser browser, String code, Runnable change) throws Exception {
+      Browser browser, String code, Runnable change) {
     try (var firstLook = holdTable("g_user_activation");
         var secondLook = hold("SELECT 1")) {
-      var answer = inBackground(() -> confirm(browser, code).getResult());
-      firstLook.awaitWaiter();
+      var answer = firstLook.next(() -> confirm(browser, code).getResult());
       var locked =
-          inBackground(() -> {
-            secondLook.db().execute("LOCK TABLE g_user_activation IN ACCESS EXCLUSIVE MODE");
-            return true;
-          });
-      firstLook.awaitWaiters(2);
+          firstLook.next(() ->
+              secondLook.db().execute("LOCK TABLE g_user_activation IN ACCESS EXCLUSIVE MODE"));
       firstLook.commit();
       locked.answer();
       secondLook.awaitWaiter();

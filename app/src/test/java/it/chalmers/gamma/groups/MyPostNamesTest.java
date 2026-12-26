@@ -59,11 +59,7 @@ class MyPostNamesTest extends GammaTest {
 
     assertThat(saved.getUnofficialPostNamesList()).containsExactly("");
     assertThat(shown()).containsExactly("bruno: Chairman", "bruno: Cashier");
-    assertThat(
-            db.queryForObject(
-                "SELECT count(*) FROM g_membership WHERE unofficial_post_name IS NULL",
-                Integer.class))
-        .isEqualTo(2);
+    assertThat(count("g_membership WHERE unofficial_post_name IS NULL")).isEqualTo(2);
   }
 
   @Test
@@ -123,17 +119,18 @@ class MyPostNamesTest extends GammaTest {
   }
 
   @Test
-  void aNameThatIsChangedDuringTheSaveIsKept() throws Exception {
-    try (var admin = hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", digit25)) {
-      var save = inBackground(() -> rename(name(chairman, "Boss", "King")));
-      admin.awaitWaiter();
-      admin
-          .db()
-          .update("UPDATE g_membership SET unofficial_post_name='Queen' WHERE post_id=?", chairman);
-      admin.commit();
+  void aNameThatIsChangedDuringTheSaveIsKept() {
+    var refused =
+        refused(() ->
+            hold("SELECT 1 FROM g_group WHERE group_id=? FOR UPDATE", digit25)
+                .during(
+                    () -> rename(name(chairman, "Boss", "King")),
+                    other ->
+                        other.update(
+                            "UPDATE g_membership SET unofficial_post_name='Queen' WHERE post_id=?",
+                            chairman)));
 
-      assertChangedMeanwhile(refused(save::answer));
-    }
+    assertChangedMeanwhile(refused);
     assertThat(shown()).containsExactly("bruno: Chairman (Queen)", "bruno: Cashier");
     assertThat(storedVersion()).isEqualTo(1);
   }

@@ -174,30 +174,24 @@ class CreatingGroupsTest extends GammaTest {
   }
 
   @Test
-  void aNameTakenAfterItWasCheckedIsRefusedToo() throws Exception {
-    try (var other = hold("SELECT 1")) {
-      other
-          .db()
-          .update(
-              """
-              INSERT INTO g_group(group_id,e_name,pretty_name,super_group_id,version,created_at,updated_at)
-              VALUES(gen_random_uuid(),'digit-25','The first',?,1,now(),now())
-              """,
-              digit);
-      var create =
-          inBackground(() ->
-              groups.createGroup(create(groupFields("digit-25", digit, holds(bruno, cashier)))));
-      other.awaitWaiter();
-      other.commit();
+  void aNameTakenAfterItWasCheckedIsRefusedToo() {
+    var request = create(groupFields("digit-25", digit, holds(bruno, cashier)));
 
-      var refused = refused(create::answer);
+    var refused =
+        refused(() ->
+            hold(
+                    """
+                    INSERT INTO g_group(group_id,e_name,pretty_name,super_group_id,version,created_at,updated_at)
+                    VALUES(gen_random_uuid(),'digit-25','The first',?,1,now(),now())
+                    """,
+                    digit)
+                .during(() -> groups.createGroup(request)));
 
-      assertThat(refused.code()).isEqualTo("invalid_argument");
-      assertThat(refused.fields()).containsExactly(entry("name", "Group with name already exists"));
-    }
+    assertThat(refused.code()).isEqualTo("invalid_argument");
+    assertThat(refused.fields()).containsExactly(entry("name", "Group with name already exists"));
     assertThat(db.queryForList("SELECT pretty_name FROM g_group", String.class))
         .containsExactly("The first");
-    assertThat(db.queryForObject("SELECT count(*) FROM g_membership", Integer.class)).isZero();
+    assertThat(count("g_membership")).isZero();
   }
 
   @Test
@@ -257,7 +251,7 @@ class CreatingGroupsTest extends GammaTest {
   }
 
   private void assertNoGroups() {
-    assertThat(db.queryForObject("SELECT count(*) FROM g_group", Integer.class)).isZero();
-    assertThat(db.queryForObject("SELECT count(*) FROM g_membership", Integer.class)).isZero();
+    assertThat(count("g_group")).isZero();
+    assertThat(count("g_membership")).isZero();
   }
 }

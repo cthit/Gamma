@@ -44,7 +44,7 @@ class WhatEndsOtherSessionsTest extends SignInMethodsFixture {
   @Test
   void removingTheApp() {
     var alice = given.member("alice");
-    givenApp(alice);
+    given.authenticatorApp(alice);
 
     assertEndsSessions(alice, page -> refused(page::removeApp));
   }
@@ -52,8 +52,8 @@ class WhatEndsOtherSessionsTest extends SignInMethodsFixture {
   @Test
   void replacingTheApp() {
     var alice = given.member("alice");
-    givenApp(alice);
-    givenRecoveryKey(alice);
+    given.authenticatorApp(alice);
+    given.recoveryKey(alice);
 
     assertEndsSessions(alice, page -> refused(() -> page.confirmApp(totp(page.newAppSecret()))));
   }
@@ -62,7 +62,7 @@ class WhatEndsOtherSessionsTest extends SignInMethodsFixture {
   void theFirstAppEndsNothing() {
     var alice = given.member("alice");
     given.passkey(alice);
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
 
     assertKeepsSessions(alice, page -> page.confirmApp(totp(page.newAppSecret())));
   }
@@ -93,7 +93,7 @@ class WhatEndsOtherSessionsTest extends SignInMethodsFixture {
   void turningEmailRecoveryOffAndOnEndsNothing() {
     var alice = given.member("alice");
     given.passkey(alice);
-    givenRecoveryKey(alice);
+    given.recoveryKey(alice);
 
     assertKeepsSessions(
         alice,
@@ -112,7 +112,7 @@ class WhatEndsOtherSessionsTest extends SignInMethodsFixture {
 
     change.accept(securityPage(person));
 
-    assertThat(isSignedIn(elsewhere)).isFalse();
+    assertThat(elsewhere.isSignedIn()).isFalse();
     assertThat(hasGrant(person)).isFalse();
     assertThat(hasGrant(bruno)).isTrue();
   }
@@ -125,7 +125,7 @@ class WhatEndsOtherSessionsTest extends SignInMethodsFixture {
     change.accept(new SecurityPage(signInWithPasskey(person)));
 
     assertThat(stored(person)).isNotEqualTo(before);
-    assertThat(isSignedIn(elsewhere)).isTrue();
+    assertThat(elsewhere.isSignedIn()).isTrue();
     assertThat(hasGrant(person)).isTrue();
   }
 

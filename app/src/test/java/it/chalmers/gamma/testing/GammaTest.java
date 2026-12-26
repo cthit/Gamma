@@ -8,18 +8,20 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
+import java.util.TreeMap;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
 import org.apache.commons.codec.binary.Base32;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
@@ -30,6 +32,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCallback;
 import org.springframework.scheduling.config.TaskManagementConfigUtils;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -43,6 +46,7 @@ import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The whole of Gamma, running, for tests of what it does. All tests share one running Gamma, which
@@ -103,14 +107,21 @@ public abstract class GammaTest {
     properties.add("application.files.path", () -> Servers.UPLOADS + "/");
     properties.add("application.production", () -> "false");
     properties.add("application.admin-setup", () -> "false");
+    properties.add("application.shortest-secret-answer", SHORTEST_SECRET_ANSWER::toString);
     properties.add("gamma.dev-services.enabled", () -> "false");
   }
+
+  private static final JsonMapper JSON = JsonMapper.builder().build();
 
   static {
     TimeZone.setDefault(TimeZone.getTimeZone(ZoneOffset.UTC));
   }
 
-  private static final Executor BACKGROUND = Executors.newVirtualThreadPerTaskExecutor();
+  /**
+   * How long an answer takes at least that must not tell whether an account exists. The default is
+   * so long that tests would mostly wait.
+   */
+  protected static final Duration SHORTEST_SECRET_ANSWER = Duration.ofMillis(100);
 
   @Autowired private ApplicationContext context;
   @Autowired private DataSource source;
@@ -137,21 +148,17 @@ public abstract class GammaTest {
     this.redis = new StringRedisTemplate(this.redisConnections);
     this.given = new Given(this.db);
     this.jobs = new Jobs(this.context);
-    String tables =
-        this.db
-            .queryForList(
-                """
-                SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname='public'
-                AND tablename NOT IN ('flyway_schema_history','g_application_secret')
-                """,
-                String.class)
-            .stream()
-            .collect(Collectors.joining(","));
-    this.db.execute("TRUNCATE " + tables);
+    Servers.MAIL.clear();
+    Servers.emptyUploads();
+    this.db.execute("TRUNCATE " + String.join(",", tables()));
     try (var connection = this.redisConnections.getConnection()) {
       connection.serverCommands().flushDb();
     }
-    Servers.MAIL.clear();
+  }
+
+  @AfterEach
+  final void nothingGoesOnInTheBackground() {
+    Background.awaitAll();
   }
 
   /** A browser nobody has signed in with. */
@@ -270,46 +277,128 @@ public abstract class GammaTest {
     }
   }
 
-  /** Locks rows, or takes an advisory lock, from another transaction. */
+  /** Mail that is queued and was not taken by the mail server yet. */
+  protected final int waitingMail() {
+    return count("g_notification_outbox WHERE payload IS NOT NULL");
+  }
+
+  /** Whether the sign-in page accepts the password. Most accounts must then show a code too. */
+  protected final boolean passwordWorks(String cidOrEmail, String password) {
+    String next = browser().enterPassword(cidOrEmail, password).path();
+    return switch (next) {
+      case "/" -> true;
+      case "/login?error" -> false;
+      default -> throw new AssertionError("Neither accepted nor wrong: " + next);
+    };
+  }
+
+  /** Runs a statement in another transaction, which keeps its locks until it is let go. */
   protected final HeldLock hold(String sql, Object... parameters) {
-    return new HeldLock(this.source, sql, parameters);
+    PreparedStatementCallback<Boolean> run =
+        statement -> {
+          for (int i = 0; i < parameters.length; i++) statement.setObject(i + 1, parameters[i]);
+          return statement.execute();
+        };
+    return hold(other -> other.execute(sql, run));
+  }
+
+  /** Does something in another transaction, which stays open until it is let go. */
+  protected final HeldLock hold(Consumer<JdbcTemplate> work) {
+    return new HeldLock(this.source, work);
+  }
+
+  /** Makes everything wait that changes the account. */
+  protected final HeldLock hold(Person person) {
+    return hold("SELECT 1 FROM g_user WHERE user_id=? FOR UPDATE", person.uuid());
+  }
+
+  /** Makes even those wait who only read the table. */
+  protected final HeldLock holdTable(String table) {
+    return hold("LOCK TABLE " + table + " IN ACCESS EXCLUSIVE MODE");
   }
 
   /** Runs a call at the same time as the rest of the test. */
   protected static <T> Background<T> inBackground(Callable<T> call) {
-    return new Background<>(
-        CompletableFuture.supplyAsync(
-            () -> {
-              try {
-                return call.call();
-              } catch (Refused refused) {
-                throw refused;
-              } catch (Exception error) {
-                throw new CompletionException(error);
-              }
-            },
-            BACKGROUND));
+    return Background.start(call);
   }
 
-  /** A call in the background. {@link #answer} throws what the call threw. */
-  public record Background<T>(CompletableFuture<T> future) {
-    public T answer() {
-      try {
-        return this.future.orTimeout(30, TimeUnit.SECONDS).join();
-      } catch (CompletionException error) {
-        if (error.getCause() instanceof RuntimeException cause) throw cause;
-        throw error;
-      }
-    }
+  protected static Background<Object> inBackground(Runnable call) {
+    return Background.start(Executors.callable(call));
+  }
 
-    public boolean isDone() {
-      return this.future.isDone();
-    }
+  /**
+   * Makes one kind of statement fail, such as {@code INSERT ON g_notification_outbox} for all mail:
+   *
+   * <pre>{@code
+   * try (var _ = failing("DELETE ON g_post")) {
+   *   assertThat(refused(call).code()).isEqualTo("internal");
+   * }
+   * }</pre>
+   */
+  protected final BrokenTable failing(String statement) {
+    return new BrokenTable(this.db, statement);
+  }
+
+  /** How many rows there are: {@code count("g_user WHERE locked")}. */
+  protected final int count(String rows, Object... parameters) {
+    return this.db.queryForObject("SELECT count(*) FROM " + rows, Integer.class, parameters);
+  }
+
+  /** Every row of every table as JSON, to see that a refused change left nothing behind. */
+  protected final Map<String, String> everythingStored() {
+    String rowsOfEachTable =
+        tables().stream()
+            .map(table ->
+                "SELECT '%1$s',(SELECT coalesce(json_agg(r ORDER BY r::text)::text,'') FROM %1$s r)"
+                    .formatted(table))
+            .collect(Collectors.joining(" UNION ALL "));
+    var rows = new TreeMap<String, String>();
+    this.db.query(
+        rowsOfEachTable,
+        row -> {
+          rows.put(row.getString(1), row.getString(2));
+        });
+    return rows;
+  }
+
+  /** The tables that mention an id or another text. */
+  protected final Set<String> tablesWith(String text) {
+    return everythingStored().entrySet().stream()
+        .filter(table -> table.getValue().contains(text))
+        .map(Map.Entry::getKey)
+        .collect(Collectors.toSet());
+  }
+
+  private List<String> tables() {
+    return this.db.queryForList(
+        """
+        SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname='public'
+        AND tablename NOT IN ('flyway_schema_history','g_application_secret')
+        """,
+        String.class);
+  }
+
+  /**
+   * JSON without white space, but with everything in the order it is written here, to compare with
+   * the body of an answer. Each {@code %s} is replaced by the next value.
+   */
+  protected static String json(String readable, Object... values) {
+    return JSON.writeValueAsString(JSON.readTree(readable.formatted(values)));
+  }
+
+  /** The values of a property wherever it is in JSON, in that order. */
+  protected static List<String> values(String json, String property) {
+    return Pattern.compile("\"" + property + "\":\"?([^\",}]*)")
+        .matcher(json)
+        .results()
+        .map(match -> match.group(1))
+        .toList();
   }
 
   /**
    * Fails when the action needs more SQL statements than this. One row more must not mean one query
-   * more. Looking up the session and the account takes some of the budget.
+   * more. Looking up the session and the account takes some of the budget, and so does the CSRF
+   * token of a browser that has not asked for one with {@link Browser#csrf}.
    */
   protected final <T> T withinQueries(int budget, Supplier<T> action) {
     this.db.execute("CREATE SCHEMA IF NOT EXISTS measurements");
@@ -334,10 +423,14 @@ public abstract class GammaTest {
     return result;
   }
 
-  private record Statement(long calls, String sql) {}
-
-  /** A bean of the running Gamma, for the few things that cannot be reached from the outside. */
-  protected final <T> T bean(Class<T> type) {
-    return this.context.getBean(type);
+  protected final void withinQueries(int budget, Runnable action) {
+    withinQueries(
+        budget,
+        () -> {
+          action.run();
+          return null;
+        });
   }
+
+  private record Statement(long calls, String sql) {}
 }
