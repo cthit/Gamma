@@ -1,0 +1,86 @@
+# Notes from the rethink of the Java
+
+Written for whoever reviews `private/rethink-java`. How the code is organised is in
+[app/README.md](app/README.md), and how to write a test in
+[the guide to the tests](app/src/test/java/it/chalmers/gamma/testing/README.md). This file can be
+deleted when the branch is merged.
+
+`proto/`, `web/`, `e2e/` and the resources of `app/`, with the migrations, are unchanged. The Java
+and its tests, the Gradle modules and the READMEs are what changed.
+
+## What behaves differently
+
+On purpose, each with a test:
+
+- A wrong authenticator code, mailed code or recovery key is no longer kept in the session. It was
+  stored in plain text in Redis, with the last error of Spring Security.
+- The page of the mailed code, opened several times at once, no longer sometimes answers 500. The
+  notification was inserted twice when the first mail was being delivered at that moment.
+- Saving the profile or a picture while the account is being deleted says that the user was not
+  found. It used to claim success, or to blame the picture.
+
+Small things that came with the new structure:
+
+- Lists in the public API that had no defined order (groups of a client, groups of a person) are
+  now newest first.
+- When several things are wrong at once, another one of them can be reported first: unknown super
+  groups before unknown posts in an authority, and the same for the own names of posts.
+- Values stored before today's rules existed (short names with capitals, odd email prefixes, old
+  cids) are shown and can be edited. They used to break the whole page with a 500.
+- A pending registration lives as long as its link. The separate cap of 15 minutes is gone.
+- A call with both an API key and a session cookie no longer changes the session id.
+- Resetting an API key that was deleted at the same moment gives "not found" instead of a 500.
+- New clients without restrictions get no row in `g_client_restriction`, and `restriction_id` stays
+  null. Nothing reads it without a fallback.
+- Refused calls are logged at INFO with path and reason. Logger names follow the new classes, so
+  check filters or alarms that use the names of loggers.
+- Mock data is not checked against the rules of the forms.
+
+## Old bugs that are still there
+
+They were found on the way and left alone, since the features were to stay the same. Most have a
+test that pins today's behaviour, so a fix starts with changing that test.
+
+Worth fixing first:
+
+- Images are only public without a query. The `picture` claim has `?v=...`, so a service that loads
+  it for someone who is not signed in to Gamma in that browser gets a redirect to the login page.
+- `POST /oauth2/token` answers 500 if the stored secret of the client has a lower bcrypt cost than
+  the encoder. If Spring raises its default cost, that breaks every client.
+- A refusal during `/oauth2/authorize` is a 500 page instead of an OAuth error, for example when a
+  client asks only for `openid` and the person has not approved it. Someone outside the required
+  super group also gets the status 500, with the right page.
+
+Smaller:
+
+- `GET /api/allow-list/v1` is refused for every key. `POST` answers 206 with every cid as failed for
+  a key of the wrong type, and 500 for `{}`.
+- The avatar and banner of a group that does not exist, or whose file is gone, answer 500.
+- `POST /webauthn/register` answers 500 for refusals that are deliberate.
+- An authority saved while one of its posts is deleted answers with an internal error.
+- An old group without a version that is deleted while someone saves it comes back.
+- How long the answer takes shows whether the id of an API key exists.
+- The rule for email prefixes of posts refuses `a.b.c` and accepts digits and capitals. Its text
+  says otherwise, and has two spelling mistakes.
+- Locking an account leaves the mailed link of an email change, so it works again if the account is
+  unlocked before the link expires.
+- An administrator can turn on email recovery, which does nothing for them.
+- Names of posts are not trimmed, unlike names of groups.
+- On the page of an authority, super groups are sorted without regard to case and posts with it.
+- The line about mock users at startup says that the password is `value`. It is `password1337`.
+
+## Suggestions that change what people see
+
+- There are several texts for the same mistake with a password (not the same, not correct).
+- `SetPostOrder` answers `failed_precondition` when someone else changed the order. With `aborted`
+  the web app would offer to reload, as it does elsewhere.
+- `PostService` is in `people.proto`, but belongs with the groups.
+
+## What the tests can't tell
+
+About 1,350 changes were made to the code on purpose, to see whether a test fails. The gaps that
+mattered got a test. These have none:
+
+- the headers of `robots.txt`, `/assets` and `/img`, since the tests in Java run without the web app;
+- the read timeout of the mail client, and at what hour the jobs run;
+- a session that is revoked in the very moment that its browser becomes trusted.
