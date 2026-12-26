@@ -1,7 +1,7 @@
 package it.chalmers.gamma.web;
 
-import it.chalmers.gamma.platform.rpc.RpcDispatcher;
 import it.chalmers.gamma.platform.rpc.RpcMethods;
+import it.chalmers.gamma.platform.rpc.RpcPath;
 import it.chalmers.gamma.platform.rpc.Who;
 import it.chalmers.gamma.signin.AdminOnly;
 import it.chalmers.gamma.signin.SignInAccess;
@@ -39,10 +39,10 @@ class RpcAccess implements AuthorizationManager<RequestAuthorizationContext> {
       Supplier<? extends @Nullable Authentication> authentication,
       RequestAuthorizationContext context) {
     var request = context.getRequest();
-    boolean call = RpcDispatcher.isCall(request) && HttpMethod.POST.matches(request.getMethod());
+    boolean call = RpcPath.isCall(request) && HttpMethod.POST.matches(request.getMethod());
     Who who =
-        Optional.ofNullable(call ? RpcDispatcher.pathOf(request) : null)
-            .map(path -> path.substring(RpcDispatcher.PATH.length()))
+        Optional.ofNullable(call ? RpcPath.of(request) : null)
+            .map(path -> path.substring(RpcPath.PREFIX.length()))
             .flatMap(this.methods::whoMayCall)
             .orElse(Who.MEMBER);
     return check(who).authorize(authentication, context);

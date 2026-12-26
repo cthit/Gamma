@@ -21,37 +21,20 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Answers the calls of the web, in the Connect protocol. A call is one POST with one message, which
+ * is Protobuf or JSON, to a method of one of the {@link RpcService}s.
+ */
 @RestController
-public class RpcDispatcher {
+class RpcDispatcher {
 
-  public static final String PATH = "/rpc/";
-
-  public static String pathOf(HttpServletRequest request) {
-    String servletPath = request.getServletPath();
-    String pathInfo = request.getPathInfo();
-    return (servletPath == null ? "" : servletPath) + (pathInfo == null ? "" : pathInfo);
-  }
-
-  public static boolean isCall(HttpServletRequest request) {
-    return pathOf(request).startsWith(PATH);
-  }
-
-  public static boolean isPlainCallPath(HttpServletRequest request) {
-    String uri = request.getRequestURI();
-    String contextPath = request.getContextPath() == null ? "" : request.getContextPath();
-    if (uri == null || !uri.startsWith(contextPath + PATH)) {
-      return false;
-    }
-    return uri.substring(contextPath.length()).equals(pathOf(request));
-  }
-
-  static final long MAX_REQUEST_BYTES = 256 * 1024;
+  private static final long MAX_REQUEST_BYTES = 256 * 1024;
 
   private final RpcMethods methods;
   private final TransactionTemplate snapshot;
   private final long maxFileRequestBytes;
 
-  public RpcDispatcher(
+  RpcDispatcher(
       RpcMethods methods,
       PlatformTransactionManager transactions,
       @Value("${spring.servlet.multipart.max-request-size}") DataSize maxRequestSize) {
@@ -69,13 +52,13 @@ public class RpcDispatcher {
     return sendsFile ? this.maxFileRequestBytes : MAX_REQUEST_BYTES;
   }
 
-  @PostMapping(PATH + "{service}/{method}")
-  public ResponseEntity<byte[]> handle(
+  @PostMapping(RpcPath.PREFIX + "{service}/{method}")
+  ResponseEntity<byte[]> handle(
       @PathVariable("service") String service,
       @PathVariable("method") String method,
       HttpServletRequest request)
       throws IOException {
-    if (!isPlainCallPath(request)) {
+    if (!RpcPath.isPlain(request)) {
       throw RpcException.noSuchMethod();
     }
     RpcCodec codec = RpcCodec.forContentType(request.getContentType());
@@ -101,6 +84,7 @@ public class RpcDispatcher {
         .body(codec.encode(output));
   }
 
+  /** A query sees everything as it was at one moment, and can't change anything. */
   private Message answerFromOneSnapshot(RpcMethod<?, ?> rpc, Message input) {
     return this.snapshot.execute(status -> {
       status.setRollbackOnly();

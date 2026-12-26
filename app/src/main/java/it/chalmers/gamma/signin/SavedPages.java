@@ -1,6 +1,6 @@
 package it.chalmers.gamma.signin;
 
-import it.chalmers.gamma.platform.rpc.RpcDispatcher;
+import it.chalmers.gamma.platform.rpc.RpcPath;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
@@ -35,7 +35,7 @@ final class SavedPages extends HttpSessionRequestCache {
   }
 
   private static boolean isPageLoad(HttpServletRequest request) {
-    if (!"GET".equals(request.getMethod()) || RpcDispatcher.isCall(request)) return false;
+    if (!"GET".equals(request.getMethod()) || RpcPath.isCall(request)) return false;
     String path = request.getRequestURI();
     String file = path == null ? "" : path.substring(path.lastIndexOf('/') + 1);
     if (file.startsWith("favicon.") || file.startsWith("apple-touch-icon")) return false;

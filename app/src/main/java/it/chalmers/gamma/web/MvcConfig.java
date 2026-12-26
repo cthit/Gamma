@@ -1,7 +1,7 @@
 package it.chalmers.gamma.web;
 
-import it.chalmers.gamma.platform.rpc.RpcDispatcher;
 import it.chalmers.gamma.platform.rpc.RpcOriginFilter;
+import it.chalmers.gamma.platform.rpc.RpcPath;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,24 +14,27 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+/** The files of the web interface, and the check that calls come from Gamma's own pages. */
 @Configuration
 @EnableWebMvc
-public class MvcConfig implements WebMvcConfigurer {
+class MvcConfig implements WebMvcConfigurer {
 
+  /** Before Spring Security, so that a call from another site gets no further. */
   @Bean
-  public FilterRegistrationBean<RpcOriginFilter> rpcOriginFilter(
+  FilterRegistrationBean<RpcOriginFilter> rpcOriginFilter(
       @Value("${application.base-url}") String baseUrl) {
-    FilterRegistrationBean<RpcOriginFilter> registration =
-        new FilterRegistrationBean<>(new RpcOriginFilter(baseUrl));
-    registration.setUrlPatterns(List.of(RpcDispatcher.PATH + "*"));
+    var registration = new FilterRegistrationBean<>(new RpcOriginFilter(baseUrl));
+    registration.setUrlPatterns(List.of(RpcPath.PREFIX + "*"));
     registration.setOrder(SecurityFilterProperties.DEFAULT_FILTER_ORDER - 10);
     return registration;
   }
 
   @Override
   public void addResourceHandlers(ResourceHandlerRegistry registry) {
+    // Before SpaController, which takes every path.
     registry.setOrder(-1);
 
+    // The name of an asset changes with its content.
     registry
         .addResourceHandler("/assets/**")
         .addResourceLocations("classpath:/web/assets/")

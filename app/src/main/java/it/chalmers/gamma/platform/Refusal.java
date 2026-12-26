@@ -8,7 +8,7 @@ import java.util.List;
  * <p>The web and the public API each turn it into an answer in one place, and the transaction it is
  * thrown in is rolled back. Nothing in between needs to catch it.
  */
-public class Refusal extends RuntimeException {
+public final class Refusal extends RuntimeException {
 
   public enum Kind {
     /** Something in the form is wrong. The problem is shown beside the field. */
@@ -27,7 +27,7 @@ public class Refusal extends RuntimeException {
   private final Kind kind;
   private final List<Field> fields;
 
-  protected Refusal(Kind kind, String message) {
+  private Refusal(Kind kind, String message) {
     this(kind, message, List.of());
   }
 

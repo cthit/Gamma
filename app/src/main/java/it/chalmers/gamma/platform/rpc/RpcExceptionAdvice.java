@@ -11,6 +11,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+/** Turns what a call throws into its answer. */
 @RestControllerAdvice(assignableTypes = RpcDispatcher.class)
 class RpcExceptionAdvice {
 
@@ -32,7 +33,7 @@ class RpcExceptionAdvice {
     if (error instanceof AccessDeniedException || error instanceof AuthenticationException) {
       throw error;
     }
-    LOGGER.error("{} failed", RpcDispatcher.pathOf(request), error);
+    LOGGER.error("{} failed", RpcPath.of(request), error);
     RpcErrors.write(response, RpcCode.INTERNAL, "Something went wrong. Try again.");
   }
 }

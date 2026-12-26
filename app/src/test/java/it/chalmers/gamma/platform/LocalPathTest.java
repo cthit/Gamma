@@ -1,4 +1,4 @@
-package it.chalmers.gamma.platform.rpc;
+package it.chalmers.gamma.platform;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-class PageRedirectsSupportTest {
+class LocalPathTest {
 
   @Test
   void pathsOfGammaAreSamePaths() {
@@ -21,7 +21,7 @@ class PageRedirectsSupportTest {
             "/me/../users",
             "/./me",
             "/..")) {
-      assertTrue(PageRedirectsSupport.isSamePath(path), path);
+      assertTrue(LocalPath.is(path), path);
     }
   }
 
@@ -29,9 +29,9 @@ class PageRedirectsSupportTest {
   void anotherSiteIsNot() {
     for (String path :
         List.of("https://evil.example/", "//evil.example", "/\\evil.example", "/me\tx", "me", "")) {
-      assertFalse(PageRedirectsSupport.isSamePath(path), path);
+      assertFalse(LocalPath.is(path), path);
     }
-    assertFalse(PageRedirectsSupport.isSamePath(null));
+    assertFalse(LocalPath.is(null));
   }
 
   @Test
@@ -47,16 +47,16 @@ class PageRedirectsSupportTest {
             "/me/%2e%2e//evil.example",
             "/a/b/../..//evil.example",
             "/././/evil.example")) {
-      assertFalse(PageRedirectsSupport.isSamePath(path), path);
+      assertFalse(LocalPath.is(path), path);
     }
   }
 
   @Test
   void dotSegmentsAreRemovedLikeTheBrowserRemovesThem() {
-    assertEquals("/users", PageRedirectsSupport.resolvedPath("/me/../users?x=/../.."));
-    assertEquals("/me/", PageRedirectsSupport.resolvedPath("/me/."));
-    assertEquals("/", PageRedirectsSupport.resolvedPath("/me/.."));
-    assertEquals("//evil.example", PageRedirectsSupport.resolvedPath("/.//evil.example#x"));
-    assertEquals("/a//b", PageRedirectsSupport.resolvedPath("/a//b"));
+    assertEquals("/users", LocalPath.resolvedPath("/me/../users?x=/../.."));
+    assertEquals("/me/", LocalPath.resolvedPath("/me/."));
+    assertEquals("/", LocalPath.resolvedPath("/me/.."));
+    assertEquals("//evil.example", LocalPath.resolvedPath("/.//evil.example#x"));
+    assertEquals("/a//b", LocalPath.resolvedPath("/a//b"));
   }
 }

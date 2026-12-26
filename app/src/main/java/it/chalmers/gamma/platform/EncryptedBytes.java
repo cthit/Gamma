@@ -9,6 +9,10 @@ import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
+/**
+ * Encrypts values that are stored. A value is bound to the id it is stored under, so that it can't
+ * be moved to another row.
+ */
 public final class EncryptedBytes {
   private static final int NONCE_BYTES = 12;
 

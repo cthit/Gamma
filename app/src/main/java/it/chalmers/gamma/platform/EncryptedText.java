@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.UUID;
 
+/** {@link EncryptedBytes} for text, in a column of text. */
 public final class EncryptedText {
   private static final String PREFIX = "v1:";
   private final EncryptedBytes cipher;

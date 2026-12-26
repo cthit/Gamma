@@ -78,7 +78,7 @@ class PageIssuedCsrfTokenRepositoryTest {
     MockHttpServletRequest signIn = new MockHttpServletRequest("POST", "/login");
     signIn.setSession(session);
 
-    new PageIssuedCsrfTokenRepository(SecurityFiltersConfig.checkedForCsrf())
+    new PageIssuedCsrfTokenRepository(SecurityFiltersConfig.CHECKED_FOR_CSRF)
         .saveToken(null, signIn, new MockHttpServletResponse());
 
     assertNull(storedToken(session));
@@ -114,8 +114,8 @@ class PageIssuedCsrfTokenRepositoryTest {
 
   private static CsrfFilter filter() {
     CsrfFilter filter =
-        new CsrfFilter(new PageIssuedCsrfTokenRepository(SecurityFiltersConfig.checkedForCsrf()));
-    filter.setRequireCsrfProtectionMatcher(SecurityFiltersConfig.checkedForCsrf());
+        new CsrfFilter(new PageIssuedCsrfTokenRepository(SecurityFiltersConfig.CHECKED_FOR_CSRF));
+    filter.setRequireCsrfProtectionMatcher(SecurityFiltersConfig.CHECKED_FOR_CSRF);
     filter.setRequestHandler(new XorCsrfTokenRequestAttributeHandler());
     return filter;
   }

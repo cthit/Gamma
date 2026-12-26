@@ -1,7 +1,7 @@
 package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.platform.DailyCounters;
-import it.chalmers.gamma.platform.rpc.RpcDispatcher;
+import it.chalmers.gamma.platform.rpc.RpcPath;
 import java.util.List;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.ProviderManager;
@@ -75,8 +75,7 @@ public class SignInSecurity {
             new PasskeyOptionsAccessFilter(this.access), ExceptionTranslationFilter.class)
         .addFilterBefore(new ReturnTo(savedPages), AuthorizationFilter.class)
         .exceptionHandling(exceptions -> {
-          exceptions.defaultAuthenticationEntryPointFor(
-              sendTo(SignInPages.LOGIN), RpcDispatcher::isCall);
+          exceptions.defaultAuthenticationEntryPointFor(sendTo(SignInPages.LOGIN), RpcPath::isCall);
           sendToMissingStep(exceptions);
         });
   }

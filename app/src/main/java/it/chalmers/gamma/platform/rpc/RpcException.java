@@ -1,6 +1,7 @@
 package it.chalmers.gamma.platform.rpc;
 
 import com.google.protobuf.Message;
+import it.chalmers.gamma.platform.LocalPath;
 import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.rpc.v1.FieldViolation;
 import it.chalmers.gamma.rpc.v1.FieldViolations;
@@ -8,6 +9,10 @@ import it.chalmers.gamma.rpc.v1.Redirect;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 
+/**
+ * An answer other than the message a call asked for. Rules throw {@link Refusal} instead, so this
+ * is for what only the web has, such as being sent to another page.
+ */
 public class RpcException extends RuntimeException {
 
   private final RpcCode code;
@@ -62,54 +67,22 @@ public class RpcException extends RuntimeException {
     return this.details;
   }
 
-  public static RpcException notFound(String message) {
-    return new RpcException(RpcCode.NOT_FOUND, message);
-  }
-
-  public static RpcException permissionDenied(String message) {
-    return new RpcException(RpcCode.PERMISSION_DENIED, message);
-  }
-
-  public static RpcException failedPrecondition(String message) {
-    return new RpcException(RpcCode.FAILED_PRECONDITION, message);
-  }
-
-  public static RpcException aborted(String message) {
-    return new RpcException(RpcCode.ABORTED, message);
-  }
-
-  public static RpcException invalidField(String field, String message) {
-    return invalidFields(
-        FieldViolations.newBuilder()
-            .addViolations(FieldViolation.newBuilder().setField(field).setMessage(message))
-            .build());
-  }
-
-  public static RpcException invalidFields(FieldViolations violations) {
-    String message =
-        violations.getViolationsCount() == 1
-            ? violations.getViolations(0).getMessage()
-            : "Some fields are not valid";
-    return new RpcException(RpcCode.INVALID_ARGUMENT, message, violations);
-  }
-
+  /** Tells the web to open another page of Gamma, which the person has to pass first. */
   public static RpcException redirect(String location) {
-    if (!PageRedirectsSupport.isSamePath(location)) {
-      throw new IllegalArgumentException("Not a same-origin path: " + location);
-    }
     return new RpcException(
-        RpcCode.UNAUTHENTICATED,
-        "Continue on another page",
-        Redirect.newBuilder().setLocation(location).build());
+        RpcCode.UNAUTHENTICATED, "Continue on another page", to(location).build());
   }
 
+  /** The same, after the session ended. The web then forgets what it has loaded. */
   public static RpcException sessionEnded(String location) {
-    if (!PageRedirectsSupport.isSamePath(location)) {
+    return new RpcException(
+        RpcCode.UNAUTHENTICATED, "Sign in again", to(location).setSessionEnded(true).build());
+  }
+
+  private static Redirect.Builder to(String location) {
+    if (!LocalPath.is(location)) {
       throw new IllegalArgumentException("Not a same-origin path: " + location);
     }
-    return new RpcException(
-        RpcCode.UNAUTHENTICATED,
-        "Sign in again",
-        Redirect.newBuilder().setLocation(location).setSessionEnded(true).build());
+    return Redirect.newBuilder().setLocation(location);
   }
 }

@@ -4,6 +4,7 @@ import it.chalmers.gamma.platform.Id;
 import java.util.Objects;
 import java.util.UUID;
 
+/** An API key. The service sends it together with the token of the key. */
 public record ApiKeyId(UUID value) implements Id<UUID> {
 
   public ApiKeyId {

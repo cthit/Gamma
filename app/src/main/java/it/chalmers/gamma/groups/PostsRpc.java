@@ -1,5 +1,7 @@
 package it.chalmers.gamma.groups;
 
+import static it.chalmers.gamma.platform.rpc.Protobuf.orEmpty;
+
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.Text;
@@ -64,7 +66,7 @@ public class PostsRpc implements PostServiceRpc {
             .setEnName(post.enName())
             .setVersion(post.version());
     if (Caller.isAdmin()) {
-      response.setEmailPrefix(nullToEmpty(post.emailPrefix()));
+      response.setEmailPrefix(orEmpty(post.emailPrefix()));
     }
     for (Yearbook.PostHolders row : this.yearbook.holders(post.id())) {
       response.addHolders(
@@ -73,7 +75,7 @@ public class PostsRpc implements PostServiceRpc {
               .setSuperGroupName(row.newest().superGroup().prettyName())
               .setAlumni(SuperGroupTypes.isAlumni(row.newest().superGroup().type()))
               .setLatestGroupId(row.newest().id().toString())
-              .setLatestGroupAvatarVersion(nullToEmpty(row.newest().avatarVersion()))
+              .setLatestGroupAvatarVersion(orEmpty(row.newest().avatarVersion()))
               .addAllHolders(
                   row.holders().stream()
                       .map(holder ->
@@ -82,7 +84,7 @@ public class PostsRpc implements PostServiceRpc {
                               .setNick(holder.user().nick())
                               .setAvatarVersion(holder.user().avatarVersion())
                               .setGroupId(holder.group().id().toString())
-                              .setGroupLabel(nullToEmpty(holder.group().yearsOrName()))
+                              .setGroupLabel(orEmpty(holder.group().yearsOrName()))
                               .build())
                       .toList()));
     }
@@ -134,9 +136,5 @@ public class PostsRpc implements PostServiceRpc {
         .check("enName", Posts.NAME, enName)
         .check("emailPrefix", Posts.EMAIL_PREFIX, emailPrefix)
         .throwIfAny();
-  }
-
-  private static String nullToEmpty(String value) {
-    return value == null ? "" : value;
   }
 }

@@ -1,7 +1,8 @@
-package it.chalmers.gamma.platform.rpc;
+package it.chalmers.gamma.platform;
 
 import java.nio.charset.StandardCharsets;
 
+/** A link that opens a new mail in the mail program. */
 public final class MailtoLink {
 
   private static final String ALLOWED = "-._~!$'()*+:@";

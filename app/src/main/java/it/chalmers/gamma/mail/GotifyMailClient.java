@@ -1,6 +1,7 @@
 package it.chalmers.gamma.mail;
 
 import java.time.Duration;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+/** Hands mail to Gotify, the mail service of the division, which sends each delivery id once. */
 @Component
 class GotifyMailClient {
   private static final Logger LOGGER = LoggerFactory.getLogger(GotifyMailClient.class);
@@ -30,7 +32,8 @@ class GotifyMailClient {
     this.restClient = RestClient.builder().requestFactory(requestFactory).build();
   }
 
-  boolean send(java.util.UUID deliveryId, String email, String subject, String body) {
+  /** Whether Gotify took it. */
+  boolean send(UUID deliveryId, String email, String subject, String body) {
     record Request(String to, String from, String subject, String body) {}
 
     try {

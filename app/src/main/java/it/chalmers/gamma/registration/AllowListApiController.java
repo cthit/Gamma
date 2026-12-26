@@ -22,9 +22,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
  */
 @PublicApi
 @RequestMapping("/api/allow-list/v1")
-public class AllowListApi {
+public class AllowListApiController {
 
-  private static final Logger LOGGER = LoggerFactory.getLogger(AllowListApi.class);
+  private static final Logger LOGGER = LoggerFactory.getLogger(AllowListApiController.class);
 
   private record Request(List<String> cids) {}
 
@@ -32,7 +32,7 @@ public class AllowListApi {
 
   private final AllowList allowList;
 
-  AllowListApi(AllowList allowList) {
+  AllowListApiController(AllowList allowList) {
     this.allowList = allowList;
   }
 

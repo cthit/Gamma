@@ -12,6 +12,7 @@ import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 
+/** Writes a failure as the Connect protocol wants it, also from filters. */
 public final class RpcErrors {
 
   private static final Base64.Encoder BASE64 = Base64.getEncoder().withoutPadding();

@@ -1,7 +1,7 @@
 package it.chalmers.gamma.signin;
 
-import it.chalmers.gamma.platform.rpc.PageRedirectsSupport;
-import it.chalmers.gamma.platform.rpc.RpcDispatcher;
+import it.chalmers.gamma.platform.LocalPath;
+import it.chalmers.gamma.platform.rpc.RpcPath;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,7 +61,7 @@ class ReturnTo extends OncePerRequestFilter {
   /** The link to the step, for a call that can't go on without it. */
   static String after(String step, HttpServletRequest call) {
     String page =
-        RpcDispatcher.isCall(call)
+        RpcPath.isCall(call)
             ? page(call.getHeader(SavedPages.PAGE_HEADER)).map(URI::toString).orElse("")
             : "";
     byte[] random = new byte[18];
@@ -120,14 +120,13 @@ class ReturnTo extends OncePerRequestFilter {
 
   /** Only a page of Gamma. A script of another page could send any header. */
   private static Optional<URI> page(@Nullable String text) {
-    if (!PageRedirectsSupport.isSamePath(text)) return Optional.empty();
+    if (!LocalPath.is(text)) return Optional.empty();
     try {
       var page = new URI(text);
       String path = page.getPath();
       boolean isCall =
           path == null
-              || StringUtils.cleanPath(path.replaceAll("/{2,}", "/"))
-                  .startsWith(RpcDispatcher.PATH);
+              || StringUtils.cleanPath(path.replaceAll("/{2,}", "/")).startsWith(RpcPath.PREFIX);
       return isCall ? Optional.empty() : Optional.of(page);
     } catch (URISyntaxException notAPage) {
       return Optional.empty();

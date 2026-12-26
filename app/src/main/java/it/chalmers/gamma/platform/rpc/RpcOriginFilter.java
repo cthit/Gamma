@@ -10,6 +10,10 @@ import java.util.Locale;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/**
+ * Lets only Gamma's own pages call. Another site can make a browser send requests with the person's
+ * cookies, but not with these headers.
+ */
 public final class RpcOriginFilter extends OncePerRequestFilter {
 
   private final String origin;
@@ -20,7 +24,7 @@ public final class RpcOriginFilter extends OncePerRequestFilter {
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
-    return !RpcDispatcher.isCall(request);
+    return !RpcPath.isCall(request);
   }
 
   @Override
@@ -46,13 +50,14 @@ public final class RpcOriginFilter extends OncePerRequestFilter {
       RpcErrors.write(response, RpcCode.INVALID_ARGUMENT, "Connect-Protocol-Version must be 1");
       return;
     }
-    if (!RpcDispatcher.isPlainCallPath(request)) {
+    if (!RpcPath.isPlain(request)) {
       RpcErrors.write(response, RpcException.noSuchMethod());
       return;
     }
     chain.doFilter(request, response);
   }
 
+  /** What a browser sends as {@code Origin} from a page at this address. */
   public static String originOf(String url) {
     URI uri = URI.create(url);
     String scheme = uri.getScheme().toLowerCase(Locale.ROOT);

@@ -2,7 +2,7 @@ package it.chalmers.gamma.signin.methods;
 
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.platform.FieldErrors;
-import it.chalmers.gamma.platform.rpc.RpcException;
+import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.rpc.v1.RecoveryKeyPurpose;
 import it.chalmers.gamma.signin.Passkey;
 import it.chalmers.gamma.signin.methods.PendingRecoveryKey.Purpose;
@@ -55,7 +55,7 @@ final class SecurityMessages {
 
   static void checkTypedRecoveryKey(PendingRecoveryKey pending, String typed) {
     if (!pending.matches(typed)) {
-      throw RpcException.invalidField(
+      throw Refusal.field(
           "recoveryKey",
           "That isn't the recovery key. Check what you saved, or go back to see it again.");
     }

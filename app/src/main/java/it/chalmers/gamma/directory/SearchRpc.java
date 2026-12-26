@@ -1,5 +1,6 @@
 package it.chalmers.gamma.directory;
 
+import static it.chalmers.gamma.platform.rpc.Protobuf.orEmpty;
 import static java.util.stream.Collectors.groupingBy;
 
 import it.chalmers.gamma.access.Caller;
@@ -83,7 +84,7 @@ public class SearchRpc implements SearchServiceRpc {
             .setId(group.id().toString())
             .setName(group.prettyName())
             .setBaseName(group.baseName())
-            .setYears(nullToEmpty(group.years()))
+            .setYears(orEmpty(group.years()))
             .setAvatarVersion(group.avatarVersion())
             .setBannerVersion(group.bannerVersion());
     if (group.yearStart() != null) result.setYearStart(group.yearStart());
@@ -93,7 +94,7 @@ public class SearchRpc implements SearchServiceRpc {
           SearchMember.newBuilder()
               .setUserId(assignment.userId().toString())
               .setPostId(assignment.postId().toString())
-              .setUnofficialPostName(nullToEmpty(assignment.unofficialPostName())));
+              .setUnofficialPostName(orEmpty(assignment.unofficialPostName())));
     }
     return result;
   }
@@ -114,11 +115,7 @@ public class SearchRpc implements SearchServiceRpc {
             .setId(post.id().toString())
             .setEnName(post.enName())
             .setSvName(post.svName());
-    if (Caller.isAdmin()) result.setEmailPrefix(nullToEmpty(post.emailPrefix()));
+    if (Caller.isAdmin()) result.setEmailPrefix(orEmpty(post.emailPrefix()));
     return result;
-  }
-
-  private static String nullToEmpty(String value) {
-    return value == null ? "" : value;
   }
 }

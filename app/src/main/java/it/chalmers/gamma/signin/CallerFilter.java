@@ -1,7 +1,7 @@
 package it.chalmers.gamma.signin;
 
 import it.chalmers.gamma.access.Caller;
-import it.chalmers.gamma.platform.rpc.RpcDispatcher;
+import it.chalmers.gamma.platform.rpc.RpcPath;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,7 +19,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 public class CallerFilter extends OncePerRequestFilter {
 
-  private static final String SETUP_RPC = RpcDispatcher.PATH + "gamma.web.v1.SignInSetupService/";
+  private static final String SETUP_RPC = RpcPath.PREFIX + "gamma.web.v1.SignInSetupService/";
 
   private final SignInAccess access;
 

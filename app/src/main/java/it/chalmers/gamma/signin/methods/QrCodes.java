@@ -9,6 +9,7 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 import it.chalmers.gamma.rpc.v1.QrCode;
 import java.util.Map;
 
+/** Draws the QR code that an authenticator app reads, as the path of an SVG image. */
 final class QrCodes {
 
   private QrCodes() {}

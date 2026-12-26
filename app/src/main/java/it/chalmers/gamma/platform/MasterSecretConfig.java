@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+/** Makes the master secret the first time Gamma starts, and keeps it in the database. */
 @Configuration
 public class MasterSecretConfig {
 

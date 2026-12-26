@@ -1,9 +1,9 @@
 package it.chalmers.gamma.signin;
 
-import it.chalmers.gamma.platform.rpc.PageRedirectsSupport;
+import it.chalmers.gamma.platform.LocalPath;
 import it.chalmers.gamma.platform.rpc.RpcCode;
-import it.chalmers.gamma.platform.rpc.RpcDispatcher;
 import it.chalmers.gamma.platform.rpc.RpcErrors;
+import it.chalmers.gamma.platform.rpc.RpcPath;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -32,7 +32,7 @@ class SignInAccessDeniedHandler implements AccessDeniedHandler {
   public void handle(
       HttpServletRequest request, HttpServletResponse response, AccessDeniedException reason)
       throws IOException, ServletException {
-    boolean isCall = RpcDispatcher.isCall(request);
+    boolean isCall = RpcPath.isCall(request);
     var session = SecurityContextHolder.getContext().getAuthentication();
     if (reason instanceof CsrfException) {
       rejectToken(request, response, reason);
@@ -53,9 +53,9 @@ class SignInAccessDeniedHandler implements AccessDeniedHandler {
   private void rejectToken(
       HttpServletRequest request, HttpServletResponse response, AccessDeniedException reason)
       throws IOException, ServletException {
-    if (RpcDispatcher.isCall(request)) {
+    if (RpcPath.isCall(request)) {
       String page = request.getHeader(SavedPages.PAGE_HEADER);
-      PageRedirects.reload(response, PageRedirectsSupport.isSamePath(page) ? page : "/");
+      PageRedirects.reload(response, LocalPath.is(page) ? page : "/");
     } else {
       response.setHeader(CSRF_REJECTED_HEADER, "true");
       this.forbidden.handle(request, response, reason);

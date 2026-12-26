@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.postgresql.util.PSQLException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -76,7 +77,9 @@ public class Db {
 
   /** Whether a statement failed on the constraint with this name in the database. */
   public static boolean violates(DataIntegrityViolationException error, String constraint) {
-    return JdbcRows.violates(error, constraint);
+    return error.getMostSpecificCause() instanceof PSQLException failure
+        && failure.getServerErrorMessage() != null
+        && constraint.equals(failure.getServerErrorMessage().getConstraint());
   }
 
   private static <T> RowMapper<T> mapper(Function<Row, T> read) {

@@ -1,5 +1,7 @@
 package it.chalmers.gamma.groups;
 
+import static it.chalmers.gamma.platform.rpc.Protobuf.orEmpty;
+
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.images.ImageStore;
 import it.chalmers.gamma.images.ImageType;
@@ -186,8 +188,7 @@ public class GroupsRpc implements GroupsServiceRpc {
         .setLastName(member.user().lastName())
         .setPostId(member.post().id().toString())
         .setPostName(member.post().enName())
-        .setUnofficialPostName(
-            member.unofficialPostName() == null ? "" : member.unofficialPostName())
+        .setUnofficialPostName(orEmpty(member.unofficialPostName()))
         .build();
   }
 
@@ -218,7 +219,7 @@ public class GroupsRpc implements GroupsServiceRpc {
     var next = suggestion.get();
     var response =
         SuggestNextGroupResponse.newBuilder()
-            .setName(next.name() == null ? "" : next.name())
+            .setName(orEmpty(next.name()))
             .setPrettyName(next.prettyName())
             .setYearKind(GroupForm.yearKind(next.years()));
     next.years().map(GroupYears::start).ifPresent(response::setYearStart);

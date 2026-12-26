@@ -7,6 +7,12 @@ import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
+/**
+ * Only starts a session for a token that a page has asked for.
+ *
+ * <p>A form that is sent without a token is refused. Spring would also store a new token for it,
+ * and so start a session for everyone who sends one.
+ */
 final class PageIssuedCsrfTokenRepository implements CsrfTokenRepository {
 
   private final CsrfTokenRepository tokens = new HttpSessionCsrfTokenRepository();

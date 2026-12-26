@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.stream.Collectors;
 
+/** Random codes and secrets, and the hash that is stored instead of one. */
 public final class Tokens {
 
   private Tokens() {}

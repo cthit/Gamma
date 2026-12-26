@@ -1,5 +1,7 @@
 package it.chalmers.gamma.accounts;
 
+import static it.chalmers.gamma.platform.rpc.Protobuf.orEmpty;
+
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.UserId;
 import it.chalmers.gamma.groups.SuperGroupTypes;
@@ -117,12 +119,12 @@ public class PeopleRpc implements PeopleServiceRpc {
                     PersonMembership.newBuilder()
                         .setGroupId(membership.group().id().toString())
                         .setGroupName(membership.group().prettyName())
-                        .setGroupBannerVersion(nullToEmpty(membership.group().bannerVersion()))
+                        .setGroupBannerVersion(orEmpty(membership.group().bannerVersion()))
                         .setSuperGroupId(membership.group().superGroup().id().toString())
                         .setAlumni(SuperGroupTypes.isAlumni(membership.group().superGroup().type()))
                         .setPostId(membership.post().id().toString())
                         .setPostName(membership.post().enName())
-                        .setUnofficialPostName(nullToEmpty(membership.unofficialPostName()))
+                        .setUnofficialPostName(orEmpty(membership.unofficialPostName()))
                         .build())
                 .toList())
         .addAllMates(
@@ -277,9 +279,5 @@ public class PeopleRpc implements PeopleServiceRpc {
     return ResetSignInResponse.newBuilder()
         .setRecoveryLink(this.adminRecovery.issueLink(id))
         .build();
-  }
-
-  private static String nullToEmpty(String value) {
-    return value == null ? "" : value;
   }
 }

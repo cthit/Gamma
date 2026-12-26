@@ -1,14 +1,18 @@
-package it.chalmers.gamma.platform.rpc;
+package it.chalmers.gamma.platform;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public final class PageRedirectsSupport {
+/**
+ * A path that a browser may be sent to. It must stay within Gamma, so that a link to Gamma can't
+ * lead to a site that looks like it.
+ */
+public final class LocalPath {
 
-  private PageRedirectsSupport() {}
+  private LocalPath() {}
 
-  public static boolean isSamePath(String location) {
+  public static boolean is(String location) {
     return location != null
         && location.startsWith("/")
         && location.indexOf('\\') < 0
@@ -16,6 +20,7 @@ public final class PageRedirectsSupport {
         && !resolvedPath(location).startsWith("//");
   }
 
+  /** The path that a browser opens, where {@code .} and {@code ..} are gone. */
   static String resolvedPath(String location) {
     int end = location.length();
     for (char delimiter : new char[] {'?', '#'}) {

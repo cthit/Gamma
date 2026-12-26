@@ -1,5 +1,7 @@
 package it.chalmers.gamma.groups;
 
+import static it.chalmers.gamma.platform.rpc.Protobuf.orEmpty;
+
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.platform.FieldErrors;
 import it.chalmers.gamma.platform.Id;
@@ -68,7 +70,7 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
                     .setId(superGroup.id().toString())
                     .setPrettyName(superGroup.prettyName())
                     .setType(superGroup.type())
-                    .setEnDescription(nullToEmpty(superGroup.enDescription())))
+                    .setEnDescription(orEmpty(superGroup.enDescription())))
             .addAllGroups(edition.groups().stream().map(SuperGroupsRpc::term).toList());
     edition.alumniOf().map(SuperGroupsRpc::ref).ifPresent(response::setAlumniOf);
     for (var archive : edition.alumni()) {
@@ -82,7 +84,7 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
           SuperGroupAdminDetails.newBuilder()
               .setVersion(superGroup.version())
               .setName(superGroup.name())
-              .setSvDescription(nullToEmpty(superGroup.svDescription()))
+              .setSvDescription(orEmpty(superGroup.svDescription()))
               .addAllTypes(this.types.list()));
     }
     return response.build();
@@ -203,9 +205,5 @@ public class SuperGroupsRpc implements SuperGroupsServiceRpc {
         new AlumniLinks.Loaded(
             alumniOrCurrent(request.getCurrentId()), request.getCurrentVersion()));
     return ReviewAlumniSuggestionResponse.getDefaultInstance();
-  }
-
-  private static String nullToEmpty(String value) {
-    return value == null ? "" : value;
   }
 }

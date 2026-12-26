@@ -2,7 +2,7 @@ package it.chalmers.gamma.clients;
 
 import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.access.UserId;
-import it.chalmers.gamma.directory.UserProfiles;
+import it.chalmers.gamma.directory.PeopleForApiKeys;
 import it.chalmers.gamma.groups.GroupSummary;
 import it.chalmers.gamma.groups.Groups;
 import it.chalmers.gamma.groups.Post;
@@ -105,19 +105,19 @@ public class ClientApiController {
     }
   }
 
-  private final UserProfiles profiles;
+  private final PeopleForApiKeys people;
   private final Approvals approvals;
   private final Groups groups;
   private final SuperGroups superGroups;
   private final Authorities authorities;
 
   ClientApiController(
-      UserProfiles profiles,
+      PeopleForApiKeys people,
       Approvals approvals,
       Groups groups,
       SuperGroups superGroups,
       Authorities authorities) {
-    this.profiles = profiles;
+    this.people = people;
     this.approvals = approvals;
     this.groups = groups;
     this.superGroups = superGroups;
@@ -148,12 +148,12 @@ public class ClientApiController {
 
   @GetMapping("/users/{id}")
   ApiUser getUser(@PathVariable("id") UUID id) {
-    return new ApiUser(approving(() -> this.profiles.forApiKey(id)));
+    return new ApiUser(approving(() -> this.people.find(id)));
   }
 
   @GetMapping("/groups/for/{id}")
   List<ApiMembership> getGroupsForUser(@PathVariable("id") UUID id) {
-    return approving(() -> this.profiles.withGroupsForApiKey(id)).groups().stream()
+    return approving(() -> this.people.findWithGroups(id)).groups().stream()
         .map(membership -> new ApiMembership(membership.group(), membership.post()))
         .toList();
   }

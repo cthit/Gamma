@@ -24,16 +24,16 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @Snapshot
-public class UserProfiles {
+public class PeopleForApiKeys {
   private final Profiles profiles;
   private final Memberships memberships;
 
-  UserProfiles(Profiles profiles, Memberships memberships) {
+  PeopleForApiKeys(Profiles profiles, Memberships memberships) {
     this.profiles = profiles;
     this.memberships = memberships;
   }
 
-  public Optional<PublicProfile> forApiKey(UUID id) {
+  public Optional<PublicProfile> find(UUID id) {
     var user = new UserId(id);
     if (!mayAskFor(user)) throw Refusal.denied();
     return this.profiles.find(user);
@@ -53,8 +53,8 @@ public class UserProfiles {
   /** Public JSON, with these names in this order. */
   public record Membership(GroupSummary group, Post post) {}
 
-  public Optional<WithGroups> withGroupsForApiKey(UUID id) {
-    return forApiKey(id).map(profile -> new WithGroups(profile, groupsOf(new UserId(id))));
+  public Optional<WithGroups> findWithGroups(UUID id) {
+    return find(id).map(profile -> new WithGroups(profile, groupsOf(new UserId(id))));
   }
 
   private List<Membership> groupsOf(UserId user) {

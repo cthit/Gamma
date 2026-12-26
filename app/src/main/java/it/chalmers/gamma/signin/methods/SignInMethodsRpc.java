@@ -4,6 +4,7 @@ import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.people.NewPassword;
 import it.chalmers.gamma.people.Profiles;
 import it.chalmers.gamma.people.PublicProfile;
+import it.chalmers.gamma.platform.Refusal;
 import it.chalmers.gamma.platform.rpc.Allow;
 import it.chalmers.gamma.platform.rpc.RpcContext;
 import it.chalmers.gamma.platform.rpc.RpcException;
@@ -182,7 +183,7 @@ class SignInMethodsRpc implements SignInMethodsServiceRpc {
   private String confirmTotp(PendingTotp pending, String code) {
     var timeStep = TotpCodes.matchingTimeStep(pending.secret(), code, Instant.now());
     if (timeStep.isEmpty()) {
-      throw RpcException.invalidField(
+      throw Refusal.field(
           "code",
           "That code wasn't right. Check that the app shows Gamma, wait for a new code and try"
               + " again.");

@@ -24,6 +24,10 @@ import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 
+/**
+ * Writes one Java interface for each service in {@code proto/}, which the class that answers its
+ * calls implements. The verb a method begins with decides whether it only reads.
+ */
 public abstract class GenerateRpcServices extends DefaultTask {
 
   private static final String RUNTIME = "it.chalmers.gamma.platform.rpc";
