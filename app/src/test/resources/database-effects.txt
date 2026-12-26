@@ -79,6 +79,21 @@ g_key_group_type <- g_api_key, g_api_key_account_scaffold_requires_managed, g_ap
 g_passkey_holder <- user_credentials, user_entities
 g_public_profile <- g_user, g_user_avatar_uri
 
+VIEW COLUMNS
+g_alumni_suggestion (alumni_id, current_id, terms, first_year, last_year, names)
+g_client_consent (client_uid, owner_locked, scopes)
+g_client_group_usage (super_group_id, dependency)
+g_client_owner_contact (client_uid, user_id, email, first_name, nick, last_name, locked)
+g_client_summary (client_uid, pretty_name, official, created_by, description)
+g_consent_contact (user_id, client_uid, approved)
+g_current_group_images (group_id, avatar_uri, banner_uri)
+g_directory_assignment (super_group_id, group_id, user_id, post_id, post_order, email_prefix, sv, en)
+g_directory_term (super_group_id, parent, parent_pretty, super_group_type_name, group_id, e_name, pretty_name, year_start, year_end)
+g_image_reference (image_uri)
+g_key_group_type (api_key_id, key_type, super_group_type_name, managed)
+g_passkey_holder (name)
+g_public_profile (user_id, cid, nick, first_name, last_name, acceptance_year, locked, avatar_uri)
+
 OPERATIONS SCRIPT WRITES
 recover-admin.sql -> g_admin_recovery, g_admin_user, g_email_change, g_oauth_authorization, g_password_reset, g_user, g_user_recovery_key, g_user_totp, user_entities
 restore-admin.sql -> g_admin_recovery, g_admin_user, g_user_recovery_key

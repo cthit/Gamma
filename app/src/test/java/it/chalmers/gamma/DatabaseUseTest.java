@@ -147,6 +147,19 @@ class DatabaseUseTest extends GammaTest {
             GROUP BY view_name ORDER BY view_name COLLATE "C"
             """,
             String.class));
+
+    lines.add("");
+    lines.add("VIEW COLUMNS");
+    lines.addAll(
+        db.queryForList(
+            """
+            SELECT table_name || ' (' || string_agg(column_name, ', ' ORDER BY ordinal_position) || ')'
+            FROM information_schema.columns JOIN information_schema.views USING (table_schema, table_name)
+            WHERE table_schema=current_schema()
+            GROUP BY table_name ORDER BY table_name COLLATE "C"
+            """,
+            String.class));
+
     lines.add("");
     lines.add("OPERATIONS SCRIPT WRITES");
     lines.addAll(operationWrites(tables));
@@ -220,31 +233,15 @@ class DatabaseUseTest extends GammaTest {
   }
 
   @Test
-  void viewsThatOtherPackagesReadHaveNoSecretsAndNoPrivateAddress() {
-    assertThat(columns("g_current_group_images"))
-        .containsExactlyInAnyOrder("group_id", "avatar_uri", "banner_uri");
-    assertThat(columns("g_public_profile"))
-        .containsExactlyInAnyOrder(
-            "user_id",
-            "first_name",
-            "last_name",
-            "cid",
-            "nick",
-            "avatar_uri",
-            "acceptance_year",
-            "locked");
-    assertThat(columns("g_client_summary"))
-        .containsExactlyInAnyOrder(
-            "client_uid", "pretty_name", "description", "created_by", "official");
-    assertThat(columns("g_client_consent"))
-        .containsExactlyInAnyOrder("client_uid", "scopes", "owner_locked");
-    assertThat(columns("g_passkey_holder")).containsExactly("name");
-  }
-
-  private List<String> columns(String view) {
-    return db.queryForList(
-        "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=?",
-        String.class,
-        view);
+  void onlyTheClientOwnerContactViewReadsBeyondThePublicUserFields() {
+    var privateFields =
+        db.queryForList(
+            """
+            SELECT view_name || '.' || column_name FROM information_schema.view_column_usage
+            WHERE view_schema=current_schema() AND table_schema=current_schema() AND table_name='g_user'
+              AND column_name NOT IN ('user_id','cid','nick','first_name','last_name','acceptance_year','locked')
+            """,
+            String.class);
+    assertThat(privateFields).containsExactly("g_client_owner_contact.email");
   }
 }
