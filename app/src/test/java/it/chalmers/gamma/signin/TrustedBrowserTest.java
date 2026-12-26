@@ -8,6 +8,7 @@ import it.chalmers.gamma.testing.Person;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class TrustedBrowserTest extends SignInTest {
@@ -69,6 +70,26 @@ class TrustedBrowserTest extends SignInTest {
     assertThat(isTrusted(cookie, alice)).isTrue();
     assertThat(isTrusted(cookie, bruno)).isTrue();
     assertThat(isTrusted(cookie, cecil)).isFalse();
+  }
+
+  @Test
+  void theLastFivePeopleAreRemembered() {
+    var browser = browser();
+    var first = given.member("first");
+    var others =
+        Stream.of("second", "third", "fourth", "fifth").map(cid -> given.member(cid)).toList();
+    remember(browser, first);
+    for (var other : others) remember(browser, other);
+
+    revokeSessions(others.getLast());
+    String again = remember(browser, others.getLast());
+    var sixth = given.member("sixth");
+    String withSixth = remember(browser, sixth);
+
+    assertThat(isTrusted(again, first)).as("nobody leaves for someone who was there").isTrue();
+    assertThat(isTrusted(withSixth, first)).isFalse();
+    assertThat(others).allMatch(other -> isTrusted(withSixth, other));
+    assertThat(isTrusted(withSixth, sixth)).isTrue();
   }
 
   @Test

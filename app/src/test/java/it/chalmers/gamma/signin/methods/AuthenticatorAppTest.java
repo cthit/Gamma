@@ -184,6 +184,22 @@ class AuthenticatorAppTest extends SignInMethodsFixture {
   }
 
   @Test
+  void theCodeThatConfirmedAReplacementDoesNotSignIn() {
+    var alice = given.member("alice");
+    given.authenticatorApp(alice);
+    given.recoveryKey(alice);
+    var page = securityPage(alice);
+    String code = totp(page.newAppSecret());
+    refused(() -> page.confirmApp(code));
+    var browser = browser();
+    browser.enterPassword(alice.cid(), Given.PASSWORD);
+
+    assertThat(enterCode(browser, code)).endsWith("/login/totp?error");
+
+    assertThat(browser.isSignedIn()).isFalse();
+  }
+
+  @Test
   void cancellingForgetsTheSecretAndItsRecoveryKey() {
     var alice = given.member("alice");
     var page = securityPage(alice);

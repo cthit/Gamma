@@ -136,6 +136,14 @@ class RpcTransportTest extends GammaTest {
   }
 
   @Test
+  void nobodyIsToldWhichMethodsExist() {
+    var answer = call(browser(), "gamma.web.v1.MeService/GetMeAgain", new byte[0], PROTO);
+
+    assertThat(answer.status()).isEqualTo(401);
+    assertThat(answer.body()).contains("\"code\":\"unauthenticated\"");
+  }
+
+  @Test
   void aMessageThatCannotBeReadIsNotExecuted() {
     var admin = signIn(given.admin("root"));
 

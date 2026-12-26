@@ -64,6 +64,8 @@ class SessionGenerationTest {
   @Test
   void aSessionWithoutAGenerationIsBoundToTheFirstOneAndOthersKeepTheirs() {
     var legacy = authentication(REVOKED.plusSeconds(1));
+    assertFalse(SessionGeneration.isRevoked(legacy, new SessionState(0, REVOKED)));
+    assertTrue(SessionGeneration.isRevoked(legacy, new SessionState(1, REVOKED)));
     var bound = SessionGeneration.withGeneration(legacy);
     assertInstanceOf(UsernamePasswordAuthenticationToken.class, bound);
     assertEquals(legacy.getName(), bound.getName());

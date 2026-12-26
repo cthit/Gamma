@@ -115,6 +115,20 @@ class ForgotPasswordTest extends RegistrationSteps {
   }
 
   @Test
+  void aLinkThatReplacesAnOldOneWorksAsLongAsAnyOther() {
+    var alice = given.member("alice");
+    forgotPassword("alice");
+    mailedToken(alice.email());
+    db.update("UPDATE g_password_reset SET created_at=now()-interval '14 minutes'");
+
+    forgotPassword("alice");
+    String token = mailedToken(alice.email());
+    db.update("UPDATE g_password_reset SET created_at=created_at-interval '14 minutes'");
+
+    assertThat(resetWorks(token)).isTrue();
+  }
+
+  @Test
   void onlyTheNewestLinkIsMailedWhenTheMailServerWasDown() {
     var alice = given.member("alice");
     String first = resetLinkWithUndeliveredMail(alice);

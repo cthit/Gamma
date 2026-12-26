@@ -79,6 +79,18 @@ class RecoveryKeyTest extends SignInMethodsFixture {
   }
 
   @Test
+  void aReplacedKeyIsShownWithItsOwnDay() {
+    var alice = given.member("alice");
+    given.recoveryKey(alice);
+    db.update("UPDATE g_user_recovery_key SET created_at='2020-01-01 12:00'");
+    assertThat(securityPage(alice).show().getRecoveryKeyCreated()).isEqualTo("2020-01-01");
+
+    replaceKey(alice);
+
+    assertThat(securityPage(alice).show().getRecoveryKeyCreated()).isGreaterThan("2020-01-01");
+  }
+
+  @Test
   void aCancelledKeyIsForgottenTogetherWithAnAppSetup() {
     var alice = given.member("alice");
     given.recoveryKey(alice);

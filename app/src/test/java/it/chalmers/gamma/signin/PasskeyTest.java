@@ -56,7 +56,7 @@ class PasskeyTest extends SignInTest {
 
     var other = send(browser, assertion(phone, browser).replaceFirst(handle(), brunos));
     var none =
-        send(browser, assertion(phone, browser).replaceFirst("\"userHandle\":\"[^\"]*\",?", ""));
+        send(browser, assertion(phone, browser).replaceFirst(",\"userHandle\":\"[^\"]*\"", ""));
 
     assertThat(other.status()).isEqualTo(401);
     assertThat(none.status()).isEqualTo(401);
@@ -101,6 +101,45 @@ class PasskeyTest extends SignInTest {
 
     assertThat(browser.isSignedIn()).isFalse();
     assertThat(usesOf(phone)).isEqualTo(5);
+  }
+
+  @Test
+  void aCopyThatIsUsedAtTheSameMomentIsNoticedToo() {
+    var phone = given.passkey(given.member("alice"));
+    var browser = browser();
+
+    var answer =
+        signInWhile(
+            phone, browser, db -> db.update("UPDATE user_credentials SET signature_count=1"));
+
+    assertThat(answer.status()).isEqualTo(401);
+    assertThat(browser.isSignedIn()).isFalse();
+  }
+
+  @Test
+  void aPasskeyThatDoesNotCountSignsInEveryTime() {
+    var phone = given.passkey(given.member("alice"));
+    phone.stopCounting();
+
+    assertThat(phone.signIn(browser()).status()).isEqualTo(200);
+    assertThat(phone.signIn(browser()).status()).isEqualTo(200);
+  }
+
+  @Test
+  void itIsRememberedWhenAPasskeyWasLastUsed() {
+    var phone = given.passkey(given.member("alice"));
+    db.update("UPDATE user_credentials SET last_used='2020-01-01'");
+
+    phone.signIn(browser());
+
+    assertThat(count("user_credentials WHERE last_used>'2020-01-02'")).isOne();
+  }
+
+  @Test
+  void theDeviceIsAskedToCheckWhoHoldsIt() {
+    var options = browser().postJson("/webauthn/authenticate/options", "");
+
+    assertThat(options.body()).contains("\"userVerification\":\"required\"");
   }
 
   @Test

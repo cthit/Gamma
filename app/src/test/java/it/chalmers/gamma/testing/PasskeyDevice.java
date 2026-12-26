@@ -33,6 +33,7 @@ public final class PasskeyDevice {
   private final KeyPair keys;
   private byte[] userHandle;
   private int uses;
+  private boolean counts = true;
 
   public PasskeyDevice() {
     try {
@@ -46,6 +47,11 @@ public final class PasskeyDevice {
 
   public String credentialId() {
     return BASE64.encodeToString(this.id);
+  }
+
+  /** From now on it always says zero uses, like a passkey that several phones share. */
+  public void stopCounting() {
+    this.counts = false;
   }
 
   /** Goes through the whole registration, as the page does. */
@@ -91,7 +97,8 @@ public final class PasskeyDevice {
   public String assertion(String options) {
     byte[] clientData =
         clientData("webauthn.get", JSON.readTree(options).get("challenge").asString());
-    byte[] authenticatorData = authenticatorData(Browser.HOST, PRESENT_AND_VERIFIED, ++this.uses);
+    if (this.counts) this.uses++;
+    byte[] authenticatorData = authenticatorData(Browser.HOST, PRESENT_AND_VERIFIED, this.uses);
     var response = JSON.createObjectNode();
     response.put("authenticatorData", BASE64.encodeToString(authenticatorData));
     response.put("clientDataJSON", BASE64.encodeToString(clientData));

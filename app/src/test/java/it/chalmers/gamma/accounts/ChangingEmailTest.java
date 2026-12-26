@@ -117,6 +117,18 @@ class ChangingEmailTest extends GammaTest {
   }
 
   @Test
+  void aLinkThatReplacesAnOldOneWorksAsLongAsAnyOther() {
+    own.changeEmail(NEW, Given.PASSWORD);
+    db.update("UPDATE g_email_change SET created_at=now()-INTERVAL '59 minutes'");
+
+    own.changeEmail(NEW, Given.PASSWORD);
+    db.update("UPDATE g_email_change SET created_at=created_at-INTERVAL '59 minutes'");
+
+    var link = lastMailTo(NEW).find("token=(\\S+)");
+    assertThat(own.openEmailLink(link).getNewEmail()).isEqualTo(NEW);
+  }
+
+  @Test
   void passwordsCanBeGuessedOnlyTenTimesADay() {
     var attempts = "throttle:" + bob.id() + "-email-change-attempt";
     refused(() -> own.changeEmail(NEW, "wrong"));

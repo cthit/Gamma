@@ -114,6 +114,19 @@ class CsrfTest extends GammaTest {
   }
 
   @Test
+  void theTokenFromBeforeASignInWithAPasskeyIsWorthlessToo() {
+    var phone = given.passkey(given.member("alice"));
+    var browser = browser();
+    String before = browser.session().getCsrfToken();
+
+    phone.signIn(browser);
+
+    assertThat(browser.isSignedIn()).isTrue();
+    assertThat(redirect(getMe(browser, before)).getReload()).isTrue();
+    assertThat(getMe(browser, browser.csrf()).status()).isEqualTo(200);
+  }
+
+  @Test
   void aFormWithoutAGoodTokenIsRefusedAndSaysWhy() {
     given.member("alice");
     var browser = browser();
