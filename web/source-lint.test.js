@@ -4,10 +4,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
-import { codeFile, commentRanges } from "./source-lint.js";
+import { codeFile, commentRanges, sourceViolation } from "./source-lint.js";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
 
 test("source files contain no comments", () => {
-  const root = fileURLToPath(new URL("../", import.meta.url));
   const files = execFileSync(
     "git",
     ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -18,11 +19,10 @@ test("source files contain no comments", () => {
     if (!file || !codeFile(file)) continue;
     const path = join(root, file);
     if (!existsSync(path)) continue;
-    const source = readFileSync(path, "utf8");
-    const [first] = commentRanges(file, source);
-    if (first) violations.push(file + ":" + source.slice(0, first[0]).split("\n").length);
+    const violation = sourceViolation(file, readFileSync(path, "utf8"));
+    if (violation) violations.push(violation);
   }
-  assert.deepEqual(violations, [], "Remove comments from " + violations.join(", "));
+  assert.deepEqual(violations, [], violations.join("\n"));
 });
 
 test("literals, regexes and executable directives remain valid", () => {
@@ -35,20 +35,36 @@ test("literals, regexes and executable directives remain valid", () => {
     ["query.sql", "SELECT '-- literal', '/* literal */'"],
     ["page.tsx", '<a href="https://example.test">{/\\//.source}</a>'],
     ["ci.yml", 'url: "value #1"'],
+    ["ci.yml", "url: https://example.test/#section"],
     ["colors.css", "body { color: #fee; }"],
     ["gradlew", '#!/bin/sh\necho "$#"'],
+    ["run.sh", "#!/bin/sh\necho ${name#prefix}"],
+    ["setup.py", "#!/usr/bin/env python3\ntext = '#1'"],
     ["test.gradle", 'include("db/migration/**")'],
     ["x.proto", 'option java_package = "gamma";'],
   ])
     assert.deepEqual(commentRanges(file, source), [], file);
 });
 
-test("the ban applies to new migrations and all SQL outside the released files", () => {
+test("only the original contents of released Flyway migrations can keep comments", () => {
   const migrations = "app/src/main/resources/db/migration/";
-  assert.equal(codeFile(migrations + "V1__BASE.sql"), false);
-  assert.equal(codeFile(migrations + "V1__OTHER.sql"), true);
-  assert.equal(codeFile(migrations + "V29__NEXT.sql"), true);
-  assert.equal(codeFile("operations/V1__BASE.sql"), true);
+  const file = migrations + "V1__BASE.sql";
+  const original = readFileSync(join(root, file), "utf8");
+  assert.ok(codeFile(file));
+  assert.equal(sourceViolation(file, original), undefined);
+  assert.equal(sourceViolation(file, original.replace(/\r?\n/g, "\r\n")), undefined);
+  assert.match(sourceViolation(file, original + "\n-- new"), /Restore/);
+  for (const other of [
+    migrations + "V1__OTHER.sql",
+    migrations + "V29__NEXT.sql",
+    "operations/V1__BASE.sql",
+  ]) {
+    assert.ok(codeFile(other));
+    assert.match(sourceViolation(other, original), /Remove the comment/);
+  }
+});
+
+test("test data is distinct from code and configuration", () => {
   assert.equal(codeFile("app/src/test/resources/who-may-call.txt"), false);
   assert.equal(codeFile("web/public/robots.txt"), true);
   assert.equal(codeFile("app/src/test/resources/query.sql"), true);
@@ -72,6 +88,7 @@ test("Java comments are forbidden in application, test, package and build source
     ]) {
       const source = "  " + comment + "\nclass Example {}";
       assert.deepEqual(commentRanges(file, source), [[2, 2 + comment.length]], file);
+      assert.match(sourceViolation(file, source), /:1 Remove the comment/);
     }
   }
 });
@@ -85,6 +102,7 @@ test("Java comment offsets refer to the source before Unicode escape translation
     commentRanges("Example.java", source).map(([a, b]) => source.slice(a, b)),
     [line, block],
   );
+  assert.match(sourceViolation("A.java", prefix + "\r\n" + block), /A.java:2 /);
 });
 
 test("standalone, inline, block, JSX and configuration comments are rejected", () => {
@@ -99,10 +117,18 @@ test("standalone, inline, block, JSX and configuration comments are rejected", (
     ["style.css", "body { /* note */ }"],
     ["menu.svg", "<!-- note -->"],
     ["pipeline.yaml", "jobs: # note"],
+    ["pipeline.yaml", "#!/bin/sh"],
+    ["Dockerfile", "RUN echo text # note"],
+    ["CODEOWNERS", "* @user # note"],
+    [".gitignore", "# note"],
+    ["config.toml", "count = 1# note"],
+    ["script.py", "count = 1# note"],
+    ["run.sh", "#!/bin/sh\necho done;# note"],
     ["version.properties", "! note"],
     ["gradlew", "run # note"],
     ["gradlew.bat", "@rem note"],
     ["flake.nix", "/* note */"],
+    ["flake.nix", "x = 0;# note"],
     ["query.sql", "select 1 -- note"],
   ])
     assert.equal(commentRanges(file, source).length, 1, file);

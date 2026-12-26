@@ -1,10 +1,11 @@
 import { basename, extname } from "node:path";
+import { crc32 } from "node:zlib";
 import tseslint from "typescript-eslint";
 
 const quoted = /"""(?:\\[\s\S]|(?!""")[^\\])*"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/;
 const block = /\/\*[\s\S]*?\*\//;
 const slash = /\/\/[^\r\n]*/;
-const hash = /(?<!\S)#[^\r\n]*/;
+const hash = /#[^\r\n]*/;
 
 function outsideStrings(...comments) {
   return new RegExp(
@@ -15,7 +16,10 @@ function outsideStrings(...comments) {
 
 const cStyle = outsideStrings(block, slash);
 const sql = outsideStrings(block, /--[^\r\n]*/);
-const shell = outsideStrings(hash);
+const hashComments = outsideStrings(hash);
+const shell = outsideStrings(/(?<![^\s;&|()])#[^\r\n]*/);
+const spacedHash = outsideStrings(/(?<!\S)#[^\r\n]*/);
+const hashLines = /^(?<comment>[ \t]*#[^\r\n]*)/gm;
 const nix = outsideStrings(block, hash);
 const css = outsideStrings(block);
 const markup = /(?<comment><!--[\s\S]*?-->)/g;
@@ -27,19 +31,13 @@ function syntax(file, extension) {
     [".java", ".groovy", ".gradle", ".proto", ".json", ".jsonc", ".kt", ".kts"].includes(extension)
   )
     return cStyle;
-  if (
-    [".sh", ".yml", ".yaml", ".py", ".toml"].includes(extension) ||
-    [
-      "gradlew",
-      "Makefile",
-      "Dockerfile",
-      "CODEOWNERS",
-      ".gitignore",
-      ".prettierignore",
-      "robots.txt",
-    ].includes(basename(file))
-  )
-    return shell;
+  const name = basename(file);
+  if (extension === ".sh" || name === "gradlew") return shell;
+  if ([".yml", ".yaml"].includes(extension) || ["CODEOWNERS", "Dockerfile"].includes(name))
+    return spacedHash;
+  if ([".py", ".toml"].includes(extension) || ["Makefile", "robots.txt"].includes(name))
+    return hashComments;
+  if ([".gitignore", ".prettierignore"].includes(name)) return hashLines;
   if ([".html", ".xml", ".svg", ".md"].includes(extension)) return markup;
   if (extension === ".css") return css;
   if (extension === ".sql") return sql;
@@ -49,23 +47,8 @@ function syntax(file, extension) {
   throw new Error("Classify the comment syntax of " + file);
 }
 
-const releasedMigrationsWithComments = new Set(
-  [
-    "V1__BASE.sql",
-    "V6__WIDEN_ALLOW_LIST_CID.sql",
-    "V8__EMAIL_CHANGE.sql",
-    "V9__CLIENT_AUTHORITY_SUPER_GROUP_POST.sql",
-    "V10__SESSIONS_REVOKED_AT.sql",
-    "V12__DELETION_CLEANUP.sql",
-    "V16__EMAIL_CHANGE_REVOKES_LINKS.sql",
-    "V17__APPLICATION_SECRETS.sql",
-    "V18__GROUP_YEARS.sql",
-  ].map((name) => "app/src/main/resources/db/migration/" + name),
-);
-
 export function codeFile(file) {
   return (
-    !releasedMigrationsWithComments.has(file) &&
     !/^app\/src\/test\/resources\/[^/]+\.txt$/.test(file) &&
     !/\.(?:jpg|jpeg|png|ico|webp|woff2|jar)$/.test(file) &&
     file !== "LICENSE" &&
@@ -74,7 +57,34 @@ export function codeFile(file) {
   );
 }
 
-function javaUnicodeEscapes(source) {
+const migrations = "app/src/main/resources/db/migration/";
+const releasedFlywayChecksums = new Map([
+  [migrations + "V1__BASE.sql", 279678195],
+  [migrations + "V6__WIDEN_ALLOW_LIST_CID.sql", 1747989419],
+  [migrations + "V8__EMAIL_CHANGE.sql", 138934974],
+  [migrations + "V9__CLIENT_AUTHORITY_SUPER_GROUP_POST.sql", -1634721463],
+  [migrations + "V10__SESSIONS_REVOKED_AT.sql", -1812268483],
+  [migrations + "V12__DELETION_CLEANUP.sql", 726691704],
+  [migrations + "V16__EMAIL_CHANGE_REVOKES_LINKS.sql", 674339143],
+  [migrations + "V17__APPLICATION_SECRETS.sql", -1118131016],
+  [migrations + "V18__GROUP_YEARS.sql", -271023265],
+]);
+
+export function sourceViolation(file, source) {
+  const released = releasedFlywayChecksums.get(file);
+  if (released !== undefined) {
+    const checksum = crc32(source.replace(/^\uFEFF/, "").replace(/[\r\n]/g, "")) | 0;
+    if (checksum !== released) return file + " has changed. Restore the released Flyway migration.";
+    return;
+  }
+  const [first] = commentRanges(file, source);
+  if (first) {
+    const line = source.slice(0, first[0]).split(/\r\n?|\n/).length;
+    return file + ":" + line + " Remove the comment.";
+  }
+}
+
+function translateJavaUnicodeEscapes(source) {
   const escapes = [];
   const translated = source.replace(/\\\\|\\u+([\da-fA-F]{4})/g, (raw, hex, start) => {
     if (!hex) return raw;
@@ -103,18 +113,17 @@ export function commentRanges(file, source) {
     return tree.ast.comments.map((comment) => comment.range);
   }
   if (extension === ".java" && source.includes("\\u")) {
-    const { translated, originalOffset } = javaUnicodeEscapes(source);
+    const { translated, originalOffset } = translateJavaUnicodeEscapes(source);
     return rangesOutsideStrings(translated, cStyle).map((range) => range.map(originalOffset));
   }
-  return rangesOutsideStrings(source, syntax(file, file === "flake.lock" ? ".json" : extension));
+  const rule = syntax(file, file === "flake.lock" ? ".json" : extension);
+  const ranges = rangesOutsideStrings(source, rule);
+  const executableScript = rule === shell || extension === ".py";
+  return executableScript && source.startsWith("#!/") ? ranges.slice(1) : ranges;
 }
 
 function rangesOutsideStrings(source, rule) {
   return [...source.matchAll(rule)]
-    .filter(
-      (match) =>
-        match.groups.comment &&
-        !(match.index === 0 && match[0].startsWith("#!/") && rule === shell),
-    )
+    .filter((match) => match.groups.comment)
     .map((match) => [match.index, match.index + match[0].length]);
 }
