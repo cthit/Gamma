@@ -75,6 +75,7 @@ class GrantRevocationTest extends OAuthTest {
   @Test
   void anApprovalThatIsGoneEndsTheAccessEvenWhenTheGrantsWereLeft() {
     app(given.officialClient("Calendar")).tokensFor(this.browser);
+    given.approval(given.member("bruno"), this.wiki);
 
     db.update(
         "DELETE FROM g_user_approval WHERE user_id=? AND client_uid=?",

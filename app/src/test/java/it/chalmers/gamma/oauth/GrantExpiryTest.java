@@ -1,6 +1,7 @@
 package it.chalmers.gamma.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Person;
@@ -41,6 +42,18 @@ class GrantExpiryTest extends OAuthTest {
         .containsExactly("1");
     jobs.removeExpiredGrants();
     assertThat(storedGrants()).isZero();
+  }
+
+  @Test
+  void whatIsRemovedStaysRemovedWhenTheJobFailsLater() {
+    grants(501, "now()-n*interval '1 second'");
+
+    try (var _ =
+        failing("DELETE ON g_oauth_authorization FOR EACH ROW WHEN (OLD.authorization_id='1')")) {
+      assertThatThrownBy(() -> jobs.removeExpiredGrants()).hasMessageContaining("broken by a test");
+    }
+
+    assertThat(storedGrants()).isOne();
   }
 
   @Test

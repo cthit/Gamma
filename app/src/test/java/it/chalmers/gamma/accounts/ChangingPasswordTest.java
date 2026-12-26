@@ -100,6 +100,13 @@ class ChangingPasswordTest extends GammaTest {
   }
 
   @Test
+  void twelveCharactersAreEnough() {
+    own.changePassword(Given.PASSWORD, "twelve chars");
+
+    assertThat(passwordWorks("bobby", "twelve chars")).isTrue();
+  }
+
+  @Test
   void aCurrentPasswordFromBeforeTheLimitIsAcceptedAsItIsTyped() {
     String old = "å".repeat(40);
     db.update(

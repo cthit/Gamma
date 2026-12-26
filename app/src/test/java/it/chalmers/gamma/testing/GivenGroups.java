@@ -84,13 +84,17 @@ interface GivenGroups {
             banner);
   }
 
-  /** A post, last in the order of posts. */
+  /**
+   * A post, last in the order of posts. Its id sorts last too, so a test that turns the order
+   * around notices when something is sorted by id instead.
+   */
   default UUID post(String name) {
     return post(name, "");
   }
 
   default UUID post(String name, String emailPrefix) {
-    var id = UUID.randomUUID();
+    long before = db().queryForObject("SELECT count(*) FROM g_post", Long.class);
+    var id = new UUID(before + 1, UUID.randomUUID().getLeastSignificantBits());
     db().update(
             """
             INSERT INTO g_post(post_id,post_name,email_prefix,post_order,version,created_at,updated_at)

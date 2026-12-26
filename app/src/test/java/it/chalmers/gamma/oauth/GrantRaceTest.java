@@ -239,6 +239,20 @@ class GrantRaceTest extends OAuthTest {
   }
 
   @Test
+  void approvingInTwoTabsAtOnceGivesACodeInBoth() {
+    String here = this.app.askForConsent(this.browser).get("state");
+    String otherTab = this.app.askForConsent(this.browser).get("state");
+
+    var answers =
+        inLine(
+            () -> this.app.approve(this.browser, here),
+            () -> this.app.approve(this.browser, otherTab));
+
+    assertThat(this.app.exchange(this.app.code(answers.first())).status()).isEqualTo(200);
+    assertThat(this.app.exchange(this.app.code(answers.second())).status()).isEqualTo(200);
+  }
+
+  @Test
   void decliningAnApprovalThatWentThroughMeanwhileTakesNothingBack() {
     String state = this.app.askForConsent(this.browser).get("state");
 
