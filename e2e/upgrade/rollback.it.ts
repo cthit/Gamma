@@ -29,7 +29,6 @@ async function startWithCollision(env: GammaEnvironment, url: string) {
     process.env["GAMMA_TEST_IMAGE"] ?? "gamma-app:test",
   )
     .withNetwork(env.network)
-    .withAutoRemove(false)
     .withEnvironment({
       ADMIN_SETUP: "false",
       BASE_URL: url,
