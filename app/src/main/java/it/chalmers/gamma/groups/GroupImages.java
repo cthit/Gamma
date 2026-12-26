@@ -23,6 +23,17 @@ import org.springframework.transaction.support.TransactionOperations;
 public class GroupImages {
   private static final Logger LOGGER = LoggerFactory.getLogger(GroupImages.class);
 
+  /**
+   * One pair per group, even when older data has several rows. Use it for files and their versions.
+   */
+  public static final String CURRENT =
+      """
+      (SELECT DISTINCT ON (group_id) group_id, avatar_uri, banner_uri
+       FROM g_group_images_uri
+       ORDER BY group_id, updated_at DESC, created_at DESC, version DESC NULLS LAST,
+                avatar_uri, banner_uri)
+      """;
+
   public enum Kind {
     AVATAR("avatar_uri", ImageUri.DEFAULT_GROUP_AVATAR),
     BANNER("banner_uri", ImageUri.DEFAULT_GROUP_BANNER);
@@ -56,10 +67,10 @@ public class GroupImages {
         this.db.find(
             """
             SELECT i.%s AS image
-            FROM g_group g LEFT JOIN g_group_images_uri i USING (group_id)
+            FROM g_group g LEFT JOIN %s i USING (group_id)
             WHERE g.group_id=?
             """
-                .formatted(kind.column),
+                .formatted(kind.column, CURRENT),
             row -> row.text("image") == null ? kind.fallback : new ImageUri(row.text("image")),
             group);
     return this.images.read(image.orElseThrow());
@@ -71,11 +82,11 @@ public class GroupImages {
         this.db.find(
             """
             SELECT i.%1$s AS image
-            FROM g_group g JOIN g_group_images_uri i USING (group_id)
+            FROM g_group g JOIN %2$s i USING (group_id)
             WHERE g.super_group_id=? AND i.%1$s IS NOT NULL
             ORDER BY random() LIMIT 1
             """
-                .formatted(kind.column),
+                .formatted(kind.column, CURRENT),
             row -> new ImageUri(row.text("image")),
             superGroup);
     return this.images.read(image.orElse(kind.fallback));
@@ -86,7 +97,7 @@ public class GroupImages {
     requireMayChange(group);
     var image = this.images.save(file);
     try {
-      return change(group, kind, image);
+      return this.transactions.execute(transaction -> change(group, kind, image));
     } catch (Refusal refusal) {
       removeFile(image);
       throw refusal;
@@ -94,24 +105,31 @@ public class GroupImages {
   }
 
   Changed remove(GroupId group, Kind kind) {
-    requireMayChange(group);
-    boolean hasImage =
-        this.db.exists(
-            "SELECT 1 FROM g_group_images_uri WHERE group_id=? AND " + kind.column + " IS NOT NULL",
-            group);
-    if (!hasImage) return new Changed(kind.fallback.version(), OptionalInt.empty());
-    return change(group, kind, null);
+    return this.transactions.execute(transaction -> {
+      // Even a no-op removal must distinguish a deleted group from one with no image.
+      this.db
+          .find("SELECT 1 FROM g_group WHERE group_id=? FOR NO KEY UPDATE", row -> true, group)
+          .orElseThrow(Groups::notFound);
+      boolean hasImage =
+          this.db.exists(
+              "SELECT 1 FROM g_group_images_uri WHERE group_id=? AND "
+                  + kind.column
+                  + " IS NOT NULL",
+              group);
+      if (!hasImage) {
+        requireMayChange(group);
+        return new Changed(kind.fallback.version(), OptionalInt.empty());
+      }
+      return change(group, kind, null);
+    });
   }
 
   private Changed change(GroupId group, Kind kind, @Nullable ImageUri image) {
-    return this.transactions.execute(transaction -> {
-      int version = this.groups.countChange(group);
-      // The caller may have been removed from the group while this waited for another change.
-      requireMayChange(group);
-      store(group, kind, image);
-      return new Changed(
-          (image == null ? kind.fallback : image).version(), OptionalInt.of(version));
-    });
+    int version = this.groups.countChange(group);
+    // The caller may have been removed from the group while an upload waited for another change.
+    requireMayChange(group);
+    store(group, kind, image);
+    return new Changed((image == null ? kind.fallback : image).version(), OptionalInt.of(version));
   }
 
   private void requireMayChange(GroupId group) {

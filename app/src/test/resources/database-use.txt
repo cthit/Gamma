@@ -29,7 +29,7 @@ g_directory_term                                               directory
 g_email_change                                signin
 g_gdpr_trained                                accounts         directory
 g_group                                       groups           directory
-g_group_images_uri                            groups           directory
+g_group_images_uri                            groups
 g_image_reference                                              images
 g_image_removal                               images
 g_key_group_type                                               directory,groups

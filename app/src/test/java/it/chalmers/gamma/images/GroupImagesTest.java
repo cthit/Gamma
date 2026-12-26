@@ -56,6 +56,16 @@ class GroupImagesTest extends GammaTest {
   }
 
   @Test
+  void theGroupPageAndTheFileUseTheSameImageWithOlderDuplicateRows() {
+    var avatar = this.member.set(GROUP_IMAGE_KIND_AVATAR, RED);
+    given.images(this.group, "old.png", null);
+    db.update("UPDATE g_group_images_uri SET updated_at='2001-01-01' WHERE avatar_uri='old.png'");
+
+    assertThat(this.member.shown().getAvatarVersion()).isEqualTo(avatar.getVersion());
+    assertThat(RED.isShownBy(served("avatar"))).isTrue();
+  }
+
+  @Test
   void anOpenEditFormStaysCurrentBecauseTheAnswerHasTheNewVersion() {
     int before = this.member.shown().getVersion();
 

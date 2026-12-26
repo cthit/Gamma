@@ -46,6 +46,20 @@ class InfoApiTest extends GammaTest {
   }
 
   @Test
+  void olderImageRowsDoNotRepeatMembersOrAdvertiseAnOldBanner() {
+    var group = given.group("digIT24", given.committee("digIT"));
+    given.membership(given.member("alice"), group, given.post("Chairman"));
+    given.images(group, "new.png", null);
+    given.images(group, null, "old.jpg");
+    db.update("UPDATE g_group_images_uri SET updated_at='2001-01-01' WHERE banner_uri='old.jpg'");
+
+    var body = with(given.apiKey("INFO", "committee")).getJson(BLOB).body();
+
+    assertThat(values(body, "cid")).containsExactly("alice");
+    assertThat(body).contains("\"hasBanner\":false,\"hasAvatar\":true");
+  }
+
+  @Test
   void whatIsMissingIsNullOrEmptyButAlwaysThere() {
     var chairman = given.post("Chairman");
     db.update("UPDATE g_post SET email_prefix=NULL");

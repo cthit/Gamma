@@ -2,6 +2,7 @@ package it.chalmers.gamma.directory;
 
 import it.chalmers.gamma.access.ApiKeyType;
 import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.groups.GroupImages;
 import it.chalmers.gamma.people.PublicProfile;
 import it.chalmers.gamma.platform.db.Db;
 import it.chalmers.gamma.platform.db.Row;
@@ -65,7 +66,7 @@ class InfoApi {
       LEFT JOIN (g_super_group s JOIN g_text st ON st.text_id=s.description)
         ON s.super_group_type_name=t.super_group_type_name
       LEFT JOIN g_group g ON g.super_group_id=s.super_group_id
-      LEFT JOIN g_group_images_uri i ON i.group_id=g.group_id
+      LEFT JOIN %s i ON i.group_id=g.group_id
       LEFT JOIN g_membership m ON m.group_id=g.group_id
       LEFT JOIN g_public_profile u ON u.user_id=m.user_id AND NOT u.locked
       LEFT JOIN g_post p ON p.post_id=m.post_id
@@ -76,7 +77,7 @@ class InfoApi {
       WINDOW one_super_group AS (PARTITION BY s.super_group_id)
       ORDER BY t.super_group_type_name,s.e_name,p.post_order,u.cid,g.group_id
       """
-          .formatted(PublicProfile.COLUMNS);
+          .formatted(PublicProfile.COLUMNS, GroupImages.CURRENT);
 
   private final Db db;
 

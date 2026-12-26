@@ -54,6 +54,22 @@ class GroupsOverviewTest extends GammaTest {
   }
 
   @Test
+  void aGroupWithTwoImageRowsHasOneCardWithTheLatestImages() {
+    var group = given.group("digit24", given.committee("digIT"), 2024, null);
+    given.images(group, "new.png", "new.jpg");
+    given.images(group, "old.png", "old.jpg");
+    db.update("UPDATE g_group_images_uri SET updated_at='2001-01-01' WHERE avatar_uri='old.png'");
+
+    var cards = overview().getSuperGroupsList();
+
+    assertThat(cards).hasSize(1);
+    var latest = cards.getFirst().getLatest();
+    assertThat(latest.getId()).isEqualTo(group.toString());
+    assertThat(latest.getAvatarVersion()).isEqualTo(Picture.versionOf("new.png"));
+    assertThat(latest.getBannerVersion()).isEqualTo(Picture.versionOf("new.jpg"));
+  }
+
+  @Test
   void aCardShowsTheCurrentGroupWithEveryoneOnceInTheOrderOfTheirPosts() {
     var chairman = given.post("Chairman");
     var treasurer = given.post("Treasurer");

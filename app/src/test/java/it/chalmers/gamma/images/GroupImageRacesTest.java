@@ -63,6 +63,24 @@ class GroupImageRacesTest extends GammaTest {
   }
 
   @Test
+  void evenRemovingAnAbsentAvatarReportsAGroupDeletedMeanwhile() {
+    var admin = new GroupPictures(signIn(given.admin("root")), this.group);
+
+    var refused =
+        refused(() ->
+            holdGroup()
+                .during(
+                    () -> admin.remove(GROUP_IMAGE_KIND_AVATAR),
+                    other -> {
+                      other.update("DELETE FROM g_membership WHERE group_id=?", this.group);
+                      other.update("DELETE FROM g_group WHERE group_id=?", this.group);
+                    }));
+
+    assertThat(refused.code()).isEqualTo("not_found");
+    assertThat(refused.text()).isEqualTo("Group not found");
+  }
+
+  @Test
   void anUploadToAGroupThatIsDeletedMeanwhileLeavesNoFile() {
     var admin = new GroupPictures(signIn(given.admin("root")), this.group);
     var files = Uploads.in(uploads);
