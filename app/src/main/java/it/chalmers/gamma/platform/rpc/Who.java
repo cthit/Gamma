@@ -1,0 +1,14 @@
+package it.chalmers.gamma.platform.rpc;
+
+public enum Who {
+  ANYONE,
+  SIGNED_OUT,
+  SIGNING_IN,
+  SIGNING_IN_WITH_EMAIL,
+  SETTING_UP_SIGN_IN,
+  MEMBER,
+  RECENT_MEMBER,
+  RECENT_MEMBER_IF_PASSWORDLESS,
+  ADMIN,
+  RECENT_ADMIN
+}

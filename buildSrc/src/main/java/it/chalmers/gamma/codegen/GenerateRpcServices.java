@@ -9,7 +9,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.gradle.api.DefaultTask;
@@ -24,7 +26,7 @@ import org.gradle.api.tasks.TaskAction;
 
 public abstract class GenerateRpcServices extends DefaultTask {
 
-  private static final String RUNTIME = "it.chalmers.gamma.adapter.primary.rpc";
+  private static final String RUNTIME = "it.chalmers.gamma.platform.rpc";
 
   private static final Set<String> QUERIES = Set.of("Get", "List", "Suggest");
 
@@ -59,6 +61,7 @@ public abstract class GenerateRpcServices extends DefaultTask {
     deleteRecursively(out);
     Files.createDirectories(out);
 
+    List<String> names = new ArrayList<>();
     for (FileDescriptorProto file : set.getFileList()) {
       if (file.getServiceCount() == 0 || file.getPackage().startsWith("google.")) {
         continue;
@@ -69,12 +72,33 @@ public abstract class GenerateRpcServices extends DefaultTask {
             file.getName() + " must set java_package and java_multiple_files = true");
       }
       for (ServiceDescriptorProto service : file.getServiceList()) {
+        names.add('"' + qualified(file.getPackage(), service.getName()) + '"');
         String source = serviceInterface(file, javaPackage, service, javaTypes);
         Path dir = out.resolve(javaPackage.replace('.', '/'));
         Files.createDirectories(dir);
         Files.writeString(dir.resolve(service.getName() + "Rpc.java"), source);
       }
     }
+    writeServiceNames(out, names);
+  }
+
+  private static void writeServiceNames(Path out, List<String> names) throws IOException {
+    Path dir = out.resolve(RUNTIME.replace('.', '/'));
+    Files.createDirectories(dir);
+    Files.writeString(
+        dir.resolve("RpcServices.java"),
+        """
+        package %s;
+
+        final class RpcServices {
+          static final java.util.List<String> NAMES =
+              java.util.List.of(
+                  %s);
+
+          private RpcServices() {}
+        }
+        """
+            .formatted(RUNTIME, String.join(",\n          ", names)));
   }
 
   private static String serviceInterface(
@@ -96,11 +120,7 @@ public abstract class GenerateRpcServices extends DefaultTask {
       String javaMethod = lowerCamel(method.getName());
 
       methods
-          .append("\n  /** {@code ")
-          .append(fullName)
-          .append('/')
-          .append(method.getName())
-          .append("} */\n  ")
+          .append("\n  ")
           .append(output)
           .append(' ')
           .append(javaMethod)

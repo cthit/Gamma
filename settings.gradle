@@ -1,2 +1,2 @@
 rootProject.name = 'gamma'
-include 'identity', 'directory', 'oauth-clients', 'consent', 'data-deletion', 'core', 'application', 'jdbc', 'app'
+include 'app'

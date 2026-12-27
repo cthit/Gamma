@@ -1,0 +1,40 @@
+package it.chalmers.gamma.startup;
+
+import it.chalmers.gamma.testing.Migrations;
+import java.util.UUID;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+
+final class OldDatabase {
+
+  static final UUID ALICE = md5("student");
+
+  static final UUID GROUP = md5("term");
+  static final UUID CLIENT = md5("client");
+
+  private OldDatabase() {}
+
+  static JdbcTemplate with(String... scripts) {
+    var db = Migrations.databaseAt(18);
+    var data = new ResourceDatabasePopulator();
+    for (var script : scripts) data.addScript(new ClassPathResource(script));
+    data.execute(db.getDataSource());
+    return db;
+  }
+
+  static void resetLink(JdbcTemplate db, String token, String cid) {
+    db.update(
+        """
+        INSERT INTO g_password_reset(user_id,token,created_at)
+        SELECT user_id,encode(sha256(?::bytea),'hex'),now()-INTERVAL '1 minute' FROM g_user WHERE cid=?
+        """,
+        token,
+        cid);
+  }
+
+  private static UUID md5(String text) {
+    var hash = org.springframework.util.DigestUtils.md5DigestAsHex(text.getBytes());
+    return UUID.fromString(hash.replaceFirst("(.{8})(.{4})(.{4})(.{4})(.{12})", "$1-$2-$3-$4-$5"));
+  }
+}

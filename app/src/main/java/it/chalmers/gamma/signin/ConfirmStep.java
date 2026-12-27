@@ -1,0 +1,71 @@
+package it.chalmers.gamma.signin;
+
+import it.chalmers.gamma.people.Profiles;
+import it.chalmers.gamma.platform.Refusal;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+
+@Service
+class ConfirmStep {
+
+  sealed interface Next {}
+
+  record OtherStep(String location) implements Next {}
+
+  record Question(
+      String cid,
+      SignInMethods methods,
+      boolean passkeyAdded,
+      boolean adminNeedsPasskey,
+      boolean adminConfirmsPassword)
+      implements Next {}
+
+  private final SignInLookup signIn;
+  private final Profiles profiles;
+
+  ConfirmStep(SignInLookup signIn, Profiles profiles) {
+    this.signIn = signIn;
+    this.profiles = profiles;
+  }
+
+  Next next() {
+    var user = SignInPages.whoSignsIn();
+    var methods =
+        this.signIn.methods(user).filter(account -> !account.locked()).orElseThrow(Refusal::denied);
+    var session = SecurityContextHolder.getContext().getAuthentication();
+    boolean addsFirstPasskey = methods.admin() && !methods.hasPasskey();
+    if (needsAppCode(session, methods, addsFirstPasskey)) return new OtherStep(SignInPages.TOTP);
+    if (needsMailedCode(session, methods)) return new OtherStep(SignInPages.EMAIL);
+    boolean onlyPassword = hasOnlyPassword(session);
+    return new Question(
+        this.profiles.find(user).orElseThrow(Refusal::denied).cid(),
+        methods,
+        onlyPassword && !methods.hasPassword() && methods.hasPasskey(),
+        onlyPassword && methods.admin(),
+        addsFirstPasskey && methods.hasPassword() && !Factor.PASSWORD.isRecentIn(session));
+  }
+
+  private static boolean needsAppCode(
+      Authentication session, SignInMethods methods, boolean addsFirstPasskey) {
+    if (addsFirstPasskey && methods.hasTotp() && Factor.PASSWORD.isRecentIn(session)) {
+      return !Factor.TOTP.isRecentIn(session);
+    }
+    return lacksOnlyCode(session, methods)
+        && methods.requirement(addsFirstPasskey) == SignInMethods.Requirement.PASSWORD_AND_TOTP;
+  }
+
+  private static boolean needsMailedCode(Authentication session, SignInMethods methods) {
+    return lacksOnlyCode(session, methods)
+        && methods.needsEmailCode()
+        && !Factor.EMAIL.isShownIn(session);
+  }
+
+  private static boolean lacksOnlyCode(Authentication session, SignInMethods methods) {
+    return hasOnlyPassword(session) && !methods.hasPasskey() && !Factor.TOTP.isShownIn(session);
+  }
+
+  private static boolean hasOnlyPassword(Authentication session) {
+    return Factor.PASSWORD.isShownIn(session) && !Factor.PASSKEY.isShownIn(session);
+  }
+}

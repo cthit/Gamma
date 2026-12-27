@@ -1,71 +1,76 @@
 package it.chalmers.gamma.bootstrap;
 
-import java.util.Collections;
+import it.chalmers.gamma.platform.Text;
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.io.Resource;
+import tools.jackson.databind.ObjectMapper;
 
-public record MockData(
-    List<MockUser> users,
-    List<MockGroup> groups,
-    List<MockSuperGroup> superGroups,
-    List<MockPost> posts,
-    List<MockClient> clients) {
+record MockData(
+    List<User> users,
+    List<Group> groups,
+    List<SuperGroup> superGroups,
+    List<Post> posts,
+    List<Client> clients) {
+  private static final Logger LOGGER = LoggerFactory.getLogger(MockData.class);
 
-  public MockData {
-    if (clients == null) {
-      clients = Collections.emptyList();
-    }
+  MockData {
+    clients = emptyIfMissing(clients);
   }
 
-  public static MockData empty() {
-    return new MockData(
-        Collections.emptyList(),
-        Collections.emptyList(),
-        Collections.emptyList(),
-        Collections.emptyList(),
-        Collections.emptyList());
-  }
+  record User(
+      UUID id, String cid, String nick, String firstName, String lastName, int acceptanceYear) {}
 
-  public record MockGroup(
-      UUID id, String name, String prettyName, List<MockMembership> members, UUID superGroupId) {}
+  record Group(UUID id, String name, String prettyName, List<Member> members, UUID superGroupId) {}
 
-  public record MockMembership(UUID userId, UUID postId, String unofficialPostName) {}
+  record Member(UUID userId, UUID postId, @Nullable String unofficialPostName) {}
 
-  public record MockText(String sv, String en) {}
+  record SuperGroup(UUID id, String name, String prettyName, String type) {}
 
-  public record MockPost(UUID id, MockText postName) {}
+  record Post(UUID id, Text postName) {}
 
-  public record MockSuperGroup(
-      UUID id, String name, String prettyName, String type, List<String> authorities) {}
-
-  public record MockUser(
-      UUID id,
-      String cid,
-      String nick,
-      String firstName,
-      String lastName,
-      int acceptanceYear,
-      Boolean admin) {}
-
-  public record MockClient(
+  record Client(
       UUID id,
       String clientId,
       String clientSecret,
       String redirectUrl,
       String prettyName,
-      MockText description,
+      Text description,
       boolean emailScope,
-      UUID ownerId,
-      MockApiKey apiKey,
-      List<MockClientAuthority> authorities) {}
+      @Nullable UUID ownerId,
+      @Nullable ApiKey apiKey,
+      List<Authority> authorities) {}
 
-  public record MockApiKey(UUID id, String token) {}
+  record ApiKey(UUID id, String token) {}
 
-  public record MockClientAuthority(
+  record Authority(
       String name,
       List<UUID> superGroupIds,
-      List<MockSuperGroupPost> superGroupPosts,
-      List<UUID> userIds) {}
+      List<SuperGroupPost> superGroupPosts,
+      List<UUID> userIds) {
+    Authority {
+      superGroupIds = emptyIfMissing(superGroupIds);
+      superGroupPosts = emptyIfMissing(superGroupPosts);
+      userIds = emptyIfMissing(userIds);
+    }
+  }
 
-  public record MockSuperGroupPost(UUID superGroupId, UUID postId) {}
+  record SuperGroupPost(UUID superGroupId, UUID postId) {}
+
+  private static <T> List<T> emptyIfMissing(@Nullable List<T> list) {
+    return list == null ? List.of() : list;
+  }
+
+  static MockData read(Resource file) {
+    try (var json = file.getInputStream()) {
+      return new ObjectMapper().readValue(json, MockData.class);
+    } catch (IOException e) {
+      LOGGER.error("Error when trying to read mock.json", e);
+      return new MockData(List.of(), List.of(), List.of(), List.of(), List.of());
+    }
+  }
 }

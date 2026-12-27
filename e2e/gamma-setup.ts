@@ -8,13 +8,10 @@ import {
 import path from "node:path";
 import { access, mkdir, rename, rm } from "node:fs/promises";
 import { execFile } from "node:child_process";
-import { createServer } from "node:net";
-import {
-  PostgreSqlContainer,
-  StartedPostgreSqlContainer,
-} from "@testcontainers/postgresql";
-import { RedisContainer, StartedRedisContainer } from "@testcontainers/redis";
-import { registerMailbox } from "./helpers/mail";
+import { randomInt } from "node:crypto";
+import { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
+import { StartedRedisContainer } from "@testcontainers/redis";
+import { registerMailbox, unregisterMailboxes } from "./helpers/mail";
 import { waitForLoginReady } from "./helpers/readiness";
 import { getDefaultSigningKey } from "./helpers/signing-keys";
 
@@ -71,53 +68,52 @@ const generatedTlsPrivateKeyPath = path.join(
 );
 let localhostTlsFilesPromise: Promise<boolean> | undefined;
 
-export async function startDependencies(): Promise<GammaEnvironment> {
-  const network = await new Network().start();
+const database = {
+  POSTGRES_DB: "postgres",
+  POSTGRES_USER: "postgres",
+  POSTGRES_PASSWORD: "postgres",
+};
 
-  console.log("Starting PostgreSQL container...");
-  const postgres = await new PostgreSqlContainer(
-    process.env["GAMMA_TEST_POSTGRES_IMAGE"] ?? "postgres:16",
-  )
+function dependency(image: string, alias: string) {
+  const name = alias === "db" ? "POSTGRES" : alias.toUpperCase();
+  return new GenericContainer(image)
+    .withNetworkAliases(alias)
+    .withLogConsumer((stream) => {
+      stream.on("data", (line) => {
+        console.log(`[${name}] ${line}`);
+      });
+      stream.on("err", (line) => {
+        console.error(`[${name}] ${line}`);
+      });
+    });
+}
+
+function postgresContainer() {
+  const image = process.env["GAMMA_TEST_POSTGRES_IMAGE"] ?? "postgres:16";
+  return dependency(image, "db")
+    .withEnvironment(database)
     .withCommand([
       "postgres",
       "-c",
       "shared_preload_libraries=pg_stat_statements",
     ])
-    .withNetwork(network)
-    .withNetworkAliases("db")
-    .withDatabase("postgres")
-    .withUsername("postgres")
-    .withPassword("postgres")
-    .withLogConsumer((stream) => {
-      stream.on("data", (line) => {
-        console.log(`[POSTGRES] ${line}`);
-      });
-      stream.on("err", (line) => {
-        console.error(`[POSTGRES] ${line}`);
-      });
-    })
-    .start();
+    .withStartupTimeout(120_000)
+    .withWaitStrategy(
+      Wait.forSuccessfulCommand(
+        'pg_isready -h localhost -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
+      ),
+    );
+}
 
-  console.log("Starting Redis container...");
-  const redis = await new RedisContainer(
-    process.env["GAMMA_TEST_REDIS_IMAGE"] ?? "redis:5.0",
-  )
-    .withNetwork(network)
-    .withNetworkAliases("redis")
-    .withLogConsumer((stream) => {
-      stream.on("data", (line) => {
-        console.log(`[REDIS] ${line}`);
-      });
-      stream.on("err", (line) => {
-        console.error(`[REDIS] ${line}`);
-      });
-    })
-    .start();
+function redisContainer() {
+  const image = process.env["GAMMA_TEST_REDIS_IMAGE"] ?? "redis:5.0";
+  return dependency(image, "redis")
+    .withStartupTimeout(120_000)
+    .withWaitStrategy(Wait.forLogMessage("Ready to accept connections"));
+}
 
-  console.log("Starting Gotify container...");
-  const gotify = await new GenericContainer("cthit/gotify:latest")
-    .withNetwork(network)
-    .withNetworkAliases("gotify")
+function gotifyContainer() {
+  return dependency("cthit/gotify:latest", "gotify")
     .withEnvironment({
       "GOTIFY_PRE-SHARED-KEY": "123abc",
       "GOTIFY_MOCK-MODE": "true",
@@ -125,26 +121,34 @@ export async function startDependencies(): Promise<GammaEnvironment> {
       GOTIFY_PORT: "80",
       "GOTIFY_MAX-MAIL-SIZE": "20000000",
     })
-    .withExposedPorts(80)
-    .withLogConsumer((stream) => {
-      stream.on("data", (line) => {
-        console.log(`[GOTIFY] ${line}`);
-      });
-      stream.on("err", (line) => {
-        console.error(`[GOTIFY] ${line}`);
-      });
-    })
-    .withWaitStrategy(Wait.forLogMessage("Serving application on port 80"))
-    .start();
+    .withWaitStrategy(Wait.forLogMessage("Serving application on port 80"));
+}
 
-  console.log("Dependencies started successfully!");
+export async function startDependencies(): Promise<GammaEnvironment> {
+  const network = await new Network().start();
+  const started: StartedTestContainer[] = [];
+  async function start(container: GenericContainer) {
+    const service = await container.withNetwork(network).start();
+    started.push(service);
+    return service;
+  }
 
-  return {
-    network,
-    postgres,
-    redis,
-    gotify,
-  };
+  try {
+    const postgres = new StartedPostgreSqlContainer(
+      await start(postgresContainer()),
+      database.POSTGRES_DB,
+      database.POSTGRES_USER,
+      database.POSTGRES_PASSWORD,
+    );
+    const redis = new StartedRedisContainer(await start(redisContainer()));
+    const gotify = await start(gotifyContainer());
+    return { network, postgres, redis, gotify };
+  } catch (error) {
+    await stopServices(network, started).catch((cleanupError: unknown) => {
+      console.error("Could not clean up after failed test setup", cleanupError);
+    });
+    throw error;
+  }
 }
 
 export async function startGammaInstance(
@@ -155,7 +159,7 @@ export async function startGammaInstance(
     return startGammaOnPort(env, options, options.restartOnPort);
   }
   for (let attempt = 1; ; attempt++) {
-    const port = await findFreePort();
+    const port = randomPortBelowEphemeralRange();
     try {
       return await startGammaOnPort(env, options, port);
     } catch (error) {
@@ -201,9 +205,9 @@ async function startGammaOnPort(
   const defaultEnvironment: Record<string, string> = {
     DB_HOST: "db",
     DB_PORT: "5432",
-    DB_NAME: "postgres",
-    DB_USER: "postgres",
-    DB_PASSWORD: "postgres",
+    DB_NAME: database.POSTGRES_DB,
+    DB_USER: database.POSTGRES_USER,
+    DB_PASSWORD: database.POSTGRES_PASSWORD,
     REDIS_HOST: "redis",
     REDIS_PORT: "6379",
     SERVER_PORT: "8080",
@@ -332,32 +336,32 @@ async function startGammaOnPort(
 
   console.log(`Gamma instance ${instanceId} started at ${url}`);
 
-  if (options.waitForAdminCredentials ?? true) {
-    const maxWaitTime = 30000;
-    if (!(await waitUntil(() => credentialsFound, maxWaitTime))) {
-      throw new Error(
-        `[GAMMA-${instanceId}] Admin credentials not found in logs after ${maxWaitTime}ms`,
-      );
-    }
-  }
-
-  if (options.waitForBootstrapApiKeys ?? false) {
-    const expectedApiKeyTypes: GammaBootstrapApiKeyType[] = [
-      "INFO",
-      "ACCOUNT_SCAFFOLD",
-      "ALLOW_LIST",
-    ];
-    const maxWaitTime = 30000;
-    const captured = () =>
-      expectedApiKeyTypes.every((type) => apiKeys[type] !== undefined);
-    if (!(await waitUntil(captured, maxWaitTime))) {
-      throw new Error(
-        `[GAMMA-${instanceId}] Bootstrap api key credentials not found in logs after ${maxWaitTime}ms`,
-      );
-    }
-  }
-
   try {
+    if (options.waitForAdminCredentials ?? true) {
+      const maxWaitTime = 30000;
+      if (!(await waitUntil(() => credentialsFound, maxWaitTime))) {
+        throw new Error(
+          `[GAMMA-${instanceId}] Admin credentials not found in logs after ${maxWaitTime}ms`,
+        );
+      }
+    }
+
+    if (options.waitForBootstrapApiKeys ?? false) {
+      const expectedApiKeyTypes: GammaBootstrapApiKeyType[] = [
+        "INFO",
+        "ACCOUNT_SCAFFOLD",
+        "ALLOW_LIST",
+      ];
+      const maxWaitTime = 30000;
+      const captured = () =>
+        expectedApiKeyTypes.every((type) => apiKeys[type] !== undefined);
+      if (!(await waitUntil(captured, maxWaitTime))) {
+        throw new Error(
+          `[GAMMA-${instanceId}] Bootstrap api key credentials not found in logs after ${maxWaitTime}ms`,
+        );
+      }
+    }
+
     await waitForLoginReady(url);
   } catch (error) {
     await gammaContainer.stop();
@@ -386,24 +390,8 @@ async function waitUntil(
   return condition();
 }
 
-async function findFreePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.unref();
-    server.on("error", reject);
-    server.listen(0, () => {
-      const address = server.address();
-      if (address === null || typeof address === "string") {
-        server.close();
-        reject(new Error("Could not find a free port"));
-        return;
-      }
-      const { port } = address;
-      server.close(() => {
-        resolve(port);
-      });
-    });
-  });
+function randomPortBelowEphemeralRange(): number {
+  return randomInt(16_384, 32_768);
 }
 
 export async function stopGammaInstance(
@@ -414,19 +402,25 @@ export async function stopGammaInstance(
 }
 
 export async function stopDependencies(env: GammaEnvironment): Promise<void> {
-  console.log("Stopping Gotify...");
-  await env.gotify.stop();
+  unregisterMailboxes(env.gotify);
+  await stopServices(env.network, [env.gotify, env.redis, env.postgres]);
+}
 
-  console.log("Stopping Redis...");
-  await env.redis.stop();
-
-  console.log("Stopping PostgreSQL...");
-  await env.postgres.stop();
-
-  console.log("Stopping network...");
-  await env.network.stop();
-
-  console.log("All dependencies stopped.");
+async function stopServices(
+  network: StartedNetwork,
+  services: StartedTestContainer[],
+): Promise<void> {
+  const results = await Promise.allSettled(
+    services.map((service) => service.stop()),
+  );
+  await network.stop();
+  const failed = results.filter((result) => result.status === "rejected");
+  if (failed.length > 0) {
+    throw new AggregateError(
+      failed.map((result) => result.reason as unknown),
+      "Test services failed to stop",
+    );
+  }
 }
 
 function isGammaBootstrapApiKeyType(

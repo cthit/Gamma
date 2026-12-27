@@ -1,0 +1,59 @@
+package it.chalmers.gamma.web;
+
+import it.chalmers.gamma.platform.rpc.RpcMethods;
+import it.chalmers.gamma.platform.rpc.RpcPath;
+import it.chalmers.gamma.platform.rpc.Who;
+import it.chalmers.gamma.signin.AdminOnly;
+import it.chalmers.gamma.signin.SignInAccess;
+import java.util.Optional;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.authorization.AuthorizationResult;
+import org.springframework.security.authorization.SingleResultAuthorizationManager;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
+import org.springframework.stereotype.Component;
+
+@Component
+class RpcAccess implements AuthorizationManager<RequestAuthorizationContext> {
+
+  private final RpcMethods methods;
+  private final SignInAccess signIn;
+
+  RpcAccess(RpcMethods methods, SignInAccess signIn) {
+    this.methods = methods;
+    this.signIn = signIn;
+  }
+
+  @Override
+  public @Nullable AuthorizationResult authorize(
+      Supplier<? extends @Nullable Authentication> authentication,
+      RequestAuthorizationContext context) {
+    var request = context.getRequest();
+    boolean call = RpcPath.isCall(request) && HttpMethod.POST.matches(request.getMethod());
+    Who who =
+        Optional.ofNullable(call ? RpcPath.of(request) : null)
+            .map(path -> path.substring(RpcPath.PREFIX.length()))
+            .flatMap(this.methods::whoMayCall)
+            .orElse(Who.MEMBER);
+    return check(who).authorize(authentication, context);
+  }
+
+  private AuthorizationManager<RequestAuthorizationContext> check(Who who) {
+    return switch (who) {
+      case ANYONE -> SingleResultAuthorizationManager.permitAll();
+      case SIGNED_OUT -> AuthenticatedAuthorizationManager.anonymous();
+      case SIGNING_IN -> this.signIn.signingIn();
+      case SIGNING_IN_WITH_EMAIL -> this.signIn.signingInWithEmail();
+      case SETTING_UP_SIGN_IN -> this.signIn.settingUpSignIn();
+      case MEMBER -> this.signIn.signedIn();
+      case RECENT_MEMBER -> this.signIn.recentlySignedIn();
+      case RECENT_MEMBER_IF_PASSWORDLESS -> this.signIn.recentlySignedInIfPasswordless();
+      case ADMIN -> AdminOnly.of(this.signIn.signedIn());
+      case RECENT_ADMIN -> AdminOnly.of(this.signIn.recentlySignedIn());
+    };
+  }
+}

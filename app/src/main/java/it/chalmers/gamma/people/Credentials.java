@@ -1,0 +1,105 @@
+package it.chalmers.gamma.people;
+
+import it.chalmers.gamma.access.SessionStart;
+import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.platform.db.Db;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class Credentials {
+  private final Db db;
+  private final PasswordEncoder passwords;
+
+  Credentials(Db db, PasswordEncoder passwords) {
+    this.db = db;
+    this.passwords = passwords;
+  }
+
+  public boolean hasPassword(UserId id) {
+    return is(id, "password IS NOT NULL");
+  }
+
+  public boolean isPassword(UserId id, @Nullable String candidate) {
+    if (candidate == null || candidate.isEmpty()) return false;
+    return password(id).filter(hash -> this.passwords.matches(candidate, hash)).isPresent();
+  }
+
+  private Optional<String> password(UserId id) {
+    return this.db
+        .find(
+            "SELECT password FROM g_user WHERE user_id=?",
+            row -> Optional.ofNullable(row.text("password")),
+            id)
+        .orElseThrow(Person::notFound);
+  }
+
+  public void setPassword(UserId id, NewPassword password) {
+    change(id, "password=?", this.passwords.encode(password.value()));
+  }
+
+  public void removePassword(UserId id) {
+    change(id, "password=?", null);
+  }
+
+  public void setEmailRecoveryEnabled(UserId id, boolean enabled) {
+    change(id, "email_recovery=?", enabled);
+  }
+
+  public boolean emailRecoveryRequiresVerification(UserId id) {
+    return is(id, "email_recovery_requires_verification");
+  }
+
+  public void requireEmailRecoveryVerification(UserId id) {
+    change(id, "email_recovery_requires_verification=?", true);
+  }
+
+  public void confirmRecoveryEmail(UserId id) {
+    change(id, "email_recovery_requires_verification=?", false);
+  }
+
+  public SessionStart revokeSessions(UserId id) {
+    return revokeSessions(id, false);
+  }
+
+  public void setLocked(UserId id, boolean locked) {
+    if (locked) revokeSessions(id, true);
+    else change(id, "locked=?", false);
+  }
+
+  private SessionStart revokeSessions(UserId id, boolean lock) {
+    return this.db
+        .find(
+            """
+            UPDATE g_user SET locked=locked OR ?,sessions_revoked_at=clock_timestamp(),
+                   version=coalesce(version,0)+1,updated_at=clock_timestamp()
+            WHERE user_id=? RETURNING session_generation,clock_timestamp() AS started_at
+            """,
+            row -> new SessionStart(id, row.time("started_at"), row.big("session_generation")),
+            lock,
+            id)
+        .orElseThrow(Person::notFound);
+  }
+
+  private boolean is(UserId id, String condition) {
+    return this.db
+        .find(
+            "SELECT " + condition + " AS answer FROM g_user WHERE user_id=?",
+            row -> row.is("answer"),
+            id)
+        .orElseThrow(Person::notFound);
+  }
+
+  private void change(UserId id, String assignment, @Nullable Object value) {
+    int changed =
+        this.db.update(
+            "UPDATE g_user SET "
+                + assignment
+                + ",version=coalesce(version,0)+1,updated_at=clock_timestamp() WHERE user_id=?",
+            value,
+            id);
+    if (changed == 0) throw Person.notFound();
+  }
+}

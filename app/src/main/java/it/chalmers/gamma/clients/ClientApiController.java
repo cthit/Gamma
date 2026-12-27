@@ -1,0 +1,184 @@
+package it.chalmers.gamma.clients;
+
+import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.directory.PeopleForApiKeys;
+import it.chalmers.gamma.groups.GroupSummary;
+import it.chalmers.gamma.groups.Groups;
+import it.chalmers.gamma.groups.Post;
+import it.chalmers.gamma.groups.SuperGroupSummary;
+import it.chalmers.gamma.groups.SuperGroups;
+import it.chalmers.gamma.people.PublicProfile;
+import it.chalmers.gamma.platform.Refusal;
+import it.chalmers.gamma.platform.rest.PublicApi;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.server.ResponseStatusException;
+
+@PublicApi
+@RequestMapping("/api/client/v1")
+class ClientApiController {
+
+  record ApiSuperGroup(
+      UUID id,
+      String name,
+      String prettyName,
+      String type,
+      String svDescription,
+      String enDescription) {
+    ApiSuperGroup(SuperGroupSummary superGroup) {
+      this(
+          superGroup.id(),
+          superGroup.name(),
+          superGroup.prettyName(),
+          superGroup.type(),
+          superGroup.svDescription(),
+          superGroup.enDescription());
+    }
+  }
+
+  record ApiGroup(UUID id, String name, String prettyName, ApiSuperGroup superGroup) {
+    ApiGroup(GroupSummary group) {
+      this(group.id(), group.name(), group.prettyName(), new ApiSuperGroup(group.superGroup()));
+    }
+  }
+
+  record ApiPost(UUID id, int version, String svName, String enName) {
+    ApiPost(Post post) {
+      this(post.id(), post.version(), post.svName(), post.enName());
+    }
+  }
+
+  record ApiMembership(
+      UUID id, String name, String prettyName, ApiSuperGroup superGroup, ApiPost post) {
+    ApiMembership(GroupSummary group, Post post) {
+      this(
+          group.id(),
+          group.name(),
+          group.prettyName(),
+          new ApiSuperGroup(group.superGroup()),
+          new ApiPost(post));
+    }
+  }
+
+  record ApiUser(
+      String cid, String nick, String firstName, String lastName, UUID id, int acceptanceYear) {
+    ApiUser(PublicProfile user) {
+      this(
+          user.cid(),
+          user.nick(),
+          user.firstName(),
+          user.lastName(),
+          user.id(),
+          user.acceptanceYear());
+    }
+  }
+
+  record ApiSuperGroupPost(ApiSuperGroup superGroup, ApiPost post) {
+    ApiSuperGroupPost(Authority.PostIn pair) {
+      this(new ApiSuperGroup(pair.superGroup()), new ApiPost(pair.post()));
+    }
+  }
+
+  record ApiAuthority(
+      String name,
+      List<ApiSuperGroup> superGroups,
+      List<ApiSuperGroupPost> superGroupPosts,
+      List<ApiUser> users) {
+    ApiAuthority(Authority authority) {
+      this(
+          authority.name(),
+          authority.superGroups().stream().map(ApiSuperGroup::new).toList(),
+          authority.posts().stream().map(ApiSuperGroupPost::new).toList(),
+          authority.people().stream().map(ApiUser::new).toList());
+    }
+  }
+
+  private final PeopleForApiKeys people;
+  private final Approvals approvals;
+  private final Groups groups;
+  private final SuperGroups superGroups;
+  private final Authorities authorities;
+
+  ClientApiController(
+      PeopleForApiKeys people,
+      Approvals approvals,
+      Groups groups,
+      SuperGroups superGroups,
+      Authorities authorities) {
+    this.people = people;
+    this.approvals = approvals;
+    this.groups = groups;
+    this.superGroups = superGroups;
+    this.authorities = authorities;
+  }
+
+  @GetMapping("/groups")
+  List<ApiGroup> getGroups() {
+    requireClient();
+    return this.groups.list().stream().map(ApiGroup::new).toList();
+  }
+
+  @GetMapping("/superGroups")
+  List<ApiSuperGroup> getSuperGroups() {
+    requireClient();
+    return this.superGroups.list().stream().map(ApiSuperGroup::new).toList();
+  }
+
+  private static void requireClient() {
+    Caller.client();
+  }
+
+  @GetMapping("/users")
+  List<ApiUser> getUsers() {
+    return this.approvals.people(Caller.client()).stream().map(ApiUser::new).toList();
+  }
+
+  @GetMapping("/users/{id}")
+  ApiUser getUser(@PathVariable("id") UUID id) {
+    return new ApiUser(approving(() -> this.people.find(id)));
+  }
+
+  @GetMapping("/groups/for/{id}")
+  List<ApiMembership> getGroupsForUser(@PathVariable("id") UUID id) {
+    return approving(() -> this.people.findWithGroups(id)).groups().stream()
+        .map(membership -> new ApiMembership(membership.group(), membership.post()))
+        .toList();
+  }
+
+  private static <T> T approving(Supplier<Optional<T>> person) {
+    try {
+      return person.get().orElseThrow(() -> notFound("User Not Found Or Unauthorized"));
+    } catch (Refusal notApproved) {
+      throw notFound("User Not Found Or Unauthorized");
+    }
+  }
+
+  private static ResponseStatusException notFound(String message) {
+    return new ResponseStatusException(HttpStatus.NOT_FOUND, message);
+  }
+
+  @GetMapping("/authorities")
+  List<String> getAuthorities() {
+    return this.authorities.names(Caller.client());
+  }
+
+  @GetMapping("/authorities/{name}")
+  ApiAuthority getAuthority(@PathVariable("name") String name) {
+    return this.authorities
+        .find(Caller.client(), name)
+        .map(ApiAuthority::new)
+        .orElseThrow(() -> notFound("Authority Not Found"));
+  }
+
+  @GetMapping("/authorities/for/{id}")
+  List<String> getAuthoritiesOfUser(@PathVariable("id") UUID id) {
+    return this.authorities.namesOf(new UserId(id), Caller.client());
+  }
+}

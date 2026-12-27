@@ -30,7 +30,9 @@ export async function queryCounts(postgres: StartedPostgreSqlContainer) {
     postgres,
     `SELECT coalesce(sum(calls),0),
            coalesce(sum(calls) FILTER (WHERE query LIKE '%token_hashes &&%'),0),
-           coalesce(sum(calls) FILTER (WHERE query LIKE '%FROM g_user_approval%'),0)
+           coalesce(sum(calls) FILTER (
+             WHERE query ~* '[[:<:]](g_user_approval|g_consent_contact)[[:>:]]'
+           ),0)
       FROM pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database WHERE datname=current_database())
       AND query ~* '^[[:space:]]*(select|with|insert|update|delete|merge)[[:space:]]'
       AND query NOT LIKE '%pg_stat_statements%' AND query NOT LIKE '%g_notification_outbox%'

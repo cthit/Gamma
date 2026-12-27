@@ -1,0 +1,108 @@
+package it.chalmers.gamma.accounts;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import it.chalmers.gamma.rpc.v1.AdminServiceRpc;
+import it.chalmers.gamma.rpc.v1.SetAdminsRequest;
+import it.chalmers.gamma.testing.Browser;
+import it.chalmers.gamma.testing.GammaTest;
+import it.chalmers.gamma.testing.Person;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+class AdminRightsAreCheckedAgainTest extends GammaTest {
+
+  enum Work {
+    CREATE((admin, target) -> Users.of(admin).create(Users.form("ninan"))),
+    UPDATE((admin, target) -> {
+      var users = Users.of(admin);
+      users.save(users.open(target).setNick("Changed").setEmail("changed@example.org"));
+    }),
+    RENAME((admin, target) -> {
+      var users = Users.of(admin);
+      users.save(users.open(target).setNick("Changed"));
+    }),
+    LOCK((admin, target) -> Users.of(admin).lock(target)),
+    DELETE((admin, target) -> Users.of(admin).delete(target)),
+    RESET_SIGN_IN((admin, target) -> Users.of(admin).resetSignIn(target)),
+    MAKE_ADMIN((admin, target) ->
+        admin
+            .rpc(AdminServiceRpc.class)
+            .setAdmins(
+                SetAdminsRequest.newBuilder()
+                    .addUserIds(target.id())
+                    .addUserIds(admin.session().getUser().getId())
+                    .addLoadedUserIds(admin.session().getUser().getId())
+                    .build()));
+
+    private interface Call {
+      void as(Browser admin, Person target);
+    }
+
+    private final Call call;
+
+    Work(Call call) {
+      this.call = call;
+    }
+  }
+
+  private Person alice;
+  private Person bob;
+
+  @BeforeEach
+  void anAdminAndSomeoneElse() {
+    this.alice = given.admin("alice");
+    this.bob = given.member("bobby");
+    given.admin("carol");
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void someoneWhoIsNoLongerAnAdminChangesNothing(Work work) {
+    refusedWhenMeanwhile(work, "DELETE FROM g_admin_user WHERE user_id=?");
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void anAdminWhoWasLockedChangesNothing(Work work) {
+    refusedWhenMeanwhile(work, "UPDATE g_user SET locked=true WHERE user_id=?");
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void anAdminWhoWasSignedOutEverywhereChangesNothing(Work work) {
+    refusedWhenMeanwhile(work, "UPDATE g_user SET sessions_revoked_at=now() WHERE user_id=?");
+  }
+
+  private void refusedWhenMeanwhile(Work work, String change) {
+    var admin = signIn(alice);
+    var refused =
+        refused(() ->
+            holdAdminChanges()
+                .during(
+                    () -> work.call.as(admin, bob), other -> other.update(change, alice.uuid())));
+    assertThat(refused.code()).isEqualTo("permission_denied");
+    assertThat(refused.text()).isEqualTo("You are not authorized to view this page.");
+    assertThat(db.queryForMap("SELECT cid,nick,email,locked,version FROM g_user WHERE cid='bobby'"))
+        .containsEntry("nick", "bobby")
+        .containsEntry("email", "bobby@example.org")
+        .containsEntry("locked", false)
+        .containsEntry("version", 1);
+    assertThat(count("g_user")).isEqualTo(3);
+    assertThat(tablesWith(bob.id())).containsOnly("g_user");
+    assertThat(count("g_notification_outbox")).isZero();
+  }
+
+  @ParameterizedTest
+  @EnumSource(names = "MAKE_ADMIN", mode = EnumSource.Mode.EXCLUDE)
+  void aSessionFromWhenSomeoneWasAnAdminIsNotEnough(Work work) {
+    var admin = signIn(alice);
+    db.update("DELETE FROM g_admin_user WHERE user_id=?", alice.uuid());
+
+    var refused = refused(() -> work.call.as(admin, bob));
+
+    assertThat(refused.code()).isEqualTo("permission_denied");
+    assertThat(tablesWith(bob.id())).containsOnly("g_user");
+  }
+}

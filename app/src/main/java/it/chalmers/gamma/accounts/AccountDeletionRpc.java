@@ -1,0 +1,53 @@
+package it.chalmers.gamma.accounts;
+
+import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.deletion.DataHolders;
+import it.chalmers.gamma.deletion.DeletionRequests;
+import it.chalmers.gamma.platform.rpc.Allow;
+import it.chalmers.gamma.platform.rpc.RpcContext;
+import it.chalmers.gamma.platform.rpc.Who;
+import it.chalmers.gamma.rpc.v1.AccountDeletionServiceRpc;
+import it.chalmers.gamma.rpc.v1.DeleteAccountRequest;
+import it.chalmers.gamma.rpc.v1.DeleteAccountResponse;
+import it.chalmers.gamma.rpc.v1.GetAccountDeletionRequest;
+import it.chalmers.gamma.rpc.v1.GetAccountDeletionResponse;
+import it.chalmers.gamma.signin.SignInSessions;
+import org.springframework.stereotype.Component;
+
+@Component
+@Allow(Who.RECENT_MEMBER_IF_PASSWORDLESS)
+class AccountDeletionRpc implements AccountDeletionServiceRpc {
+
+  private final DeleteAccount deleteAccount;
+  private final DataHolders dataHolders;
+  private final DeletionRequests deletionRequests;
+  private final SignInSessions sessions;
+
+  AccountDeletionRpc(
+      DeleteAccount deleteAccount,
+      DataHolders dataHolders,
+      DeletionRequests deletionRequests,
+      SignInSessions sessions) {
+    this.deleteAccount = deleteAccount;
+    this.dataHolders = dataHolders;
+    this.deletionRequests = deletionRequests;
+    this.sessions = sessions;
+  }
+
+  @Override
+  public GetAccountDeletionResponse getAccountDeletion(GetAccountDeletionRequest request) {
+    return GetAccountDeletionResponse.newBuilder()
+        .addAllOwnedClients(this.dataHolders.ownClients())
+        .addAllOfficialClients(this.dataHolders.officialClients())
+        .setHasClearedDeletionRecords(this.deletionRequests.hasClearedFor(Caller.me()))
+        .addAllClientOwners(this.dataHolders.owners())
+        .build();
+  }
+
+  @Override
+  public DeleteAccountResponse deleteAccount(DeleteAccountRequest request) {
+    this.deleteAccount.deleteMe(request.getPassword(), request.getClientDataDeleted());
+    this.sessions.end(RpcContext.request(), RpcContext.response());
+    return DeleteAccountResponse.getDefaultInstance();
+  }
+}

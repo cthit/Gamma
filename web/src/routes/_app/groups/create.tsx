@@ -23,7 +23,7 @@ import {
   type SuggestNextGroupResponse,
 } from "@/gen/gamma/web/v1/groups_pb";
 import { fieldFailuresShownInPlace } from "@/lib/failures";
-import { ensureQuery, fetchFreshQuery, loadQueryOptions } from "@/lib/query";
+import { ensureQuery, fetchFreshQuery } from "@/lib/query";
 import { fieldErrors } from "@/lib/rpc";
 import { RpcForm } from "@/lib/rpc-form";
 import type { ActionContext } from "@/lib/busy";
@@ -36,36 +36,41 @@ export const Route = createFileRoute("/_app/groups/create")({
       : {},
   loaderDeps: ({ search }) => ({ superGroup: search.superGroup }),
   remountDeps: ({ loaderDeps }) => loaderDeps,
-  loader: async ({ context: { queryClient }, deps, ...load }) => {
-    await requireAdmin(queryClient, load);
-    prefetchPeople(queryClient, load);
-    let options = await ensureQuery(
-      queryClient,
-      load,
-      GroupsService.method.getGroupFormOptions,
-      {},
-    );
-    if (
-      options.superGroups.length === 0 ||
-      (deps.superGroup && !options.superGroups.some((option) => option.id === deps.superGroup))
-    ) {
-      options = await fetchFreshQuery(
+  loader: {
+    handler: async ({ context: { queryClient }, deps, ...load }) => {
+      await requireAdmin(queryClient, load);
+      prefetchPeople(queryClient, load);
+      let options = await ensureQuery(
         queryClient,
         load,
         GroupsService.method.getGroupFormOptions,
         {},
       );
-    }
-    const superGroupId = options.superGroups.some((option) => option.id === deps.superGroup)
-      ? deps.superGroup
-      : options.superGroups[0]?.id;
-    const suggestion = superGroupId
-      ? await queryClient.query(
-          loadQueryOptions(load, GroupsService.method.suggestNextGroup, { superGroupId }),
-        )
-      : undefined;
-    return { superGroupId: superGroupId ?? "", suggestion };
+      if (
+        options.superGroups.length === 0 ||
+        (deps.superGroup && !options.superGroups.some((option) => option.id === deps.superGroup))
+      ) {
+        options = await fetchFreshQuery(
+          queryClient,
+          load,
+          GroupsService.method.getGroupFormOptions,
+          {},
+        );
+      }
+      const superGroupId = options.superGroups.some((option) => option.id === deps.superGroup)
+        ? deps.superGroup
+        : options.superGroups[0]?.id;
+      const suggestion = superGroupId
+        ? await fetchFreshQuery(queryClient, load, GroupsService.method.suggestNextGroup, {
+            superGroupId,
+          })
+        : undefined;
+      return { superGroupId: superGroupId ?? "", suggestion };
+    },
+    staleReloadMode: "blocking",
   },
+  preload: false,
+  gcTime: 0,
   component: CreateGroupPage,
 });
 
@@ -84,6 +89,11 @@ function suggested(suggestion: SuggestNextGroupResponse | undefined): Suggested 
 }
 
 function CreateGroupPage() {
+  const loadedAt = Route.useMatch({ select: (match) => match.updatedAt });
+  return <CreateGroupForm key={loadedAt} />;
+}
+
+function CreateGroupForm() {
   const loaded = Route.useLoaderData();
   const navigate = useNavigate();
   const queryClient = useQueryClient();

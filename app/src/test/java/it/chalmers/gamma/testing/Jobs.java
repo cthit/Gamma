@@ -1,0 +1,55 @@
+package it.chalmers.gamma.testing;
+
+import it.chalmers.gamma.deletion.DeletionMail;
+import it.chalmers.gamma.deletion.DeletionRequests;
+import it.chalmers.gamma.images.ImageRemovalJob;
+import it.chalmers.gamma.mail.Mail;
+import it.chalmers.gamma.oauth.Grants;
+import it.chalmers.gamma.registration.ExpiredLinks;
+import it.chalmers.gamma.signin.SessionCleanup;
+import org.springframework.context.ApplicationContext;
+
+public final class Jobs {
+
+  private final ApplicationContext gamma;
+
+  Jobs(ApplicationContext gamma) {
+    this.gamma = gamma;
+  }
+
+  public void deliverMail() {
+    this.gamma.getBean(Mail.class).deliverWaiting();
+  }
+
+  public void forgetExpiredMail() {
+    this.gamma.getBean(Mail.class).removeExpired();
+  }
+
+  public void removeSessionsOfDeletedAccounts() {
+    this.gamma.getBean(SessionCleanup.class).removeQueued();
+  }
+
+  public void removeExpiredGrants() {
+    this.gamma.getBean(Grants.class).removeExpired();
+  }
+
+  public void removeExpiredLinks() {
+    this.gamma.getBean(ExpiredLinks.class).remove();
+  }
+
+  public void sendDataDeletionDigest() {
+    this.gamma.getBean(DeletionMail.class).send();
+  }
+
+  public void removeOldDataDeletionRequests() {
+    this.gamma.getBean(DeletionRequests.class).removeOldCleared();
+  }
+
+  public void removeQueuedImages() {
+    this.gamma.getBean(ImageRemovalJob.class).removeQueued();
+  }
+
+  public void queueOrphanedImages() {
+    this.gamma.getBean(ImageRemovalJob.class).queueOrphans();
+  }
+}

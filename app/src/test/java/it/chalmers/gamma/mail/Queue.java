@@ -1,0 +1,61 @@
+package it.chalmers.gamma.mail;
+
+import it.chalmers.gamma.testing.Jobs;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+record Queue(JdbcTemplate db, Jobs jobs) {
+
+  void add(String... receivers) {
+    db.update(
+        """
+        INSERT INTO g_data_deletion_request(data_deletion_request_id,user_id,client_uid,cid,client_name,reason,created_at)
+        VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'alice','Client','ACCOUNT_DELETED',now())
+        """);
+    for (String receiver : receivers) {
+      db.update(
+          "INSERT INTO g_data_deletion_recipient(email,created_at) VALUES(?,now())", receiver);
+    }
+    jobs.sendDataDeletionDigest();
+  }
+
+  int attempts() {
+    return db.queryForObject("SELECT attempts FROM g_notification_outbox", Integer.class);
+  }
+
+  int attempts(String payload) {
+    return db.queryForObject(
+        "SELECT attempts FROM g_notification_outbox WHERE payload=?", Integer.class, payload);
+  }
+
+  Duration untilNextAttempt() {
+    return seconds("retry_after");
+  }
+
+  Duration lifetime() {
+    return seconds("expires_at");
+  }
+
+  private Duration seconds(String column) {
+    return Duration.ofSeconds(
+        db.queryForObject(
+            "SELECT round(extract(epoch FROM "
+                + column
+                + "-clock_timestamp())) FROM g_notification_outbox WHERE payload IS NOT NULL",
+            Long.class));
+  }
+
+  void waitForNextAttempt() {
+    db.update("UPDATE g_notification_outbox SET retry_after=now()");
+  }
+
+  void expireAll() {
+    db.update("UPDATE g_notification_outbox SET expires_at=now(),retry_after=now()");
+  }
+
+  List<Map<String, Object>> rows() {
+    return db.queryForList("SELECT * FROM g_notification_outbox ORDER BY delivery_id");
+  }
+}

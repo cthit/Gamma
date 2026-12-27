@@ -1,0 +1,38 @@
+package it.chalmers.gamma.accounts;
+
+import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.deletion.DeletionRequests;
+import it.chalmers.gamma.people.People;
+import it.chalmers.gamma.signin.AccountRevocations;
+import it.chalmers.gamma.signin.SessionCleanup;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+class AccountRemoval {
+  private final People people;
+  private final DeletionRequests deletion;
+  private final SessionCleanup sessions;
+  private final AccountRevocations revocations;
+
+  AccountRemoval(
+      People people,
+      DeletionRequests deletion,
+      SessionCleanup sessions,
+      AccountRevocations revocations) {
+    this.people = people;
+    this.deletion = deletion;
+    this.sessions = sessions;
+    this.revocations = revocations;
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  void remove(UserId id) {
+    if (!this.people.lock(id)) return;
+    this.deletion.recordBeforeAccountDeletion(id);
+    this.people.delete(id);
+    this.sessions.queueDeletedAccount(id);
+    this.revocations.withdrawMail(id);
+  }
+}

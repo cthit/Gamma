@@ -5,58 +5,51 @@ plugins {
     id "com.google.protobuf" version "0.10.1"
     id "io.spring.dependency-management"
     id "org.springframework.boot"
+    id "com.diffplug.spotless"
 }
 
 def protobufVersion = "4.35.0"
+def rpcDescriptorSet = layout.buildDirectory.file("rpc/descriptor-set.binpb")
 def webDir = rootProject.file("web")
 
+group = "it.chalmers"
+
+repositories { mavenCentral() }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+tasks.withType(JavaCompile).configureEach { options.compilerArgs.add("-parameters") }
+
 dependencies {
-    testImplementation testFixtures(project(":directory"))
-    implementation project(":application")
-    implementation project(":jdbc")
-    implementation project(":identity")
-    implementation project(":directory")
-    implementation project(":oauth-clients")
-    implementation project(":consent")
-    implementation project(":data-deletion")
+    implementation "org.springframework.boot:spring-boot-starter-web"
+    implementation "org.springframework.boot:spring-boot-starter-jdbc"
+    implementation "org.postgresql:postgresql:42.7.15"
+    implementation "org.springframework.boot:spring-boot-starter-data-redis"
+    implementation "org.springframework.boot:spring-boot-starter-session-data-redis"
+    implementation "com.google.protobuf:protobuf-java:${protobufVersion}"
+    implementation "com.google.protobuf:protobuf-java-util:${protobufVersion}"
+
+    implementation "org.springframework.boot:spring-boot-starter-security"
+    implementation "org.springframework.boot:spring-boot-starter-oauth2-authorization-server"
+    implementation "org.springframework.security:spring-security-webauthn"
+    implementation "com.eatthepath:java-otp:1.0.0"
+    implementation "com.google.zxing:core:3.5.4"
+    implementation "commons-codec:commons-codec"
+
+    runtimeOnly "org.springframework.boot:spring-boot-starter-flyway"
+    runtimeOnly "org.flywaydb:flyway-database-postgresql"
+    runtimeOnly "org.springframework.boot:spring-boot-devtools"
+
+    compileOnly "org.testcontainers:testcontainers-postgresql:2.0.5"
+    developmentOnly "org.testcontainers:testcontainers-postgresql:2.0.5"
+
+    testImplementation "org.junit.jupiter:junit-jupiter"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+    testImplementation "org.assertj:assertj-core"
+    testImplementation "org.springframework.boot:spring-boot-test"
     testImplementation "org.springframework:spring-test"
-    testImplementation "org.testcontainers:testcontainers-postgresql:2.0.5"
     testImplementation "org.flywaydb:flyway-core"
-    testImplementation "org.postgresql:postgresql:42.7.15"
-    testImplementation "com.eatthepath:java-otp:1.0.0"
-
-    implementation(
-            "org.springframework.boot:spring-boot-starter-jdbc",
-            "org.springframework.boot:spring-boot-starter-data-redis",
-            "org.springframework.boot:spring-boot-starter-security",
-            "org.springframework.boot:spring-boot-starter-web",
-            "org.springframework.boot:spring-boot-starter-oauth2-authorization-server",
-
-            "org.springframework.security:spring-security-webauthn",
-            "com.google.zxing:core:3.5.4",
-
-            "org.springframework.boot:spring-boot-starter-session-data-redis",
-
-            "com.google.protobuf:protobuf-java:${protobufVersion}",
-            "com.google.protobuf:protobuf-java-util:${protobufVersion}",
-    )
-
-    compileOnly(
-            "org.testcontainers:testcontainers:2.0.5",
-            "org.testcontainers:testcontainers-postgresql:2.0.5",
-    )
-
-    developmentOnly(
-            "org.testcontainers:testcontainers:2.0.5",
-            "org.testcontainers:testcontainers-postgresql:2.0.5",
-    )
-
-    runtimeOnly(
-            "org.springframework.boot:spring-boot-starter-flyway",
-            "org.flywaydb:flyway-database-postgresql",
-
-            "org.springframework.boot:spring-boot-devtools",
-    )
+    testImplementation "org.testcontainers:testcontainers-postgresql:2.0.5"
 }
 
 sourceSets {
@@ -75,18 +68,31 @@ protobuf {
         ofSourceSet("main").configureEach { task ->
             task.generateDescriptorSet = true
             task.descriptorSetOptions.includeImports = true
-            task.descriptorSetOptions.path = layout.buildDirectory.file("rpc/descriptor-set.binpb").get().asFile.path
+            task.descriptorSetOptions.path = rpcDescriptorSet.get().asFile.path
         }
     }
 }
 
 def generateRpcServices = tasks.register("generateRpcServices", it.chalmers.gamma.codegen.GenerateRpcServices) {
     dependsOn tasks.named("generateProto")
-    descriptorSet = layout.buildDirectory.file("rpc/descriptor-set.binpb")
+    descriptorSet = rpcDescriptorSet
     outputDirectory = layout.buildDirectory.dir("generated/sources/rpc/java/main")
 }
 
 sourceSets.main.java.srcDir(generateRpcServices)
+
+tasks.named("test", Test) {
+    useJUnitPlatform()
+    ["GAMMA_TEST_POSTGRES_IMAGE", "GAMMA_TEST_REDIS_IMAGE"].each { image ->
+        inputs.property(image, providers.environmentVariable(image)).optional(true)
+    }
+    inputs.files(fileTree("src/main/java"), fileTree("src/test/java"), generateRpcServices)
+            .withPropertyName("javaSources")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.file("operations"))
+            .withPropertyName("operations")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+}
 
 def pnpm = OperatingSystem.current().isWindows() ? ["cmd", "/c", "pnpm"] : ["pnpm"]
 
@@ -95,6 +101,18 @@ def installWeb = tasks.register("installWeb", Exec) {
     inputs.files("${webDir}/package.json", "${webDir}/pnpm-lock.yaml", "${webDir}/pnpm-workspace.yaml")
     outputs.dir("${webDir}/node_modules")
     commandLine(pnpm + ["install", "--frozen-lockfile"])
+}
+
+def checkSourceComments = tasks.register("checkSourceComments", Exec) {
+    group = "verification"
+    dependsOn installWeb, generateRpcServices
+    workingDir webDir
+    environment "GAMMA_RPC_SOURCES", generateRpcServices.get().outputDirectory.get().asFile
+    commandLine("node", "--test", "source-lint.test.js")
+}
+
+tasks.named("check") {
+    if (!project.hasProperty("skipWeb")) dependsOn checkSourceComments
 }
 
 def buildWeb = tasks.register("buildWeb", Exec) {
@@ -133,6 +151,14 @@ tasks.named("bootBuildImage") {
 }
 
 spotless {
+    java {
+        target "src/**/*.java"
+        importOrder()
+        removeUnusedImports()
+        googleJavaFormat()
+        formatAnnotations()
+    }
+
     yaml {
         target "src/**/*.yml"
         jackson()
@@ -145,5 +171,12 @@ spotless {
 }
 
 tasks.named("processTestResources") {
-    from(rootProject.file("operations/check-email-identities.sql"))
+    dependsOn tasks.named("generateProto")
+    from(rpcDescriptorSet)
+    from(rootProject.file("operations")) {
+        include "check-email-identities.sql", "recover-admin.sql", "restore-admin.sql"
+    }
+    from("${webDir}/public") {
+        into "web"
+    }
 }

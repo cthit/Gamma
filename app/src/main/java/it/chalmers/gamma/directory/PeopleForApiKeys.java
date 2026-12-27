@@ -1,0 +1,56 @@
+package it.chalmers.gamma.directory;
+
+import it.chalmers.gamma.access.ApiKeyType;
+import it.chalmers.gamma.access.Caller;
+import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.groups.GroupSummary;
+import it.chalmers.gamma.groups.Memberships;
+import it.chalmers.gamma.groups.Post;
+import it.chalmers.gamma.people.Profiles;
+import it.chalmers.gamma.people.PublicProfile;
+import it.chalmers.gamma.platform.Refusal;
+import it.chalmers.gamma.platform.db.Snapshot;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+
+@Service
+@Snapshot
+public class PeopleForApiKeys {
+  private final Profiles profiles;
+  private final Memberships memberships;
+
+  PeopleForApiKeys(Profiles profiles, Memberships memberships) {
+    this.profiles = profiles;
+    this.memberships = memberships;
+  }
+
+  public Optional<PublicProfile> find(UUID id) {
+    if (!(Caller.current() instanceof Caller.Service service)) throw Refusal.denied();
+    var user = new UserId(id);
+    return switch (service.keyType()) {
+      case INFO -> this.profiles.find(user);
+      case CLIENT -> this.profiles.findForClient(user);
+      case ALLOW_LIST, ACCOUNT_SCAFFOLD -> throw Refusal.denied();
+    };
+  }
+
+  public record WithGroups(PublicProfile user, List<Membership> groups) {}
+
+  public record Membership(GroupSummary group, Post post) {}
+
+  public Optional<WithGroups> findWithGroups(UUID id) {
+    return find(id).map(profile -> new WithGroups(profile, groupsOf(new UserId(id))));
+  }
+
+  private List<Membership> groupsOf(UserId user) {
+    var shown =
+        Caller.current() instanceof Caller.Service key && key.keyType() == ApiKeyType.INFO
+            ? this.memberships.shownToInfoKey(key.keyId(), user)
+            : this.memberships.of(user);
+    return shown.stream()
+        .map(membership -> new Membership(membership.group(), membership.post()))
+        .toList();
+  }
+}

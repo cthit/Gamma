@@ -1,0 +1,78 @@
+package it.chalmers.gamma.clients;
+
+import static java.util.stream.Collectors.toUnmodifiableSet;
+
+import it.chalmers.gamma.access.ClientUid;
+import it.chalmers.gamma.access.UserId;
+import it.chalmers.gamma.groups.SuperGroupId;
+import it.chalmers.gamma.platform.Id;
+import it.chalmers.gamma.platform.Refusal;
+import it.chalmers.gamma.platform.Text;
+import it.chalmers.gamma.platform.Tokens;
+import it.chalmers.gamma.platform.db.Row;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+public record Client(
+    ClientUid uid,
+    String clientId,
+    String secretHash,
+    String redirectUrl,
+    String name,
+    Text description,
+    @Nullable UserId owner,
+    Set<Scope> scopes,
+    List<SuperGroupId> restrictedTo) {
+
+  static final String COLUMNS =
+      """
+      c.client_uid,c.client_id,c.client_secret,c.redirect_uri,c.pretty_name,c.created_by,
+      t.sv,t.en,
+      ARRAY(SELECT s.scope FROM g_client_scope s WHERE s.client_uid=c.client_uid) AS scopes,
+      ARRAY(SELECT r.super_group_id::text FROM g_client_restriction_super_group r
+            WHERE r.restriction_id=c.client_uid) AS restricted_to
+      """;
+
+  static final String FROM =
+      """
+       FROM g_client c
+      JOIN g_text t ON t.text_id=c.description
+      """;
+
+  static Client read(Row row) {
+    var owner = row.uuid("created_by");
+    return new Client(
+        new ClientUid(row.uuid("client_uid")),
+        row.text("client_id"),
+        row.text("client_secret"),
+        row.text("redirect_uri"),
+        row.text("pretty_name"),
+        new Text(row.text("sv"), row.text("en")),
+        owner == null ? null : new UserId(owner),
+        row.texts("scopes").stream().map(Scope::valueOf).collect(toUnmodifiableSet()),
+        row.texts("restricted_to").stream().map(UUID::fromString).map(SuperGroupId::new).toList());
+  }
+
+  @Override
+  public String toString() {
+    return "Client[" + this.uid + "]";
+  }
+
+  boolean isOfficial() {
+    return this.owner == null;
+  }
+
+  public String secretRevision() {
+    return Tokens.hash(this.secretHash);
+  }
+
+  static ClientUid id(String text) {
+    return new ClientUid(Id.parse(text, Client::notFound));
+  }
+
+  static Refusal notFound() {
+    return Refusal.notFound("This client was not found.");
+  }
+}

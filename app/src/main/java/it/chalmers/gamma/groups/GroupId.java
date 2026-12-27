@@ -1,0 +1,16 @@
+package it.chalmers.gamma.groups;
+
+import it.chalmers.gamma.platform.Id;
+import java.util.Objects;
+import java.util.UUID;
+
+public record GroupId(UUID value) implements Id<UUID> {
+
+  public GroupId {
+    Objects.requireNonNull(value);
+  }
+
+  static GroupId generate() {
+    return new GroupId(UUID.randomUUID());
+  }
+}

@@ -1,0 +1,57 @@
+TABLE OR VIEW                                 WRITTEN BY       ALSO READ BY
+g_admin_recovery                                               people
+g_admin_user                                  people           signin
+g_allow_list                                  registration
+g_alumni_suggestion                                            groups
+g_api_key                                     clients
+g_api_key_account_scaffold_requires_managed   clients
+g_api_key_settings                            clients
+g_api_key_to_super_group_type                 clients
+g_application_secret                          platform
+g_client                                      clients
+g_client_api_key                              clients
+g_client_authority                            clients
+g_client_authority_super_group                clients
+g_client_authority_super_group_post           clients
+g_client_authority_user                       clients
+g_client_consent                                               oauth
+g_client_group_usage                                           groups
+g_client_owner_contact                                         clients,deletion
+g_client_restriction                          clients
+g_client_restriction_super_group              clients
+g_client_scope                                clients
+g_client_summary                                               deletion,oauth
+g_consent_contact                                              deletion,oauth,people
+g_current_group_images                                         directory,groups
+g_data_deletion_recipient                     deletion
+g_data_deletion_request                       deletion
+g_directory_assignment                                         clients,directory
+g_directory_term                                               directory
+g_email_change                                signin
+g_gdpr_trained                                accounts         directory
+g_group                                       groups           directory
+g_group_images_uri                            groups
+g_image_reference                                              images
+g_image_removal                               images
+g_key_group_type                                               directory,groups
+g_membership                                  groups           directory
+g_notification_outbox                         mail
+g_oauth_authorization                         oauth
+g_oauth_upgrade                               oauth
+g_passkey_holder                                               people,signin
+g_password_reset                              signin
+g_post                                        groups           directory
+g_public_profile                                               clients,deletion,directory,groups,oauth,people
+g_session_cleanup                             signin
+g_super_group                                 groups           directory
+g_super_group_type                            groups           directory
+g_text                                        platform         clients,directory,groups
+g_user                                        people           accounts,directory,signin
+g_user_activation                             registration
+g_user_approval                               clients          oauth
+g_user_avatar_uri                             people
+g_user_recovery_key                           signin
+g_user_totp                                   signin
+g_withdrawn_client_contact                    clients
+user_credentials                              signin
+user_entities                                 signin

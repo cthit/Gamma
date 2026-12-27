@@ -1,0 +1,35 @@
+package it.chalmers.gamma.web;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.web.firewall.HttpFirewall;
+import org.springframework.security.web.firewall.RequestRejectedException;
+
+class HttpFirewallConfigTest {
+
+  private final HttpFirewall firewall = new HttpFirewallConfig().httpFirewall();
+
+  @Test
+  void aParameterThatCantBeStoredIsRejected() {
+    for (String value : new String[] {"a\0b", "a\uD800b"}) {
+      MockHttpServletRequest request = new MockHttpServletRequest("POST", "/login");
+      request.addParameter("username", value);
+      var firewalled = this.firewall.getFirewalledRequest(request);
+
+      assertThrows(RequestRejectedException.class, () -> firewalled.getParameter("username"));
+      assertThrows(RequestRejectedException.class, firewalled::getParameterMap);
+    }
+  }
+
+  @Test
+  void anyOtherParameterIsLetThrough() {
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/login");
+    request.addParameter("username", "räksmörgås 🐟");
+
+    assertEquals(
+        "räksmörgås 🐟", this.firewall.getFirewalledRequest(request).getParameter("username"));
+  }
+}

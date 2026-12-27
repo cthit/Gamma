@@ -95,6 +95,53 @@ async function restrictionsOf(
   );
 }
 
+test("saving a deleted group or super group tells the editor that the changes were not saved", async ({
+  page,
+  gamma,
+}) => {
+  await login(
+    page,
+    gamma.url,
+    gamma.adminCid ?? "",
+    gamma.adminPassword ?? "",
+    "admin",
+  );
+  const superGroupId = await createSuperGroup(page, gamma.url);
+  const { id } = await rpcJson<{ id: string }>(
+    page,
+    gamma.url,
+    "GroupsService/CreateGroup",
+    {
+      group: {
+        name: uniqueCid("group"),
+        prettyName: "Original",
+        yearKind: "YEAR_KIND_NONE",
+        superGroupId,
+      },
+    },
+  );
+
+  await page.goto(`${gamma.url}/groups/${id}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Pretty name", { exact: true }).fill("Changed");
+  await rpcJson(page, gamma.url, "GroupsService/DeleteGroup", { id });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "This group no longer exists. Your changes were not saved.",
+  );
+
+  await page.goto(`${gamma.url}/super-groups/${superGroupId}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Pretty name", { exact: true }).fill("Changed");
+  await rpcJson(page, gamma.url, "SuperGroupsService/DeleteSuperGroup", {
+    id: superGroupId,
+  });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "This super group no longer exists. Your changes were not saved.",
+  );
+});
+
 test("deleting what is still used is refused, with what uses it", async ({
   page,
   gamma,
