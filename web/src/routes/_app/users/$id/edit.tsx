@@ -19,8 +19,13 @@ import { toast } from "@/lib/toast";
 import { RouteError } from "@/components/route-error";
 
 export const Route = createFileRoute("/_app/users/$id/edit")({
-  loader: ({ params, ...load }) =>
-    callFor(load, PeopleService.method.getUserForEdit, { id: params.id }),
+  loader: {
+    handler: ({ params, ...load }) =>
+      callFor(load, PeopleService.method.getUserForEdit, { id: params.id }),
+    staleReloadMode: "blocking",
+  },
+  preload: false,
+  gcTime: 0,
   errorComponent: ({ error }) => <RouteError error={error} />,
   component: EditUser,
 });
@@ -80,19 +85,21 @@ function EditUser() {
         <CardContent>
           <div className="flex flex-col gap-5">
             <Field label="Nick" error={errors.nick}>
-              {(control) => <Input {...control} name="nick" defaultValue={user.nick} />}
+              {(control) => <Input {...control} name="nick" defaultValue={loaded.nick} />}
             </Field>
             <FormFields columns={2}>
               <Field label="First name" error={errors.firstName}>
-                {(control) => <Input {...control} name="firstName" defaultValue={user.firstName} />}
+                {(control) => (
+                  <Input {...control} name="firstName" defaultValue={loaded.firstName} />
+                )}
               </Field>
               <Field label="Last name" error={errors.lastName}>
-                {(control) => <Input {...control} name="lastName" defaultValue={user.lastName} />}
+                {(control) => <Input {...control} name="lastName" defaultValue={loaded.lastName} />}
               </Field>
             </FormFields>
             <Field label="Email" error={errors.email}>
               {(control) => (
-                <EmailInput {...control} name="email" type="email" defaultValue={user.email} />
+                <EmailInput {...control} name="email" type="email" defaultValue={loaded.email} />
               )}
             </Field>
             <p className="-mt-2 text-meta text-muted-foreground">
@@ -101,10 +108,10 @@ function EditUser() {
             </p>
             <AcceptanceYearField
               label="Which year did you start at IT?"
-              defaultValue={user.acceptanceYear}
+              defaultValue={loaded.acceptanceYear}
               errors={errors}
             />
-            <LanguageField label="Language" defaultValue={user.language} errors={errors} />
+            <LanguageField label="Language" defaultValue={loaded.language} errors={errors} />
             {otherError ? (
               <div role="alert">
                 <FieldError>{otherError}</FieldError>

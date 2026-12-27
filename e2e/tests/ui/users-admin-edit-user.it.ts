@@ -4,7 +4,7 @@ import { uniqueCid } from "../../helpers/strings";
 import { articleByHeading, personWithText } from "../../helpers/a11y";
 import { sql } from "../../helpers/sql";
 
-test("given an admin user when editing another user then updated details are shown", async ({
+test("reopening Edit user shows the saved values and lets the admin save again", async ({
   page,
   gamma,
 }) => {
@@ -44,12 +44,25 @@ test("given an admin user when editing another user then updated details are sho
   await expect(page.getByText("User updated")).toBeVisible({
     timeout: 10000,
   });
-  await expect(articleByHeading(page, "User details")).toContainText(
-    updatedFirstName,
-    {
-      timeout: 10000,
-    },
+  const details = articleByHeading(page, "User details");
+  await expect(details).toContainText(updatedFirstName, {
+    timeout: 10000,
+  });
+
+  await page.getByRole("button", { name: "Edit user" }).click();
+  await expect(page.getByLabel("Nick", { exact: true })).toHaveValue(
+    updatedNick,
   );
+  await expect(page.getByLabel("First name", { exact: true })).toHaveValue(
+    updatedFirstName,
+  );
+  const updatedLastName = uniqueCid("last");
+  await page.getByLabel("Last name", { exact: true }).fill(updatedLastName);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(details).toContainText(updatedLastName);
+  await page.reload();
+  await expect(details).toContainText(updatedFirstName);
+  await expect(details).toContainText(updatedLastName);
 });
 
 test("an edit form opened before the user verified a new email does not overwrite it", async ({
