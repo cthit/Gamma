@@ -14,9 +14,26 @@ import java.util.Optional;
 final class DirectoryRows {
   private DirectoryRows() {}
 
-  static final String INFO_TYPES =
+  static final String ALLOWED_TYPES =
       """
-      (SELECT super_group_type_name FROM g_key_group_type WHERE key_type='INFO' AND api_key_id=?)
+      (SELECT super_group_type_name FROM g_key_directory_super_group_type WHERE api_key_id=?)
+      """;
+
+  static final String NEWEST_ORDER =
+      """
+      COALESCE(g.year_start,EXTRACT(YEAR FROM g.created_at AT TIME ZONE 'UTC')) DESC,
+      g.created_at DESC, g.group_id
+      """;
+
+  static final String ACTIVE_GROUP_IDS =
+      """
+      SELECT DISTINCT ON (ag.super_group_id) ag.group_id
+      FROM g_group ag
+      JOIN g_super_group asg ON asg.super_group_id=ag.super_group_id
+      WHERE lower(asg.super_group_type_name) <> 'alumni'
+      ORDER BY ag.super_group_id,
+        COALESCE(ag.year_start,EXTRACT(YEAR FROM ag.created_at AT TIME ZONE 'UTC')) DESC,
+        ag.created_at DESC, ag.group_id
       """;
 
   static final String SUPER_GROUP =

@@ -66,7 +66,8 @@ public class JdbcDirectoryQueries implements DirectoryQueries, MembershipQueries
 
   @Override
   public List<Membership> membershipsForInfoKey(UserId user, ApiKeyId key) {
-    return memberships("AND s.super_group_type_name IN " + INFO_TYPES, user.value(), key.value());
+    return memberships(
+        "AND s.super_group_type_name IN " + ALLOWED_TYPES, user.value(), key.value());
   }
 
   private List<Membership> memberships(String scope, Object... parameters) {

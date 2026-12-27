@@ -22,13 +22,23 @@ service ClientsService {
 
 service ApiKeysService {
   rpc ListApiKeys(ListApiKeysRequest) returns (ListApiKeysResponse);
-  rpc ListApiKeyTypes(ListApiKeyTypesRequest) returns (ListApiKeyTypesResponse);
+  rpc ListApiKeyTypes(ListApiKeyTypesRequest) returns (ListApiKeyTypesResponse) {
+    option deprecated = true;
+  }
+  rpc GetApiKeyFormOptions(GetApiKeyFormOptionsRequest) returns (GetApiKeyFormOptionsResponse);
   rpc GetApiKey(GetApiKeyRequest) returns (GetApiKeyResponse);
   rpc CreateApiKey(CreateApiKeyRequest) returns (CreateApiKeyResponse);
   rpc ResetApiKeyToken(ResetApiKeyTokenRequest) returns (ResetApiKeyTokenResponse);
   rpc DeleteApiKey(DeleteApiKeyRequest) returns (DeleteApiKeyResponse);
-  rpc SetApiKeyInfoSettings(SetApiKeyInfoSettingsRequest) returns (SetApiKeyInfoSettingsResponse);
-  rpc SetApiKeyAccountScaffoldSettings(SetApiKeyAccountScaffoldSettingsRequest) returns (SetApiKeyAccountScaffoldSettingsResponse);
+  rpc SetApiKeyScopes(SetApiKeyScopesRequest) returns (SetApiKeyScopesResponse);
+  rpc SetApiKeyInfoSettings(SetApiKeyInfoSettingsRequest) returns (SetApiKeyInfoSettingsResponse) {
+    option deprecated = true;
+  }
+  rpc SetApiKeyAccountScaffoldSettings(SetApiKeyAccountScaffoldSettingsRequest) returns (SetApiKeyAccountScaffoldSettingsResponse) {
+    option deprecated = true;
+  }
+  rpc SetApiKeyDirectorySettings(SetApiKeyDirectorySettingsRequest) returns (SetApiKeyDirectorySettingsResponse);
+  rpc SetApiKeyProvisionSettings(SetApiKeyProvisionSettingsRequest) returns (SetApiKeyProvisionSettingsResponse);
 }
 
 message ClientSummary {
@@ -219,9 +229,30 @@ message DeleteClientAuthorityResponse {}
 message ApiKeyDetails {
   string id = 1;
   string pretty_name = 2;
-  string key_type = 3;
+  string key_type = 3 [deprecated = true];
   string sv_description = 4;
   string en_description = 5;
+  int32 version = 6;
+  repeated string scopes = 7;
+  bool can_edit_scopes = 8;
+}
+
+message ApiKeyScopeOption {
+  string name = 1;
+  string label = 2;
+  string description = 3;
+  bool sensitive = 4;
+  bool client_only = 5;
+  repeated string implies = 6;
+}
+
+message ApiKeyScopeBundleOption {
+  string id = 1;
+  string label = 2;
+  string description = 3;
+  repeated string scopes = 4;
+  bool default_restrict_super_group_types = 5;
+  bool sensitive = 6;
 }
 
 message ListApiKeysRequest {}
@@ -230,10 +261,20 @@ message ListApiKeysResponse {
   repeated ApiKeyDetails api_keys = 1;
 }
 
-message ListApiKeyTypesRequest {}
+message ListApiKeyTypesRequest {
+  option deprecated = true;
+}
 
 message ListApiKeyTypesResponse {
+  option deprecated = true;
   repeated string key_types = 1;
+}
+
+message GetApiKeyFormOptionsRequest {}
+
+message GetApiKeyFormOptionsResponse {
+  repeated ApiKeyScopeOption scopes = 1;
+  repeated ApiKeyScopeBundleOption bundles = 2;
 }
 
 message GetApiKeyRequest {
@@ -242,22 +283,44 @@ message GetApiKeyRequest {
 
 message GetApiKeyResponse {
   ApiKeyDetails api_key = 1;
-  optional ApiKeyInfoSettings info_settings = 2;
-  optional ApiKeyAccountScaffoldSettings account_scaffold_settings = 3;
+  optional ApiKeyInfoSettings info_settings = 2 [deprecated = true];
+  optional ApiKeyAccountScaffoldSettings account_scaffold_settings = 3 [deprecated = true];
   repeated string super_group_types = 4;
+  optional ApiKeyDirectorySettings directory_settings = 5;
+  optional ApiKeyProvisionSettings provision_settings = 6;
+  repeated ApiKeyScopeOption scope_options = 7;
 }
 
 message ApiKeyInfoSettings {
+  option deprecated = true;
   int32 version = 1;
   repeated string super_group_types = 2;
 }
 
 message ApiKeyAccountScaffoldSettings {
+  option deprecated = true;
   int32 version = 1;
   repeated ApiKeyAccountScaffoldType super_group_types = 2;
 }
 
 message ApiKeyAccountScaffoldType {
+  option deprecated = true;
+  string type = 1;
+  bool requires_managed = 2;
+}
+
+message ApiKeyDirectorySettings {
+  int32 version = 1;
+  bool restrict_super_group_types = 2;
+  repeated string super_group_types = 3;
+}
+
+message ApiKeyProvisionSettings {
+  int32 version = 1;
+  repeated ApiKeyProvisionType super_group_types = 2;
+}
+
+message ApiKeyProvisionType {
   string type = 1;
   bool requires_managed = 2;
 }
@@ -266,7 +329,9 @@ message CreateApiKeyRequest {
   string pretty_name = 1;
   string sv_description = 2;
   string en_description = 3;
-  string key_type = 4;
+  string key_type = 4 [deprecated = true];
+  repeated string scopes = 5;
+  bool restrict_super_group_types = 6;
 }
 
 message CreateApiKeyResponse {
@@ -287,22 +352,58 @@ message DeleteApiKeyRequest {
 
 message DeleteApiKeyResponse {}
 
+message SetApiKeyScopesRequest {
+  string id = 1;
+  int32 version = 2;
+  repeated string scopes = 3;
+}
+
+message SetApiKeyScopesResponse {
+  int32 version = 1;
+  repeated string scopes = 2;
+}
+
 message SetApiKeyInfoSettingsRequest {
+  option deprecated = true;
   string id = 1;
   int32 version = 2;
   repeated string super_group_types = 3;
 }
 
 message SetApiKeyInfoSettingsResponse {
+  option deprecated = true;
   ApiKeyInfoSettings settings = 1;
 }
 
 message SetApiKeyAccountScaffoldSettingsRequest {
+  option deprecated = true;
   string id = 1;
   int32 version = 2;
   repeated ApiKeyAccountScaffoldType super_group_types = 3;
 }
 
 message SetApiKeyAccountScaffoldSettingsResponse {
+  option deprecated = true;
   ApiKeyAccountScaffoldSettings settings = 1;
+}
+
+message SetApiKeyDirectorySettingsRequest {
+  string id = 1;
+  int32 version = 2;
+  bool restrict_super_group_types = 3;
+  repeated string super_group_types = 4;
+}
+
+message SetApiKeyDirectorySettingsResponse {
+  ApiKeyDirectorySettings settings = 1;
+}
+
+message SetApiKeyProvisionSettingsRequest {
+  string id = 1;
+  int32 version = 2;
+  repeated ApiKeyProvisionType super_group_types = 3;
+}
+
+message SetApiKeyProvisionSettingsResponse {
+  ApiKeyProvisionSettings settings = 1;
 }

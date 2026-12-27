@@ -83,7 +83,9 @@ test("a reset of a token stays kept when another call on its page is answered wi
   );
   const path = `/api-keys/${credentials.apiKeyId}`;
   await page.goto(`${gamma.url}${path}`);
-  await expect(articleByHeading(page, "Info settings")).toBeVisible();
+  await expect(
+    articleByHeading(page, "Directory super-group types"),
+  ).toBeVisible();
 
   const dialogs: string[] = [];
   page.on("dialog", (dialog: Dialog) => {
@@ -98,7 +100,7 @@ test("a reset of a token stays kept when another call on its page is answered wi
   ).toBeDisabled();
 
   await page.route(
-    "**/rpc/gamma.web.v1.ApiKeysService/SetApiKeyInfoSettings",
+    "**/rpc/gamma.web.v1.ApiKeysService/SetApiKeyDirectorySettings",
     (route) =>
       route.fulfill({
         status: 401,
@@ -107,7 +109,7 @@ test("a reset of a token stays kept when another call on its page is answered wi
       }),
     { times: 1 },
   );
-  const settings = articleByHeading(page, "Info settings");
+  const settings = articleByHeading(page, "Directory super-group types");
   await settings.getByRole("button", { name: "Add type", exact: true }).click();
   await settings.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => dialogs).toEqual(["beforeunload"]);

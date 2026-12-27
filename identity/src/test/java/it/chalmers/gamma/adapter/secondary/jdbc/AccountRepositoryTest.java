@@ -11,7 +11,7 @@ import it.chalmers.gamma.adapter.secondary.jdbc.user.JdbcProfileQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.JdbcUserAvatars;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.UserRepositoryAdapter;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScope;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.authentication.TestActor;
@@ -71,8 +71,8 @@ class AccountRepositoryTest extends DirectoryFixture {
   @Test
   void anAllowListKeyCanCheckExistenceWithoutReadingProfiles() throws Exception {
     record Key(ApiKeyId keyId) implements Actor.Api {
-      public ApiKeyType keyType() {
-        return ApiKeyType.ALLOW_LIST;
+      public Set<ApiKeyScope> scopes() {
+        return Set.of(ApiKeyScope.ALLOWLIST_WRITE);
       }
 
       public Optional<ClientUid> clientUid() {

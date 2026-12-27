@@ -1,7 +1,8 @@
 import { useSuspenseQuery } from "@connectrpc/connect-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { Fragment, useId } from "react";
+import { useId } from "react";
+import { ScopeBadges } from "@/components/clients/api-key-scopes";
 import {
   clickableRowClass,
   DataTable,
@@ -38,7 +39,7 @@ function ApiKeys() {
       }
     >
       <DataTable aria-labelledby={titleId}>
-        <DataTableColumns columns={["Name", "Type"]} />
+        <DataTableColumns columns={["Name", "Scopes"]} />
         <TableBody>
           {apiKeys.length === 0 ? (
             <DataTableEmpty colSpan={2}>There are no api keys yet.</DataTableEmpty>
@@ -51,9 +52,7 @@ function ApiKeys() {
                   </Link>
                 </TableCell>
                 <TableCell>
-                  <span className="rounded-md border bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                    <BreakAfterUnderscores text={apiKey.keyType} />
-                  </span>
+                  <ScopeBadges scopes={apiKey.scopes} />
                 </TableCell>
               </TableRow>
             ))
@@ -61,24 +60,5 @@ function ApiKeys() {
         </TableBody>
       </DataTable>
     </Page>
-  );
-}
-
-function BreakAfterUnderscores({ text }: { text: string }) {
-  const [first = "", ...rest] = text.split("_");
-  let position = first.length;
-  return (
-    <>
-      {first}
-      {rest.map((part) => {
-        position += 1 + part.length;
-        return (
-          <Fragment key={position}>
-            _<wbr />
-            {part}
-          </Fragment>
-        );
-      })}
-    </>
   );
 }

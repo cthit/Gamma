@@ -37,7 +37,8 @@ public class SuperGroupTypeRepositoryAdapter implements SuperGroupTypeRepository
       throw new SuperGroupTypeNotFoundException();
     if (exists(db, "SELECT 1 FROM g_super_group WHERE super_group_type_name=?", type))
       throw new SuperGroupTypeHasUsagesException(SuperGroupTypeUsage.SUPER_GROUPS);
-    if (exists(db, "SELECT 1 FROM g_key_group_type WHERE super_group_type_name=?", type))
+    if (exists(
+        db, "SELECT 1 FROM g_key_explicit_super_group_type WHERE super_group_type_name=?", type))
       throw new SuperGroupTypeHasUsagesException(SuperGroupTypeUsage.API_KEYS);
     try {
       db.update("DELETE FROM g_super_group_type WHERE super_group_type_name=?", type);

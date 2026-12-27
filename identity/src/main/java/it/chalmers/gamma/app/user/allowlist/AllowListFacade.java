@@ -1,9 +1,9 @@
 package it.chalmers.gamma.app.user.allowlist;
 
+import static it.chalmers.gamma.app.authentication.AccessGuard.hasScope;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
-import static it.chalmers.gamma.app.authentication.AccessGuard.isApi;
 
-import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScope;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.user.domain.AccountLookup;
 import it.chalmers.gamma.app.user.domain.Cid;
@@ -34,7 +34,7 @@ public class AllowListFacade {
       throws AllowListRepository.AlreadyAllowedException, AlreadyAUserException {
     Cid cid = new Cid(cidRaw);
 
-    this.accessGuard.requireEither(isAdmin(), isApi(ApiKeyType.ALLOW_LIST));
+    this.accessGuard.requireEither(isAdmin(), hasScope(ApiKeyScope.ALLOWLIST_WRITE));
 
     if (this.accounts.findId(cid).isPresent()) {
       throw new AlreadyAUserException();
@@ -46,13 +46,13 @@ public class AllowListFacade {
   public void removeFromAllowList(String cid)
       throws AllowListRepository.NotOnAllowListException,
           AllowListRepository.HasActivationCodeException {
-    this.accessGuard.requireEither(isAdmin(), isApi(ApiKeyType.ALLOW_LIST));
+    this.accessGuard.requireEither(isAdmin(), hasScope(ApiKeyScope.ALLOWLIST_WRITE));
 
     this.allowListRepository.remove(new Cid(cid));
   }
 
   public boolean isAllowed(String cid) {
-    this.accessGuard.requireEither(isAdmin(), isApi(ApiKeyType.ALLOW_LIST));
+    this.accessGuard.requireEither(isAdmin(), hasScope(ApiKeyScope.ALLOWLIST_WRITE));
 
     return this.allowListRepository.isAllowed(new Cid(cid));
   }

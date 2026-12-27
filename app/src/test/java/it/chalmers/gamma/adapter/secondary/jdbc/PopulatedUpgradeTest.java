@@ -14,7 +14,7 @@ import it.chalmers.gamma.adapter.secondary.jdbc.signin.TotpSecretCipher;
 import it.chalmers.gamma.adapter.secondary.jdbc.signin.UserTotpRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.user.UserPasswordResetRepositoryAdapter;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScope;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.ClientUserOwner;
 import it.chalmers.gamma.app.client.domain.Scope;
@@ -198,7 +198,7 @@ class PopulatedUpgradeTest {
           2, directory.current(DirectoryVisibility.ADMINISTRATOR).getFirst().members().size());
 
       var keys = new ApiKeyRepositoryAdapter(db);
-      assertEquals(ApiKeyType.CLIENT, keys.getById(key).orElseThrow().keyType());
+      assertTrue(keys.getById(key).orElseThrow().scopes().contains(ApiKeyScope.CLIENTS_SELF));
       var clients = new ClientRepositoryAdapter(db, keys);
       var migrated = clients.get(client).orElseThrow();
       assertEquals("GAMMALEGACYCLIENT1234567890123", migrated.clientId().value());

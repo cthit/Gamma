@@ -50,7 +50,7 @@ public class JdbcInfoQueries implements InfoQueries {
   @Override
   public List<GroupType> groups(ApiKeyId key) {
     return read(
-        ROSTERS + "WHERE t.super_group_type_name IN " + INFO_TYPES + ORDER,
+        ROSTERS + "WHERE t.super_group_type_name IN " + ALLOWED_TYPES + ORDER,
         DirectoryVisibility.PUBLIC.includesLockedAccounts(),
         key.value());
   }

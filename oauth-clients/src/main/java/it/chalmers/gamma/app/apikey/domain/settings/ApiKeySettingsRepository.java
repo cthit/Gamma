@@ -3,17 +3,13 @@ package it.chalmers.gamma.app.apikey.domain.settings;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 
 public interface ApiKeySettingsRepository {
-  void createEmptyAccountScaffoldSettings(ApiKeyId apiKeyId);
+  ApiKeyDirectorySettings getDirectorySettings(ApiKeyId apiKeyId);
 
-  void createEmptyInfoSettings(ApiKeyId apiKeyId);
+  int setDirectorySettings(ApiKeyId apiKeyId, ApiKeyDirectorySettings settings);
 
-  ApiKeyAccountScaffoldSettings getAccountScaffoldSettings(ApiKeyId apiKeyId);
+  ApiKeyProvisionSettings getProvisionSettings(ApiKeyId apiKeyId);
 
-  ApiKeyInfoSettings getInfoSettings(ApiKeyId apiKeyId);
-
-  int setAccountScaffoldSettings(ApiKeyId apiKeyId, ApiKeyAccountScaffoldSettings settings);
-
-  int setInfoSettings(ApiKeyId apiKeyId, ApiKeyInfoSettings settings);
+  int setProvisionSettings(ApiKeyId apiKeyId, ApiKeyProvisionSettings settings);
 
   class SuperGroupTypeNotFoundRuntimeException extends RuntimeException {}
 }

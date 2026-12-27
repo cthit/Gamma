@@ -25,7 +25,7 @@ class ProfilePolicyTest {
     }
   }
 
-  private record Api(ApiKeyId keyId, ApiKeyType keyType, Optional<ClientUid> clientUid)
+  private record Api(ApiKeyId keyId, Set<ApiKeyScope> scopes, Optional<ClientUid> clientUid)
       implements Actor.Api {}
 
   private final UserId me = UserId.generate();
@@ -70,27 +70,35 @@ class ProfilePolicyTest {
   }
 
   @Test
-  void onlyAccountSyncKeysReadPrivateAndLockedAccounts() {
-    actor = new Api(ApiKeyId.generate(), ApiKeyType.ALLOW_LIST, Optional.empty());
+  void apiKeysNeverReceiveExtendedOrLockedAccessThroughProfilePolicy() {
+    actor = new Api(ApiKeyId.generate(), Set.of(ApiKeyScope.ALLOWLIST_WRITE), Optional.empty());
     assertEquals(HIDDEN, policy.access(me, false));
-    actor = new Api(ApiKeyId.generate(), ApiKeyType.INFO, Optional.empty());
+    actor = new Api(ApiKeyId.generate(), Set.of(ApiKeyScope.ACCOUNTS_PROVISION), Optional.empty());
+    assertEquals(HIDDEN, policy.access(other, true));
+    assertEquals(HIDDEN, policy.access(me, false));
+    actor =
+        new Api(
+            ApiKeyId.generate(),
+            Set.of(ApiKeyScope.PROFILES_READ, ApiKeyScope.ACCOUNTS_PROVISION),
+            Optional.empty());
     assertEquals(PUBLIC, policy.access(me, false));
     assertEquals(HIDDEN, policy.access(me, true));
-    actor = new Api(ApiKeyId.generate(), ApiKeyType.CLIENT, Optional.empty());
+    actor = new Api(ApiKeyId.generate(), Set.of(ApiKeyScope.DIRECTORY_READ), Optional.empty());
+    assertEquals(PUBLIC, policy.access(me, false));
+    assertEquals(HIDDEN, policy.access(me, true));
+    actor = new Api(ApiKeyId.generate(), Set.of(ApiKeyScope.CLIENTS_SELF), Optional.empty());
     assertEquals(HIDDEN, policy.access(me, false));
-    actor = new Api(ApiKeyId.generate(), ApiKeyType.CLIENT, Optional.of(client));
+    actor = new Api(ApiKeyId.generate(), Set.of(ApiKeyScope.CLIENTS_SELF), Optional.of(client));
     assertEquals(PUBLIC, policy.access(me, false));
     assertEquals(HIDDEN, policy.access(me, true));
     assertEquals(HIDDEN, policy.access(other, false));
-    actor = new Api(ApiKeyId.generate(), ApiKeyType.ACCOUNT_SCAFFOLD, Optional.empty());
-    assertEquals(EXTENDED, policy.access(other, true));
   }
 
   @Test
   void aClientBatchUsesOneSnapshotOfTheGrantsForJustTheRequestedPeople() {
     var count = new AtomicInteger();
     var requested = Set.of(me, other);
-    actor = new Api(ApiKeyId.generate(), ApiKeyType.CLIENT, Optional.of(client));
+    actor = new Api(ApiKeyId.generate(), Set.of(ApiKeyScope.CLIENTS_SELF), Optional.of(client));
     var policy =
         new ProfilePolicy(
             () -> actor,

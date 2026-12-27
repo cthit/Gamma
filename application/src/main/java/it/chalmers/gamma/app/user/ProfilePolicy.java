@@ -2,6 +2,7 @@ package it.chalmers.gamma.app.user;
 
 import static it.chalmers.gamma.app.user.ProfileVisibility.Access.*;
 
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScope;
 import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.authentication.CurrentActor;
 import it.chalmers.gamma.app.client.domain.ClientUid;
@@ -45,19 +46,17 @@ public final class ProfilePolicy implements ProfileVisibility {
       case Actor.Setup caller ->
           (user, locked) ->
               !caller.isExpired() && caller.userId().equals(user.value()) ? EXTENDED : HIDDEN;
-      case Actor.Api api ->
-          switch (api.keyType()) {
-            case INFO -> (user, locked) -> publicAccess(locked);
-            case ACCOUNT_SCAFFOLD -> (user, locked) -> EXTENDED;
-            case CLIENT -> {
-              var approved =
-                  api.clientUid()
-                      .map(client -> grants.approvedUsers(users, client))
-                      .orElse(Set.of());
-              yield (user, locked) -> approved.contains(user) ? publicAccess(locked) : HIDDEN;
-            }
-            case ALLOW_LIST -> (user, locked) -> HIDDEN;
-          };
+      case Actor.Api api -> {
+        if (api.hasScope(ApiKeyScope.PROFILES_READ)) {
+          yield (user, locked) -> publicAccess(locked);
+        }
+        if (api.hasScope(ApiKeyScope.CLIENTS_SELF)) {
+          var approved =
+              api.clientUid().map(client -> grants.approvedUsers(users, client)).orElse(Set.of());
+          yield (user, locked) -> approved.contains(user) ? publicAccess(locked) : HIDDEN;
+        }
+        yield (user, locked) -> HIDDEN;
+      }
       case Actor.LocalRunner ignored ->
           (user, locked) -> DirectoryVisibility.PUBLIC.shows(locked) ? EXTENDED : HIDDEN;
       case null, default -> (user, locked) -> HIDDEN;

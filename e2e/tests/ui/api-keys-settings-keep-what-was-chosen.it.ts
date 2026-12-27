@@ -7,10 +7,14 @@ import { adminCredentials } from "../../helpers/gamma";
 import { rpcJson } from "../../helpers/rpc";
 import { uniqueLabel } from "../../helpers/strings";
 
-interface InfoSettings {
+interface DirectorySettings {
   version?: number;
+  restrictSuperGroupTypes?: boolean;
   superGroupTypes?: string[];
 }
+
+const HEADING = "Directory super-group types";
+const SAVED_TOAST = "Directory settings saved";
 
 async function infoKey(
   page: Page,
@@ -24,7 +28,13 @@ async function infoKey(
       prettyName: uniqueLabel("E2E key").slice(0, 25),
       svDescription: "E2E",
       enDescription: "E2E",
-      keyType: "INFO",
+      scopes: [
+        "profiles:read",
+        "super-groups:read",
+        "groups:read",
+        "memberships:read",
+      ],
+      restrictSuperGroupTypes: true,
     },
   );
   const id = credentials.apiKeyId;
@@ -42,18 +52,15 @@ async function savedSettings(
   page: Page,
   baseUrl: string,
   id: string,
-): Promise<InfoSettings> {
-  const { infoSettings } = await rpcJson<{ infoSettings: InfoSettings }>(
-    page,
-    baseUrl,
-    "ApiKeysService/GetApiKey",
-    { id },
-  );
-  return infoSettings;
+): Promise<DirectorySettings> {
+  const { directorySettings } = await rpcJson<{
+    directorySettings: DirectorySettings;
+  }>(page, baseUrl, "ApiKeysService/GetApiKey", { id });
+  return directorySettings;
 }
 
 async function addType(page: Page, type: string): Promise<void> {
-  const card = articleByHeading(page, "Info settings");
+  const card = articleByHeading(page, HEADING);
   await card.getByRole("button", { name: "Add type", exact: true }).click();
   await card
     .getByRole("combobox", { name: "Super group type", exact: true })
@@ -64,9 +71,9 @@ async function addType(page: Page, type: string): Promise<void> {
 async function save(page: Page) {
   const [response] = await Promise.all([
     page.waitForResponse((response) =>
-      response.url().endsWith(".ApiKeysService/SetApiKeyInfoSettings"),
+      response.url().endsWith(".ApiKeysService/SetApiKeyDirectorySettings"),
     ),
-    articleByHeading(page, "Info settings")
+    articleByHeading(page, HEADING)
       .getByRole("button", { name: "Save", exact: true })
       .click(),
   ]);
@@ -86,9 +93,10 @@ test("an info key's settings keep what the admin chose when the page loads the k
   await page.goto(`${gamma.url}/api-keys/${id}`);
   await addType(page, mine ?? "");
 
-  await rpcJson(page, gamma.url, "ApiKeysService/SetApiKeyInfoSettings", {
+  await rpcJson(page, gamma.url, "ApiKeysService/SetApiKeyDirectorySettings", {
     id,
     version: 0,
+    restrictSuperGroupTypes: true,
     superGroupTypes: [theirs],
   });
   await page.clock.fastForward("02:00");
@@ -99,7 +107,7 @@ test("an info key's settings keep what the admin chose when the page loads the k
     page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
   ]);
 
-  const chosen = articleByHeading(page, "Info settings").getByRole("combobox", {
+  const chosen = articleByHeading(page, HEADING).getByRole("combobox", {
     name: "Super group type",
     exact: true,
   });
@@ -125,7 +133,7 @@ test("after saving an info key's settings, the next save is a change from them, 
   const { id, types } = await infoKey(page, gamma.url);
   const [first, second] = types;
   await page.goto(`${gamma.url}/api-keys/${id}`);
-  await expect(articleByHeading(page, "Info settings")).toBeVisible();
+  await expect(articleByHeading(page, HEADING)).toBeVisible();
 
   await page.route("**/rpc/gamma.web.v1.ApiKeysService/GetApiKey", (route) =>
     route.fulfill({
@@ -137,7 +145,7 @@ test("after saving an info key's settings, the next save is a change from them, 
 
   await addType(page, first ?? "");
   expect((await save(page)).ok()).toBe(true);
-  await expect(page.getByText("Info settings saved")).toBeVisible();
+  await expect(page.getByText(SAVED_TOAST)).toBeVisible();
 
   await addType(page, second ?? "");
   expect((await save(page)).ok()).toBe(true);
@@ -156,7 +164,7 @@ test("an info key's settings that the admin hasn't changed follow the settings a
 
   await page.clock.install();
   await page.goto(`${gamma.url}/api-keys/${id}`);
-  const settings = articleByHeading(page, "Info settings");
+  const settings = articleByHeading(page, HEADING);
   const chosen = settings.getByRole("combobox", {
     name: "Super group type",
     exact: true,
@@ -167,9 +175,10 @@ test("an info key's settings that the admin hasn't changed follow the settings a
   await expect(page).toHaveURL(`${gamma.url}/`);
   await expect(settings).toBeHidden();
 
-  await rpcJson(page, gamma.url, "ApiKeysService/SetApiKeyInfoSettings", {
+  await rpcJson(page, gamma.url, "ApiKeysService/SetApiKeyDirectorySettings", {
     id,
     version: 0,
+    restrictSuperGroupTypes: true,
     superGroupTypes: [theirs],
   });
   await page.clock.fastForward("02:00");
@@ -200,14 +209,14 @@ test("an info key's settings can't be changed while they are saved", async ({
 
   const { promise: later, resolve: release } = signal();
   await page.route(
-    "**/rpc/gamma.web.v1.ApiKeysService/SetApiKeyInfoSettings",
+    "**/rpc/gamma.web.v1.ApiKeysService/SetApiKeyDirectorySettings",
     async (route) => {
       await later;
       await route.continue().catch(() => undefined);
     },
     { times: 1 },
   );
-  const card = articleByHeading(page, "Info settings");
+  const card = articleByHeading(page, HEADING);
   const type = card.getByRole("combobox", {
     name: "Super group type",
     exact: true,
@@ -229,7 +238,7 @@ test("an info key's settings can't be changed while they are saved", async ({
   }
   release();
   expect((await answered).ok()).toBe(true);
-  await expect(page.getByText("Info settings saved")).toBeVisible();
+  await expect(page.getByText(SAVED_TOAST)).toBeVisible();
   for (const control of [
     type,
     card.getByRole("button", { name: `Remove ${types[0] ?? ""}`, exact: true }),
@@ -257,7 +266,7 @@ test("a late answer to a save of an info key's settings doesn't show them over n
   const { promise: savedByGamma, resolve: gammaSaved } =
     Promise.withResolvers<boolean>();
   await page.route(
-    "**/rpc/gamma.web.v1.ApiKeysService/SetApiKeyInfoSettings",
+    "**/rpc/gamma.web.v1.ApiKeysService/SetApiKeyDirectorySettings",
     async (route) => {
       const response = await route.fetch({
         headers: {
@@ -275,9 +284,10 @@ test("a late answer to a save of an info key's settings doesn't show them over n
   const answered = save(page);
   expect(await savedByGamma).toBe(true);
 
-  await rpcJson(page, gamma.url, "ApiKeysService/SetApiKeyInfoSettings", {
+  await rpcJson(page, gamma.url, "ApiKeysService/SetApiKeyDirectorySettings", {
     id,
     version: 1,
+    restrictSuperGroupTypes: true,
     superGroupTypes: [theirs],
   });
   await page.clock.fastForward("02:00");
@@ -298,9 +308,9 @@ test("a late answer to a save of an info key's settings doesn't show them over n
   );
   release();
   expect((await answered).ok()).toBe(true);
-  await expect(page.getByText("Info settings saved")).toBeVisible();
+  await expect(page.getByText(SAVED_TOAST)).toBeVisible();
 
-  const chosen = articleByHeading(page, "Info settings").getByRole("combobox", {
+  const chosen = articleByHeading(page, HEADING).getByRole("combobox", {
     name: "Super group type",
     exact: true,
   });

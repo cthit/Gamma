@@ -11,10 +11,11 @@ import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryQueries;
 import it.chalmers.gamma.app.apikey.domain.ApiKey;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyRepository;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScope;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScopeBundle;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyToken;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
-import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyAccountScaffoldSettings;
-import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyInfoSettings;
+import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyDirectorySettings;
+import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyProvisionSettings;
 import it.chalmers.gamma.app.apikey.domain.settings.ApiKeySettingsRepository;
 import it.chalmers.gamma.app.client.ClientGrantPolicy;
 import it.chalmers.gamma.app.client.ClientGrantPolicy.Issuance;
@@ -58,11 +59,16 @@ class ClientRepositoryTest extends DirectoryFixture {
     settings = context.getBean(ApiKeySettingsRepository.class);
   }
 
-  private ApiKeyId createKey(ApiKeyType kind) {
+  private ApiKeyId createKey(Set<ApiKeyScope> scopes, boolean restrictTypes) {
     var id = ApiKeyId.generate();
     keys.create(
         new ApiKey(
-            id, new PrettyName("Directory"), new Text(), kind, new ApiKeyToken("{bcrypt}$test")));
+            id,
+            new PrettyName("Directory"),
+            new Text(),
+            scopes,
+            restrictTypes,
+            new ApiKeyToken("{bcrypt}$test")));
     return id;
   }
 
@@ -82,13 +88,41 @@ class ClientRepositoryTest extends DirectoryFixture {
   }
 
   @Test
-  void anUnversionedKeyCanBeEditedExactlyOnceAtVersionZero() {
-    var key = createKey(ApiKeyType.INFO);
-    settings.createEmptyInfoSettings(key);
-    db.update("UPDATE g_api_key_settings SET version=NULL");
-    var info = settings.getInfoSettings(key);
-    settings.setInfoSettings(key, info);
-    assertThrows(StaleDomainObjectException.class, () -> settings.setInfoSettings(key, info));
+  void directoryAndProvisionSettingsHaveIndependentOptimisticLocking() {
+    var key =
+        createKey(
+            Set.of(
+                ApiKeyScope.SUPER_GROUPS_READ,
+                ApiKeyScope.GROUPS_READ,
+                ApiKeyScope.ACCOUNTS_PROVISION),
+            true);
+    var dir = settings.getDirectorySettings(key);
+    var prov = settings.getProvisionSettings(key);
+    settings.setDirectorySettings(
+        key, new ApiKeyDirectorySettings(dir.version(), true, List.of(type)));
+    settings.setProvisionSettings(
+        key,
+        new ApiKeyProvisionSettings(
+            prov.version(), List.of(new ApiKeyProvisionSettings.Row(type, true))));
+    assertThrows(
+        StaleDomainObjectException.class,
+        () ->
+            settings.setDirectorySettings(
+                key, new ApiKeyDirectorySettings(dir.version(), true, List.of())));
+  }
+
+  @Test
+  void removingScopesClearsTheirAssociatedTypeSettings() {
+    var key =
+        createKey(Set.of(ApiKeyScope.SUPER_GROUPS_READ, ApiKeyScope.ACCOUNTS_PROVISION), true);
+    settings.setDirectorySettings(key, new ApiKeyDirectorySettings(0, true, List.of(type)));
+    settings.setProvisionSettings(
+        key, new ApiKeyProvisionSettings(0, List.of(new ApiKeyProvisionSettings.Row(type, true))));
+
+    keys.setScopes(key, 0, Set.of(ApiKeyScope.PROFILES_READ));
+
+    assertEquals(0, settings.getDirectorySettings(key).superGroupTypes().size());
+    assertEquals(0, settings.getProvisionSettings(key).superGroupTypes().size());
   }
 
   @Test
@@ -218,7 +252,7 @@ class ClientRepositoryTest extends DirectoryFixture {
     var clients = new JdbcClientOwnership(db);
     var owned = client("Mine", user);
     var official = client("Official", null);
-    var key = createKey(ApiKeyType.CLIENT);
+    var key = createKey(ApiKeyScopeBundle.CLIENT_DEFAULT_SCOPES, false);
     db.update(
         "INSERT INTO g_client_api_key(client_uid,api_key_id,created_at) VALUES(?,?,now())",
         owned.value(),
@@ -246,70 +280,67 @@ class ClientRepositoryTest extends DirectoryFixture {
 
   @Test
   void deletingAKeyCleansUpItsTypeReferences() throws Exception {
-    var id = createKey(ApiKeyType.INFO);
-    settings.createEmptyInfoSettings(id);
-    settings.setInfoSettings(id, new ApiKeyInfoSettings(0, List.of(type)));
-    assertEquals(List.of(type), settings.getInfoSettings(id).superGroupTypes());
+    var id = createKey(ApiKeyScopeBundle.INFO.scopes(), true);
+    settings.setDirectorySettings(id, new ApiKeyDirectorySettings(0, true, List.of(type)));
+    assertEquals(List.of(type), settings.getDirectorySettings(id).superGroupTypes());
     keys.delete(id);
     assertTrue(keys.getById(id).isEmpty());
     assertEquals(
-        0, db.queryForObject("SELECT count(*) FROM g_api_key_to_super_group_type", Integer.class));
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM g_api_key_directory_super_group_type", Integer.class));
     assertThrows(
         StaleDomainObjectException.class,
-        () -> settings.setInfoSettings(id, new ApiKeyInfoSettings(1, List.of())));
+        () -> settings.setDirectorySettings(id, new ApiKeyDirectorySettings(1, true, List.of())));
   }
 
   @Test
   void settingsNamingATypeThatIsGoneAreRefusedWholeAndKeepWhatWasSaved() {
     var gone = new SuperGroupType("removed");
-    var info = createKey(ApiKeyType.INFO);
-    settings.createEmptyInfoSettings(info);
-    settings.setInfoSettings(info, new ApiKeyInfoSettings(0, List.of(type)));
-    assertThrows(
-        ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException.class,
-        () -> settings.setInfoSettings(info, new ApiKeyInfoSettings(1, List.of(type, gone))));
-    assertEquals(new ApiKeyInfoSettings(1, List.of(type)), settings.getInfoSettings(info));
-    var scaffold = createKey(ApiKeyType.ACCOUNT_SCAFFOLD);
-    settings.createEmptyAccountScaffoldSettings(scaffold);
+    var info = createKey(ApiKeyScopeBundle.INFO.scopes(), true);
+    settings.setDirectorySettings(info, new ApiKeyDirectorySettings(0, true, List.of(type)));
     assertThrows(
         ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException.class,
         () ->
-            settings.setAccountScaffoldSettings(
-                scaffold,
-                new ApiKeyAccountScaffoldSettings(
-                    0, List.of(new ApiKeyAccountScaffoldSettings.Row(gone, true)))));
+            settings.setDirectorySettings(
+                info, new ApiKeyDirectorySettings(1, true, List.of(type, gone))));
     assertEquals(
-        new ApiKeyAccountScaffoldSettings(0, List.of()),
-        settings.getAccountScaffoldSettings(scaffold));
+        new ApiKeyDirectorySettings(1, true, List.of(type)), settings.getDirectorySettings(info));
+    var scaffold = createKey(ApiKeyScopeBundle.ACCOUNT_SCAFFOLD.scopes(), false);
+    assertThrows(
+        ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException.class,
+        () ->
+            settings.setProvisionSettings(
+                scaffold,
+                new ApiKeyProvisionSettings(
+                    0, List.of(new ApiKeyProvisionSettings.Row(gone, true)))));
+    assertEquals(
+        new ApiKeyProvisionSettings(0, List.of()), settings.getProvisionSettings(scaffold));
   }
 
   @Test
   void omittingAManagedTypeRemovesItsFlagAndReAddingItStartsUnmanaged() {
-    var id = createKey(ApiKeyType.ACCOUNT_SCAFFOLD);
-    settings.createEmptyAccountScaffoldSettings(id);
-    var row = new ApiKeyAccountScaffoldSettings.Row(type, true);
-    settings.setAccountScaffoldSettings(id, new ApiKeyAccountScaffoldSettings(0, List.of(row)));
-    settings.setAccountScaffoldSettings(id, new ApiKeyAccountScaffoldSettings(1, List.of()));
+    var id = createKey(ApiKeyScopeBundle.ACCOUNT_SCAFFOLD.scopes(), false);
+    var row = new ApiKeyProvisionSettings.Row(type, true);
+    settings.setProvisionSettings(id, new ApiKeyProvisionSettings(0, List.of(row)));
+    settings.setProvisionSettings(id, new ApiKeyProvisionSettings(1, List.of()));
     assertEquals(
         0,
         db.queryForObject(
-            "SELECT count(*) FROM g_api_key_account_scaffold_requires_managed", Integer.class));
-    var unmanaged = new ApiKeyAccountScaffoldSettings.Row(type, false);
-    settings.setAccountScaffoldSettings(
-        id, new ApiKeyAccountScaffoldSettings(2, List.of(unmanaged)));
-    assertEquals(List.of(unmanaged), settings.getAccountScaffoldSettings(id).superGroupTypes());
+            "SELECT count(*) FROM g_api_key_provision_super_group_type", Integer.class));
+    var unmanaged = new ApiKeyProvisionSettings.Row(type, false);
+    settings.setProvisionSettings(id, new ApiKeyProvisionSettings(2, List.of(unmanaged)));
+    assertEquals(List.of(unmanaged), settings.getProvisionSettings(id).superGroupTypes());
   }
 
   @Test
-  void aDeletedScaffoldKeyCannotBeEdited() throws Exception {
-    var id = createKey(ApiKeyType.ACCOUNT_SCAFFOLD);
-    settings.createEmptyAccountScaffoldSettings(id);
-    var row = new ApiKeyAccountScaffoldSettings.Row(type, true);
-    settings.setAccountScaffoldSettings(id, new ApiKeyAccountScaffoldSettings(0, List.of(row)));
-    var before = settings.getAccountScaffoldSettings(id);
+  void aDeletedProvisionKeyCannotBeEdited() throws Exception {
+    var id = createKey(ApiKeyScopeBundle.ACCOUNT_SCAFFOLD.scopes(), false);
+    var row = new ApiKeyProvisionSettings.Row(type, true);
+    settings.setProvisionSettings(id, new ApiKeyProvisionSettings(0, List.of(row)));
+    var before = settings.getProvisionSettings(id);
     assertEquals(List.of(row), before.superGroupTypes());
     keys.delete(id);
-    assertThrows(
-        StaleDomainObjectException.class, () -> settings.setAccountScaffoldSettings(id, before));
+    assertThrows(StaleDomainObjectException.class, () -> settings.setProvisionSettings(id, before));
   }
 }

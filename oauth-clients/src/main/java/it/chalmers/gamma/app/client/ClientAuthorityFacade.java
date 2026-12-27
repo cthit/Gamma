@@ -4,6 +4,7 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.client.domain.ClientUid;
+import it.chalmers.gamma.app.client.domain.approval.ClientGrants;
 import it.chalmers.gamma.app.client.domain.authority.Authority;
 import it.chalmers.gamma.app.client.domain.authority.AuthorityName;
 import it.chalmers.gamma.app.client.domain.authority.AuthoritySuperGroupPost;
@@ -31,16 +32,19 @@ public class ClientAuthorityFacade {
 
   private final AccessGuard accessGuard;
   private final ClientAuthorityRepository clientAuthorityRepository;
+  private final ClientGrants grants;
   private final PublicProfiles profiles;
   private final DirectoryReferences directory;
 
   public ClientAuthorityFacade(
       AccessGuard accessGuard,
       ClientAuthorityRepository clientAuthorityRepository,
+      ClientGrants grants,
       PublicProfiles profiles,
       DirectoryReferences directory) {
     this.accessGuard = accessGuard;
     this.clientAuthorityRepository = clientAuthorityRepository;
+    this.grants = grants;
     this.profiles = profiles;
     this.directory = directory;
   }
@@ -127,6 +131,21 @@ public class ClientAuthorityFacade {
         .toList();
   }
 
+  public Optional<List<String>> getApprovedUserAuthorities(UUID userId) {
+    ClientUid client = accessGuard.requireClient();
+    UserId user = new UserId(userId);
+    if (!this.grants.isApprovedByUser(user, client)) {
+      return Optional.empty();
+    }
+    if (this.profiles.publicProfile(user).isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        this.clientAuthorityRepository.getAllByUser(client, user).stream()
+            .map(AuthorityName::value)
+            .toList());
+  }
+
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Optional<ClientAuthorityDTO> getClientAuthority(String name) {
     ClientUid client = accessGuard.requireClient();
@@ -140,7 +159,34 @@ public class ClientAuthorityFacade {
 
     return this.clientAuthorityRepository
         .get(client, authorityName)
-        .map(authority -> details(List.of(authority)).describe(authority));
+        .map(authority -> describeForClientSelf(client, authority));
+  }
+
+  private ClientAuthorityDTO describeForClientSelf(ClientUid client, Authority authority) {
+    var details = details(List.of(authority));
+    var base = details.describe(authority);
+    boolean alreadyFilteredByConsent =
+        !(accessGuard.actor() instanceof it.chalmers.gamma.app.authentication.Actor.Api api
+            && api.hasScope(it.chalmers.gamma.app.apikey.domain.ApiKeyScope.PROFILES_READ));
+    if (alreadyFilteredByConsent) {
+      return base;
+    }
+    var userIds =
+        base.users().stream()
+            .map(profile -> new UserId(profile.id()))
+            .collect(java.util.stream.Collectors.toSet());
+    var approved =
+        userIds.isEmpty() ? Set.<UserId>of() : this.grants.approvedUsers(userIds, client);
+    var filteredUsers =
+        base.users().stream()
+            .filter(profile -> approved.contains(new UserId(profile.id())))
+            .toList();
+    return new ClientAuthorityDTO(
+        base.clientUid(),
+        base.authorityName(),
+        base.superGroups(),
+        base.superGroupPosts(),
+        filteredUsers);
   }
 
   public record ClientAuthorityDTO(

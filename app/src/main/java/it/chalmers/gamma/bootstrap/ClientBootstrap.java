@@ -2,8 +2,8 @@ package it.chalmers.gamma.bootstrap;
 
 import it.chalmers.gamma.app.apikey.domain.ApiKey;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScopeBundle;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyToken;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.client.domain.*;
 import it.chalmers.gamma.app.client.domain.authority.Authority;
 import it.chalmers.gamma.app.client.domain.authority.AuthorityName;
@@ -96,7 +96,8 @@ public class ClientBootstrap {
               new Text(
                   "Api nyckel för klienten: " + mockClient.prettyName(),
                   "Api key for client: " + mockClient.prettyName()),
-              ApiKeyType.CLIENT,
+              ApiKeyScopeBundle.CLIENT_DEFAULT_SCOPES,
+              false,
               new ApiKeyToken(this.passwordEncoder.encode(mockClient.apiKey().token())));
     }
 

@@ -9,9 +9,20 @@ public interface AccountScaffoldQueries {
 
   List<User> managedUsers(ApiKeyId key);
 
+  List<ProvisionUser> provisionUsers(ApiKeyId key);
+
   record Post(UUID postId, String svText, String enText, String emailPrefix) {}
 
   record User(String email, String cid, String firstName, String lastName, String nick) {}
+
+  record ProvisionUser(
+      UUID id,
+      String cid,
+      String email,
+      String firstName,
+      String lastName,
+      String nick,
+      boolean locked) {}
 
   record Assignment(Post post, User user) {}
 

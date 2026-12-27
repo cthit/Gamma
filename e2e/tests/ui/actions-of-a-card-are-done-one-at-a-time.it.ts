@@ -87,7 +87,7 @@ test("an api key's settings stay disabled until the page has loaded what was sav
     },
   );
   await page.goto(`${gamma.url}/api-keys/${credentials.apiKeyId}`);
-  const card = articleByHeading(page, "Info settings");
+  const card = articleByHeading(page, "Directory super-group types");
   await card.getByRole("button", { name: "Add type", exact: true }).click();
   const type = card.getByRole("combobox", {
     name: "Super group type",
@@ -98,12 +98,12 @@ test("an api key's settings stay disabled until the page has loaded what was sav
   const release = await holdCalls(page, "ApiKeysService/GetApiKey");
   const [saved] = await Promise.all([
     page.waitForResponse((response) =>
-      response.url().endsWith(".ApiKeysService/SetApiKeyInfoSettings"),
+      response.url().endsWith(".ApiKeysService/SetApiKeyDirectorySettings"),
     ),
     save.click(),
   ]);
   expect(saved.ok()).toBe(true);
-  await expect(page.getByText("Info settings saved")).toBeVisible();
+  await expect(page.getByText("Directory settings saved")).toBeVisible();
   await settle(page);
   await expect(type).toBeDisabled();
   await expect(save).toBeDisabled();

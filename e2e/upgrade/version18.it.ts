@@ -221,7 +221,14 @@ test("a CLIENT key whose client is gone is reported before the upgrade and delet
   expect(await sql(env.postgres, report)).toContain(key.id);
   await restart();
   expect((await superGroups()).status()).toBe(401);
-  expect(await sql(env.postgres, report)).toBe("");
+  expect(
+    await sql(
+      env.postgres,
+      `SELECT k.api_key_id FROM g_api_key k
+       JOIN g_api_key_scope s ON s.api_key_id = k.api_key_id AND s.scope = 'clients:self'
+       WHERE NOT EXISTS (SELECT 1 FROM g_client_api_key c WHERE c.api_key_id = k.api_key_id)`,
+    ),
+  ).toBe("");
 });
 
 test("an INFO key keeps every endpoint it could read, and a person's groups respect the same configured types as the bulk API after upgrade", async ({
@@ -244,9 +251,12 @@ test("an INFO key keeps every endpoint it could read, and a person's groups resp
     "ApiKeysService/GetApiKey",
     { id: info.id },
   );
-  const grant = async (types: string[]) => {
+  const grant = async (
+    types: string[],
+    ui: { heading: string; toast: string },
+  ) => {
     await page.goto(original.url + "/api-keys/" + info.id);
-    const card = articleByHeading(page, "Info settings");
+    const card = articleByHeading(page, ui.heading);
     for (const type of types) {
       await card.getByRole("button", { name: "Add type", exact: true }).click();
       await card
@@ -255,7 +265,7 @@ test("an INFO key keeps every endpoint it could read, and a person's groups resp
         .selectOption(type);
     }
     await card.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("Info settings saved")).toBeVisible();
+    await expect(page.getByText(ui.toast)).toBeVisible();
   };
   const read = async (path: string) => {
     const response = await request.get(original.url + "/api/" + path, {
@@ -277,7 +287,10 @@ test("an INFO key keeps every endpoint it could read, and a person's groups resp
     };
   const bulkTypes = async () =>
     ((await get("blob")) as { type: string }[]).map((item) => item.type).sort();
-  await grant(["board"]);
+  await grant(["board"], {
+    heading: "Info settings",
+    toast: "Info settings saved",
+  });
   expect(await bulkTypes()).toEqual(["board"]);
   const before = await profile();
   expect(before.groups.map((m) => m.group.superGroup.type).sort()).toEqual([
@@ -305,9 +318,29 @@ test("an INFO key keeps every endpoint it could read, and a person's groups resp
   expect(await groups()).toEqual(
     groupsBefore.filter((group) => group.superGroup.type === "board"),
   );
-  await grant(superGroupTypes.filter((type) => type !== "board"));
+  await grant(
+    superGroupTypes.filter((type) => type !== "board"),
+    {
+      heading: "Directory super-group types",
+      toast: "Directory settings saved",
+    },
+  );
   expect(await bulkTypes()).toEqual([...superGroupTypes].sort());
-  expect(await sql(env.postgres, report)).toBe("");
+  expect(
+    await sql(
+      env.postgres,
+      `SELECT DISTINCT s.super_group_type_name
+       FROM g_super_group s
+       JOIN g_group g USING (super_group_id)
+       JOIN g_membership m USING (group_id)
+       JOIN g_user u USING (user_id)
+       WHERE u.locked IS NOT TRUE
+         AND NOT EXISTS (
+           SELECT 1 FROM g_key_directory_super_group_type t
+           WHERE t.api_key_id = '${info.id}' AND t.super_group_type_name = s.super_group_type_name
+         )`,
+    ),
+  ).toBe("");
   expect((await profile()).groups).toEqual(
     expect.arrayContaining(before.groups),
   );

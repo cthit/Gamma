@@ -23,7 +23,7 @@ class AccessGuardTest {
     }
   }
 
-  private record Api(ApiKeyId keyId, ApiKeyType keyType, Optional<ClientUid> clientUid)
+  private record Api(ApiKeyId keyId, Set<ApiKeyScope> scopes, Optional<ClientUid> clientUid)
       implements Actor.Api {}
 
   private final UserId me = UserId.generate();
@@ -64,26 +64,28 @@ class AccessGuardTest {
     var accepted =
         userHasAcceptedClient(
             me, (users, uid) -> users.contains(me) && uid.equals(client) ? Set.of(me) : Set.of());
-    actor = new Api(id, ApiKeyType.ACCOUNT_SCAFFOLD, Optional.of(client));
+    actor = new Api(id, Set.of(ApiKeyScope.ACCOUNTS_PROVISION), Optional.of(client));
     assertThrows(AccessDeniedException.class, () -> guard.require(accepted));
-    actor = new Api(id, ApiKeyType.CLIENT, Optional.empty());
+    actor = new Api(id, Set.of(ApiKeyScope.CLIENTS_SELF), Optional.empty());
     assertThrows(AccessDeniedException.class, guard::requireClient);
     assertThrows(AccessDeniedException.class, () -> guard.require(isClientApi()));
     assertThrows(AccessDeniedException.class, () -> guard.require(accepted));
-    actor = new Api(id, ApiKeyType.CLIENT, Optional.of(ClientUid.generate()));
+    actor = new Api(id, Set.of(ApiKeyScope.CLIENTS_SELF), Optional.of(ClientUid.generate()));
     assertThrows(AccessDeniedException.class, () -> guard.require(accepted));
-    actor = new Api(id, ApiKeyType.CLIENT, Optional.of(client));
+    actor = new Api(id, Set.of(ApiKeyScope.CLIENTS_SELF), Optional.of(client));
     assertEquals(client, guard.requireClient());
     guard.require(isClientApi());
     guard.require(accepted);
   }
 
   @Test
-  void apiKeysGrantOnlyTheirOwnScope() {
+  void apiKeysGrantOnlyTheirOwnScopesAndDirectoryImpliesProfiles() {
     ApiKeyId key = ApiKeyId.generate();
-    actor = new Api(key, ApiKeyType.INFO, Optional.empty());
-    assertSame(actor, guard.requireApi(ApiKeyType.INFO));
-    guard.requireAll(isSpecificApi(key), isApi(ApiKeyType.INFO));
+    actor = new Api(key, Set.of(ApiKeyScope.DIRECTORY_READ), Optional.empty());
+    assertSame(actor, guard.requireScope(ApiKeyScope.DIRECTORY_READ));
+    assertSame(actor, guard.requireScope(ApiKeyScope.PROFILES_READ));
+    guard.requireAll(isSpecificApi(key), hasScope(ApiKeyScope.PROFILES_READ));
+    assertThrows(AccessDeniedException.class, () -> guard.requireScope(ApiKeyScope.GROUPS_READ));
     assertThrows(AccessDeniedException.class, guard::requireClient);
     assertThrows(
         AccessDeniedException.class,

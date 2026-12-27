@@ -65,7 +65,6 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.ExceptionTranslationFilter;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.logout.HeaderWriterLogoutHandler;
@@ -187,7 +186,18 @@ public class SecurityFiltersConfig {
             sessionManagement.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .csrf(csrf -> csrf.disable())
         .exceptionHandling(config ->
-            config.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)));
+            config.authenticationEntryPoint((request, response, authException) -> {
+              if (request.getRequestURI().startsWith("/api/v2/")) {
+                response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                response
+                    .getWriter()
+                    .write(
+                        "{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Unauthorized\"}");
+              } else {
+                response.setStatus(HttpStatus.UNAUTHORIZED.value());
+              }
+            }));
     return http.build();
   }
 

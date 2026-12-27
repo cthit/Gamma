@@ -4,8 +4,8 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.isAdmin;
 import static it.chalmers.gamma.app.authentication.AccessGuard.isSpecificApi;
 
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
-import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyAccountScaffoldSettings;
-import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyInfoSettings;
+import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyDirectorySettings;
+import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyProvisionSettings;
 import it.chalmers.gamma.app.apikey.domain.settings.ApiKeySettingsRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.supergroup.domain.SuperGroupType;
@@ -25,28 +25,62 @@ public class ApiKeySettingsFacade {
     this.apiKeySettingsRepository = apiKeySettingsRepository;
   }
 
-  public record ApiKeySettingsInfoDTO(int version, List<String> superGroupTypes) {}
+  public record ApiKeyDirectorySettingsDTO(
+      int version, boolean restrictSuperGroupTypes, List<String> superGroupTypes) {}
 
-  public ApiKeySettingsInfoDTO getInfoSettings(UUID apiKeyId) {
+  public ApiKeyDirectorySettingsDTO getDirectorySettings(UUID apiKeyId) {
     ApiKeyId id = new ApiKeyId(apiKeyId);
 
     accessGuard.requireEither(isAdmin(), isSpecificApi(id));
 
-    ApiKeyInfoSettings infoSettings = this.apiKeySettingsRepository.getInfoSettings(id);
+    ApiKeyDirectorySettings settings = this.apiKeySettingsRepository.getDirectorySettings(id);
 
-    return new ApiKeySettingsInfoDTO(
-        infoSettings.version(),
-        infoSettings.superGroupTypes().stream().map(SuperGroupType::value).toList());
+    return new ApiKeyDirectorySettingsDTO(
+        settings.version(),
+        settings.restrictSuperGroupTypes(),
+        settings.superGroupTypes().stream().map(SuperGroupType::value).toList());
   }
 
-  public int setInfoSettings(UUID apiKeyId, ApiKeySettingsInfoDTO settings) {
+  public int setDirectorySettings(UUID apiKeyId, ApiKeyDirectorySettingsDTO settings) {
     accessGuard.require(isAdmin());
 
-    return this.apiKeySettingsRepository.setInfoSettings(
+    return this.apiKeySettingsRepository.setDirectorySettings(
         new ApiKeyId(apiKeyId),
-        new ApiKeyInfoSettings(
-            settings.version,
-            settings.superGroupTypes.stream().map(ApiKeySettingsFacade::type).toList()));
+        new ApiKeyDirectorySettings(
+            settings.version(),
+            settings.restrictSuperGroupTypes(),
+            settings.superGroupTypes().stream().map(ApiKeySettingsFacade::type).toList()));
+  }
+
+  public record ProvisionTypeDTO(String type, boolean requiresManaged) {}
+
+  public record ApiKeyProvisionSettingsDTO(int version, List<ProvisionTypeDTO> superGroupTypes) {}
+
+  public ApiKeyProvisionSettingsDTO getProvisionSettings(UUID apiKeyId) {
+    ApiKeyId id = new ApiKeyId(apiKeyId);
+
+    accessGuard.requireEither(isAdmin(), isSpecificApi(id));
+
+    ApiKeyProvisionSettings settings = this.apiKeySettingsRepository.getProvisionSettings(id);
+
+    return new ApiKeyProvisionSettingsDTO(
+        settings.version(),
+        settings.superGroupTypes().stream()
+            .map(row -> new ProvisionTypeDTO(row.type().value(), row.requiresManaged()))
+            .toList());
+  }
+
+  public int setProvisionSettings(UUID apiKeyId, ApiKeyProvisionSettingsDTO settings) {
+    accessGuard.require(isAdmin());
+
+    return this.apiKeySettingsRepository.setProvisionSettings(
+        new ApiKeyId(apiKeyId),
+        new ApiKeyProvisionSettings(
+            settings.version(),
+            settings.superGroupTypes().stream()
+                .map(
+                    row -> new ApiKeyProvisionSettings.Row(type(row.type()), row.requiresManaged()))
+                .toList()));
   }
 
   private static SuperGroupType type(String name) {
@@ -55,38 +89,5 @@ public class ApiKeySettingsFacade {
     } catch (IllegalArgumentException malformed) {
       throw new ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException();
     }
-  }
-
-  public record AccountScaffoldTypeDTO(String type, boolean requiresManaged) {}
-
-  public record ApiKeySettingsAccountScaffoldDTO(
-      int version, List<AccountScaffoldTypeDTO> superGroupTypes) {}
-
-  public ApiKeySettingsAccountScaffoldDTO getAccountScaffoldSettings(UUID apiKeyId) {
-    ApiKeyId id = new ApiKeyId(apiKeyId);
-
-    accessGuard.requireEither(isAdmin(), isSpecificApi(id));
-
-    ApiKeyAccountScaffoldSettings accountScaffoldSettings =
-        this.apiKeySettingsRepository.getAccountScaffoldSettings(id);
-
-    return new ApiKeySettingsAccountScaffoldDTO(
-        accountScaffoldSettings.version(),
-        accountScaffoldSettings.superGroupTypes().stream()
-            .map(row -> new AccountScaffoldTypeDTO(row.type().value(), row.requiresManaged()))
-            .toList());
-  }
-
-  public int setAccountScaffoldSettings(UUID apiKeyId, ApiKeySettingsAccountScaffoldDTO settings) {
-    accessGuard.require(isAdmin());
-
-    return this.apiKeySettingsRepository.setAccountScaffoldSettings(
-        new ApiKeyId(apiKeyId),
-        new ApiKeyAccountScaffoldSettings(
-            settings.version,
-            settings.superGroupTypes.stream()
-                .map(row ->
-                    new ApiKeyAccountScaffoldSettings.Row(type(row.type), row.requiresManaged))
-                .toList()));
   }
 }

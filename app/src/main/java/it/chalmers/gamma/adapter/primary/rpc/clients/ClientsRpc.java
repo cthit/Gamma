@@ -442,9 +442,11 @@ public class ClientsRpc implements ClientsServiceRpc {
     return ApiKeyDetails.newBuilder()
         .setId(apiKey.id().toString())
         .setPrettyName(apiKey.prettyName())
-        .setKeyType(apiKey.keyType())
+        .setVersion(apiKey.version())
         .setSvDescription(nullToEmpty(apiKey.svDescription()))
         .setEnDescription(nullToEmpty(apiKey.enDescription()))
+        .addAllScopes(apiKey.scopes())
+        .setCanEditScopes(apiKey.canEditScopes())
         .build();
   }
 

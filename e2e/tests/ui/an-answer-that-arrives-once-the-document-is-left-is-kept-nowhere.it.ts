@@ -28,7 +28,9 @@ test("a reset token whose answer arrives once the document is left is nowhere in
     },
   );
   await page.goto(`${gamma.url}/api-keys/${credentials.apiKeyId}`);
-  await expect(articleByHeading(page, "Info settings")).toBeVisible();
+  await expect(
+    articleByHeading(page, "Directory super-group types"),
+  ).toBeVisible();
 
   const { promise: released, resolve: release } = signal();
   let token: string | undefined;

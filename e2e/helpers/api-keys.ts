@@ -13,6 +13,12 @@ export interface ApiKeyCredentials {
   apiKeyToken: string;
 }
 
+const BUNDLE_LABELS: Record<ApiKeyInput["keyType"], string> = {
+  INFO: "Directory info",
+  ACCOUNT_SCAFFOLD: "Account provisioning",
+  ALLOW_LIST: "Registration allowlist",
+};
+
 export async function createApiKeyViaUi(
   page: Page,
   baseUrl: string,
@@ -31,8 +37,8 @@ export async function createApiKeyViaUi(
     .getByLabel("English description", { exact: true })
     .fill(input.enDescription);
   await page
-    .getByRole("combobox", { name: "Key type", exact: true })
-    .selectOption(input.keyType);
+    .getByRole("radio", { name: BUNDLE_LABELS[input.keyType], exact: true })
+    .check();
 
   await Promise.all([
     page.waitForResponse(

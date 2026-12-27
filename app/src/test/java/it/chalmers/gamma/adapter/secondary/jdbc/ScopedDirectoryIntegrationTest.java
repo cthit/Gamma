@@ -9,6 +9,7 @@ import it.chalmers.gamma.adapter.secondary.jdbc.client.ClientRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.JdbcClientOwnership;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.approvals.ClientApprovalsRepositoryAdapter;
 import it.chalmers.gamma.adapter.secondary.jdbc.client.authority.ClientAuthorityRepositoryAdapter;
+import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcApiDirectoryQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryQueries;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcDirectoryReferences;
 import it.chalmers.gamma.adapter.secondary.jdbc.directory.JdbcInfoQueries;
@@ -16,10 +17,11 @@ import it.chalmers.gamma.adapter.secondary.jdbc.user.JdbcProfileQueries;
 import it.chalmers.gamma.app.apikey.domain.ApiKey;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyRepository;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScope;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScopeBundle;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyToken;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
-import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyAccountScaffoldSettings;
-import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyInfoSettings;
+import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyDirectorySettings;
+import it.chalmers.gamma.app.apikey.domain.settings.ApiKeyProvisionSettings;
 import it.chalmers.gamma.app.apikey.domain.settings.ApiKeySettingsRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.Actor;
@@ -36,6 +38,7 @@ import it.chalmers.gamma.app.client.domain.authority.AuthorityName;
 import it.chalmers.gamma.app.client.domain.authority.ClientAuthorityRepository;
 import it.chalmers.gamma.app.common.PrettyName;
 import it.chalmers.gamma.app.common.Text;
+import it.chalmers.gamma.app.directory.ApiDirectory;
 import it.chalmers.gamma.app.directory.DirectoryReferences;
 import it.chalmers.gamma.app.directory.InfoDirectory;
 import it.chalmers.gamma.app.directory.MembershipQueries;
@@ -55,10 +58,10 @@ import org.junit.jupiter.api.*;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 
 class ScopedDirectoryIntegrationTest extends DirectoryFixture {
-  private record Api(ApiKeyId keyId, ApiKeyType keyType, Optional<ClientUid> clientUid)
+  private record Api(ApiKeyId keyId, Set<ApiKeyScope> scopes, Optional<ClientUid> clientUid)
       implements Actor.Api {
-    Api(ApiKeyId key, ApiKeyType type) {
-      this(key, type, Optional.empty());
+    Api(ApiKeyId key, Set<ApiKeyScope> scopes) {
+      this(key, scopes, Optional.empty());
     }
   }
 
@@ -74,11 +77,16 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     settings = context.getBean(ApiKeySettingsRepository.class);
   }
 
-  private ApiKeyId createKey(ApiKeyType kind) {
+  private ApiKeyId createKey(Set<ApiKeyScope> scopes, boolean restrictTypes) {
     var id = ApiKeyId.generate();
     keys.create(
         new ApiKey(
-            id, new PrettyName("Directory"), new Text(), kind, new ApiKeyToken("{bcrypt}$test")));
+            id,
+            new PrettyName("Directory"),
+            new Text(),
+            scopes,
+            restrictTypes,
+            new ApiKeyToken("{bcrypt}$test")));
     return id;
   }
 
@@ -92,6 +100,8 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
         JdbcClientOwnership.class,
         ClientApprovalsRepositoryAdapter.class,
         JdbcDirectoryReferences.class,
+        JdbcApiDirectoryQueries.class,
+        ApiDirectory.class,
         ClientAuthorityRepositoryAdapter.class,
         JdbcProfileQueries.class,
         ProfilePolicy.class,
@@ -151,7 +161,8 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     var profiles = context.getBean(UserProfiles.class);
     var client = client("Directory", null);
     grants.addClientApproval(user, client);
-    actor = new Api(ApiKeyId.generate(), ApiKeyType.CLIENT, Optional.of(client));
+    actor =
+        new Api(ApiKeyId.generate(), ApiKeyScopeBundle.CLIENT_DEFAULT_SCOPES, Optional.of(client));
     var later = addPost(2);
     anotherRequest =
         () ->
@@ -262,10 +273,23 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     grants.addClientApproval(user, client);
     grants.addClientApproval(hidden, client);
     grants.addClientApproval(other, client("Unrelated", null));
-    actor = new Api(ApiKeyId.generate(), ApiKeyType.CLIENT, Optional.of(client));
+    actor =
+        new Api(ApiKeyId.generate(), ApiKeyScopeBundle.CLIENT_DEFAULT_SCOPES, Optional.of(client));
     var detail = withinQueries(3, () -> authorities.getClientAuthority("staff")).orElseThrow();
     assertEquals(
         List.of(user.value()), detail.users().stream().map(profile -> profile.id()).toList());
+    actor =
+        new Api(
+            ApiKeyId.generate(),
+            Set.of(ApiKeyScope.CLIENTS_SELF, ApiKeyScope.PROFILES_READ),
+            Optional.of(client));
+    var withProfiles = authorities.getClientAuthority("staff").orElseThrow();
+    assertEquals(
+        List.of(user.value()), withProfiles.users().stream().map(profile -> profile.id()).toList());
+    assertTrue(authorities.getApprovedUserAuthorities(other.value()).isEmpty());
+    assertEquals(
+        List.of("staff"), authorities.getApprovedUserAuthorities(user.value()).orElseThrow());
+
     grants.deleteUserApproval(client, user);
     assertTrue(
         withinQueries(3, () -> authorities.getClientAuthority("staff"))
@@ -294,11 +318,10 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     db.update(
         "INSERT INTO g_super_group_type(super_group_type_name,created_at) VALUES(?,now())",
         "spare");
-    var key = createKey(ApiKeyType.INFO);
-    settings.createEmptyInfoSettings(key);
-    actor = new Api(key, ApiKeyType.INFO);
+    var key = createKey(ApiKeyScopeBundle.INFO.scopes(), true);
+    actor = new Api(key, ApiKeyScopeBundle.INFO.scopes());
     assertTrue(info.groups().isEmpty());
-    settings.setInfoSettings(key, new ApiKeyInfoSettings(0, List.of(type)));
+    settings.setDirectorySettings(key, new ApiKeyDirectorySettings(0, true, List.of(type)));
     posts.save(post.id(), post.version(), post.name(), new EmailPrefix("board"));
     groups.setBannerUri(group.id(), Optional.of(new ImageUri("board.png")), g -> {});
     var types = withinQueries(1, info::groups);
@@ -310,8 +333,8 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     assertEquals(1, roster.members().size());
     assertEquals(user.value(), roster.members().getFirst().user().id());
     assertEquals("board", roster.members().getFirst().post().emailPrefix());
-    settings.setInfoSettings(
-        key, new ApiKeyInfoSettings(1, List.of(type, new SuperGroupType("spare"))));
+    settings.setDirectorySettings(
+        key, new ApiKeyDirectorySettings(1, true, List.of(type, new SuperGroupType("spare"))));
     var all = withinQueries(1, info::groups);
     assertEquals(2, all.size());
     assertTrue(all.stream().anyMatch(t -> t.type().equals("spare") && t.superGroups().isEmpty()));
@@ -324,8 +347,54 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
             .members()
             .size());
     keys.delete(key);
-    actor = new Api(key, ApiKeyType.INFO);
     assertTrue(info.groups().isEmpty());
+  }
+
+  @Test
+  void apiDirectoryEnforcesScopesTypeFiltersAndOptionalActiveFlag() {
+    var api = context.getBean(ApiDirectory.class);
+    var unrestricted = createKey(ApiKeyScopeBundle.CLIENT_DEFAULT_SCOPES, false);
+    actor = new Api(unrestricted, ApiKeyScopeBundle.CLIENT_DEFAULT_SCOPES);
+    assertEquals(1, api.superGroups(null).size());
+    assertEquals(1, api.groups(null, null, null).size());
+    assertEquals(1, api.groups(null, null, true).size());
+    assertTrue(api.groups(null, null, false).isEmpty());
+    assertThrows(
+        AccessGuard.AccessDeniedException.class, () -> api.groupMembers(group.id().value()));
+
+    var membersOnly = createKey(Set.of(ApiKeyScope.MEMBERSHIPS_READ), false);
+    actor = new Api(membersOnly, Set.of(ApiKeyScope.MEMBERSHIPS_READ));
+    assertThrows(
+        AccessGuard.AccessDeniedException.class, () -> api.groupMembers(group.id().value()));
+    assertThrows(
+        AccessGuard.AccessDeniedException.class,
+        () -> api.superGroupMembers(group.superGroupId().value(), null));
+    assertEquals(1, api.userGroups(user.value(), null).orElseThrow().size());
+
+    var full =
+        createKey(
+            Set.of(
+                ApiKeyScope.SUPER_GROUPS_READ,
+                ApiKeyScope.GROUPS_READ,
+                ApiKeyScope.MEMBERSHIPS_READ,
+                ApiKeyScope.DIRECTORY_READ),
+            false);
+    actor =
+        new Api(
+            full,
+            Set.of(
+                ApiKeyScope.SUPER_GROUPS_READ,
+                ApiKeyScope.GROUPS_READ,
+                ApiKeyScope.MEMBERSHIPS_READ,
+                ApiKeyScope.DIRECTORY_READ));
+    assertEquals(1, api.users(null).size());
+    assertTrue(api.user(user.value()).isPresent());
+    assertTrue(api.user(hidden.value()).isEmpty());
+    assertEquals(1, api.groupMembers(group.id().value()).orElseThrow().size());
+    var tree = api.superGroupTree(null, null);
+    assertEquals(1, tree.size());
+    assertTrue(tree.getFirst().groups().getFirst().active());
+    assertEquals(1, tree.getFirst().groups().getFirst().members().size());
   }
 
   private Viewer viewer(boolean admin) {
@@ -345,9 +414,12 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     assertThrows(AccessGuard.AccessDeniedException.class, info::groups);
     actor = viewer(true);
     assertThrows(AccessGuard.AccessDeniedException.class, info::groups);
-    for (var kind :
-        List.of(ApiKeyType.CLIENT, ApiKeyType.ACCOUNT_SCAFFOLD, ApiKeyType.ALLOW_LIST)) {
-      actor = new Api(ApiKeyId.generate(), kind);
+    for (var scopes :
+        List.of(
+            ApiKeyScopeBundle.CLIENT_DEFAULT_SCOPES,
+            ApiKeyScopeBundle.ACCOUNT_SCAFFOLD.scopes(),
+            ApiKeyScopeBundle.ALLOW_LIST.scopes())) {
+      actor = new Api(ApiKeyId.generate(), scopes);
       assertThrows(AccessGuard.AccessDeniedException.class, info::groups);
     }
   }
@@ -355,13 +427,11 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
   @Test
   void accountSyncIncludesOnlyAuthorizedTypesAndKeepsEmptyTerms() throws Exception {
     var query = new JdbcAccountScaffold(db);
-    var key = createKey(ApiKeyType.ACCOUNT_SCAFFOLD);
-    settings.createEmptyAccountScaffoldSettings(key);
+    var key = createKey(ApiKeyScopeBundle.ACCOUNT_SCAFFOLD.scopes(), false);
     assertTrue(query.superGroups(key).isEmpty());
     assertTrue(withinQueries(1, () -> query.managedUsers(key)).isEmpty());
-    var managed = new ApiKeyAccountScaffoldSettings.Row(type, true);
-    settings.setAccountScaffoldSettings(
-        key, new ApiKeyAccountScaffoldSettings(0, List.of(managed)));
+    var managed = new ApiKeyProvisionSettings.Row(type, true);
+    settings.setProvisionSettings(key, new ApiKeyProvisionSettings(0, List.of(managed)));
 
     var parent = withinQueries(1, () -> query.superGroups(key)).getFirst();
     assertTrue(parent.useManagedAccount());
@@ -379,10 +449,12 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     assertEquals(post.id().value(), assignments.getFirst().post().postId());
     assertEquals("bruno@example.org", assignments.getFirst().user().email());
     assertEquals(List.of(assignments.getFirst().user()), query.managedUsers(key));
+    var provUsers = query.provisionUsers(key);
+    assertEquals(1, provUsers.size());
+    assertTrue(provUsers.getFirst().locked());
 
-    var unmanaged = new ApiKeyAccountScaffoldSettings.Row(type, false);
-    settings.setAccountScaffoldSettings(
-        key, new ApiKeyAccountScaffoldSettings(1, List.of(unmanaged)));
+    var unmanaged = new ApiKeyProvisionSettings.Row(type, false);
+    settings.setProvisionSettings(key, new ApiKeyProvisionSettings(1, List.of(unmanaged)));
     assertTrue(withinQueries(1, () -> query.managedUsers(key)).isEmpty());
     var full = query.superGroups(key).getFirst();
     assertFalse(full.useManagedAccount());
@@ -396,9 +468,8 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
   @Test
   void infoKeyNeverGrantsAccessToAccountSync() {
     var query = new JdbcAccountScaffold(db);
-    var key = createKey(ApiKeyType.INFO);
-    settings.createEmptyInfoSettings(key);
-    settings.setInfoSettings(key, new ApiKeyInfoSettings(0, List.of(type)));
+    var key = createKey(ApiKeyScopeBundle.INFO.scopes(), true);
+    settings.setDirectorySettings(key, new ApiKeyDirectorySettings(0, true, List.of(type)));
     assertTrue(query.superGroups(key).isEmpty());
     assertTrue(withinQueries(1, () -> query.managedUsers(key)).isEmpty());
   }
