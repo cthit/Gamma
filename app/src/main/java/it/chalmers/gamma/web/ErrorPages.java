@@ -4,8 +4,14 @@ import it.chalmers.gamma.access.Caller;
 import it.chalmers.gamma.oauth.GrantPolicy;
 import it.chalmers.gamma.platform.SpaShell;
 import it.chalmers.gamma.platform.rest.ApiExceptionAdvice;
+import jakarta.servlet.FilterChain;
 import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import org.jspecify.annotations.Nullable;
@@ -30,17 +36,31 @@ class ErrorPages implements ErrorController {
     this.shell = shell;
   }
 
+  static void handleMissingMembership(
+      ServletRequest request, ServletResponse response, FilterChain chain)
+      throws IOException, ServletException {
+    try {
+      chain.doFilter(request, response);
+    } catch (GrantPolicy.MembershipRequired denied) {
+      request.setAttribute(GrantPolicy.MembershipRequired.class.getName(), denied);
+      ((HttpServletResponse) response).sendError(HttpServletResponse.SC_FORBIDDEN);
+    }
+  }
+
   @RequestMapping(produces = MediaType.TEXT_HTML_VALUE)
   ResponseEntity<String> page(HttpServletRequest request) {
     var failure = Failure.of(request);
     failure.log();
     return this.shell.error(
-        failure.status(), failure.reason(), kind(failure), isAdmin() ? failure.everything() : null);
+        failure.status(),
+        failure.reason(),
+        kind(request, failure),
+        isAdmin() ? failure.everything() : null);
   }
 
-  private static SpaShell.ErrorKind kind(Failure failure) {
+  private static SpaShell.ErrorKind kind(HttpServletRequest request, Failure failure) {
     if (failure.status() == HttpStatus.NOT_FOUND) return SpaShell.ErrorKind.NOT_FOUND;
-    return failure.exception() instanceof GrantPolicy.MembershipRequired
+    return request.getAttribute(GrantPolicy.MembershipRequired.class.getName()) != null
         ? SpaShell.ErrorKind.NO_ACCESS_TO_CLIENT
         : SpaShell.ErrorKind.ERROR;
   }

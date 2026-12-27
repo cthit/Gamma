@@ -9,9 +9,11 @@ import it.chalmers.gamma.groups.Memberships;
 import it.chalmers.gamma.signin.SignInAccess;
 import java.util.Collections;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationCode;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,12 +37,12 @@ public class GrantPolicy {
 
   @Transactional(propagation = Propagation.MANDATORY)
   void requireMayStore(OAuth2Authorization grant) {
-    if (!isSignedIn(grant)) throw refused();
-    var client = this.clients.lockForSharedRead(client(grant)).orElseThrow(GrantPolicy::refused);
-    if (!isApprovedIfNeeded(grant)) throw refused();
+    if (!isSignedIn(grant)) throw refused(grant);
+    var client = this.clients.lockForSharedRead(client(grant)).orElseThrow(() -> refused(grant));
+    if (!isApprovedIfNeeded(grant)) throw refused(grant);
     if (isOpenTo(client, person(grant))) return;
     boolean requestFromClient = grant.getAccessToken() != null;
-    throw requestFromClient ? refused() : new MembershipRequired();
+    throw requestFromClient ? refused(grant) : new MembershipRequired();
   }
 
   private boolean isOpenTo(Client client, UserId person) {
@@ -75,7 +77,11 @@ public class GrantPolicy {
     return ClientUid.valueOf(grant.getRegisteredClientId());
   }
 
-  static OAuth2AuthenticationException refused() {
-    return new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
+  static OAuth2AuthenticationException refused(OAuth2Authorization grant) {
+    if (grant.getAccessToken() != null) {
+      return new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
+    }
+    return new OAuth2AuthorizationCodeRequestAuthenticationException(
+        new OAuth2Error(OAuth2ErrorCodes.ACCESS_DENIED), null);
   }
 }

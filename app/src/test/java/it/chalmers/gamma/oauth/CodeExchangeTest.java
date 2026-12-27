@@ -55,6 +55,21 @@ class CodeExchangeTest extends OAuthTest {
   }
 
   @Test
+  void aClientCannotRefreshAnAccessToken() {
+    var tokens = this.app.tokensFor(this.browser);
+    assertThat(tokens.answer()).doesNotContainKey("refresh_token");
+
+    var answer =
+        this.app.post(
+            "/oauth2/token",
+            List.of("grant_type", "refresh_token", "refresh_token", tokens.access()));
+
+    assertRefusedGrant(answer);
+    assertThat(this.app.userInfo(tokens.access()).status()).isEqualTo(200);
+    assertThat(storedGrants()).isOne();
+  }
+
+  @Test
   void aCodeWorksOnceAndUsingItAgainTakesTheTokensBack() {
     String code = this.app.codeFor(this.browser);
     var tokens = this.app.tokens(this.app.exchange(code));

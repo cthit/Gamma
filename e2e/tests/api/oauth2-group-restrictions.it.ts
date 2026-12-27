@@ -64,7 +64,10 @@ test("a restricted client admits a member of its super group and refuses a nonme
     state: "restricted-nonmember",
   }).toString();
   const denied = await page.goto(url.toString());
-  expect(denied?.status()).toBe(500);
+  expect(denied?.status()).toBe(403);
+  await expect(
+    page.getByRole("heading", { name: "Missing access to client" }),
+  ).toBeVisible();
   expect(new URL(page.url()).searchParams.has("code")).toBe(false);
   await expect(
     page.getByRole("button", { name: "Authorize", exact: true }),
@@ -128,7 +131,11 @@ test("a restricted client can revoke a token after its user left the required gr
     scope: "openid profile email",
     state: "left-the-group",
   }).toString();
-  await page.goto(url.toString());
+  const denied = await page.goto(url.toString());
+  expect(denied?.status()).toBe(403);
+  await expect(
+    page.getByRole("heading", { name: "Missing access to client" }),
+  ).toBeVisible();
   expect(new URL(page.url()).searchParams.has("code")).toBe(false);
 
   const revoked = await request.post(`${gamma.url}/oauth2/revoke`, {

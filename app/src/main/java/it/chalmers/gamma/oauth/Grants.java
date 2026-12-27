@@ -67,7 +67,7 @@ public class Grants implements OAuth2AuthorizationService, GrantRevocation {
       return;
     }
     this.policy.requireMayStore(grant);
-    if (!store(grant)) throw GrantPolicy.refused();
+    if (!store(grant)) throw GrantPolicy.refused(grant);
   }
 
   private static boolean isRevoked(OAuth2Authorization grant) {

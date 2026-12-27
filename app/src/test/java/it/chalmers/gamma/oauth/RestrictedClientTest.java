@@ -8,7 +8,6 @@ import it.chalmers.gamma.testing.Page;
 import it.chalmers.gamma.testing.Person;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class RestrictedClientTest extends OAuthTest {
@@ -43,11 +42,24 @@ class RestrictedClientTest extends OAuthTest {
   }
 
   @Test
-  @Tag("known-issue")
-  void refusingARestrictedClientCurrentlyReturnsAnInternalError() {
+  void someoneWithoutAnyMembershipSeesTheMissingAccessPage() {
     given.restriction(this.wiki, this.digit);
 
-    assertThat(this.app.authorize(this.browser).status()).isEqualTo(500);
+    assertNoAccess(this.app.authorize(this.browser));
+    assertThat(storedGrants()).isZero();
+    assertThat(approved(this.alice, this.wiki)).isFalse();
+  }
+
+  @Test
+  void aJsonRequestWithoutMembershipIsAlsoForbidden() {
+    given.restriction(this.wiki, this.digit);
+
+    var answer = this.browser.getJson(this.app.authorizationPath());
+
+    assertThat(answer.status()).isEqualTo(403);
+    assertThat(answer.location()).isNull();
+    assertThat(OAuthApp.json(answer)).containsEntry("error", "Forbidden");
+    assertThat(storedGrants()).isZero();
   }
 
   @Test
@@ -170,7 +182,7 @@ class RestrictedClientTest extends OAuthTest {
   }
 
   private static void assertNoAccess(Page answer) {
-    assertThat(answer.status()).isBetween(400, 599);
+    assertThat(answer.status()).isEqualTo(403);
     assertThat(answer.location()).isNull();
     assertThat(answer.body())
         .contains("<meta name=\"gamma-error-kind\" content=\"no-access-to-client\">");

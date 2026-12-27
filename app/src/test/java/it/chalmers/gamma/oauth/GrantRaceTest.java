@@ -15,7 +15,6 @@ import it.chalmers.gamma.testing.Page;
 import it.chalmers.gamma.testing.Person;
 import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class GrantRaceTest extends OAuthTest {
@@ -173,7 +172,7 @@ class GrantRaceTest extends OAuthTest {
 
     var answer = inLine(this::retract, () -> this.app.authorize(this.browser)).second();
 
-    assertNoRedirect(answer);
+    assertRefusedWithoutRedirect(answer);
     assertThat(storedGrants()).isZero();
   }
 
@@ -186,7 +185,7 @@ class GrantRaceTest extends OAuthTest {
         inLine(() -> admin.setUserLocked(lockAlice.build()), () -> this.app.authorize(this.browser))
             .second();
 
-    assertNoRedirect(answer);
+    assertRefusedWithoutRedirect(answer);
     assertThat(storedGrants()).isZero();
   }
 
@@ -220,23 +219,15 @@ class GrantRaceTest extends OAuthTest {
 
   @Test
   void approvingTwiceAtOnceGivesOneCode() {
-    var answers = approveTwiceAtOnce();
+    String state = this.app.askForConsent(this.browser).get("state");
+    var answers =
+        inLine(
+            () -> this.app.approve(this.browser, state),
+            () -> this.app.approve(this.browser, state));
 
     assertThat(this.app.exchange(this.app.code(answers.first())).status()).isEqualTo(200);
-    assertNoRedirect(answers.second());
+    assertRefusedWithoutRedirect(answers.second());
     assertThat(storedGrants()).isOne();
-  }
-
-  @Test
-  @Tag("known-issue")
-  void theSecondSimultaneousApprovalCurrentlyReturnsAnInternalError() {
-    assertThat(approveTwiceAtOnce().second().status()).isEqualTo(500);
-  }
-
-  private Answers<Page, Page> approveTwiceAtOnce() {
-    String state = this.app.askForConsent(this.browser).get("state");
-    return inLine(
-        () -> this.app.approve(this.browser, state), () -> this.app.approve(this.browser, state));
   }
 
   @Test
@@ -280,13 +271,8 @@ class GrantRaceTest extends OAuthTest {
     assertRefusedGrant(this.app.exchange(code));
   }
 
-  private static void assertNoRedirect(Page answer) {
-    assertThat(answer.status()).isBetween(400, 599);
-    assertThat(answer.location()).isNull();
-  }
-
   private void assertApprovalDidNotHappen(Page answer) {
-    assertNoRedirect(answer);
+    assertRefusedWithoutRedirect(answer);
     assertThat(approved(this.alice, this.wiki)).isFalse();
     assertThat(count("g_withdrawn_client_contact")).isOne();
     assertThat(count("g_data_deletion_request WHERE re_approved_at IS NULL")).isOne();

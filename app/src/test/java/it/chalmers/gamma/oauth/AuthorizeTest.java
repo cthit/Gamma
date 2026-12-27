@@ -6,7 +6,6 @@ import it.chalmers.gamma.testing.Browser;
 import it.chalmers.gamma.testing.Given;
 import it.chalmers.gamma.testing.Page;
 import java.time.Duration;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class AuthorizeTest extends OAuthTest {
@@ -182,16 +181,15 @@ class AuthorizeTest extends OAuthTest {
   }
 
   @Test
-  @Tag("known-issue")
-  void anOpenIdOnlyRequestWithoutApprovalCurrentlyFailsWithAnInternalError() {
-    var answer =
-        app(given.officialClient("Wiki"))
-            .askingFor("openid")
-            .authorize(signIn(given.member("alice")));
+  void anOpenIdOnlyRequestStillNeedsApproval() {
+    var client = given.officialClient("Wiki");
+    var alice = given.member("alice");
 
-    assertThat(answer.status()).isEqualTo(500);
-    assertThat(answer.location()).isNull();
+    var answer = app(client).askingFor("openid").authorize(signIn(alice));
+
+    assertRefusedWithoutRedirect(answer);
     assertThat(storedGrants()).isZero();
+    assertThat(approved(alice, client)).isFalse();
   }
 
   @Test
