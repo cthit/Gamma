@@ -275,7 +275,7 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
     grants.addClientApproval(other, client("Unrelated", null));
     actor =
         new Api(ApiKeyId.generate(), ApiKeyScopeBundle.CLIENT_DEFAULT_SCOPES, Optional.of(client));
-    var detail = withinQueries(4, () -> authorities.getClientAuthority("staff")).orElseThrow();
+    var detail = withinQueries(3, () -> authorities.getClientAuthority("staff")).orElseThrow();
     assertEquals(
         List.of(user.value()), detail.users().stream().map(profile -> profile.id()).toList());
     actor =
@@ -292,7 +292,7 @@ class ScopedDirectoryIntegrationTest extends DirectoryFixture {
 
     grants.deleteUserApproval(client, user);
     assertTrue(
-        withinQueries(4, () -> authorities.getClientAuthority("staff"))
+        withinQueries(3, () -> authorities.getClientAuthority("staff"))
             .orElseThrow()
             .users()
             .isEmpty());

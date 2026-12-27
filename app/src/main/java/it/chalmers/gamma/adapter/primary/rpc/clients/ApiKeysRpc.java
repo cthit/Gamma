@@ -116,7 +116,7 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
                 Arrays.stream(ApiKeyScope.values()).map(ApiKeysRpc::scopeOption).toList());
 
     boolean needsTypes = false;
-    if (ApiKeyScope.usesDirectoryFilter(scopes)) {
+    if (apiKey.canEditScopes() && ApiKeyScope.usesDirectoryFilter(scopes)) {
       ApiKeySettingsFacade.ApiKeyDirectorySettingsDTO settings =
           this.apiKeySettingsFacade.getDirectorySettings(apiKey.id());
       response
@@ -131,7 +131,7 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
                   .addAllSuperGroupTypes(settings.superGroupTypes()));
       needsTypes = true;
     }
-    if (ApiKeyScope.usesProvisionSettings(scopes)) {
+    if (apiKey.canEditScopes() && ApiKeyScope.usesProvisionSettings(scopes)) {
       ApiKeySettingsFacade.ApiKeyProvisionSettingsDTO settings =
           this.apiKeySettingsFacade.getProvisionSettings(apiKey.id());
       response

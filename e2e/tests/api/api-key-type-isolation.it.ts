@@ -40,8 +40,8 @@ test("INFO keys can see only the configured group types of a person, on every en
   await sql(
     env.postgres,
     `
-    INSERT INTO g_api_key_to_super_group_type(settings_id,created_at,super_group_type_name)
-    SELECT settings_id,now(),'board' FROM g_api_key_settings WHERE api_key_id='${key.id}'
+    INSERT INTO g_api_key_directory_super_group_type(api_key_id,super_group_type_name,created_at)
+    VALUES ('${key.id}','board',now())
   `,
   );
   expect((await profile()).groups.map((m) => m.group.superGroup.type)).toEqual([
@@ -66,7 +66,7 @@ test("a client key without an owning client is rejected before loading the catal
   const key = getApiKeyCredentials(gamma, "INFO");
   await sql(
     env.postgres,
-    `UPDATE g_api_key SET key_type='CLIENT' WHERE api_key_id='${key.id}'`,
+    `INSERT INTO g_api_key_scope(api_key_id,scope,created_at) VALUES ('${key.id}','clients:self',now())`,
   );
   const response = await request.get(`${gamma.url}/api/client/v1/groups`, {
     headers: { Authorization: makeAuthHeader(key) },

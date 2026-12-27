@@ -165,6 +165,12 @@ public class ClientAuthorityFacade {
   private ClientAuthorityDTO describeForClientSelf(ClientUid client, Authority authority) {
     var details = details(List.of(authority));
     var base = details.describe(authority);
+    boolean alreadyFilteredByConsent =
+        !(accessGuard.actor() instanceof it.chalmers.gamma.app.authentication.Actor.Api api
+            && api.hasScope(it.chalmers.gamma.app.apikey.domain.ApiKeyScope.PROFILES_READ));
+    if (alreadyFilteredByConsent) {
+      return base;
+    }
     var userIds =
         base.users().stream()
             .map(profile -> new UserId(profile.id()))

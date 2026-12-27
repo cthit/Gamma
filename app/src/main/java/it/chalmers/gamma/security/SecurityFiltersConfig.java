@@ -187,12 +187,16 @@ public class SecurityFiltersConfig {
         .csrf(csrf -> csrf.disable())
         .exceptionHandling(config ->
             config.authenticationEntryPoint((request, response, authException) -> {
-              response.setStatus(HttpStatus.UNAUTHORIZED.value());
-              response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-              response
-                  .getWriter()
-                  .write(
-                      "{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Unauthorized\"}");
+              if (request.getRequestURI().startsWith("/api/v2/")) {
+                response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                response
+                    .getWriter()
+                    .write(
+                        "{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Unauthorized\"}");
+              } else {
+                response.setStatus(HttpStatus.UNAUTHORIZED.value());
+              }
             }));
     return http.build();
   }
