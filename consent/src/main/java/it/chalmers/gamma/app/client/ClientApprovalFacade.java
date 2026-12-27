@@ -8,7 +8,9 @@ import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.consent.ApprovedPeople;
 import it.chalmers.gamma.app.user.DirectoryVisibility;
 import it.chalmers.gamma.app.user.PublicProfile;
+import it.chalmers.gamma.app.user.domain.UserId;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -33,5 +35,10 @@ public class ClientApprovalFacade {
 
   public List<PublicProfile> getAllByClientAccepting() {
     return people.forClient(accessGuard.requireClient(), DirectoryVisibility.PUBLIC);
+  }
+
+  public Optional<PublicProfile> getApprovedUser(UUID userId) {
+    return people.forClientUser(
+        accessGuard.requireClient(), new UserId(userId), DirectoryVisibility.PUBLIC);
   }
 }

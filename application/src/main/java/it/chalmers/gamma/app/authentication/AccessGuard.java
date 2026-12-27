@@ -1,7 +1,7 @@
 package it.chalmers.gamma.app.authentication;
 
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScope;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.client.domain.approval.ClientGrants;
 import it.chalmers.gamma.app.user.domain.UserId;
@@ -34,15 +34,17 @@ public class AccessGuard {
     throw new AccessDeniedException();
   }
 
-  public Actor.Api requireApi(ApiKeyType type) {
-    if (actor() instanceof Actor.Api api && api.keyType() == type) {
+  public Actor.Api requireScope(ApiKeyScope... scopes) {
+    if (actor() instanceof Actor.Api api && api.hasAllScopes(scopes)) {
       return api;
     }
     throw new AccessDeniedException();
   }
 
   public ClientUid requireClient() {
-    return requireApi(ApiKeyType.CLIENT).clientUid().orElseThrow(AccessDeniedException::new);
+    return requireScope(ApiKeyScope.CLIENTS_SELF)
+        .clientUid()
+        .orElseThrow(AccessDeniedException::new);
   }
 
   public Actor.Setup requireSetup() {
@@ -60,14 +62,18 @@ public class AccessGuard {
     return (actor, clients) -> actor instanceof Actor.SignedIn user && user.userId().equals(userId);
   }
 
-  public static AccessChecker isApi(ApiKeyType type) {
-    return (actor, clients) -> actor instanceof Actor.Api api && api.keyType() == type;
+  public static AccessChecker hasScope(ApiKeyScope scope) {
+    return (actor, clients) -> actor instanceof Actor.Api api && api.hasScope(scope);
+  }
+
+  public static AccessChecker hasAllScopes(ApiKeyScope... scopes) {
+    return (actor, clients) -> actor instanceof Actor.Api api && api.hasAllScopes(scopes);
   }
 
   public static AccessChecker isClientApi() {
     return (actor, clients) ->
         actor instanceof Actor.Api api
-            && api.keyType() == ApiKeyType.CLIENT
+            && api.hasScope(ApiKeyScope.CLIENTS_SELF)
             && api.clientUid().isPresent();
   }
 
@@ -94,7 +100,7 @@ public class AccessGuard {
   public static AccessChecker userHasAcceptedClient(UserId id, ClientGrants approvals) {
     return (actor, clients) ->
         actor instanceof Actor.Api api
-            && api.keyType() == ApiKeyType.CLIENT
+            && api.hasScope(ApiKeyScope.CLIENTS_SELF)
             && api.clientUid().filter(client -> approvals.isApprovedByUser(id, client)).isPresent();
   }
 

@@ -42,7 +42,7 @@ public class GroupCatalog {
   }
 
   public List<GroupSummary> groups() {
-    access.requireEither(isSignedIn(), isClientApi());
+    access.require(isSignedIn());
     return queries.groups();
   }
 

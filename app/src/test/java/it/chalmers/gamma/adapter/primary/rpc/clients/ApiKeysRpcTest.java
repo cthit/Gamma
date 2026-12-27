@@ -8,6 +8,7 @@ import it.chalmers.gamma.adapter.primary.rpc.RpcCode;
 import it.chalmers.gamma.adapter.primary.rpc.RpcException;
 import it.chalmers.gamma.app.apikey.ApiKeyFacade;
 import it.chalmers.gamma.app.apikey.ApiKeySettingsFacade;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScope;
 import it.chalmers.gamma.app.apikey.domain.settings.ApiKeySettingsRepository;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
@@ -15,10 +16,12 @@ import it.chalmers.gamma.rpc.v1.CreateApiKeyRequest;
 import it.chalmers.gamma.rpc.v1.FieldViolations;
 import it.chalmers.gamma.rpc.v1.GetApiKeyRequest;
 import it.chalmers.gamma.rpc.v1.ResetApiKeyTokenRequest;
-import it.chalmers.gamma.rpc.v1.SetApiKeyInfoSettingsRequest;
+import it.chalmers.gamma.rpc.v1.SetApiKeyDirectorySettingsRequest;
+import it.chalmers.gamma.rpc.v1.SetApiKeyScopesRequest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +29,7 @@ class ApiKeysRpcTest {
 
   private static final UUID INFO_KEY = UUID.fromString("0b6d8a43-7f5e-4f4e-a5f5-d1c1a7d6e2b1");
   private static final UUID CLIENT_KEY = UUID.fromString("9c1e0e4a-1e43-4d7a-9a33-0c9d8d3b6c21");
+  private static final UUID ALLOW_KEY = UUID.fromString("1d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f5a");
 
   private final List<String> calls = new ArrayList<>();
 
@@ -35,10 +39,34 @@ class ApiKeysRpcTest {
         public Optional<ApiKeyDTO> getById(UUID apiKeyId) {
           calls.add("get");
           if (apiKeyId.equals(INFO_KEY)) {
-            return Optional.of(new ApiKeyDTO(INFO_KEY, "Info", "", "", "INFO"));
+            return Optional.of(
+                new ApiKeyDTO(
+                    INFO_KEY,
+                    1,
+                    "Info",
+                    "",
+                    "",
+                    List.of(
+                        "profiles:read", "super-groups:read", "groups:read", "memberships:read"),
+                    true,
+                    true));
           }
           if (apiKeyId.equals(CLIENT_KEY)) {
-            return Optional.of(new ApiKeyDTO(CLIENT_KEY, "Client", "", "", "CLIENT"));
+            return Optional.of(
+                new ApiKeyDTO(
+                    CLIENT_KEY,
+                    1,
+                    "Client",
+                    "",
+                    "",
+                    List.of("clients:self", "super-groups:read", "groups:read"),
+                    false,
+                    false));
+          }
+          if (apiKeyId.equals(ALLOW_KEY)) {
+            return Optional.of(
+                new ApiKeyDTO(
+                    ALLOW_KEY, 1, "Allow", "", "", List.of("allowlist:write"), false, true));
           }
           throw new AccessGuard.AccessDeniedException();
         }
@@ -47,6 +75,12 @@ class ApiKeysRpcTest {
         public String resetApiKey(UUID apiKeyId) {
           calls.add("reset");
           return "token";
+        }
+
+        @Override
+        public int setScopes(UUID apiKeyId, int version, Set<ApiKeyScope> scopes) {
+          calls.add("set scopes " + scopes.size());
+          return version + 1;
         }
 
         @Override
@@ -59,11 +93,11 @@ class ApiKeysRpcTest {
   private final ApiKeySettingsFacade settings =
       new ApiKeySettingsFacade(null, null) {
         @Override
-        public int setInfoSettings(UUID apiKeyId, ApiKeySettingsInfoDTO settings) {
+        public int setDirectorySettings(UUID apiKeyId, ApiKeyDirectorySettingsDTO settings) {
           if (!List.of("committee", "society").containsAll(settings.superGroupTypes())) {
             throw new ApiKeySettingsRepository.SuperGroupTypeNotFoundRuntimeException();
           }
-          calls.add("set info settings " + settings.superGroupTypes());
+          calls.add("set directory settings " + settings.superGroupTypes());
           return settings.version() + 1;
         }
       };
@@ -111,7 +145,7 @@ class ApiKeysRpcTest {
   }
 
   @Test
-  void clientKeysCanNotBeCreatedOnTheirOwn() {
+  void clientSelfScopeCannotBeCreatedOnStandaloneKey() {
     RpcException error =
         assertThrows(
             RpcException.class,
@@ -119,11 +153,28 @@ class ApiKeysRpcTest {
                 this.rpc.createApiKey(
                     CreateApiKeyRequest.newBuilder()
                         .setPrettyName("Key")
-                        .setKeyType("CLIENT")
+                        .addScopes("clients:self")
                         .build()));
     assertEquals(RpcCode.INVALID_ARGUMENT, error.code());
-    assertEquals("keyType", fields(error).getFirst());
+    assertEquals("scopes", fields(error).getFirst());
     assertTrue(this.calls.isEmpty());
+  }
+
+  @Test
+  void userOwnedClientKeyScopesCannotBeEdited() {
+    RpcException error =
+        assertThrows(
+            RpcException.class,
+            () ->
+                this.rpc.setApiKeyScopes(
+                    SetApiKeyScopesRequest.newBuilder()
+                        .setId(CLIENT_KEY.toString())
+                        .setVersion(1)
+                        .addScopes("clients:self")
+                        .addScopes("directory:read")
+                        .build()));
+    assertEquals(RpcCode.FAILED_PRECONDITION, error.code());
+    assertEquals(List.of("get"), this.calls);
   }
 
   @Test
@@ -132,7 +183,8 @@ class ApiKeysRpcTest {
         assertThrows(
             RpcException.class,
             () ->
-                this.rpc.createApiKey(CreateApiKeyRequest.newBuilder().setKeyType("INFO").build()));
+                this.rpc.createApiKey(
+                    CreateApiKeyRequest.newBuilder().addScopes("profiles:read").build()));
     assertEquals(List.of("prettyName"), fields(error));
   }
 
@@ -144,21 +196,22 @@ class ApiKeysRpcTest {
             () ->
                 this.rpc.createApiKey(
                     CreateApiKeyRequest.newBuilder()
-                        .setKeyType("INFO")
+                        .addScopes("profiles:read")
                         .setPrettyName("A".repeat(31))
                         .build()));
     assertEquals(List.of("prettyName"), fields(error));
   }
 
   @Test
-  void infoSettingsOnlyTakeSuperGroupTypesThatExist() {
+  void directorySettingsOnlyTakeSuperGroupTypesThatExist() {
     RpcException error =
         assertThrows(
             RpcException.class,
             () ->
-                this.rpc.setApiKeyInfoSettings(
-                    SetApiKeyInfoSettingsRequest.newBuilder()
+                this.rpc.setApiKeyDirectorySettings(
+                    SetApiKeyDirectorySettingsRequest.newBuilder()
                         .setId(INFO_KEY.toString())
+                        .setRestrictSuperGroupTypes(true)
                         .addSuperGroupTypes("committee")
                         .addSuperGroupTypes("unknown")
                         .build()));
@@ -167,33 +220,35 @@ class ApiKeysRpcTest {
   }
 
   @Test
-  void onlyInfoKeysHaveInfoSettings() {
+  void onlyKeysWithDirectoryScopesHaveDirectorySettings() {
     RpcException error =
         assertThrows(
             RpcException.class,
             () ->
-                this.rpc.setApiKeyInfoSettings(
-                    SetApiKeyInfoSettingsRequest.newBuilder()
-                        .setId(CLIENT_KEY.toString())
+                this.rpc.setApiKeyDirectorySettings(
+                    SetApiKeyDirectorySettingsRequest.newBuilder()
+                        .setId(ALLOW_KEY.toString())
                         .build()));
     assertEquals(RpcCode.FAILED_PRECONDITION, error.code());
     assertEquals(List.of("get"), this.calls);
   }
 
   @Test
-  void infoSettingsAreSavedAndComeBackWithTheirNewVersion() {
+  void directorySettingsAreSavedAndComeBackWithTheirNewVersion() {
     var saved =
         this.rpc
-            .setApiKeyInfoSettings(
-                SetApiKeyInfoSettingsRequest.newBuilder()
+            .setApiKeyDirectorySettings(
+                SetApiKeyDirectorySettingsRequest.newBuilder()
                     .setId(INFO_KEY.toString())
                     .setVersion(3)
+                    .setRestrictSuperGroupTypes(true)
                     .addSuperGroupTypes("committee")
                     .addSuperGroupTypes("committee")
                     .build())
             .getSettings();
-    assertEquals(List.of("get", "set info settings [committee]"), this.calls);
+    assertEquals(List.of("get", "set directory settings [committee]"), this.calls);
     assertEquals(4, saved.getVersion());
+    assertTrue(saved.getRestrictSuperGroupTypes());
     assertEquals(List.of("committee"), saved.getSuperGroupTypesList());
   }
 

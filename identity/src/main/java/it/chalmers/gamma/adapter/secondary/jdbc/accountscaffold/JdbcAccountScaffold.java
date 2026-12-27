@@ -23,9 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class JdbcAccountScaffold implements AccountScaffoldQueries {
   private static final String ALLOWED =
       """
-      FROM g_key_group_type k JOIN g_directory_term g USING (super_group_type_name)
+      FROM g_key_provision_super_group_type k JOIN g_directory_term g USING (super_group_type_name)
       """;
-  private static final String KEY = " WHERE k.api_key_id=? AND k.key_type='ACCOUNT_SCAFFOLD' ";
+  private static final String KEY = " WHERE k.api_key_id=? ";
   private final JdbcTemplate db;
 
   public JdbcAccountScaffold(JdbcTemplate db) {
@@ -47,6 +47,32 @@ public class JdbcAccountScaffold implements AccountScaffoldQueries {
             + KEY
             + "AND k.managed ORDER BY u.cid",
         (r, n) -> user(r),
+        key.value());
+  }
+
+  @Override
+  public List<ProvisionUser> provisionUsers(ApiKeyId key) {
+    return db.query(
+        """
+        SELECT DISTINCT u.user_id,u.cid,u.email,u.first_name,u.last_name,u.nick,u.locked
+        """
+            + ALLOWED
+            + """
+            JOIN g_directory_assignment m ON m.group_id=g.group_id
+            JOIN g_gdpr_trained trained ON trained.user_id=m.user_id
+            JOIN g_user u ON u.user_id=m.user_id
+            """
+            + KEY
+            + "AND k.managed ORDER BY u.cid",
+        (r, n) ->
+            new ProvisionUser(
+                uuid(r, "user_id"),
+                r.getString("cid"),
+                r.getString("email"),
+                r.getString("first_name"),
+                r.getString("last_name"),
+                r.getString("nick"),
+                r.getBoolean("locked")),
         key.value());
   }
 

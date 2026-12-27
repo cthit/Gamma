@@ -1,13 +1,14 @@
 package it.chalmers.gamma.adapter.primary.api.client;
 
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScope;
 import it.chalmers.gamma.app.authentication.AccessGuard;
+import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.client.ClientApprovalFacade;
 import it.chalmers.gamma.app.client.ClientAuthorityFacade;
-import it.chalmers.gamma.app.directory.GroupCatalog;
+import it.chalmers.gamma.app.directory.ApiDirectory;
 import it.chalmers.gamma.app.directory.GroupSummary;
 import it.chalmers.gamma.app.directory.PostSummary;
 import it.chalmers.gamma.app.directory.SuperGroupSummary;
-import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
 import it.chalmers.gamma.app.user.PublicProfile;
 import it.chalmers.gamma.app.user.UserProfiles;
 import java.util.List;
@@ -28,21 +29,21 @@ public class ClientApiV1Controller {
 
   private final UserProfiles profiles;
   private final ClientApprovalFacade approvals;
-  private final GroupCatalog catalog;
-  private final SuperGroupFacade superGroupFacade;
+  private final ApiDirectory directory;
   private final ClientAuthorityFacade clientAuthorityFacade;
+  private final AccessGuard accessGuard;
 
   public ClientApiV1Controller(
       UserProfiles profiles,
       ClientApprovalFacade approvals,
-      GroupCatalog catalog,
-      SuperGroupFacade superGroupFacade,
-      ClientAuthorityFacade clientAuthorityFacade) {
+      ApiDirectory directory,
+      ClientAuthorityFacade clientAuthorityFacade,
+      AccessGuard accessGuard) {
     this.profiles = profiles;
     this.approvals = approvals;
-    this.catalog = catalog;
-    this.superGroupFacade = superGroupFacade;
+    this.directory = directory;
     this.clientAuthorityFacade = clientAuthorityFacade;
+    this.accessGuard = accessGuard;
   }
 
   record ClientV1SuperGroup(
@@ -125,12 +126,16 @@ public class ClientApiV1Controller {
 
   @GetMapping("/groups")
   List<ClientV1Group> getGroups() {
-    return catalog.groups().stream().map(ClientV1Group::new).toList();
+    return directory.groups(null, null, null).stream()
+        .map(view -> new ClientV1Group(view.summary()))
+        .toList();
   }
 
   @GetMapping("/superGroups")
   List<ClientV1SuperGroup> getSuperGroups() {
-    return this.superGroupFacade.getAll().stream().map(ClientV1SuperGroup::new).toList();
+    return this.directory.superGroups(null).stream()
+        .map(view -> new ClientV1SuperGroup(view.summary()))
+        .toList();
   }
 
   @GetMapping("/users")
@@ -145,7 +150,10 @@ public class ClientApiV1Controller {
     try {
       maybeUser = this.profiles.forApiKey(id);
     } catch (AccessGuard.AccessDeniedException e) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
+      if (isClientSelfCaller()) {
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
+      }
+      throw e;
     }
 
     if (maybeUser.isEmpty()) {
@@ -157,21 +165,22 @@ public class ClientApiV1Controller {
 
   @GetMapping("/groups/for/{id}")
   List<ClientV1UserGroup> getGroupsForUser(@PathVariable("id") UUID id) {
-    Optional<UserProfiles.WithGroups> maybeUser;
+    Optional<List<UserProfiles.Membership>> maybeGroups;
 
     try {
-      maybeUser = this.profiles.withGroupsForApiKey(id);
+      maybeGroups = this.profiles.groupsForApiKey(id);
     } catch (AccessGuard.AccessDeniedException e) {
+      if (isClientSelfCaller()) {
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
+      }
+      throw e;
+    }
+
+    if (maybeGroups.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
     }
 
-    if (maybeUser.isEmpty()) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User Not Found Or Unauthorized");
-    }
-
-    List<UserProfiles.Membership> groups = maybeUser.get().groups();
-
-    return groups.stream().map(ClientV1UserGroup::new).toList();
+    return maybeGroups.get().stream().map(ClientV1UserGroup::new).toList();
   }
 
   @GetMapping("/authorities")
@@ -191,5 +200,10 @@ public class ClientApiV1Controller {
   @GetMapping("/authorities/for/{id}")
   public List<String> getClientAuthoritiesForUser(@PathVariable("id") UUID userId) {
     return this.clientAuthorityFacade.getUserAuthorities(userId);
+  }
+
+  private boolean isClientSelfCaller() {
+    return this.accessGuard.actor() instanceof Actor.Api api
+        && api.hasScope(ApiKeyScope.CLIENTS_SELF);
   }
 }

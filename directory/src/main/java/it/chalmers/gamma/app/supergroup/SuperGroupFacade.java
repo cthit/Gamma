@@ -107,7 +107,7 @@ public class SuperGroupFacade {
   }
 
   public List<SuperGroupSummary> getAll() {
-    accessGuard.requireEither(isAdmin(), isClientApi(), isSignedIn());
+    accessGuard.require(isSignedIn());
 
     return this.superGroupRepository.getAll().stream().map(SuperGroupSummary::new).toList();
   }

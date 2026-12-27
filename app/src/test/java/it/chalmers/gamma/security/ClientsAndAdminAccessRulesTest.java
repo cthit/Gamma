@@ -20,11 +20,12 @@ class ClientsAndAdminAccessRulesTest {
           "ClientsService/ListUserClients",
           "ClientsService/CreateOfficialClient",
           "ApiKeysService/ListApiKeys",
-          "ApiKeysService/ListApiKeyTypes",
+          "ApiKeysService/GetApiKeyFormOptions",
           "ApiKeysService/CreateApiKey",
           "ApiKeysService/DeleteApiKey",
-          "ApiKeysService/SetApiKeyInfoSettings",
-          "ApiKeysService/SetApiKeyAccountScaffoldSettings");
+          "ApiKeysService/SetApiKeyScopes",
+          "ApiKeysService/SetApiKeyDirectorySettings",
+          "ApiKeysService/SetApiKeyProvisionSettings");
 
   @Test
   void everyMethodOfClientsThatOnlyAdminsMayUseHasAnAdminRule() {

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import it.chalmers.gamma.GammaApplication;
 import it.chalmers.gamma.adapter.primary.spa.SpaShell;
 import it.chalmers.gamma.app.apikey.ApiKeyFacade;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScopeBundle;
 import it.chalmers.gamma.bootstrap.BootstrapAuthenticated;
 import java.io.IOException;
 import java.net.URI;
@@ -109,7 +110,9 @@ class EveryPageCarriesItsPolicyTest {
       key =
           gamma
               .getBean(ApiKeyFacade.class)
-              .create(new ApiKeyFacade.NewApiKey("policy-test", "", "", "INFO"));
+              .create(
+                  new ApiKeyFacade.NewApiKey(
+                      "policy-test", "", "", ApiKeyScopeBundle.INFO.scopes(), true));
     } finally {
       SecurityContextHolder.clearContext();
     }

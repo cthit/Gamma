@@ -1,7 +1,7 @@
 package it.chalmers.gamma.app.accountscaffold;
 
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScope;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -24,7 +24,11 @@ public class AccountScaffoldFacade {
     return accounts.managedUsers(scaffoldKey());
   }
 
+  public List<AccountScaffoldQueries.ProvisionUser> getProvisionUsers() {
+    return accounts.provisionUsers(scaffoldKey());
+  }
+
   private ApiKeyId scaffoldKey() {
-    return accessGuard.requireApi(ApiKeyType.ACCOUNT_SCAFFOLD).keyId();
+    return accessGuard.requireScope(ApiKeyScope.ACCOUNTS_PROVISION).keyId();
   }
 }

@@ -1,8 +1,11 @@
 package it.chalmers.gamma.adapter.secondary.jdbc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -12,7 +15,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 class ApiKeyMigrationTest {
   @Test
-  void onlyUnownedClientKeysAndUnselectedFlagsAreRemovedOnUpgrade() {
+  void legacyKeysAndSettingsAreMigratedToScopesAndUnownedClientKeysAreRemoved() {
     try (var postgres = new PostgreSQLContainer("postgres:16")) {
       postgres.start();
       var source =
@@ -22,7 +25,9 @@ class ApiKeyMigrationTest {
       var db = new JdbcTemplate(source);
       var orphan = insertKey(db, "CLIENT");
       var owned = insertKey(db, "CLIENT");
+      var info = insertKey(db, "INFO");
       var sync = insertKey(db, "ACCOUNT_SCAFFOLD");
+      var allow = insertKey(db, "ALLOW_LIST");
       db.update(
           """
           INSERT INTO g_client (client_uid,client_id,client_secret,redirect_uri,pretty_name,created_at,description,official)
@@ -36,12 +41,15 @@ class ApiKeyMigrationTest {
           owned);
       db.update("INSERT INTO g_super_group_type VALUES ('committee',now()),('board',now())");
       db.update(
-          "INSERT INTO g_api_key_settings (api_key_id,settings_id,created_at,updated_at) VALUES (?,?,now(),now())",
+          "INSERT INTO g_api_key_settings (api_key_id,settings_id,created_at,updated_at) VALUES (?,?,now(),now()),(?,?,now(),now())",
           sync,
-          sync);
+          sync,
+          info,
+          info);
       db.update(
-          "INSERT INTO g_api_key_to_super_group_type (settings_id,super_group_type_name,created_at) VALUES (?,'board',now())",
-          sync);
+          "INSERT INTO g_api_key_to_super_group_type (settings_id,super_group_type_name,created_at) VALUES (?,'board',now()),(?,'committee',now())",
+          sync,
+          info);
       db.update(
           """
           INSERT INTO g_api_key_account_scaffold_requires_managed (settings_id,super_group_type_name,created_at)
@@ -51,17 +59,33 @@ class ApiKeyMigrationTest {
           sync);
 
       Flyway.configure().dataSource(source).group(true).load().migrate();
+
       assertEquals(
-          List.of(sync, owned),
-          db.queryForList("SELECT api_key_id FROM g_api_key ORDER BY key_type", UUID.class));
+          Set.of(owned, info, sync, allow),
+          Set.copyOf(db.queryForList("SELECT api_key_id FROM g_api_key", UUID.class)));
       assertEquals(
           0,
           db.queryForObject("SELECT count(*) FROM g_text WHERE text_id=?", Integer.class, orphan));
+      assertEquals(Set.of("clients:self", "super-groups:read", "groups:read"), scopesOf(db, owned));
+      assertFalse(isRestricted(db, owned));
+      assertEquals(
+          Set.of("profiles:read", "super-groups:read", "groups:read", "memberships:read"),
+          scopesOf(db, info));
+      assertTrue(isRestricted(db, info));
+      assertEquals(
+          List.of("committee"),
+          db.queryForList(
+              "SELECT super_group_type_name FROM g_api_key_directory_super_group_type WHERE api_key_id=?",
+              String.class,
+              info));
+      assertEquals(Set.of("accounts:provision"), scopesOf(db, sync));
       assertEquals(
           List.of("board"),
           db.queryForList(
-              "SELECT super_group_type_name FROM g_api_key_account_scaffold_requires_managed",
-              String.class));
+              "SELECT super_group_type_name FROM g_api_key_provision_super_group_type WHERE api_key_id=? AND requires_managed",
+              String.class,
+              sync));
+      assertEquals(Set.of("allowlist:write"), scopesOf(db, allow));
 
       db.update("DELETE FROM g_api_key WHERE api_key_id=?", owned);
       assertEquals(
@@ -69,8 +93,24 @@ class ApiKeyMigrationTest {
           db.queryForObject(
               "SELECT count(*) FROM g_client WHERE description=?", Integer.class, owned));
       db.update("DELETE FROM g_client WHERE client_uid=?", owned);
-      assertEquals(List.of(sync), db.queryForList("SELECT text_id FROM g_text", UUID.class));
+      assertEquals(
+          Set.of(sync, info, allow),
+          Set.copyOf(db.queryForList("SELECT text_id FROM g_text", UUID.class)));
     }
+  }
+
+  private static Set<String> scopesOf(JdbcTemplate db, UUID keyId) {
+    return Set.copyOf(
+        db.queryForList(
+            "SELECT scope FROM g_api_key_scope WHERE api_key_id=?", String.class, keyId));
+  }
+
+  private static boolean isRestricted(JdbcTemplate db, UUID keyId) {
+    return Boolean.TRUE.equals(
+        db.queryForObject(
+            "SELECT restrict_super_group_types FROM g_api_key WHERE api_key_id=?",
+            Boolean.class,
+            keyId));
   }
 
   private static UUID insertKey(JdbcTemplate db, String type) {

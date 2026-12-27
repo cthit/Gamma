@@ -1,11 +1,12 @@
 package it.chalmers.gamma.app.authentication;
 
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScope;
 import it.chalmers.gamma.app.client.domain.ClientUid;
 import it.chalmers.gamma.app.user.domain.UserId;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface Actor {
@@ -41,9 +42,17 @@ public interface Actor {
   interface Api extends Actor {
     ApiKeyId keyId();
 
-    ApiKeyType keyType();
+    Set<ApiKeyScope> scopes();
 
     Optional<ClientUid> clientUid();
+
+    default boolean hasScope(ApiKeyScope required) {
+      return ApiKeyScope.grants(scopes(), required);
+    }
+
+    default boolean hasAllScopes(ApiKeyScope... required) {
+      return ApiKeyScope.grantsAll(scopes(), required);
+    }
   }
 
   interface LocalRunner extends Actor {}

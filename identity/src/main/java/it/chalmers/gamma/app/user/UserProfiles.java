@@ -2,7 +2,7 @@ package it.chalmers.gamma.app.user;
 
 import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 
-import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScope;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.authentication.Actor;
 import it.chalmers.gamma.app.client.domain.approval.ClientGrants;
@@ -38,17 +38,35 @@ public class UserProfiles {
 
   public Optional<PublicProfile> forApiKey(UUID id) {
     var user = new UserId(id);
-    access.requireEither(isApi(ApiKeyType.INFO), userHasAcceptedClient(user, approvals));
+    access.requireEither(
+        hasScope(ApiKeyScope.PROFILES_READ), userHasAcceptedClient(user, approvals));
     return profiles.publicProfile(user);
   }
 
   public Optional<WithGroups> withGroupsForApiKey(UUID id) {
     var user = new UserId(id);
-    return forApiKey(id).map(profile -> withGroups(profile, groupsShownToCaller(user)));
+    access.requireEither(
+        hasAllScopes(ApiKeyScope.PROFILES_READ, ApiKeyScope.MEMBERSHIPS_READ),
+        userHasAcceptedClient(user, approvals));
+    return profiles
+        .publicProfile(user)
+        .map(profile -> withGroups(profile, groupsShownToCaller(user)));
+  }
+
+  public Optional<List<Membership>> groupsForApiKey(UUID id) {
+    var user = new UserId(id);
+    access.requireEither(
+        hasScope(ApiKeyScope.MEMBERSHIPS_READ), userHasAcceptedClient(user, approvals));
+    return profiles
+        .publicProfile(user)
+        .map(ignored ->
+            groupsShownToCaller(user).stream()
+                .map(m -> new Membership(m.group(), m.post()))
+                .toList());
   }
 
   private List<MembershipQueries.Membership> groupsShownToCaller(UserId user) {
-    return access.actor() instanceof Actor.Api key && key.keyType() == ApiKeyType.INFO
+    return access.actor() instanceof Actor.Api key && key.hasScope(ApiKeyScope.MEMBERSHIPS_READ)
         ? memberships.membershipsForInfoKey(user, key.keyId())
         : memberships.memberships(user);
   }

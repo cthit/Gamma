@@ -165,6 +165,7 @@ class ClientAuthorityFacadeTest {
     return new ClientAuthorityFacade(
         new AccessGuard(actors, fake(ClientOwnership.class)),
         fake(ClientAuthorityRepository.class),
+        fake(it.chalmers.gamma.app.client.domain.approval.ClientGrants.class),
         fake(PublicProfiles.class),
         fake(DirectoryReferences.class));
   }

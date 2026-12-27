@@ -5,8 +5,8 @@ import static it.chalmers.gamma.app.authentication.AccessGuard.*;
 import it.chalmers.gamma.app.apikey.ApiKeyFacade;
 import it.chalmers.gamma.app.apikey.domain.ApiKey;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyId;
+import it.chalmers.gamma.app.apikey.domain.ApiKeyScopeBundle;
 import it.chalmers.gamma.app.apikey.domain.ApiKeyToken;
-import it.chalmers.gamma.app.apikey.domain.ApiKeyType;
 import it.chalmers.gamma.app.authentication.AccessGuard;
 import it.chalmers.gamma.app.client.domain.*;
 import it.chalmers.gamma.app.client.domain.restriction.ClientRestriction;
@@ -88,7 +88,8 @@ public class ClientFacade {
               new Text(
                   "Api nyckel för klienten: " + newClient.prettyName,
                   "Api key for client: " + newClient.prettyName),
-              ApiKeyType.CLIENT,
+              ApiKeyScopeBundle.CLIENT_DEFAULT_SCOPES,
+              false,
               generatedApiKeyToken.apiKeyToken());
     }
 
@@ -279,7 +280,21 @@ public class ClientFacade {
         client.prettyName().value(),
         client.description().sv().value(),
         client.description().en().value(),
-        client.clientApiKey().map(ApiKeyFacade.ApiKeyDTO::new),
+        client
+            .clientApiKey()
+            .map(key ->
+                new ApiKeyFacade.ApiKeyDTO(
+                    key.id().value(),
+                    key.version(),
+                    key.prettyName().value(),
+                    key.description().sv().value(),
+                    key.description().en().value(),
+                    key.scopes().stream()
+                        .sorted(java.util.Comparator.comparingInt(Enum::ordinal))
+                        .map(it.chalmers.gamma.app.apikey.domain.ApiKeyScope::value)
+                        .toList(),
+                    key.restrictSuperGroupTypes(),
+                    client.owner() instanceof ClientOwnerOfficial)),
         client
             .restrictions()
             .map(clientRestriction ->

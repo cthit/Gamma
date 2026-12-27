@@ -3,9 +3,10 @@ import { createConnectQueryKey, useMutation, useSuspenseQuery } from "@connectrp
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ApiKeyDetailsCard } from "@/components/clients/api-key-details";
+import { ApiKeyScopesCard } from "@/components/clients/api-key-scopes";
 import {
-  AccountScaffoldSettingsCard,
-  InfoSettingsCard,
+  DirectorySettingsCard,
+  ProvisionSettingsCard,
 } from "@/components/clients/api-key-settings";
 import { ApiKeyCredentialsCard } from "@/components/clients/credentials";
 import { NotFound } from "@/components/clients/not-found";
@@ -36,10 +37,8 @@ function ApiKey() {
 }
 
 function ApiKeyPage({ id }: { id: string }) {
-  const { apiKey, infoSettings, accountScaffoldSettings, superGroupTypes } = useSuspenseQuery(
-    ApiKeysService.method.getApiKey,
-    { id },
-  ).data;
+  const { apiKey, directorySettings, provisionSettings, superGroupTypes, scopeOptions } =
+    useSuspenseQuery(ApiKeysService.method.getApiKey, { id }).data;
   const { admin } = useMe();
   const [credentials, setCredentials] = useOneTimeCredentials<ApiKeyCredentials>(id);
   const navigate = useNavigate();
@@ -114,15 +113,16 @@ function ApiKeyPage({ id }: { id: string }) {
           }
         />
       </BusyScope>
-      {infoSettings ? (
-        <InfoSettingsCard apiKeyId={id} settings={infoSettings} types={superGroupTypes} />
+      <ApiKeyScopesCard
+        apiKey={apiKey}
+        scopeOptions={scopeOptions}
+        editable={admin && apiKey.canEditScopes}
+      />
+      {directorySettings ? (
+        <DirectorySettingsCard apiKeyId={id} settings={directorySettings} types={superGroupTypes} />
       ) : null}
-      {accountScaffoldSettings ? (
-        <AccountScaffoldSettingsCard
-          apiKeyId={id}
-          settings={accountScaffoldSettings}
-          types={superGroupTypes}
-        />
+      {provisionSettings ? (
+        <ProvisionSettingsCard apiKeyId={id} settings={provisionSettings} types={superGroupTypes} />
       ) : null}
     </Page>
   );

@@ -22,13 +22,14 @@ service ClientsService {
 
 service ApiKeysService {
   rpc ListApiKeys(ListApiKeysRequest) returns (ListApiKeysResponse);
-  rpc ListApiKeyTypes(ListApiKeyTypesRequest) returns (ListApiKeyTypesResponse);
+  rpc GetApiKeyFormOptions(GetApiKeyFormOptionsRequest) returns (GetApiKeyFormOptionsResponse);
   rpc GetApiKey(GetApiKeyRequest) returns (GetApiKeyResponse);
   rpc CreateApiKey(CreateApiKeyRequest) returns (CreateApiKeyResponse);
   rpc ResetApiKeyToken(ResetApiKeyTokenRequest) returns (ResetApiKeyTokenResponse);
   rpc DeleteApiKey(DeleteApiKeyRequest) returns (DeleteApiKeyResponse);
-  rpc SetApiKeyInfoSettings(SetApiKeyInfoSettingsRequest) returns (SetApiKeyInfoSettingsResponse);
-  rpc SetApiKeyAccountScaffoldSettings(SetApiKeyAccountScaffoldSettingsRequest) returns (SetApiKeyAccountScaffoldSettingsResponse);
+  rpc SetApiKeyScopes(SetApiKeyScopesRequest) returns (SetApiKeyScopesResponse);
+  rpc SetApiKeyDirectorySettings(SetApiKeyDirectorySettingsRequest) returns (SetApiKeyDirectorySettingsResponse);
+  rpc SetApiKeyProvisionSettings(SetApiKeyProvisionSettingsRequest) returns (SetApiKeyProvisionSettingsResponse);
 }
 
 message ClientSummary {
@@ -219,9 +220,29 @@ message DeleteClientAuthorityResponse {}
 message ApiKeyDetails {
   string id = 1;
   string pretty_name = 2;
-  string key_type = 3;
+  int32 version = 3;
   string sv_description = 4;
   string en_description = 5;
+  repeated string scopes = 6;
+  bool can_edit_scopes = 7;
+}
+
+message ApiKeyScopeOption {
+  string name = 1;
+  string label = 2;
+  string description = 3;
+  bool sensitive = 4;
+  bool client_only = 5;
+  repeated string implies = 6;
+}
+
+message ApiKeyScopeBundleOption {
+  string id = 1;
+  string label = 2;
+  string description = 3;
+  repeated string scopes = 4;
+  bool default_restrict_super_group_types = 5;
+  bool sensitive = 6;
 }
 
 message ListApiKeysRequest {}
@@ -230,10 +251,11 @@ message ListApiKeysResponse {
   repeated ApiKeyDetails api_keys = 1;
 }
 
-message ListApiKeyTypesRequest {}
+message GetApiKeyFormOptionsRequest {}
 
-message ListApiKeyTypesResponse {
-  repeated string key_types = 1;
+message GetApiKeyFormOptionsResponse {
+  repeated ApiKeyScopeOption scopes = 1;
+  repeated ApiKeyScopeBundleOption bundles = 2;
 }
 
 message GetApiKeyRequest {
@@ -242,22 +264,24 @@ message GetApiKeyRequest {
 
 message GetApiKeyResponse {
   ApiKeyDetails api_key = 1;
-  optional ApiKeyInfoSettings info_settings = 2;
-  optional ApiKeyAccountScaffoldSettings account_scaffold_settings = 3;
+  optional ApiKeyDirectorySettings directory_settings = 2;
+  optional ApiKeyProvisionSettings provision_settings = 3;
   repeated string super_group_types = 4;
+  repeated ApiKeyScopeOption scope_options = 5;
 }
 
-message ApiKeyInfoSettings {
+message ApiKeyDirectorySettings {
   int32 version = 1;
-  repeated string super_group_types = 2;
+  bool restrict_super_group_types = 2;
+  repeated string super_group_types = 3;
 }
 
-message ApiKeyAccountScaffoldSettings {
+message ApiKeyProvisionSettings {
   int32 version = 1;
-  repeated ApiKeyAccountScaffoldType super_group_types = 2;
+  repeated ApiKeyProvisionType super_group_types = 2;
 }
 
-message ApiKeyAccountScaffoldType {
+message ApiKeyProvisionType {
   string type = 1;
   bool requires_managed = 2;
 }
@@ -266,7 +290,8 @@ message CreateApiKeyRequest {
   string pretty_name = 1;
   string sv_description = 2;
   string en_description = 3;
-  string key_type = 4;
+  repeated string scopes = 4;
+  bool restrict_super_group_types = 5;
 }
 
 message CreateApiKeyResponse {
@@ -287,22 +312,34 @@ message DeleteApiKeyRequest {
 
 message DeleteApiKeyResponse {}
 
-message SetApiKeyInfoSettingsRequest {
+message SetApiKeyScopesRequest {
   string id = 1;
   int32 version = 2;
-  repeated string super_group_types = 3;
+  repeated string scopes = 3;
 }
 
-message SetApiKeyInfoSettingsResponse {
-  ApiKeyInfoSettings settings = 1;
+message SetApiKeyScopesResponse {
+  int32 version = 1;
+  repeated string scopes = 2;
 }
 
-message SetApiKeyAccountScaffoldSettingsRequest {
+message SetApiKeyDirectorySettingsRequest {
   string id = 1;
   int32 version = 2;
-  repeated ApiKeyAccountScaffoldType super_group_types = 3;
+  bool restrict_super_group_types = 3;
+  repeated string super_group_types = 4;
 }
 
-message SetApiKeyAccountScaffoldSettingsResponse {
-  ApiKeyAccountScaffoldSettings settings = 1;
+message SetApiKeyDirectorySettingsResponse {
+  ApiKeyDirectorySettings settings = 1;
+}
+
+message SetApiKeyProvisionSettingsRequest {
+  string id = 1;
+  int32 version = 2;
+  repeated ApiKeyProvisionType super_group_types = 3;
+}
+
+message SetApiKeyProvisionSettingsResponse {
+  ApiKeyProvisionSettings settings = 1;
 }

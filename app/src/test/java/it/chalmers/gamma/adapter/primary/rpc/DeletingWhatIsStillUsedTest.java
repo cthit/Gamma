@@ -197,7 +197,8 @@ class DeletingWhatIsStillUsedTest {
         () ->
             types(
                     Map.of(),
-                    foreignKeyViolation("g_api_key_to_super_group_type_super_group_type_name_fkey"))
+                    foreignKeyViolation(
+                        "g_api_key_directory_super_group_type_super_group_type_name_fkey"))
                 .deleteSuperGroupType(deleteType()));
   }
 
@@ -306,7 +307,7 @@ class DeletingWhatIsStillUsedTest {
       if (sql.contains("FROM g_membership ")) check = "existsById_Post_Id";
       else if (sql.contains("FROM g_group ")) check = "countGroups";
       else if (sql.contains("FROM g_super_group ")) check = "countSuperGroups";
-      else if (sql.contains("FROM g_key_group_type ")) check = "countApiKeySettings";
+      else if (sql.contains("FROM g_key_explicit_super_group_type ")) check = "countApiKeySettings";
       else check = "existsById";
       calls.add(check);
       var value = results.get(check);
