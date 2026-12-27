@@ -10,8 +10,11 @@ import it.chalmers.gamma.app.apikey.domain.settings.ApiKeySettingsRepository;
 import it.chalmers.gamma.app.common.StaleDomainObjectException;
 import it.chalmers.gamma.app.common.TextValue.TextValueValidator;
 import it.chalmers.gamma.app.supergroup.SuperGroupFacade;
+import it.chalmers.gamma.rpc.v1.ApiKeyAccountScaffoldSettings;
+import it.chalmers.gamma.rpc.v1.ApiKeyAccountScaffoldType;
 import it.chalmers.gamma.rpc.v1.ApiKeyCredentials;
 import it.chalmers.gamma.rpc.v1.ApiKeyDirectorySettings;
+import it.chalmers.gamma.rpc.v1.ApiKeyInfoSettings;
 import it.chalmers.gamma.rpc.v1.ApiKeyProvisionSettings;
 import it.chalmers.gamma.rpc.v1.ApiKeyProvisionType;
 import it.chalmers.gamma.rpc.v1.ApiKeyScopeBundleOption;
@@ -25,12 +28,18 @@ import it.chalmers.gamma.rpc.v1.GetApiKeyFormOptionsRequest;
 import it.chalmers.gamma.rpc.v1.GetApiKeyFormOptionsResponse;
 import it.chalmers.gamma.rpc.v1.GetApiKeyRequest;
 import it.chalmers.gamma.rpc.v1.GetApiKeyResponse;
+import it.chalmers.gamma.rpc.v1.ListApiKeyTypesRequest;
+import it.chalmers.gamma.rpc.v1.ListApiKeyTypesResponse;
 import it.chalmers.gamma.rpc.v1.ListApiKeysRequest;
 import it.chalmers.gamma.rpc.v1.ListApiKeysResponse;
 import it.chalmers.gamma.rpc.v1.ResetApiKeyTokenRequest;
 import it.chalmers.gamma.rpc.v1.ResetApiKeyTokenResponse;
+import it.chalmers.gamma.rpc.v1.SetApiKeyAccountScaffoldSettingsRequest;
+import it.chalmers.gamma.rpc.v1.SetApiKeyAccountScaffoldSettingsResponse;
 import it.chalmers.gamma.rpc.v1.SetApiKeyDirectorySettingsRequest;
 import it.chalmers.gamma.rpc.v1.SetApiKeyDirectorySettingsResponse;
+import it.chalmers.gamma.rpc.v1.SetApiKeyInfoSettingsRequest;
+import it.chalmers.gamma.rpc.v1.SetApiKeyInfoSettingsResponse;
 import it.chalmers.gamma.rpc.v1.SetApiKeyProvisionSettingsRequest;
 import it.chalmers.gamma.rpc.v1.SetApiKeyProvisionSettingsResponse;
 import it.chalmers.gamma.rpc.v1.SetApiKeyScopesRequest;
@@ -48,6 +57,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
+@SuppressWarnings("deprecation")
 public class ApiKeysRpc implements ApiKeysServiceRpc {
 
   static final String API_KEY_NOT_FOUND = "This api key was not found.";
@@ -72,6 +82,13 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
   public ListApiKeysResponse listApiKeys(ListApiKeysRequest request) {
     return ListApiKeysResponse.newBuilder()
         .addAllApiKeys(this.apiKeyFacade.getAll().stream().map(ClientsRpc::apiKeyDetails).toList())
+        .build();
+  }
+
+  @Override
+  public ListApiKeyTypesResponse listApiKeyTypes(ListApiKeyTypesRequest request) {
+    return ListApiKeyTypesResponse.newBuilder()
+        .addAllKeyTypes(Arrays.stream(ApiKeyScopeBundle.values()).map(Enum::name).toList())
         .build();
   }
 
@@ -102,27 +119,44 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
     if (ApiKeyScope.usesDirectoryFilter(scopes)) {
       ApiKeySettingsFacade.ApiKeyDirectorySettingsDTO settings =
           this.apiKeySettingsFacade.getDirectorySettings(apiKey.id());
-      response.setDirectorySettings(
-          ApiKeyDirectorySettings.newBuilder()
-              .setVersion(settings.version())
-              .setRestrictSuperGroupTypes(settings.restrictSuperGroupTypes())
-              .addAllSuperGroupTypes(settings.superGroupTypes()));
+      response
+          .setDirectorySettings(
+              ApiKeyDirectorySettings.newBuilder()
+                  .setVersion(settings.version())
+                  .setRestrictSuperGroupTypes(settings.restrictSuperGroupTypes())
+                  .addAllSuperGroupTypes(settings.superGroupTypes()))
+          .setInfoSettings(
+              ApiKeyInfoSettings.newBuilder()
+                  .setVersion(settings.version())
+                  .addAllSuperGroupTypes(settings.superGroupTypes()));
       needsTypes = true;
     }
     if (ApiKeyScope.usesProvisionSettings(scopes)) {
       ApiKeySettingsFacade.ApiKeyProvisionSettingsDTO settings =
           this.apiKeySettingsFacade.getProvisionSettings(apiKey.id());
-      response.setProvisionSettings(
-          ApiKeyProvisionSettings.newBuilder()
-              .setVersion(settings.version())
-              .addAllSuperGroupTypes(
-                  settings.superGroupTypes().stream()
-                      .map(type ->
-                          ApiKeyProvisionType.newBuilder()
-                              .setType(type.type())
-                              .setRequiresManaged(type.requiresManaged())
-                              .build())
-                      .toList()));
+      response
+          .setProvisionSettings(
+              ApiKeyProvisionSettings.newBuilder()
+                  .setVersion(settings.version())
+                  .addAllSuperGroupTypes(
+                      settings.superGroupTypes().stream()
+                          .map(type ->
+                              ApiKeyProvisionType.newBuilder()
+                                  .setType(type.type())
+                                  .setRequiresManaged(type.requiresManaged())
+                                  .build())
+                          .toList()))
+          .setAccountScaffoldSettings(
+              ApiKeyAccountScaffoldSettings.newBuilder()
+                  .setVersion(settings.version())
+                  .addAllSuperGroupTypes(
+                      settings.superGroupTypes().stream()
+                          .map(type ->
+                              ApiKeyAccountScaffoldType.newBuilder()
+                                  .setType(type.type())
+                                  .setRequiresManaged(type.requiresManaged())
+                                  .build())
+                          .toList()));
       needsTypes = true;
     }
     if (needsTypes) {
@@ -139,7 +173,23 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
             .check("prettyName", CredentialNames.VALIDATOR, request.getPrettyName())
             .check("svDescription", new TextValueValidator(), request.getSvDescription())
             .check("enDescription", new TextValueValidator(), request.getEnDescription());
-    Set<ApiKeyScope> scopes = parseScopes(request.getScopesList(), errors, false);
+    Set<ApiKeyScope> scopes;
+    boolean restrictTypes = request.getRestrictSuperGroupTypes();
+    if (request.getScopesList().isEmpty() && !request.getKeyType().isEmpty()) {
+      Optional<ApiKeyScopeBundle> bundle =
+          Arrays.stream(ApiKeyScopeBundle.values())
+              .filter(candidate -> candidate.name().equals(request.getKeyType()))
+              .findFirst();
+      if (bundle.isEmpty()) {
+        errors.add("keyType", "Choose a key type");
+        scopes = Set.of();
+      } else {
+        scopes = bundle.get().scopes();
+        restrictTypes = bundle.get().defaultRestrictSuperGroupTypes();
+      }
+    } else {
+      scopes = parseScopes(request.getScopesList(), errors, false);
+    }
     errors.throwIfAny();
 
     ApiKeyFacade.CreatedApiKey created =
@@ -149,7 +199,7 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
                 request.getSvDescription(),
                 request.getEnDescription(),
                 scopes,
-                request.getRestrictSuperGroupTypes()));
+                restrictTypes));
 
     return CreateApiKeyResponse.newBuilder()
         .setCredentials(credentials(created.apiKey().id(), created.token()))
@@ -207,6 +257,58 @@ public class ApiKeysRpc implements ApiKeysServiceRpc {
             .map(ApiKeyScope::value)
             .toList();
     return SetApiKeyScopesResponse.newBuilder().setVersion(version).addAllScopes(saved).build();
+  }
+
+  @Override
+  public SetApiKeyInfoSettingsResponse setApiKeyInfoSettings(SetApiKeyInfoSettingsRequest request) {
+    ApiKeyDirectorySettings saved =
+        setApiKeyDirectorySettings(
+                SetApiKeyDirectorySettingsRequest.newBuilder()
+                    .setId(request.getId())
+                    .setVersion(request.getVersion())
+                    .setRestrictSuperGroupTypes(true)
+                    .addAllSuperGroupTypes(request.getSuperGroupTypesList())
+                    .build())
+            .getSettings();
+    return SetApiKeyInfoSettingsResponse.newBuilder()
+        .setSettings(
+            ApiKeyInfoSettings.newBuilder()
+                .setVersion(saved.getVersion())
+                .addAllSuperGroupTypes(saved.getSuperGroupTypesList()))
+        .build();
+  }
+
+  @Override
+  public SetApiKeyAccountScaffoldSettingsResponse setApiKeyAccountScaffoldSettings(
+      SetApiKeyAccountScaffoldSettingsRequest request) {
+    ApiKeyProvisionSettings saved =
+        setApiKeyProvisionSettings(
+                SetApiKeyProvisionSettingsRequest.newBuilder()
+                    .setId(request.getId())
+                    .setVersion(request.getVersion())
+                    .addAllSuperGroupTypes(
+                        request.getSuperGroupTypesList().stream()
+                            .map(type ->
+                                ApiKeyProvisionType.newBuilder()
+                                    .setType(type.getType())
+                                    .setRequiresManaged(type.getRequiresManaged())
+                                    .build())
+                            .toList())
+                    .build())
+            .getSettings();
+    return SetApiKeyAccountScaffoldSettingsResponse.newBuilder()
+        .setSettings(
+            ApiKeyAccountScaffoldSettings.newBuilder()
+                .setVersion(saved.getVersion())
+                .addAllSuperGroupTypes(
+                    saved.getSuperGroupTypesList().stream()
+                        .map(type ->
+                            ApiKeyAccountScaffoldType.newBuilder()
+                                .setType(type.getType())
+                                .setRequiresManaged(type.getRequiresManaged())
+                                .build())
+                        .toList()))
+        .build();
   }
 
   @Override

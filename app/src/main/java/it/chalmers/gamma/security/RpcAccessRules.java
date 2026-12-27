@@ -173,10 +173,13 @@ final class RpcAccessRules {
           method("ClientsService", "ListUserClients"),
           method("ClientsService", "CreateOfficialClient"),
           method("ApiKeysService", "ListApiKeys"),
+          method("ApiKeysService", "ListApiKeyTypes"),
           method("ApiKeysService", "GetApiKeyFormOptions"),
           method("ApiKeysService", "CreateApiKey"),
           method("ApiKeysService", "DeleteApiKey"),
           method("ApiKeysService", "SetApiKeyScopes"),
+          method("ApiKeysService", "SetApiKeyInfoSettings"),
+          method("ApiKeysService", "SetApiKeyAccountScaffoldSettings"),
           method("ApiKeysService", "SetApiKeyDirectorySettings"),
           method("ApiKeysService", "SetApiKeyProvisionSettings"));
 

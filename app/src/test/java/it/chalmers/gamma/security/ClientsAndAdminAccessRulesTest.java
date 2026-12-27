@@ -20,10 +20,13 @@ class ClientsAndAdminAccessRulesTest {
           "ClientsService/ListUserClients",
           "ClientsService/CreateOfficialClient",
           "ApiKeysService/ListApiKeys",
+          "ApiKeysService/ListApiKeyTypes",
           "ApiKeysService/GetApiKeyFormOptions",
           "ApiKeysService/CreateApiKey",
           "ApiKeysService/DeleteApiKey",
           "ApiKeysService/SetApiKeyScopes",
+          "ApiKeysService/SetApiKeyInfoSettings",
+          "ApiKeysService/SetApiKeyAccountScaffoldSettings",
           "ApiKeysService/SetApiKeyDirectorySettings",
           "ApiKeysService/SetApiKeyProvisionSettings");
 
