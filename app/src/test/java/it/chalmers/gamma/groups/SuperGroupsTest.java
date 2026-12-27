@@ -8,6 +8,7 @@ import static it.chalmers.gamma.groups.Requests.update;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 
+import it.chalmers.gamma.rpc.v1.DeleteSuperGroupRequest;
 import it.chalmers.gamma.rpc.v1.GetSuperGroupRequest;
 import it.chalmers.gamma.rpc.v1.GetSuperGroupResponse;
 import it.chalmers.gamma.rpc.v1.SuperGroup;
@@ -19,14 +20,17 @@ import it.chalmers.gamma.testing.Background;
 import it.chalmers.gamma.testing.GammaTest;
 import it.chalmers.gamma.testing.Person;
 import it.chalmers.gamma.testing.Refused;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class SuperGroupsTest extends GammaTest {
+
+  private static final String DELETED =
+      "This super group no longer exists. Your changes were not saved.";
 
   private Person alice;
   private UUID digit;
@@ -199,10 +203,30 @@ class SuperGroupsTest extends GammaTest {
     assertThat(shown().getAdmin().getVersion()).isEqualTo(2);
   }
 
+  @Test
+  void savingVersionZeroCannotRestoreASuperGroupDeletedByAnotherAdmin() {
+    db.update("UPDATE g_super_group SET version=0 WHERE super_group_id=?", digit);
+    var loaded = shown().getAdmin();
+    assertThat(loaded.getVersion()).isZero();
+    var fields = superGroupFields("digit", "board").setEnDescription("A new description");
+    var other = signIn(given.admin("bruno")).rpc(SuperGroupsServiceRpc.class);
+    other.deleteSuperGroup(DeleteSuperGroupRequest.newBuilder().setId(digit.toString()).build());
+
+    var refused =
+        refused(() -> superGroups.updateSuperGroup(update(digit, loaded.getVersion(), fields)));
+
+    assertThat(refused.code()).isEqualTo("not_found");
+    assertThat(refused.text()).isEqualTo(DELETED);
+    assertThat(count("g_super_group")).isZero();
+    assertThat(count("g_text")).isZero();
+  }
+
   @ParameterizedTest
+  @NullSource
   @ValueSource(ints = {0, 1})
-  void aSuperGroupDeletedDuringTheSaveDoesNotComeBack(int version) {
-    if (version == 0) db.update("UPDATE g_super_group SET version=NULL");
+  void aSuperGroupDeletedDuringTheSaveDoesNotComeBack(Integer storedVersion) {
+    db.update("UPDATE g_super_group SET version=? WHERE super_group_id=?", storedVersion, digit);
+    int version = shown().getAdmin().getVersion();
 
     var refused =
         refused(() ->
@@ -215,7 +239,9 @@ class SuperGroupsTest extends GammaTest {
                         other.update("DELETE FROM g_super_group WHERE super_group_id=?", digit)));
 
     assertThat(refused.code()).isEqualTo("aborted");
+    assertThat(refused.text()).isEqualTo(DELETED);
     assertThat(count("g_super_group")).isZero();
+    assertThat(count("g_text")).isZero();
   }
 
   @Test
@@ -235,16 +261,21 @@ class SuperGroupsTest extends GammaTest {
 
   @Test
   void aSuperGroupThatDoesNotExistIsNotFound() {
-    for (String id : List.of("digit", UUID.randomUUID().toString())) {
-      assertNotFound(refused(() -> superGroups.getSuperGroup(byId(id))));
-      assertNotFound(
-          refused(() ->
-              superGroups.updateSuperGroup(
-                  UpdateSuperGroupRequest.newBuilder()
-                      .setId(id)
-                      .setSuperGroup(superGroupFields("styrit", "board"))
-                      .build())));
-    }
+    var id = UUID.randomUUID();
+    var fields = superGroupFields("styrit", "board");
+    assertNotFound(refused(() -> superGroups.getSuperGroup(superGroup(id))));
+    assertNotFound(refused(() -> superGroups.getSuperGroup(byId("digit"))));
+    assertNotFound(
+        refused(() ->
+            superGroups.updateSuperGroup(
+                UpdateSuperGroupRequest.newBuilder()
+                    .setId("digit")
+                    .setSuperGroup(fields)
+                    .build())));
+
+    var missing = refused(() -> superGroups.updateSuperGroup(update(id, 0, fields)));
+    assertThat(missing.code()).isEqualTo("not_found");
+    assertThat(missing.text()).isEqualTo(DELETED);
     assertOnlyDigitExists();
   }
 

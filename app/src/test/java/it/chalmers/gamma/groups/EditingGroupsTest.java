@@ -27,9 +27,12 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class EditingGroupsTest extends GammaTest {
+
+  private static final String DELETED = "This group no longer exists. Your changes were not saved.";
 
   private Person alice;
   private Person bruno;
@@ -213,7 +216,9 @@ class EditingGroupsTest extends GammaTest {
   void aGroupThatDoesNotExistIsNotFound() {
     var fields = groupFields("digit-26", digit);
 
-    assertNotFound(refused(() -> groups.updateGroup(update(UUID.randomUUID(), 0, fields))));
+    var missing = refused(() -> groups.updateGroup(update(UUID.randomUUID(), 0, fields)));
+    assertThat(missing.code()).isEqualTo("not_found");
+    assertThat(missing.text()).isEqualTo(DELETED);
     assertNotFound(
         refused(() ->
             groups.updateGroup(
@@ -274,10 +279,29 @@ class EditingGroupsTest extends GammaTest {
     assertThat(shown().getGroup().getMembersList()).isEmpty();
   }
 
+  @Test
+  void savingVersionZeroCannotRestoreAGroupDeletedByAnotherAdmin() {
+    db.update("UPDATE g_group SET version=0 WHERE group_id=?", digit25);
+    var loaded = shown().getAdmin();
+    assertThat(loaded.getVersion()).isZero();
+    var fields = groupFields("digit-26", digit, holds(alice, chairman), holds(bruno, cashier));
+    var other = signIn(given.admin("carl")).rpc(GroupsServiceRpc.class);
+    other.deleteGroup(DeleteGroupRequest.newBuilder().setId(digit25.toString()).build());
+
+    var refused = refused(() -> groups.updateGroup(update(digit25, loaded.getVersion(), fields)));
+
+    assertThat(refused.code()).isEqualTo("not_found");
+    assertThat(refused.text()).isEqualTo(DELETED);
+    assertThat(count("g_group")).isZero();
+    assertThat(count("g_membership")).isZero();
+  }
+
   @ParameterizedTest
+  @NullSource
   @ValueSource(ints = {0, 1})
-  void aGroupDeletedDuringTheSaveDoesNotComeBack(int version) {
-    if (version == 0) db.update("UPDATE g_group SET version=NULL");
+  void aGroupDeletedDuringTheSaveDoesNotComeBack(Integer storedVersion) {
+    db.update("UPDATE g_group SET version=? WHERE group_id=?", storedVersion, digit25);
+    int version = shown().getAdmin().getVersion();
 
     var refused =
         refused(() ->
@@ -289,7 +313,9 @@ class EditingGroupsTest extends GammaTest {
                     other -> other.update("DELETE FROM g_group WHERE group_id=?", digit25)));
 
     assertThat(refused.code()).isEqualTo("aborted");
+    assertThat(refused.text()).isEqualTo(DELETED);
     assertThat(count("g_group")).isZero();
+    assertThat(count("g_membership")).isZero();
   }
 
   @Test

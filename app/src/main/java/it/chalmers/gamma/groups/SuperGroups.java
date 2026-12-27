@@ -22,6 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SuperGroups {
+  private static final String DELETED =
+      "This super group no longer exists. Your changes were not saved.";
+
   public record Details(
       String name, String prettyName, String type, Text description, Link alumniOf) {}
 
@@ -122,10 +125,10 @@ public class SuperGroups {
                 "SELECT alumni_of FROM g_super_group WHERE super_group_id=?",
                 row -> Optional.ofNullable(row.uuid("alumni_of")).map(SuperGroupId::new),
                 id)
-            .orElseThrow(SuperGroups::notFound);
+            .orElseThrow(() -> Refusal.notFound(DELETED));
     var alumniOf = alumniOf(superGroup, linkedTo);
     boolean unlinked = SuperGroupTypes.isAlumni(superGroup.type()) && alumniOf.isEmpty();
-    this.alumniLinks.lockAffectedYearbooks(id, alumniOf);
+    if (!this.alumniLinks.lockAffectedYearbooks(id, alumniOf)) throw Refusal.changed(DELETED);
     try {
       var description =
           this.db

@@ -35,6 +35,7 @@ public class Groups {
   static final Rule UNOFFICIAL_POST_NAME = all(NO_HTML, atMost(50));
 
   private static final int DETAILS_AND_ROSTER_VERSION_INCREMENT = 2;
+  private static final String DELETED = "This group no longer exists. Your changes were not saved.";
 
   public record Details(
       String name,
@@ -119,11 +120,11 @@ public class Groups {
 
   @Transactional
   void change(GroupId id, int version, Details group) {
+    if (!exists(id)) throw Refusal.notFound(DELETED);
     if (this.db.exists("SELECT 1 FROM g_group WHERE e_name=? AND group_id<>?", group.name(), id)) {
       throw nameTaken();
     }
-    if (!exists(id)) throw notFound();
-    if (!lockGroup(id)) throw Refusal.changed();
+    if (!lockGroup(id)) throw Refusal.changed(DELETED);
     var users = group.usersInRosterOrder();
     lockCurrentAndNewMembers(id, users);
     try {

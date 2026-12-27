@@ -76,20 +76,22 @@ class AlumniLinks {
         row.number(role + "_version"));
   }
 
-  void lockAffectedYearbooks(SuperGroupId group, Optional<SuperGroupId> newCurrent) {
+  boolean lockAffectedYearbooks(SuperGroupId group, Optional<SuperGroupId> newCurrent) {
     this.db.lock(Lock.SUPER_GROUPS);
-    this.db.list(
-        """
-        SELECT 1 FROM g_super_group edited
-        JOIN g_super_group affected
-          ON affected.super_group_id IN (edited.super_group_id, edited.alumni_of, ?)
-          OR edited.super_group_id IN (affected.alumni_of, affected.dismissed_alumni_of)
-        WHERE edited.super_group_id=?
-        ORDER BY affected.super_group_id FOR UPDATE OF affected
-        """,
-        row -> 1,
-        newCurrent,
-        group);
+    var locked =
+        this.db.list(
+            """
+            SELECT affected.super_group_id FROM g_super_group edited
+            JOIN g_super_group affected
+              ON affected.super_group_id IN (edited.super_group_id, edited.alumni_of, ?)
+              OR edited.super_group_id IN (affected.alumni_of, affected.dismissed_alumni_of)
+            WHERE edited.super_group_id=?
+            ORDER BY affected.super_group_id FOR UPDATE OF affected
+            """,
+            row -> row.uuid("super_group_id"),
+            newCurrent,
+            group);
+    return locked.contains(group.value());
   }
 
   @Transactional
