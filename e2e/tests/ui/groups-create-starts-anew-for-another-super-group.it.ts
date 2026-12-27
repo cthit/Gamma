@@ -14,7 +14,33 @@ async function openFor(page: Page, url: string) {
   ).toBeVisible();
 }
 
-for (const timing of ["before", "after"]) {
+async function goBackBeforeDetailsLoad(page: Page) {
+  const release = await holdCalls(page, "GroupsService/GetGroup");
+  try {
+    await Promise.all([
+      page.waitForRequest((request) =>
+        request.url().endsWith(".GroupsService/GetGroup"),
+      ),
+      page.getByRole("button", { name: "Create" }).click(),
+    ]);
+    await page.goBack();
+  } finally {
+    release();
+  }
+}
+
+async function goBackAfterDetailsLoad(page: Page) {
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Group details", exact: true }),
+  ).toBeVisible();
+  await page.goBack();
+}
+
+for (const [timing, createAndReturn] of [
+  ["before", goBackBeforeDetailsLoad],
+  ["after", goBackAfterDetailsLoad],
+] as const) {
   test(`going Back ${timing} group details load suggests the next unused year for the same super group`, async ({
     page,
     gamma,
@@ -38,27 +64,9 @@ for (const timing of ["before", "after"]) {
     const year = page.getByLabel("First year", { exact: true });
     const first = Number(await year.inputValue());
     await expect(name).toHaveValue(`digit-${first}`);
-    const create = page.getByRole("button", { name: "Create" });
-    if (timing === "before") {
-      const release = await holdCalls(page, "GroupsService/GetGroup");
-      try {
-        await Promise.all([
-          page.waitForRequest((request) =>
-            request.url().endsWith(".GroupsService/GetGroup"),
-          ),
-          create.click(),
-        ]);
-        await page.goBack();
-      } finally {
-        release();
-      }
-    } else {
-      await create.click();
-      await expect(
-        page.getByRole("heading", { name: "Group details", exact: true }),
-      ).toBeVisible();
-      await page.goBack();
-    }
+
+    await createAndReturn(page);
+
     await expect(name).toHaveValue(`digit-${first + 1}`);
     await expect(year).toHaveValue(String(first + 1));
   });
